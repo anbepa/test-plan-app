@@ -8,6 +8,7 @@ import { TRANSIENT_RETRY_DELAYS_MS, isTransientError } from '../core/transient-r
 import { CodeAgentEvent, CodeExplorationInput, ExtraCodeTarget, WorkItemChangeGroup, WorkItemChanges, changeGroupKey, QaDataQuery } from '../../models/code-agent.model';
 import { QA_DATA_PROMPTS } from '../../config/code-agent-prompts.config';
 import { parseQaDataQueries } from '../../shared/utils/qa-data';
+import { AiUsageMeter } from './ai-usage-meter.service';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';
 
 /**
@@ -28,7 +29,8 @@ export class CodeExplorerAgentService {
     private http: HttpClient,
     private providersService: AiProvidersService,
     private azureRepos: AzureReposService,
-    private supabaseClient: SupabaseClientService
+    private supabaseClient: SupabaseClientService,
+    private usageMeter: AiUsageMeter
   ) {}
 
   explore(input: CodeExplorationInput): Observable<CodeAgentEvent> {
@@ -200,6 +202,10 @@ export class CodeExplorerAgentService {
         if (providerId === 'github-models') {
           const headers = await this.buildAuthHeaders();
           response = await firstValueFrom(this.http.post<any>('/api/integrations/github-models/chat', common, { headers }));
+          this.usageMeter.recordResponse(tools.length ? 'code-agent' : 'complete', response?.model, response?.usage, {
+            promptText: messages.map((m) => String(m.content || '')).join('\n'),
+            completionText: String(response?.choices?.[0]?.message?.content || ''),
+          });
         } else {
           response = await firstValueFrom(this.http.post<any>('/api/deepseek-proxy', {
             action: 'codeAgent',

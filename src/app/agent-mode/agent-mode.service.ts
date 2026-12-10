@@ -5,6 +5,7 @@ import { SupabaseClientService } from '../services/database/supabase-client.serv
 import { AzureDevOpsIntegrationService } from '../services/integrations/azure-devops-integration.service';
 import { AzureDevOpsEvidenceService } from '../services/integrations/azure-devops-evidence.service';
 import { CodeExplorerAgentService } from '../services/ai/code-explorer-agent.service';
+import { AiUsageMeter, formatUsageLine } from '../services/ai/ai-usage-meter.service';
 import { GitHubModelsService } from '../services/ai/github-models.service';
 import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
 import { TestPlanMapperService } from '../services/database/test-plan-mapper.service';
@@ -81,6 +82,7 @@ export class AgentModeService implements AgentGateway {
     private generalSections: GeneralSectionsConfigService,
     private mapper: TestPlanMapperService,
     private azureRepos: AzureReposService,
+    private usageMeter: AiUsageMeter,
   ) {}
 
   private get db() {
@@ -221,7 +223,22 @@ export class AgentModeService implements AgentGateway {
   // Pasos
   // -------------------------------------------------------------------------
 
-  executeStep(key: AgentStepKey, run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
+  /** Ejecuta el paso midiendo los tokens que consumen sus llamadas a Copilot (queda en el registro del paso). */
+  async executeStep(key: AgentStepKey, run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
+    this.usageMeter.begin();
+    try {
+      return await this.runStep(key, run, settings, log);
+    } finally {
+      const { calls } = this.usageMeter.end();
+      if (calls.length) {
+        const line = formatUsageLine(calls);
+        console.info(`[agent-tokens] ${key} · ${line}`);
+        log(line);
+      }
+    }
+  }
+
+  private runStep(key: AgentStepKey, run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
     switch (key) {
       case 'hu': return this.stepImportHu(run, log);
       case 'criteria': return this.stepCriteria(run, log);
@@ -373,7 +390,7 @@ export class AgentModeService implements AgentGateway {
     const raw = await firstValueFrom(this.copilot.completeText([
       { role: 'system', content: JUDGE_SYSTEM_PROMPT },
       { role: 'user', content: buildJudgePrompt(hu, criteria, scenarios) },
-    ], { temperature: 0, max_tokens: 1500, json: true }));
+    ], { temperature: 0, max_tokens: 1500, json: true, label: 'judge' }));
     const verdict = parseJudgeResponse(raw);
     const stillMissing = uncoveredCriteria(criteria, scenarios, codeContext);
     const uncovered = Array.from(new Set([...verdict.uncovered, ...stillMissing]));
