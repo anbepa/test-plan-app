@@ -20,6 +20,7 @@ export type AgentStepKey =
   | 'risks'
   | 'sections'
   | 'publish'
+  | 'risk_sync'
   | 'verify';
 
 export interface AgentStepDefinition {
@@ -42,6 +43,7 @@ export const AGENT_STEPS: readonly AgentStepDefinition[] = [
   { key: 'risks', label: 'Riesgos', description: 'Copilot genera los riesgos para la estrategia de pruebas' },
   { key: 'sections', label: 'Secciones generales', description: 'Fuera de alcance, estrategia, limitaciones y supuestos' },
   { key: 'publish', label: 'Publicar en Azure', description: 'Actualiza el plan (descripción, riesgos y parámetros)' },
+  { key: 'risk_sync', label: 'Riesgos en Azure', description: 'Crea los riesgos en la pestaña Riesgos del plan (Matriz de Riesgos)', optional: true },
   { key: 'verify', label: 'Verificar', description: 'Relee el plan en Azure y confirma lo publicado' },
 ];
 
@@ -129,6 +131,7 @@ export interface AgentRunContext {
   risks?: AgentRisk[];
   sections?: AgentSections;
   publish?: AgentPublishResult;
+  riskSync?: AgentRiskSyncResult;
 }
 
 export interface AgentStepState {
@@ -159,6 +162,28 @@ export interface AgentRun {
   steps: AgentStepState[];
 }
 
+/** Datos que pide la Matriz de Riesgos de Azure (pestaña Riesgos). Todos editables en Parámetros. */
+export interface RiskMatrixConfig {
+  enabled: boolean;
+  appCode: string;
+  repositoryName: string;
+  repositoryTable: string;
+  responsible: string;
+}
+
+export const EMPTY_RISK_MATRIX: RiskMatrixConfig = {
+  enabled: false,
+  appCode: '',
+  repositoryName: '',
+  repositoryTable: '',
+  responsible: '',
+};
+
+export interface AgentRiskSyncResult {
+  created: number;
+  skipped: number;
+}
+
 /** Parámetros del agente (tabla agent_settings). Nada fijo en el código. */
 export interface AgentSettings {
   /** Campos que se escriben en el plan: referenceName de Azure -> valor. */
@@ -168,6 +193,8 @@ export interface AgentSettings {
   /** Planes que el agente nunca modifica. */
   protectedPlanIds: string[];
   autoApproveThreshold: number;
+  /** Creación de riesgos en la pestaña Riesgos (columna risk_matrix). */
+  riskMatrix: RiskMatrixConfig;
 }
 
 export const EMPTY_AGENT_SETTINGS: AgentSettings = {
@@ -175,6 +202,7 @@ export const EMPTY_AGENT_SETTINGS: AgentSettings = {
   fieldLabels: {},
   protectedPlanIds: [],
   autoApproveThreshold: 85,
+  riskMatrix: { ...EMPTY_RISK_MATRIX },
 };
 
 export interface AgentStartInput {

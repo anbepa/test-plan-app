@@ -21,6 +21,8 @@ export interface AgentStepResult {
   /** Cambios al contexto compartido. */
   context?: Partial<AgentRunContext>;
   summary: string;
+  /** El paso no aplica (p. ej. desactivado en parámetros): queda como omitido, no como error. */
+  skipped?: boolean;
 }
 
 export type AgentLogger = (message: string) => void;
@@ -205,7 +207,7 @@ export class AgentRunner {
           return false;
         }
         run.context = { ...run.context, ...(result.context || {}) };
-        step.status = 'done';
+        step.status = result.skipped ? 'skipped' : 'done';
         step.summary = result.summary;
         step.finishedAt = new Date().toISOString();
         await this.gateway.saveStep(run, step);

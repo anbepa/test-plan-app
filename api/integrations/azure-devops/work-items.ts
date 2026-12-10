@@ -10,6 +10,7 @@ import {
   getAzureConnectionWithSecret,
   respondAzureAuthFailure,
 } from './_shared';
+import { handleRiskMatrix } from './_risk-matrix';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
@@ -29,6 +30,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     if (req.method === 'POST' && action === 'attachments') {
       await handleUploadAttachment(req, res, workItemId);
+      return;
+    }
+
+    if (req.method === 'POST' && action === 'risk-matrix') {
+      await handleRiskMatrix(req, res, workItemId);
       return;
     }
 

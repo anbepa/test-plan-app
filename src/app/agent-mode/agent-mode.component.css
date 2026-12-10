@@ -82,6 +82,10 @@ textarea { resize: vertical; }
 .run-paused { background: #f1f5f9; color: #334155; }
 .run-cancelled { background: #f1f5f9; color: #64748b; }
 
+.risk-matrix { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin: 0; display: grid; gap: 10px; }
+.risk-matrix legend { font-weight: 600; font-size: .9rem; padding: 0 4px; }
+.risk-matrix .check { display: flex; align-items: center; gap: 8px; }
+.risk-matrix-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 .mode-help { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 .run-progress { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
 .run-progress-bar { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }

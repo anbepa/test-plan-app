@@ -45,6 +45,17 @@
           <input type="number" min="50" max="100" [(ngModel)]="threshold" />
         </label>
       </div>
+      <fieldset class="risk-matrix">
+        <legend>Riesgos en la pestaña Riesgos de Azure (Matriz de Riesgos)</legend>
+        <label class="check"><input type="checkbox" [(ngModel)]="riskMatrix.enabled" /> Crear los riesgos en el plan al publicar</label>
+        <div class="risk-matrix-grid">
+          <label>Código de aplicación <input type="text" [(ngModel)]="riskMatrix.appCode" placeholder="NU0139001" /></label>
+          <label>Responsable <input type="text" [(ngModel)]="riskMatrix.responsible" placeholder="Nombre de quien identifica el riesgo" /></label>
+          <label>Repositorio <input type="text" [(ngModel)]="riskMatrix.repositoryName" placeholder="Igual al código si se deja vacío" /></label>
+          <label>Tabla del repositorio <input type="text" [(ngModel)]="riskMatrix.repositoryTable" placeholder="NU0139001_SAF_ms_income" /></label>
+        </div>
+        <p class="muted small">La clave del servicio no se guarda aquí: va en Vercel como <code>RISK_MATRIX_API_KEY</code>. Sin ella, el paso queda omitido y los riesgos siguen en la sección 8 y en el botón Copiar.</p>
+      </fieldset>
       <button type="button" class="btn btn-primary" (click)="saveSettings()">Guardar parámetros</button>
     </section>
   }
@@ -100,6 +111,7 @@
               {{ approvedCount() }} escenario(s) · {{ r.context.risks?.length || 0 }} riesgo(s)
               @if (r.context.judge) { · juez {{ r.context.judge.score }}/100 }
               @if (r.context.publish?.rev) { · rev {{ r.context.publish?.rev }} }
+              @if (r.context.riskSync) { · {{ r.context.riskSync.created }} riesgo(s) creados en la pestaña Riesgos }
             </span>
           </div>
           @if (r.context.plan?.url) {
@@ -197,7 +209,7 @@
               @for (line of step.log; track $index) { <li>{{ line }}</li> }
             </ol>
           }
-          @if (step.key === 'risks' && r.context.risks?.length) {
+          @if ((step.key === 'risks' || step.key === 'risk_sync') && r.context.risks?.length) {
             <ul class="risk-list">
               @for (risk of r.context.risks; track $index) {
                 <li>{{ riskText(risk) }} <span class="muted small">({{ impact(risk.impactLevel) }} · {{ probability(risk.probabilityLevel) }})</span></li>

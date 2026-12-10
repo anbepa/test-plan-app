@@ -1,4 +1,6 @@
 import {
+  buildRiskMatrixPayloads,
+  riskMatrixMissing,
   workItemHtmlUrl,
   buildPlanDescriptionHtml,
   buildRisksTableHtml,
@@ -88,5 +90,26 @@ describe('agent-plan', () => {
       .toBe('https://dev.azure.com/Org/abc-123/_workitems/edit/7695070');
     expect(workItemHtmlUrl('javascript:alert(1)')).toBe('');
     expect(workItemHtmlUrl(undefined)).toBe('');
+  });
+
+  it('buildRiskMatrixPayloads arma el cuerpo que espera la Matriz de Riesgos', () => {
+    let n = 0;
+    const config = { enabled: true, appCode: 'NU0139001', repositoryName: '', repositoryTable: 'NU0139001_SAF_ms_income', responsible: 'QA' };
+    const [p] = buildRiskMatrixPayloads([risk], '7695070', config, new Date(2026, 11, 10, 10, 0, 0), () => `u${++n}`);
+    expect(p.fecha_identificacion_riesgo).toBe('10/12/2026');
+    expect(p.id_testplan).toBe('7695070');
+    expect(p.codigo_aplicacion).toBe('NU0139001');
+    expect(p.repository_name).toBe('NU0139001');
+    expect(p.repository_table).toBe('NU0139001_SAF_ms_income');
+    expect(p.descripcion).toMatch(/^Probabilidad de /);
+    expect(['Alto', 'Medio', 'Bajo']).toContain(p.clasificacion_riesgo);
+    expect(p.escenarios_positivos.every((s) => s.type_of_scenario === 'Manual' && s.uid.startsWith('u'))).toBeTrue();
+    expect(p.escenarios_positivos_unidos).toBe(p.escenarios_positivos.map((s) => s.description).join(' // '));
+    expect(/^\d+$/.test(p.id_riesgo)).toBeTrue();
+  });
+
+  it('riskMatrixMissing pide código y responsable', () => {
+    expect(riskMatrixMissing({ enabled: true, appCode: '', repositoryName: '', repositoryTable: '', responsible: ' ' }))
+      .toEqual(['código de aplicación', 'responsable']);
   });
 });

@@ -6,6 +6,7 @@ import {
   AgentScenario,
   AgentScenarioStep,
   AgentSections,
+  RiskMatrixConfig,
 } from './agent-mode.model';
 
 /**
@@ -260,4 +261,67 @@ export function workItemHtmlUrl(apiUrl: string | null | undefined): string {
   const url = String(apiUrl || '').trim();
   if (!/^https:\/\/dev\.azure\.com\//i.test(url)) return '';
   return url.replace(/\/_apis\/wit\/workItems\/(\d+).*$/i, '/_workitems/edit/$1');
+}
+
+// ---------------------------------------------------------------------------
+// Matriz de Riesgos (pestaña Riesgos del plan en Azure)
+// ---------------------------------------------------------------------------
+
+export interface RiskMatrixScenarioPayload { uid: string; description: string; type_of_scenario: string; }
+
+/** Cuerpo que espera la Matriz de Riesgos, igual al que envía la extensión de Azure. */
+export interface RiskMatrixPayload {
+  id_riesgo: string;
+  fecha_identificacion_riesgo: string;
+  nombre_responsable: string;
+  descripcion: string;
+  escenarios_positivos_unidos: string;
+  escenarios_negativos_unidos: string;
+  codigo_aplicacion: string;
+  repository_name: string;
+  id_testplan: string;
+  escenarios_positivos: RiskMatrixScenarioPayload[];
+  escenarios_negativos: RiskMatrixScenarioPayload[];
+  clasificacion_riesgo: string;
+  repository_table: string;
+}
+
+/** Faltantes de la configuración de la Matriz de Riesgos (vacío = lista para usar). */
+export function riskMatrixMissing(config: RiskMatrixConfig): string[] {
+  const missing: string[] = [];
+  if (!config.appCode.trim()) missing.push('código de aplicación');
+  if (!config.responsible.trim()) missing.push('responsable');
+  return missing;
+}
+
+/** Arma un cuerpo por riesgo. `now` y `uid` se inyectan para poder probarlo. */
+export function buildRiskMatrixPayloads(
+  risks: readonly AgentRisk[],
+  planId: string,
+  config: RiskMatrixConfig,
+  now: Date = new Date(),
+  uid: () => string = () => globalThis.crypto.randomUUID(),
+): RiskMatrixPayload[] {
+  const date = `${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
+  const scenarios = (list: readonly string[]) => list.filter((d) => String(d || '').trim())
+    .map((description) => ({ uid: uid(), description: description.trim(), type_of_scenario: 'Manual' }));
+  return risks.map((risk, i) => {
+    const positives = scenarios(risk.positiveScenarios || []);
+    const negatives = scenarios(risk.alternateScenarios || []);
+    return {
+      id_riesgo: String(now.getTime() + i),
+      fecha_identificacion_riesgo: date,
+      nombre_responsable: config.responsible.trim(),
+      descripcion: riskSentence(risk),
+      escenarios_positivos_unidos: positives.map((s) => s.description).join(' // '),
+      escenarios_negativos_unidos: negatives.map((s) => s.description).join(' // '),
+      codigo_aplicacion: config.appCode.trim(),
+      repository_name: (config.repositoryName || config.appCode).trim(),
+      id_testplan: planId,
+      escenarios_positivos: positives,
+      escenarios_negativos: negatives,
+      clasificacion_riesgo: riskClassification(risk),
+      repository_table: config.repositoryTable.trim(),
+    };
+  });
 }

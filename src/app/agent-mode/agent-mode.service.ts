@@ -29,6 +29,8 @@ import {
   AgentStepKey,
   AgentStepState,
   EMPTY_AGENT_SETTINGS,
+  EMPTY_RISK_MATRIX,
+  RiskMatrixConfig,
   createInitialSteps,
 } from './agent-mode.model';
 import { AgentFatalError, AgentGateway, AgentLogger, AgentRunner, AgentStepResult, isProtectedPlan } from './agent-runner';
@@ -43,6 +45,8 @@ import {
   toAgentScenario,
   verifyPublishedPlan,
   workItemHtmlUrl,
+  buildRiskMatrixPayloads,
+  riskMatrixMissing,
 } from './agent-plan';
 
 /** El Modo agente usa siempre Copilot (GitHub Models), sin importar el proveedor activo. */
@@ -167,7 +171,7 @@ export class AgentModeService implements AgentGateway {
   async loadSettings(): Promise<AgentSettings> {
     const { data, error } = await this.db
       .from('agent_settings')
-      .select('field_values, field_labels, protected_plan_ids, auto_approve_threshold')
+      .select('field_values, field_labels, protected_plan_ids, auto_approve_threshold, risk_matrix')
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return { ...EMPTY_AGENT_SETTINGS };
@@ -176,6 +180,7 @@ export class AgentModeService implements AgentGateway {
       fieldLabels: (data.field_labels || {}) as Record<string, string>,
       protectedPlanIds: (data.protected_plan_ids || []) as string[],
       autoApproveThreshold: Number(data.auto_approve_threshold) || EMPTY_AGENT_SETTINGS.autoApproveThreshold,
+      riskMatrix: toRiskMatrixConfig(data.risk_matrix),
     };
   }
 
@@ -189,6 +194,7 @@ export class AgentModeService implements AgentGateway {
       field_labels: settings.fieldLabels,
       protected_plan_ids: settings.protectedPlanIds,
       auto_approve_threshold: settings.autoApproveThreshold,
+      risk_matrix: settings.riskMatrix,
     });
     if (error) throw new Error(error.message);
   }
@@ -218,6 +224,7 @@ export class AgentModeService implements AgentGateway {
       case 'risks': return this.stepRisks(run, log);
       case 'sections': return this.stepSections(run, log);
       case 'publish': return this.stepPublish(run, settings, log);
+      case 'risk_sync': return this.stepRiskSync(run, settings, log);
       case 'verify': return this.stepVerify(run, settings, log);
       default: throw new AgentFatalError(`Paso desconocido: ${key}`);
     }
@@ -426,6 +433,37 @@ export class AgentModeService implements AgentGateway {
     };
   }
 
+  /** Crea los riesgos en la pestaña Riesgos (Matriz de Riesgos). Opcional: si falla, el plan ya quedó publicado. */
+  private async stepRiskSync(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
+    this.assertNotProtected(run.azurePlanId, settings);
+    const config = settings.riskMatrix;
+    if (!config.enabled) {
+      log('Desactivado en Parámetros del agente: los riesgos quedan en la sección 8 y con el botón Copiar.');
+      return { summary: 'Desactivado en parámetros', skipped: true };
+    }
+    const missing = riskMatrixMissing(config);
+    if (missing.length) throw new AgentFatalError(`Falta configurar en Parámetros: ${missing.join(', ')}.`);
+    const risks = run.context.risks || [];
+    if (!risks.length) return { summary: 'No hay riesgos para crear', skipped: true };
+
+    const payloads = buildRiskMatrixPayloads(risks, run.azurePlanId, config);
+    log(`Creando ${payloads.length} riesgo(s) en la pestaña Riesgos del plan ${run.azurePlanId}…`);
+    let result: { created: string[]; skipped: string[] };
+    try {
+      result = await this.azureEvidence.createRiskMatrixEntries(run.azurePlanId, payloads);
+    } catch (error: any) {
+      const message = error?.error?.message || error?.message || 'Error al llamar la Matriz de Riesgos.';
+      // 501 (sin clave) y 424 (clave rechazada) no se arreglan reintentando.
+      if (error?.status === 501 || error?.status === 424 || error?.status === 400) throw new AgentFatalError(message);
+      throw Object.assign(new Error(message), { status: error?.status });
+    }
+    if (result.skipped.length) log(`${result.skipped.length} riesgo(s) ya existían en el plan: no se duplicaron.`);
+    return {
+      context: { riskSync: { created: result.created.length, skipped: result.skipped.length } },
+      summary: `${result.created.length} riesgo(s) creados${result.skipped.length ? ` · ${result.skipped.length} ya existían` : ''}`,
+    };
+  }
+
   private async stepVerify(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
     const publish = run.context.publish;
     if (!publish) throw new AgentFatalError('No hay publicación que verificar.');
@@ -526,4 +564,15 @@ export class AgentModeService implements AgentGateway {
     run.context = { ...run.context, scenarios };
     await this.saveRun(run);
   }
+}
+
+function toRiskMatrixConfig(raw: unknown): RiskMatrixConfig {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<RiskMatrixConfig>;
+  return {
+    enabled: value.enabled === true,
+    appCode: String(value.appCode ?? EMPTY_RISK_MATRIX.appCode),
+    repositoryName: String(value.repositoryName ?? EMPTY_RISK_MATRIX.repositoryName),
+    repositoryTable: String(value.repositoryTable ?? EMPTY_RISK_MATRIX.repositoryTable),
+    responsible: String(value.responsible ?? EMPTY_RISK_MATRIX.responsible),
+  };
 }

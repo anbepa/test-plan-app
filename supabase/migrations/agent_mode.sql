@@ -92,6 +92,10 @@ CREATE TRIGGER trg_agent_runs_updated_at
   BEFORE UPDATE ON public.agent_runs
   FOR EACH ROW EXECUTE FUNCTION public.agent_set_updated_at();
 
+-- Matriz de Riesgos (pestaña Riesgos del plan): { enabled, appCode, repositoryName, repositoryTable, responsible }.
+ALTER TABLE public.agent_settings
+  ADD COLUMN IF NOT EXISTS risk_matrix JSONB NOT NULL DEFAULT '{}'::jsonb;
+
 DROP TRIGGER IF EXISTS trg_agent_settings_updated_at ON public.agent_settings;
 CREATE TRIGGER trg_agent_settings_updated_at
   BEFORE UPDATE ON public.agent_settings

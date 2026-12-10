@@ -15,6 +15,8 @@ import {
   AgentSettings,
   AgentStepKey,
   EMPTY_AGENT_SETTINGS,
+  EMPTY_RISK_MATRIX,
+  RiskMatrixConfig,
 } from './agent-mode.model';
 import { ToastService } from '../services/core/toast.service';
 
@@ -69,6 +71,7 @@ export class AgentModeComponent implements OnInit {
   fieldRows: FieldRow[] = [];
   protectedIdsText = '';
   threshold = 85;
+  riskMatrix: RiskMatrixConfig = { ...EMPTY_RISK_MATRIX };
   sourcePlanId = '';
 
   private runner: AgentRunner | null = null;
@@ -312,6 +315,13 @@ export class AgentModeComponent implements OnInit {
       fieldLabels: Object.fromEntries(rows.map((r) => [r.ref, r.label || r.ref])),
       protectedPlanIds: this.protectedIdsText.split(/[\s,;]+/).map((s) => s.trim()).filter((s) => /^\d+$/.test(s)),
       autoApproveThreshold: Math.max(50, Math.min(100, Math.round(Number(this.threshold) || 85))),
+      riskMatrix: {
+        enabled: !!this.riskMatrix.enabled,
+        appCode: this.riskMatrix.appCode.trim(),
+        repositoryName: this.riskMatrix.repositoryName.trim(),
+        repositoryTable: this.riskMatrix.repositoryTable.trim(),
+        responsible: this.riskMatrix.responsible.trim(),
+      },
     };
     try {
       await this.service.saveSettings(settings);
@@ -370,6 +380,7 @@ export class AgentModeComponent implements OnInit {
     }));
     this.protectedIdsText = settings.protectedPlanIds.join(', ');
     this.threshold = settings.autoApproveThreshold;
+    this.riskMatrix = { ...EMPTY_RISK_MATRIX, ...settings.riskMatrix };
   }
 
   private async reloadRuns(): Promise<void> {

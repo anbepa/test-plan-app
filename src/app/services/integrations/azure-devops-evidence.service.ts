@@ -125,6 +125,21 @@ export class AzureDevOpsEvidenceService {
   }
 
   /**
+   * Crea riesgos en la pestaña Riesgos del plan (Matriz de Riesgos) a través del backend,
+   * que es quien tiene la clave del servicio. Devuelve los IDs creados y los que ya existían.
+   */
+  async createRiskMatrixEntries(planId: string, risks: unknown[]): Promise<{ created: string[]; skipped: string[] }> {
+    const headers = await this.buildAuthHeaders();
+    return firstValueFrom(
+      this.http.post<{ created: string[]; skipped: string[] }>(
+        `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(planId)}&action=risk-matrix`,
+        { risks },
+        { headers }
+      )
+    );
+  }
+
+  /**
    * Actualiza los campos System.Title y System.Description de un Work Item en Azure DevOps
    */
   async updateTestPlanFields(planId: string, title: string, description: string, fields?: Record<string, string>): Promise<any> {

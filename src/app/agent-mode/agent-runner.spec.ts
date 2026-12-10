@@ -1,5 +1,5 @@
 import { AgentFatalError, AgentGateway, AgentRunner, decideApproval, isProtectedPlan, isRetryableError } from './agent-runner';
-import { AgentRun, AgentSettings, AgentStepKey, createInitialSteps } from './agent-mode.model';
+import { AgentRun, AgentSettings, AgentStepKey, EMPTY_RISK_MATRIX, createInitialSteps } from './agent-mode.model';
 
 function makeRun(mode: AgentRun['mode'] = 'unattended'): AgentRun {
   return {
@@ -9,7 +9,7 @@ function makeRun(mode: AgentRun['mode'] = 'unattended'): AgentRun {
   };
 }
 
-const settings: AgentSettings = { fieldValues: {}, fieldLabels: {}, protectedPlanIds: ['8113195'], autoApproveThreshold: 85 };
+const settings: AgentSettings = { fieldValues: {}, fieldLabels: {}, protectedPlanIds: ['8113195'], autoApproveThreshold: 85, riskMatrix: { ...EMPTY_RISK_MATRIX } };
 
 function makeGateway(overrides: Partial<Record<AgentStepKey, () => Promise<any>>> = {}) {
   const calls: AgentStepKey[] = [];
@@ -33,7 +33,7 @@ describe('AgentRunner', () => {
     const { gateway, calls } = makeGateway();
     const run = await new AgentRunner(gateway, noSleep).run(makeRun(), settings);
     expect(run.status).toBe('completed');
-    expect(calls).toEqual(['hu', 'criteria', 'code', 'scenarios', 'judge', 'plan', 'risks', 'sections', 'publish', 'verify']);
+    expect(calls).toEqual(['hu', 'criteria', 'code', 'scenarios', 'judge', 'plan', 'risks', 'sections', 'publish', 'risk_sync', 'verify']);
     expect(run.steps.find((s) => s.key === 'approval')?.status).toBe('done');
     expect(run.context.scenarios?.[0].decision).toBe('approved');
   });
@@ -70,6 +70,15 @@ describe('AgentRunner', () => {
     const run = await new AgentRunner(gateway, noSleep).run(makeRun(), settings);
     expect(run.status).toBe('completed');
     expect(run.steps.find((s) => s.key === 'code')?.status).toBe('skipped');
+  });
+
+  it('un paso que no aplica queda omitido sin error', async () => {
+    const { gateway } = makeGateway({ risk_sync: async () => ({ summary: 'Desactivado en parámetros', skipped: true }) });
+    const run = await new AgentRunner(gateway, noSleep).run(makeRun(), settings);
+    const step = run.steps.find((s) => s.key === 'risk_sync');
+    expect(run.status).toBe('completed');
+    expect(step?.status).toBe('skipped');
+    expect(step?.error).toBeNull();
   });
 
   it('un error fatal detiene la corrida sin reintentar', async () => {
