@@ -1159,6 +1159,20 @@ async function handleUpdateFields(req, res) {
             });
         }
 
+        // Campos adicionales (Código de Aplicación, EVC/CDE…), mismas reglas que api/.
+        const rawFields = req.body?.fields;
+        if (rawFields !== undefined && rawFields !== null) {
+            if (typeof rawFields !== 'object' || Array.isArray(rawFields) || Object.keys(rawFields).length > 20) {
+                throw apiError(400, 'Campos adicionales inválidos');
+            }
+            for (const [ref, value] of Object.entries(rawFields)) {
+                const okRef = /^(Custom|Microsoft\.VSTS|Bancolombia_Agile)\.[A-Za-z0-9_.-]{1,80}$/.test(ref);
+                const okValue = ['string', 'number', 'boolean'].includes(typeof value) && String(value).length <= 20000;
+                if (!okRef || !okValue) throw apiError(400, 'Campos adicionales inválidos');
+                patchBody.push({ op: 'add', path: `/fields/${ref}`, value: String(value) });
+            }
+        }
+
         if (patchBody.length === 0) {
             throw apiError(400, 'No se proporcionaron campos para actualizar en Azure DevOps.');
         }

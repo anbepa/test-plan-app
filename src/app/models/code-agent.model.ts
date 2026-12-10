@@ -235,6 +235,8 @@ export interface CodeExplorationInput {
   description: string;
   acceptanceCriteria: string;
   userRequest: string;
+  /** Fuerza un proveedor de IA (p. ej. el Modo agente usa siempre Copilot). */
+  providerId?: string;
 }
 
 export type CodeAgentEventType = 'progress' | 'tool' | 'done';

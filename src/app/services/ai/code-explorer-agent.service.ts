@@ -48,7 +48,7 @@ export class CodeExplorerAgentService {
     emit: (event: CodeAgentEvent) => void,
     isCancelled: () => boolean
   ): Promise<void> {
-    const providerId = this.providersService.getActiveProviderId();
+    const providerId = input.providerId || this.providersService.getActiveProviderId();
     if (providerId === 'gemini') {
       throw new Error('El agente de código requiere DeepSeek o GitHub Models como proveedor activo.');
     }
@@ -153,8 +153,8 @@ export class CodeExplorerAgentService {
   // ---------------------------------------------------------------------------
 
   /** Llamada de texto sin herramientas con el proveedor activo (p. ej. normalizar criterios). */
-  async complete(messages: ChatMessage[]): Promise<string> {
-    const providerId = this.providersService.getActiveProviderId();
+  async complete(messages: ChatMessage[], forcedProviderId?: string): Promise<string> {
+    const providerId = forcedProviderId || this.providersService.getActiveProviderId();
     if (providerId === 'gemini') throw new Error('Se requiere DeepSeek o GitHub Models como proveedor activo.');
     const { message } = await this.callLlm(providerId, messages, [], false);
     return message.content || '';

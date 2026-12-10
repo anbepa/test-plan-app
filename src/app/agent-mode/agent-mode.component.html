@@ -1,0 +1,203 @@
+<section class="agent-page">
+  <header class="agent-header">
+    <div>
+      <h1>Modo agente</h1>
+      <p class="agent-sub">Crea el plan de pruebas de una HU y lo publica en Azure sin intervención. Usa Copilot en cada paso.</p>
+    </div>
+    <button type="button" class="btn btn-ghost" (click)="showSettings.set(!showSettings())" [attr.aria-expanded]="showSettings()">
+      {{ showSettings() ? 'Ocultar parámetros' : 'Parámetros del agente' }}
+    </button>
+  </header>
+
+  @if (loadError()) {
+    <div class="agent-alert agent-alert-error" role="alert">{{ loadError() }}</div>
+  }
+
+  @if (showSettings()) {
+    <section class="card" aria-labelledby="agent-settings-title">
+      <h2 id="agent-settings-title">Parámetros del agente</h2>
+      <p class="muted">Campos que el agente escribe en el plan de Azure (por ejemplo Código de Aplicación y EVC/CDE). Nada de esto está fijo en el código.</p>
+      <div class="field-rows">
+        <div class="field-row field-row-head" aria-hidden="true">
+          <span>Etiqueta</span><span>Campo de Azure</span><span>Valor</span><span></span>
+        </div>
+        @for (row of fieldRows; track $index) {
+          <div class="field-row">
+            <input type="text" [(ngModel)]="row.label" placeholder="Código de Aplicación" aria-label="Etiqueta" />
+            <input type="text" [(ngModel)]="row.ref" placeholder="Custom.xxxx" aria-label="Campo de Azure" />
+            <input type="text" [(ngModel)]="row.value" placeholder="Valor" aria-label="Valor" />
+            <button type="button" class="btn btn-ghost btn-sm" (click)="removeFieldRow($index)" aria-label="Quitar campo">✕</button>
+          </div>
+        }
+        <button type="button" class="btn btn-ghost btn-sm" (click)="addFieldRow()">+ Agregar campo</button>
+      </div>
+      <div class="inline-form">
+        <label>Traer valores desde un plan (solo lectura)
+          <input type="text" inputmode="numeric" [(ngModel)]="sourcePlanId" placeholder="ID del plan" />
+        </label>
+        <button type="button" class="btn btn-ghost" (click)="loadValuesFromPlan()">Leer valores</button>
+      </div>
+      <div class="inline-form">
+        <label>Planes protegidos (el agente nunca los modifica)
+          <input type="text" [(ngModel)]="protectedIdsText" placeholder="8113195, …" />
+        </label>
+        <label>Puntaje mínimo para aprobar solo
+          <input type="number" min="50" max="100" [(ngModel)]="threshold" />
+        </label>
+      </div>
+      <button type="button" class="btn btn-primary" (click)="saveSettings()">Guardar parámetros</button>
+    </section>
+  }
+
+  <section class="card" aria-labelledby="agent-start-title">
+    <h2 id="agent-start-title">Nueva corrida</h2>
+    <form class="start-form" (ngSubmit)="start()">
+      <label>ID de la HU
+        <input name="huId" type="text" inputmode="numeric" [(ngModel)]="huId" required placeholder="8106873" />
+      </label>
+      <label>ID del plan de pruebas en Azure
+        <input name="planId" type="text" inputmode="numeric" [(ngModel)]="planId" required placeholder="7695070" />
+      </label>
+      <fieldset class="mode-group">
+        <legend>Modo</legend>
+        <label><input type="radio" name="mode" value="unattended" [(ngModel)]="mode" /> Desatendido</label>
+        <label><input type="radio" name="mode" value="supervised" [(ngModel)]="mode" /> Supervisado</label>
+      </fieldset>
+      <button type="submit" class="btn btn-primary" [disabled]="busy() || executing() || !huId || !planId || isPlanProtected(planId)">
+        Iniciar agente
+      </button>
+    </form>
+    @if (isPlanProtected(planId)) {
+      <p class="agent-alert agent-alert-warn" role="status">El plan {{ planId }} está protegido: el agente no lo modifica.</p>
+    }
+    <p class="muted small">
+      Desatendido: aprueba los escenarios solo si el juez da {{ settings().autoApproveThreshold }} o más y no falta ningún criterio.
+      Supervisado: siempre se detiene para que revises los escenarios. Mantén esta pestaña abierta (puede estar en segundo plano); si se cierra, la corrida continúa desde el último paso al reanudar.
+    </p>
+  </section>
+
+  @if (current(); as r) {
+    <section class="card" aria-labelledby="agent-run-title">
+      <div class="run-head">
+        <div>
+          <h2 id="agent-run-title">HU {{ r.huId }}{{ r.huTitle ? ' · ' + r.huTitle : '' }}</h2>
+          <p class="muted small">Plan {{ r.azurePlanId }} · {{ r.mode === 'unattended' ? 'Desatendido' : 'Supervisado' }} · {{ r.createdAt | date:'short' }}</p>
+        </div>
+        <span class="run-status" [class]="'run-status run-' + r.status" role="status">{{ runStatusLabel(r.status) }}</span>
+      </div>
+
+      <div class="run-actions">
+        @if (executing()) {
+          <button type="button" class="btn btn-ghost" (click)="pause()">Pausar</button>
+        } @else if (canResume()) {
+          <button type="button" class="btn btn-primary" (click)="execute()">Reanudar</button>
+        }
+        @if (r.error) {
+          <span class="agent-alert agent-alert-error small">{{ r.error }}</span>
+        }
+      </div>
+
+      <app-agent-flow-board [steps]="runSteps()" [selectedKey]="selectedStep()" (stepSelected)="selectedStep.set($event)" />
+
+      @if (r.status === 'waiting_approval' && selectedStep() === 'approval') {
+        <section class="approval" aria-labelledby="approval-title">
+          <div class="approval-head">
+            <h3 id="approval-title">Revisa los escenarios ({{ approvedCount() }} de {{ scenarios().length }} irán al plan)</h3>
+            @if (r.context.judge; as judge) {
+              <p class="muted small">Juez: {{ judge.score }}/100{{ judge.uncovered.length ? ' · sin cubrir: ' + judge.uncovered.join(', ') : '' }}</p>
+            }
+          </div>
+          <ul class="scenario-list">
+            @for (sc of scenarios(); track sc.id) {
+              <li class="scenario" [class.is-rejected]="sc.decision === 'rejected'" [class.is-approved]="sc.decision === 'approved'">
+                <div class="scenario-row">
+                  <button type="button" class="link" (click)="toggleExpanded(sc.id)" [attr.aria-expanded]="expandedScenario() === sc.id">
+                    {{ sc.title }}
+                  </button>
+                  <span class="muted small">{{ sc.coveredCriteria.join(', ') }}</span>
+                  <div class="scenario-actions">
+                    <button type="button" class="btn btn-sm" [class.btn-ok]="sc.decision === 'approved'" (click)="setDecision(sc, 'approved')" [attr.aria-pressed]="sc.decision === 'approved'">Aprobar</button>
+                    <button type="button" class="btn btn-sm" [class.btn-no]="sc.decision === 'rejected'" (click)="setDecision(sc, 'rejected')" [attr.aria-pressed]="sc.decision === 'rejected'">Rechazar</button>
+                  </div>
+                </div>
+                @if (expandedScenario() === sc.id) {
+                  <div class="scenario-edit">
+                    <label>Título <input type="text" [(ngModel)]="sc.title" /></label>
+                    <label>Precondiciones <textarea rows="2" [(ngModel)]="sc.preconditions"></textarea></label>
+                    <label>Pasos (uno por línea)
+                      <textarea rows="5" [ngModel]="stepsText(sc)" (ngModelChange)="setStepsText(sc, $event)"></textarea>
+                    </label>
+                    <label>Resultado esperado <textarea rows="2" [(ngModel)]="sc.expectedResults"></textarea></label>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+          <p class="muted small">Los escenarios sin decisión se aprueban al continuar.</p>
+          <button type="button" class="btn btn-primary" (click)="approveAndContinue()" [disabled]="executing() || approvedCount() === 0">Aprobar y continuar</button>
+        </section>
+      }
+
+      @if (selectedStepState(); as step) {
+        <section class="step-detail" aria-live="polite">
+          <div class="step-detail-head">
+            <h3>{{ selectedStepDef()?.label }}</h3>
+            @if (!executing() && (step.status === 'done' || step.status === 'failed' || step.status === 'skipped') && r.status !== 'completed') {
+              <button type="button" class="btn btn-ghost btn-sm" (click)="retryFrom(step.key)">Repetir desde aquí</button>
+            }
+          </div>
+          <p class="muted small">{{ selectedStepDef()?.description }}</p>
+          @if (step.summary) { <p><strong>Resultado:</strong> {{ step.summary }}</p> }
+          @if (step.error) { <p class="agent-alert agent-alert-error small">{{ step.error }}</p> }
+          @if (step.startedAt) {
+            <p class="muted small">Inicio {{ step.startedAt | date:'mediumTime' }}{{ step.finishedAt ? ' · fin ' + (step.finishedAt | date:'mediumTime') : '' }}{{ step.attempt > 1 ? ' · intento ' + step.attempt : '' }}</p>
+          }
+          @if (step.log.length) {
+            <ol class="step-log">
+              @for (line of step.log; track $index) { <li>{{ line }}</li> }
+            </ol>
+          }
+          @if (step.key === 'risks' && r.context.risks?.length) {
+            <ul class="risk-list">
+              @for (risk of r.context.risks; track $index) {
+                <li>{{ riskText(risk) }} <span class="muted small">({{ impact(risk.impactLevel) }} · {{ probability(risk.probabilityLevel) }})</span></li>
+              }
+            </ul>
+          }
+          @if ((step.key === 'publish' || step.key === 'verify' || step.key === 'sections') && previewHtml()) {
+            <details class="preview">
+              <summary>Ver el plan que se publica</summary>
+              <div class="preview-html" [innerHTML]="previewHtml()"></div>
+            </details>
+          }
+        </section>
+      }
+    </section>
+  }
+
+  <section class="card" aria-labelledby="agent-history-title">
+    <h2 id="agent-history-title">Corridas recientes</h2>
+    @if (!runs().length) {
+      <p class="muted">Todavía no hay corridas.</p>
+    } @else {
+      <table class="history">
+        <thead><tr><th>Fecha</th><th>HU</th><th>Plan</th><th>Estado</th><th>Juez</th><th></th></tr></thead>
+        <tbody>
+          @for (item of runs(); track item.id) {
+            <tr [class.is-current]="current()?.id === item.id">
+              <td>{{ item.createdAt | date:'short' }}</td>
+              <td>{{ item.huId }}{{ item.huTitle ? ' · ' + item.huTitle : '' }}</td>
+              <td>{{ item.azurePlanId }}</td>
+              <td>{{ runStatusLabel(item.status) }}{{ item.status === 'running' || item.status === 'failed' ? ' · ' + stepLabel(item.currentStep) : '' }}</td>
+              <td>{{ item.judgeScore ?? '—' }}</td>
+              <td class="history-actions">
+                <button type="button" class="btn btn-ghost btn-sm" (click)="openRun(item.id)" [disabled]="executing()">Abrir</button>
+                <button type="button" class="btn btn-ghost btn-sm" (click)="deleteRun(item.id)" [disabled]="executing()" aria-label="Eliminar corrida">✕</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+</section>

@@ -28,6 +28,12 @@ export const routes: Routes = [
     canActivate: [authGuard]
   },
   {
+    path: 'agent',
+    loadComponent: () => import('./agent-mode/agent-mode.component').then(m => m.AgentModeComponent),
+    title: 'Modo agente',
+    canActivate: [authGuard]
+  },
+  {
     path: 'viewer',
     loadComponent: () => import('./test-plan-viewer/test-plan-viewer.component').then(m => m.TestPlanViewerComponent),
     title: 'Gestor de planes de prueba',

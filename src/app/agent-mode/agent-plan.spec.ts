@@ -1,0 +1,81 @@
+import {
+  buildPlanDescriptionHtml,
+  buildRisksTableHtml,
+  escapeHtml,
+  parseJudgeResponse,
+  riskClassification,
+  toAgentRisk,
+  toAgentScenario,
+  verifyPublishedPlan,
+} from './agent-plan';
+import { AgentRunContext } from './agent-mode.model';
+
+const risk = toAgentRisk({
+  probabilidadDe: 'que el reporte omita el número del recaudo',
+  puedeOcurrir: 'un mapeo incompleto del campo',
+  loQuePodriaOcasionar: 'conciliaciones erradas',
+  impactLevel: 4,
+  probabilityLevel: 50,
+  positiveScenarios: ['Reporte con DPP'],
+  alternateScenarios: ['Reporte sin recaudo'],
+});
+
+const context: AgentRunContext = {
+  hu: { id: '8106873', title: 'Número del recaudo', sprint: 'Sprint 259', description: 'd', acceptanceCriteria: 'c' },
+  scope: 'Alcance <b>con</b> etiquetas',
+  scenarios: [
+    toAgentScenario({ title: 'Escenario aprobado', steps: [{ numero_paso: 1, accion: 'Ingresar' }], coveredCriteria: ['CA-01'] }, 0),
+    { ...toAgentScenario({ title: 'Escenario rechazado' }, 1), decision: 'rejected' },
+  ],
+  risks: [risk],
+  sections: {
+    planTitle: 'TEST PLAN EVC00057_ 8106873 SPRINT 259', repositoryLink: 'https://repo', teamContent: 'Analista de Pruebas – Bancolombia: Ana',
+    outOfScope: 'Fuera', strategy: 'Estrategia', limitations: 'Limitaciones', assumptions: 'Supuestos',
+  },
+};
+
+describe('agent-plan', () => {
+  it('toAgentScenario normaliza pasos en texto o en objetos', () => {
+    const a = toAgentScenario({ title: 'X', steps: '1. Abrir\n2) Guardar' }, 0);
+    expect(a.steps.map((s) => s.accion)).toEqual(['Abrir', 'Guardar']);
+    const b = toAgentScenario({ title: 'Y', steps: [{ accion: 'Uno' }, { action: 'Dos' }, {}] }, 1);
+    expect(b.steps).toEqual([{ numero_paso: 1, accion: 'Uno' }, { numero_paso: 2, accion: 'Dos' }]);
+    expect(b.decision).toBe('pending');
+  });
+
+  it('parseJudgeResponse acepta texto alrededor del JSON y acota el puntaje', () => {
+    expect(parseJudgeResponse('ok {"score": 140, "uncovered": ["CA-02"], "issues": []} fin'))
+      .toEqual({ score: 100, uncovered: ['CA-02'], issues: [] });
+    expect(() => parseJudgeResponse('sin json')).toThrowError(/JSON/);
+  });
+
+  it('el HTML del plan excluye escenarios rechazados, escapa texto e incluye riesgos', () => {
+    const html = buildPlanDescriptionHtml(context);
+    expect(html).toContain('Escenario aprobado');
+    expect(html).not.toContain('Escenario rechazado');
+    expect(html).toContain('Alcance &lt;b&gt;con&lt;/b&gt; etiquetas');
+    expect(html).toContain('data-azure-hu="8106873"');
+    expect(html).toContain('8. Riesgos para la estrategia de pruebas');
+    expect(html).toContain('Reporte sin recaudo');
+    expect(html).not.toContain('<h1');
+  });
+
+  it('clasifica riesgos por impacto y probabilidad', () => {
+    expect(riskClassification(risk)).toBe('Medio');
+    expect(riskClassification({ ...risk, impactLevel: 5, probabilityLevel: 75 })).toBe('Alto');
+    expect(riskClassification({ ...risk, impactLevel: 2, probabilityLevel: 25 })).toBe('Bajo');
+    expect(buildRisksTableHtml([])).toContain('No se identificaron riesgos');
+  });
+
+  it('verifyPublishedPlan detecta diferencias', () => {
+    const html = buildPlanDescriptionHtml(context);
+    const expected = { title: context.sections!.planTitle, scenarioTitles: ['Escenario aprobado'], fields: { 'Custom.App': 'NU0139001' } };
+    expect(verifyPublishedPlan(expected, { 'System.Title': expected.title, 'System.Description': html, 'Custom.App': 'NU0139001' })).toEqual([]);
+    const problems = verifyPublishedPlan(expected, { 'System.Title': 'otro', 'System.Description': '<p>x</p>', 'Custom.App': '' });
+    expect(problems.length).toBe(4);
+  });
+
+  it('escapeHtml', () => {
+    expect(escapeHtml(`<a href="x">'&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+  });
+});

@@ -1,0 +1,195 @@
+/**
+ * Modelos del Modo agente: una corrida crea y publica el plan de pruebas de una
+ * HU de punta a punta. Independiente de los modelos del gestor de planes.
+ */
+
+export type AgentMode = 'unattended' | 'supervised';
+
+export type AgentRunStatus = 'running' | 'waiting_approval' | 'paused' | 'failed' | 'completed' | 'cancelled';
+
+export type AgentStepStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped' | 'waiting';
+
+export type AgentStepKey =
+  | 'hu'
+  | 'criteria'
+  | 'code'
+  | 'scenarios'
+  | 'judge'
+  | 'approval'
+  | 'plan'
+  | 'risks'
+  | 'sections'
+  | 'publish'
+  | 'verify';
+
+export interface AgentStepDefinition {
+  key: AgentStepKey;
+  label: string;
+  description: string;
+  /** Si falla, la corrida sigue (con aviso) en lugar de detenerse. */
+  optional?: boolean;
+}
+
+/** Orden del flujo (y de los nodos del tablero). */
+export const AGENT_STEPS: readonly AgentStepDefinition[] = [
+  { key: 'hu', label: 'Importar HU', description: 'Trae título, descripción y criterios de Azure DevOps' },
+  { key: 'criteria', label: 'Interpretar criterios', description: 'Normaliza los criterios en una lista CA-xx verificable' },
+  { key: 'code', label: 'Contexto de código', description: 'El agente de código lee los cambios vinculados a la HU', optional: true },
+  { key: 'scenarios', label: 'Generar escenarios', description: 'Copilot crea los escenarios con pasos y resultado esperado' },
+  { key: 'judge', label: 'Juez de cobertura', description: 'Revisa criterio por criterio y completa lo que falte' },
+  { key: 'approval', label: 'Aprobación', description: 'Aprobar, rechazar o editar escenarios' },
+  { key: 'plan', label: 'Asociar plan', description: 'Valida el plan de Azure y que no esté protegido' },
+  { key: 'risks', label: 'Riesgos', description: 'Copilot genera los riesgos para la estrategia de pruebas' },
+  { key: 'sections', label: 'Secciones generales', description: 'Fuera de alcance, estrategia, limitaciones y supuestos' },
+  { key: 'publish', label: 'Publicar en Azure', description: 'Actualiza el plan (descripción, riesgos y parámetros)' },
+  { key: 'verify', label: 'Verificar', description: 'Relee el plan en Azure y confirma lo publicado' },
+];
+
+export interface AgentScenarioStep {
+  numero_paso: number;
+  accion: string;
+}
+
+export type AgentScenarioDecision = 'pending' | 'approved' | 'rejected';
+
+export interface AgentScenario {
+  id: string;
+  title: string;
+  preconditions: string;
+  steps: AgentScenarioStep[];
+  expectedResults: string;
+  coveredCriteria: string[];
+  decision: AgentScenarioDecision;
+}
+
+export interface AgentHu {
+  id: string;
+  title: string;
+  sprint: string;
+  description: string;
+  acceptanceCriteria: string;
+}
+
+export interface AgentJudgeResult {
+  score: number;
+  uncovered: string[];
+  issues: string[];
+  repaired: number;
+}
+
+export interface AgentRisk {
+  probabilidadDe: string;
+  puedeOcurrir: string;
+  loQuePodriaOcasionar: string;
+  impactLevel: number;
+  probabilityLevel: number;
+  positiveScenarios: string[];
+  alternateScenarios: string[];
+}
+
+export interface AgentPlanInfo {
+  planId: string;
+  title: string;
+  state: string;
+  areaPath: string;
+}
+
+export interface AgentSections {
+  planTitle: string;
+  repositoryLink: string;
+  teamContent: string;
+  outOfScope: string;
+  strategy: string;
+  limitations: string;
+  assumptions: string;
+}
+
+export interface AgentPublishResult {
+  /** Descripción que tenía el plan antes de publicar (para poder revertir). */
+  previousTitle: string;
+  previousDescription: string;
+  previousFields: Record<string, unknown>;
+  title: string;
+  fields: Record<string, string>;
+  rev?: number;
+}
+
+/** Estado compartido entre pasos; se guarda en agent_runs.context. */
+export interface AgentRunContext {
+  hu?: AgentHu;
+  criteria?: string;
+  codeContext?: string;
+  codeFiles?: string[];
+  scope?: string;
+  scenarios?: AgentScenario[];
+  judge?: AgentJudgeResult;
+  plan?: AgentPlanInfo;
+  risks?: AgentRisk[];
+  sections?: AgentSections;
+  publish?: AgentPublishResult;
+}
+
+export interface AgentStepState {
+  key: AgentStepKey;
+  status: AgentStepStatus;
+  attempt: number;
+  summary: string | null;
+  log: string[];
+  error: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface AgentRun {
+  id: string;
+  huId: string;
+  azurePlanId: string;
+  mode: AgentMode;
+  status: AgentRunStatus;
+  currentStep: AgentStepKey | null;
+  huTitle: string | null;
+  judgeScore: number | null;
+  context: AgentRunContext;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+  steps: AgentStepState[];
+}
+
+/** Parámetros del agente (tabla agent_settings). Nada fijo en el código. */
+export interface AgentSettings {
+  /** Campos que se escriben en el plan: referenceName de Azure -> valor. */
+  fieldValues: Record<string, string>;
+  /** Etiquetas legibles de esos campos (solo pantalla). */
+  fieldLabels: Record<string, string>;
+  /** Planes que el agente nunca modifica. */
+  protectedPlanIds: string[];
+  autoApproveThreshold: number;
+}
+
+export const EMPTY_AGENT_SETTINGS: AgentSettings = {
+  fieldValues: {},
+  fieldLabels: {},
+  protectedPlanIds: [],
+  autoApproveThreshold: 85,
+};
+
+export interface AgentStartInput {
+  huId: string;
+  azurePlanId: string;
+  mode: AgentMode;
+}
+
+export function createInitialSteps(): AgentStepState[] {
+  return AGENT_STEPS.map((step) => ({
+    key: step.key,
+    status: 'pending',
+    attempt: 0,
+    summary: null,
+    log: [],
+    error: null,
+    startedAt: null,
+    finishedAt: null,
+  }));
+}

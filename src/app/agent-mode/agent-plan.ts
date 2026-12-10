@@ -1,0 +1,246 @@
+import {
+  AgentHu,
+  AgentJudgeResult,
+  AgentRisk,
+  AgentRunContext,
+  AgentScenario,
+  AgentScenarioStep,
+  AgentSections,
+} from './agent-mode.model';
+
+/**
+ * Funciones puras del Modo agente: convertir respuestas de la IA, armar el
+ * prompt del juez y el HTML que se publica en Azure. Sin Angular ni red.
+ */
+
+export function escapeHtml(text: string | null | undefined): string {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function toText(value: unknown): string {
+  if (Array.isArray(value)) return value.map(toText).filter(Boolean).join('\n');
+  return String(value ?? '').trim();
+}
+
+function toSteps(raw: unknown): AgentScenarioStep[] {
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\r?\n/) : [];
+  return list
+    .map((item: any) => typeof item === 'string'
+      ? item.replace(/^\s*\d+[.)-]\s*/, '').trim()
+      : String(item?.accion ?? item?.action ?? item?.paso ?? item?.description ?? '').trim())
+    .filter((accion) => !!accion)
+    .map((accion, index) => ({ numero_paso: index + 1, accion }));
+}
+
+/** Caso de la IA (formato del generador actual) -> escenario del agente. */
+export function toAgentScenario(raw: any, index: number): AgentScenario {
+  const covered = Array.isArray(raw?.coveredCriteria) ? raw.coveredCriteria : [];
+  return {
+    id: `esc-${index + 1}`,
+    title: toText(raw?.title) || `Escenario ${index + 1}`,
+    preconditions: toText(raw?.preconditions),
+    steps: toSteps(raw?.steps ?? raw?.stepByStep ?? raw?.pasos),
+    expectedResults: toText(raw?.expectedResults ?? raw?.expectedResult ?? raw?.resultadoEsperado),
+    coveredCriteria: covered.map((id: unknown) => String(id).trim()).filter(Boolean),
+    decision: 'pending',
+  };
+}
+
+/** Escenarios que van al plan (los rechazados se excluyen). */
+export function approvedScenarios(scenarios: readonly AgentScenario[] | undefined): AgentScenario[] {
+  return (scenarios || []).filter((s) => s.decision !== 'rejected');
+}
+
+// ---------------------------------------------------------------------------
+// Juez de cobertura
+// ---------------------------------------------------------------------------
+
+export const JUDGE_SYSTEM_PROMPT = `Eres un QA Lead que audita matrices de prueba. Respondes solo JSON válido en español.`;
+
+export function buildJudgePrompt(hu: AgentHu, criteria: string, scenarios: readonly AgentScenario[]): string {
+  const list = scenarios.map((s, i) =>
+    `${i + 1}. ${s.title} [cubre: ${s.coveredCriteria.join(', ') || 'sin declarar'}]\n   Resultado esperado: ${s.expectedResults.slice(0, 300)}`
+  ).join('\n');
+  return `Evalúa si la matriz de escenarios cubre la historia de usuario.
+
+HU ${hu.id}: ${hu.title}
+${hu.description.slice(0, 3000)}
+
+CRITERIOS (lista normalizada):
+${criteria.slice(0, 5000)}
+
+ESCENARIOS:
+${list}
+
+Reglas:
+- Un criterio está cubierto solo si algún escenario lo valida de forma explícita (no basta con declararlo).
+- Señala escenarios duplicados, ambiguos o que no aporten.
+- score: 0 a 100 (100 = todos los criterios cubiertos, sin duplicados ni ambigüedades).
+- uncovered: IDs de criterios sin cobertura real (por ejemplo "CA-03").
+
+Devuelve exclusivamente: {"score": 0, "uncovered": ["CA-01"], "issues": ["texto breve"]}`;
+}
+
+export function parseJudgeResponse(raw: string): Omit<AgentJudgeResult, 'repaired'> {
+  const text = String(raw || '').trim();
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('El juez no devolvió JSON.');
+  const parsed = JSON.parse(text.slice(start, end + 1));
+  const score = Math.max(0, Math.min(100, Math.round(Number(parsed?.score))));
+  if (!Number.isFinite(score)) throw new Error('El juez devolvió un puntaje inválido.');
+  const uncovered = Array.isArray(parsed?.uncovered) ? parsed.uncovered.map((x: unknown) => String(x).trim()).filter(Boolean) : [];
+  const issues = Array.isArray(parsed?.issues) ? parsed.issues.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 10) : [];
+  return { score, uncovered, issues };
+}
+
+// ---------------------------------------------------------------------------
+// Riesgos
+// ---------------------------------------------------------------------------
+
+const IMPACT_LABELS: Record<number, string> = { 1: 'Ninguno', 2: 'Bajo', 3: 'Moderado', 4: 'Alto', 5: 'Crítico' };
+const PROBABILITY_LABELS: Record<number, string> = { 25: 'Poca posibilidad', 50: 'Puede ocurrir', 75: 'Gran posibilidad', 100: 'Ya ocurrió' };
+
+export function impactLabel(level: number): string {
+  return IMPACT_LABELS[level] || String(level);
+}
+
+export function probabilityLabel(level: number): string {
+  return PROBABILITY_LABELS[level] || `${level}%`;
+}
+
+/** Clasificación del riesgo (impacto x probabilidad) en el mismo lenguaje del gestor. */
+export function riskClassification(risk: AgentRisk): string {
+  const score = (Number(risk.impactLevel) || 0) * (Number(risk.probabilityLevel) || 0) / 100;
+  if (score >= 3) return 'Alto';
+  if (score >= 1.5) return 'Medio';
+  return 'Bajo';
+}
+
+export function toAgentRisk(raw: any): AgentRisk {
+  const list = (v: unknown) => Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : [];
+  const risk: AgentRisk = {
+    probabilidadDe: toText(raw?.probabilidadDe),
+    puedeOcurrir: toText(raw?.puedeOcurrir),
+    loQuePodriaOcasionar: toText(raw?.loQuePodriaOcasionar),
+    impactLevel: Number(raw?.impactLevel) || 3,
+    probabilityLevel: Number(raw?.probabilityLevel) || 50,
+    positiveScenarios: list(raw?.positiveScenarios),
+    alternateScenarios: list(raw?.alternateScenarios),
+  };
+  if (!risk.probabilidadDe) throw new Error('La IA no devolvió un riesgo válido.');
+  return risk;
+}
+
+/** Texto del riesgo como lo pide la plantilla del banco. */
+export function riskSentence(risk: AgentRisk): string {
+  return `Probabilidad de ${risk.probabilidadDe.replace(/^probabilidad de\s*/i, '')}, que puede ocurrir por ${risk.puedeOcurrir.replace(/^(puede ocurrir|que puede ocurrir)( por)?\s*/i, '')}, lo que podría ocasionar ${risk.loQuePodriaOcasionar.replace(/^lo que podr[ií]a ocasionar\s*/i, '')}`;
+}
+
+// ---------------------------------------------------------------------------
+// HTML del plan (mismo formato que "Previsualizar plan" + riesgos)
+// ---------------------------------------------------------------------------
+
+const CELL = 'border:1px solid #000;padding:6px 10px;';
+
+function paragraph(text: string, fallback: string): string {
+  const value = String(text || '').trim();
+  if (!value) return `<p>${escapeHtml(fallback)}</p>\n`;
+  return value.split(/\n{2,}/).map((block) => `<p>${escapeHtml(block).replace(/\n/g, '<br>')}</p>`).join('\n') + '\n';
+}
+
+export function buildTeamTableHtml(content: string): string {
+  const rows = String(content || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!rows.length) return '<p>No especificado</p>\n';
+  const body = rows.map((line) => {
+    const idx = line.lastIndexOf(':');
+    const role = idx > 0 ? line.slice(0, idx).trim() : line;
+    const name = idx > 0 ? line.slice(idx + 1).trim() : '';
+    return `<tr><td style="${CELL}">${escapeHtml(role)}</td><td style="${CELL}">${escapeHtml(name)}</td></tr>`;
+  }).join('');
+  return `<table style="border-collapse:collapse;width:100%;"><thead><tr><th style="${CELL}text-align:left;">Rol</th><th style="${CELL}text-align:left;">Nombre</th></tr></thead><tbody>${body}</tbody></table>\n`;
+}
+
+export function buildRisksTableHtml(risks: readonly AgentRisk[]): string {
+  if (!risks.length) return '<p>No se identificaron riesgos.</p>\n';
+  const header = ['Descripción del riesgo', 'Impacto', 'Probabilidad', 'Clasificación', 'Escenarios positivos', 'Escenarios alternos']
+    .map((h) => `<th style="${CELL}text-align:left;">${h}</th>`).join('');
+  const list = (items: string[]) => items.length ? `<ul>${items.map((i) => `<li>${escapeHtml(i)}</li>`).join('')}</ul>` : '—';
+  const body = risks.map((risk) => `<tr>`
+    + `<td style="${CELL}">${escapeHtml(riskSentence(risk))}</td>`
+    + `<td style="${CELL}">${escapeHtml(impactLabel(risk.impactLevel))}</td>`
+    + `<td style="${CELL}">${escapeHtml(probabilityLabel(risk.probabilityLevel))}</td>`
+    + `<td style="${CELL}">${escapeHtml(riskClassification(risk))}</td>`
+    + `<td style="${CELL}">${list(risk.positiveScenarios)}</td>`
+    + `<td style="${CELL}">${list(risk.alternateScenarios)}</td>`
+    + `</tr>`).join('');
+  return `<table style="border-collapse:collapse;width:100%;"><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table>\n`;
+}
+
+/**
+ * Descripción del plan para Azure (System.Description). Sin el <h1> del título:
+ * el work item ya lo muestra. data-azure-hu lo convierte el backend en mención #ID.
+ */
+export function buildPlanDescriptionHtml(context: AgentRunContext): string {
+  const hu = context.hu;
+  const sections: AgentSections = context.sections || {
+    planTitle: '', repositoryLink: '', teamContent: '', outOfScope: '', strategy: '', limitations: '', assumptions: '',
+  };
+  if (!hu) throw new Error('Falta la HU para armar el plan.');
+  const scenarios = approvedScenarios(context.scenarios);
+
+  let html = `<p><strong>Repositorio:</strong> ${escapeHtml(sections.repositoryLink || 'No especificado')}</p>\n`;
+  html += `<h2>1. ALCANCE</h2>\n`;
+  html += `<p><strong>HU <span data-azure-hu="${escapeHtml(hu.id)}">${escapeHtml(hu.id)}</span></strong></p>\n`;
+  html += paragraph(context.scope || '', 'No se generó alcance para esta HU.');
+  html += `<h2>2. Fuera de Alcance</h2>\n${paragraph(sections.outOfScope, 'No especificado')}`;
+  html += `<h2>3. Estrategia</h2>\n${paragraph(sections.strategy, 'No especificada')}`;
+  html += `<h2>4. Casos de Prueba</h2>\n`;
+  html += `<h3><span data-azure-hu="${escapeHtml(hu.id)}">ID ${escapeHtml(hu.id)}: ${escapeHtml(hu.title)}</span></h3>\n`;
+  html += scenarios.length
+    ? `<ul>\n${scenarios.map((s) => `<li>${escapeHtml(s.title)}</li>`).join('\n')}\n</ul>\n`
+    : '<p>No hay casos de prueba para esta HU.</p>\n';
+  html += `<h2>5. Limitaciones</h2>\n${paragraph(sections.limitations, 'No especificadas')}`;
+  html += `<h2>6. Supuestos</h2>\n${paragraph(sections.assumptions, 'No especificados')}`;
+  html += `<h2>7. Equipo de trabajo</h2>\n${buildTeamTableHtml(sections.teamContent)}`;
+  html += `<h2>8. Riesgos para la estrategia de pruebas</h2>\n${buildRisksTableHtml(context.risks || [])}`;
+  return html;
+}
+
+/** Texto plano (sin etiquetas ni espacios repetidos) para comparar lo publicado con lo leído. */
+export function normalizeHtmlText(html: string): string {
+  return String(html || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Resultado de la verificación: qué no quedó como se publicó. */
+export function verifyPublishedPlan(
+  expected: { title: string; scenarioTitles: string[]; fields: Record<string, string> },
+  actualFields: Record<string, unknown>,
+): string[] {
+  const problems: string[] = [];
+  if (String(actualFields['System.Title'] || '').trim() !== expected.title.trim()) {
+    problems.push('El título del plan no coincide.');
+  }
+  const description = normalizeHtmlText(String(actualFields['System.Description'] || ''));
+  const missing = expected.scenarioTitles.filter((t) => !description.includes(normalizeHtmlText(escapeHtml(t))));
+  if (missing.length) problems.push(`Faltan ${missing.length} escenario(s) en la descripción.`);
+  if (!/Riesgos para la estrategia de pruebas/i.test(description)) problems.push('No aparece la sección de riesgos.');
+  Object.entries(expected.fields).forEach(([ref, value]) => {
+    if (String(actualFields[ref] ?? '').trim() !== String(value).trim()) problems.push(`El campo ${ref} no quedó con "${value}".`);
+  });
+  return problems;
+}

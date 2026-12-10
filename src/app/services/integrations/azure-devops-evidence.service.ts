@@ -113,10 +113,21 @@ export class AzureDevOpsEvidenceService {
     }
   }
 
+  /** Lee los campos actuales de un work item (para respaldo y verificación). */
+  async getWorkItemFields(workItemId: string): Promise<Record<string, unknown>> {
+    const validationError = this.validatePlanIdFormat(workItemId);
+    if (validationError) throw validationError;
+    const headers = await this.buildAuthHeaders();
+    const workItem = await firstValueFrom(
+      this.http.get<any>(`${this.baseUrl}/work-items?workItemId=${encodeURIComponent(workItemId)}`, { headers })
+    );
+    return (workItem?.fields || {}) as Record<string, unknown>;
+  }
+
   /**
    * Actualiza los campos System.Title y System.Description de un Work Item en Azure DevOps
    */
-  async updateTestPlanFields(planId: string, title: string, description: string): Promise<any> {
+  async updateTestPlanFields(planId: string, title: string, description: string, fields?: Record<string, string>): Promise<any> {
     const validationError = this.validatePlanIdFormat(planId);
     if (validationError) {
       throw validationError;
@@ -124,7 +135,7 @@ export class AzureDevOpsEvidenceService {
 
     try {
       const headers = await this.buildAuthHeaders();
-      const payload = { title, description };
+      const payload = fields && Object.keys(fields).length ? { title, description, fields } : { title, description };
 
       const response = await firstValueFrom(
         this.http.patch<any>(

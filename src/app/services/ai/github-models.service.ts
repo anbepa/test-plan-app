@@ -258,6 +258,19 @@ export class GitHubModelsService {
         });
     }
 
+    /** Llamada de texto libre con Copilot (la usa el juez del Modo agente). */
+    public completeText(
+        messages: { role: 'user' | 'system' | 'assistant'; content: string }[],
+        options: { temperature?: number; max_tokens?: number; json?: boolean } = {}
+    ): Observable<string> {
+        return this.callChat({
+            messages,
+            temperature: options.temperature ?? 0,
+            max_tokens: options.max_tokens ?? 2000,
+            ...(options.json ? { response_format: { type: 'json_object' as const } } : {})
+        }).pipe(map(response => this.getContentFromResponse(response).trim()));
+    }
+
     // ---- API pública (igual que DeepSeekService) --------------------------
 
     public generateTestPlanSections(description: string, acceptanceCriteria: string): Observable<string> {

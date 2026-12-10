@@ -1,0 +1,528 @@
+import { Injectable } from '@angular/core';
+import { firstValueFrom, Observable } from 'rxjs';
+import { filter, last } from 'rxjs/operators';
+import { SupabaseClientService } from '../services/database/supabase-client.service';
+import { AzureDevOpsIntegrationService } from '../services/integrations/azure-devops-integration.service';
+import { AzureDevOpsEvidenceService } from '../services/integrations/azure-devops-evidence.service';
+import { CodeExplorerAgentService } from '../services/ai/code-explorer-agent.service';
+import { GitHubModelsService } from '../services/ai/github-models.service';
+import { GeminiParserService } from '../services/ai/gemini-parser.service';
+import { GeneralSectionsConfigService } from '../services/core/general-sections-config.service';
+import {
+  CRITERIA_NORMALIZATION_SYSTEM,
+  CRITERIA_NORMALIZATION_USER,
+  formatNormalizedCriteria,
+  isNormalizedCriteria,
+  parseNormalizedCriteria,
+  uncoveredCriteria,
+} from '../services/ai/criteria-normalizer';
+import { buildPlanTitle } from '../shared/utils/plan-title';
+import { compactStaticSectionText } from '../shared/utils/static-section-text';
+import {
+  AgentHu,
+  AgentRisk,
+  AgentRun,
+  AgentRunContext,
+  AgentScenario,
+  AgentSettings,
+  AgentStartInput,
+  AgentStepKey,
+  AgentStepState,
+  EMPTY_AGENT_SETTINGS,
+  createInitialSteps,
+} from './agent-mode.model';
+import { AgentFatalError, AgentGateway, AgentLogger, AgentRunner, AgentStepResult, isProtectedPlan } from './agent-runner';
+import {
+  JUDGE_SYSTEM_PROMPT,
+  approvedScenarios,
+  buildJudgePrompt,
+  buildPlanDescriptionHtml,
+  parseJudgeResponse,
+  riskSentence,
+  toAgentRisk,
+  toAgentScenario,
+  verifyPublishedPlan,
+} from './agent-plan';
+
+/** El Modo agente usa siempre Copilot (GitHub Models), sin importar el proveedor activo. */
+const COPILOT_PROVIDER = 'github-models';
+const AUTO_TECHNIQUE = 'Automática';
+const RISK_COUNT = 2;
+
+const RUN_COLUMNS = 'id, hu_id, azure_plan_id, mode, status, current_step, hu_title, judge_score, context, error, created_at, updated_at, finished_at';
+const STEP_COLUMNS = 'step_key, status, attempt, summary, log, error, started_at, finished_at';
+
+/**
+ * Conecta el orquestador (AgentRunner) con Copilot, Azure DevOps y Supabase.
+ * Reutiliza los servicios del flujo actual (importar HU, agente de código,
+ * generación, riesgos, secciones, publicación) sin modificar su comportamiento.
+ */
+@Injectable({ providedIn: 'root' })
+export class AgentModeService implements AgentGateway {
+
+  constructor(
+    private supabaseClient: SupabaseClientService,
+    private azureIntegration: AzureDevOpsIntegrationService,
+    private azureEvidence: AzureDevOpsEvidenceService,
+    private codeExplorer: CodeExplorerAgentService,
+    private copilot: GitHubModelsService,
+    private parser: GeminiParserService,
+    private generalSections: GeneralSectionsConfigService,
+  ) {}
+
+  private get db() {
+    return this.supabaseClient.supabase;
+  }
+
+  // -------------------------------------------------------------------------
+  // Corridas
+  // -------------------------------------------------------------------------
+
+  createRunner(hooks: ConstructorParameters<typeof AgentRunner>[1] = {}): AgentRunner {
+    return new AgentRunner(this, hooks);
+  }
+
+  async createRun(input: AgentStartInput): Promise<AgentRun> {
+    const huId = String(input.huId || '').trim();
+    const planId = String(input.azurePlanId || '').trim();
+    if (!/^\d+$/.test(huId)) throw new Error('El ID de la HU debe ser numérico.');
+    if (!/^\d+$/.test(planId)) throw new Error('El ID del plan de Azure debe ser numérico.');
+
+    const settings = await this.loadSettings();
+    if (isProtectedPlan(planId, settings)) {
+      throw new Error(`El plan ${planId} está protegido: el agente no lo modifica.`);
+    }
+
+    const { data, error } = await this.db
+      .from('agent_runs')
+      .insert({ hu_id: huId, azure_plan_id: planId, mode: input.mode, status: 'running', context: {} })
+      .select(RUN_COLUMNS)
+      .single();
+    if (error || !data) throw new Error(error?.message || 'No se pudo crear la corrida.');
+
+    const run = this.toRun(data, []);
+    run.steps = createInitialSteps();
+    const rows = run.steps.map((s) => ({ run_id: run.id, step_key: s.key, status: s.status }));
+    const { error: stepsError } = await this.db.from('agent_run_steps').insert(rows);
+    if (stepsError) throw new Error(stepsError.message);
+    return run;
+  }
+
+  async listRuns(limit = 30): Promise<AgentRun[]> {
+    const { data, error } = await this.db
+      .from('agent_runs')
+      .select('id, hu_id, azure_plan_id, mode, status, current_step, hu_title, judge_score, error, created_at, updated_at, finished_at')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    return (data || []).map((row: any) => this.toRun({ ...row, context: {} }, []));
+  }
+
+  async getRun(id: string): Promise<AgentRun> {
+    const [{ data, error }, { data: steps, error: stepsError }] = await Promise.all([
+      this.db.from('agent_runs').select(RUN_COLUMNS).eq('id', id).single(),
+      this.db.from('agent_run_steps').select(STEP_COLUMNS).eq('run_id', id),
+    ]);
+    if (error || !data) throw new Error(error?.message || 'Corrida no encontrada.');
+    if (stepsError) throw new Error(stepsError.message);
+    return this.toRun(data, steps || []);
+  }
+
+  async deleteRun(id: string): Promise<void> {
+    const { error } = await this.db.from('agent_runs').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  }
+
+  async saveRun(run: AgentRun): Promise<void> {
+    const { error } = await this.db.from('agent_runs').update({
+      status: run.status,
+      current_step: run.currentStep,
+      hu_title: run.huTitle,
+      judge_score: run.judgeScore,
+      context: run.context,
+      error: run.error,
+      finished_at: run.finishedAt,
+    }).eq('id', run.id);
+    if (error) throw Object.assign(new Error(`No se pudo guardar la corrida: ${error.message}`), { retryable: true });
+  }
+
+  async saveStep(run: AgentRun, step: AgentStepState): Promise<void> {
+    const { error } = await this.db.from('agent_run_steps').update({
+      status: step.status,
+      attempt: step.attempt,
+      summary: step.summary,
+      log: step.log.slice(-60),
+      error: step.error,
+      started_at: step.startedAt,
+      finished_at: step.finishedAt,
+    }).eq('run_id', run.id).eq('step_key', step.key);
+    if (error) throw Object.assign(new Error(`No se pudo guardar el paso: ${error.message}`), { retryable: true });
+  }
+
+  // -------------------------------------------------------------------------
+  // Parámetros
+  // -------------------------------------------------------------------------
+
+  async loadSettings(): Promise<AgentSettings> {
+    const { data, error } = await this.db
+      .from('agent_settings')
+      .select('field_values, field_labels, protected_plan_ids, auto_approve_threshold')
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return { ...EMPTY_AGENT_SETTINGS };
+    return {
+      fieldValues: (data.field_values || {}) as Record<string, string>,
+      fieldLabels: (data.field_labels || {}) as Record<string, string>,
+      protectedPlanIds: (data.protected_plan_ids || []) as string[],
+      autoApproveThreshold: Number(data.auto_approve_threshold) || EMPTY_AGENT_SETTINGS.autoApproveThreshold,
+    };
+  }
+
+  async saveSettings(settings: AgentSettings): Promise<void> {
+    const { data: userData } = await this.db.auth.getUser();
+    const userId = userData?.user?.id;
+    if (!userId) throw new Error('Sesión inválida. Inicia sesión nuevamente.');
+    const { error } = await this.db.from('agent_settings').upsert({
+      user_id: userId,
+      field_values: settings.fieldValues,
+      field_labels: settings.fieldLabels,
+      protected_plan_ids: settings.protectedPlanIds,
+      auto_approve_threshold: settings.autoApproveThreshold,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  /** Lee de un plan de Azure (solo lectura) los valores actuales de los campos configurados. */
+  async readFieldValuesFromPlan(planId: string, refs: string[]): Promise<Record<string, string>> {
+    const fields = await this.azureEvidence.getWorkItemFields(planId);
+    return refs.reduce<Record<string, string>>((acc, ref) => {
+      const value = fields[ref];
+      if (value !== undefined && value !== null && String(value).trim()) acc[ref] = String(value);
+      return acc;
+    }, {});
+  }
+
+  // -------------------------------------------------------------------------
+  // Pasos
+  // -------------------------------------------------------------------------
+
+  executeStep(key: AgentStepKey, run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
+    switch (key) {
+      case 'hu': return this.stepImportHu(run, log);
+      case 'criteria': return this.stepCriteria(run, log);
+      case 'code': return this.stepCode(run, log);
+      case 'scenarios': return this.stepScenarios(run, log);
+      case 'judge': return this.stepJudge(run, log);
+      case 'plan': return this.stepPlan(run, settings, log);
+      case 'risks': return this.stepRisks(run, log);
+      case 'sections': return this.stepSections(run, log);
+      case 'publish': return this.stepPublish(run, settings, log);
+      case 'verify': return this.stepVerify(run, settings, log);
+      default: throw new AgentFatalError(`Paso desconocido: ${key}`);
+    }
+  }
+
+  private async stepImportHu(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
+    log(`Importando la HU ${run.huId} desde Azure DevOps…`);
+    const story = await firstValueFrom(this.azureIntegration.importUserStory(Number(run.huId)));
+    const hu: AgentHu = {
+      id: String(story.id),
+      title: story.title || '',
+      sprint: story.sprint || '',
+      description: story.description || '',
+      acceptanceCriteria: story.acceptanceCriteria || '',
+    };
+    if (!hu.description.trim() && !hu.acceptanceCriteria.trim()) {
+      throw new AgentFatalError('La HU no tiene descripción ni criterios de aceptación.');
+    }
+    return { context: { hu }, summary: `${hu.title || 'HU ' + hu.id}${hu.sprint ? ' · ' + hu.sprint : ''}` };
+  }
+
+  private async stepCriteria(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
+    const hu = this.requireHu(run);
+    const raw = hu.acceptanceCriteria.trim();
+    if (!raw) {
+      log('La HU no tiene criterios: se usará solo la descripción.');
+      return { context: { criteria: '' }, summary: 'Sin criterios en la HU' };
+    }
+    if (isNormalizedCriteria(raw)) return { context: { criteria: raw }, summary: 'Criterios ya normalizados' };
+    log('Copilot interpreta los criterios…');
+    const text = await this.codeExplorer.complete([
+      { role: 'system', content: CRITERIA_NORMALIZATION_SYSTEM },
+      { role: 'user', content: CRITERIA_NORMALIZATION_USER(hu.description, raw) },
+    ], COPILOT_PROVIDER);
+    const criteria = formatNormalizedCriteria(parseNormalizedCriteria(text)) || raw;
+    const count = (criteria.match(/\bCA-\d+/g) || []).length;
+    return { context: { criteria }, summary: count ? `${count} criterios` : 'Criterios originales' };
+  }
+
+  private async stepCode(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
+    const hu = this.requireHu(run);
+    const events = this.codeExplorer.explore({
+      target: null,
+      workItemId: Number(hu.id),
+      mode: 'criteria-code',
+      description: hu.description,
+      acceptanceCriteria: run.context.criteria || hu.acceptanceCriteria,
+      userRequest: '',
+      providerId: COPILOT_PROVIDER,
+    });
+    let context = '';
+    let files: string[] = [];
+    await new Promise<void>((resolve, reject) => {
+      events.subscribe({
+        next: (event) => {
+          log(event.message);
+          if (event.type === 'done' && event.context) {
+            context = event.context;
+            files = event.filesReviewed || [];
+          }
+        },
+        error: reject,
+        complete: () => resolve(),
+      });
+    });
+    if (!context.trim()) throw new Error('El agente de código no devolvió contexto.');
+    return { context: { codeContext: context, codeFiles: files }, summary: `${files.length} archivo(s) revisados` };
+  }
+
+  private async stepScenarios(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
+    const hu = this.requireHu(run);
+    const criteria = run.context.criteria || hu.acceptanceCriteria;
+    const codeContext = run.context.codeContext || '';
+    log(codeContext ? 'Generando escenarios con criterios + código…' : 'Generando escenarios con criterios…');
+    const result = await this.generateCases(hu, criteria, codeContext, '', log);
+    const scenarios = (result?.testCases || []).map((tc: any, i: number) => toAgentScenario(tc, i));
+    if (!scenarios.length) throw Object.assign(new Error('Copilot no devolvió escenarios.'), { retryable: true });
+    return {
+      context: { scenarios, scope: String(result?.scope || '').trim() },
+      summary: `${scenarios.length} escenario(s)`,
+    };
+  }
+
+  private async stepJudge(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
+    const hu = this.requireHu(run);
+    const criteria = run.context.criteria || hu.acceptanceCriteria;
+    const codeContext = run.context.codeContext || '';
+    let scenarios = run.context.scenarios || [];
+    let repaired = 0;
+
+    // 1) Revisión determinista: criterios que ningún escenario declara cubrir.
+    const gap = uncoveredCriteria(criteria, scenarios, codeContext);
+    if (gap.length) {
+      log(`Sin cobertura declarada: ${gap.join(', ')}. Se generan solo los casos faltantes…`);
+      const request = `Completa la cobertura de la matriz: genera SOLO casos nuevos que cubran ${gap.join(', ')}. `
+        + `Ya existen estos casos (no los repitas): ${scenarios.map((s) => s.title).join(' | ')}.`;
+      const extra = await this.generateCases(hu, criteria, codeContext, request, log);
+      const added = (extra?.testCases || [])
+        .filter((tc: any) => (tc.coveredCriteria || []).some((id: string) => gap.includes(id)))
+        .map((tc: any, i: number) => toAgentScenario(tc, scenarios.length + i));
+      scenarios = [...scenarios, ...added];
+      repaired = added.length;
+      log(`Se agregaron ${added.length} escenario(s).`);
+    }
+
+    // 2) Revisión de Copilot: cobertura real, duplicados y ambigüedades.
+    log('Copilot evalúa la cobertura criterio por criterio…');
+    const raw = await firstValueFrom(this.copilot.completeText([
+      { role: 'system', content: JUDGE_SYSTEM_PROMPT },
+      { role: 'user', content: buildJudgePrompt(hu, criteria, scenarios) },
+    ], { temperature: 0, max_tokens: 1500, json: true }));
+    const verdict = parseJudgeResponse(raw);
+    const stillMissing = uncoveredCriteria(criteria, scenarios, codeContext);
+    const uncovered = Array.from(new Set([...verdict.uncovered, ...stillMissing]));
+    verdict.issues.forEach((issue) => log(`• ${issue}`));
+    return {
+      context: { scenarios, judge: { score: verdict.score, uncovered, issues: verdict.issues, repaired } },
+      summary: `${verdict.score}/100${uncovered.length ? ` · sin cubrir: ${uncovered.join(', ')}` : ' · cobertura completa'}`,
+    };
+  }
+
+  private async stepPlan(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
+    this.assertNotProtected(run.azurePlanId, settings);
+    log(`Validando el plan ${run.azurePlanId} en Azure DevOps…`);
+    const info = await this.azureEvidence.validateTestPlan(run.azurePlanId);
+    return {
+      context: { plan: { planId: info.planId, title: info.planTitle, state: info.planState, areaPath: info.areaPath } },
+      summary: `${info.planTitle} (${info.planState})`,
+    };
+  }
+
+  private async stepRisks(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
+    const hu = this.requireHu(run);
+    const scenarios = approvedScenarios(run.context.scenarios).map((s) => s.title);
+    const summary = this.huSummary(hu, run.context.criteria);
+    const risks: AgentRisk[] = [];
+    for (let i = 0; i < RISK_COUNT; i++) {
+      log(`Copilot genera el riesgo ${i + 1} de ${RISK_COUNT}…`);
+      const raw = await firstValueFrom(this.copilot.generateRiskStrategy(summary, scenarios, 1, risks.map(riskSentence)));
+      const risk = toAgentRisk(raw);
+      const duplicated = risks.some((r) => r.probabilidadDe.toLowerCase() === risk.probabilidadDe.toLowerCase());
+      if (duplicated) {
+        log('No hay otro riesgo sustentado distinto: se deja uno.');
+        break;
+      }
+      risks.push(risk);
+    }
+    return { context: { risks }, summary: `${risks.length} riesgo(s)` };
+  }
+
+  private async stepSections(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
+    const hu = this.requireHu(run);
+    const config = await this.generalSections.ready();
+    const summary = this.huSummary(hu, run.context.criteria, approvedScenarios(run.context.scenarios).map((s) => s.title));
+    const names: [keyof Pick<NonNullable<AgentRunContext['sections']>, 'outOfScope' | 'strategy' | 'limitations' | 'assumptions'>, string][] = [
+      ['outOfScope', 'Fuera del Alcance'],
+      ['strategy', 'Estrategia'],
+      ['limitations', 'Limitaciones'],
+      ['assumptions', 'Supuestos'],
+    ];
+    const generated: Record<string, string> = {};
+    for (const [key, name] of names) {
+      log(`Copilot redacta "${name}"…`);
+      const text = await firstValueFrom(this.copilot.generateEnhancedStaticSectionContent(name, '', summary, 1));
+      generated[key] = compactStaticSectionText(text, 1);
+    }
+    const sections = {
+      planTitle: buildPlanTitle(config.planTitleTemplate, hu.id, hu.sprint),
+      repositoryLink: config.repositoryLink,
+      teamContent: config.teamContent,
+      outOfScope: generated['outOfScope'],
+      strategy: generated['strategy'],
+      limitations: generated['limitations'],
+      assumptions: generated['assumptions'],
+    };
+    return { context: { sections }, summary: sections.planTitle };
+  }
+
+  private async stepPublish(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
+    this.assertNotProtected(run.azurePlanId, settings);
+    const sections = run.context.sections;
+    if (!sections) throw new AgentFatalError('Faltan las secciones generales.');
+
+    // Respaldo de lo que había, para poder revertir a mano si hace falta.
+    const backupRefs = ['System.Title', 'System.Description', ...Object.keys(settings.fieldValues)];
+    const current = await this.azureEvidence.getWorkItemFields(run.azurePlanId);
+    const previousFields = backupRefs.reduce<Record<string, unknown>>((acc, ref) => ({ ...acc, [ref]: current[ref] ?? null }), {});
+    log('Respaldo de la descripción y campos actuales guardado.');
+
+    const html = buildPlanDescriptionHtml(run.context);
+    const fields = { ...settings.fieldValues };
+    log(`Publicando descripción (${Math.round(html.length / 1024)} KB), riesgos y ${Object.keys(fields).length} campo(s)…`);
+    const response = await this.azureEvidence.updateTestPlanFields(run.azurePlanId, sections.planTitle, html, fields);
+    return {
+      context: {
+        publish: {
+          previousTitle: String(current['System.Title'] || ''),
+          previousDescription: String(current['System.Description'] || ''),
+          previousFields,
+          title: sections.planTitle,
+          fields,
+          rev: response?.rev,
+        },
+      },
+      summary: `Plan ${run.azurePlanId} actualizado${response?.rev ? ` (rev ${response.rev})` : ''}`,
+    };
+  }
+
+  private async stepVerify(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
+    const publish = run.context.publish;
+    if (!publish) throw new AgentFatalError('No hay publicación que verificar.');
+    log('Releyendo el plan en Azure…');
+    const fields = await this.azureEvidence.getWorkItemFields(run.azurePlanId);
+    const problems = verifyPublishedPlan({
+      title: publish.title,
+      scenarioTitles: approvedScenarios(run.context.scenarios).map((s) => s.title),
+      fields: publish.fields,
+    }, fields);
+    if (problems.length) {
+      problems.forEach((p) => log(`✗ ${p}`));
+      throw new AgentFatalError(`La verificación encontró ${problems.length} diferencia(s).`);
+    }
+    return { summary: 'Todo lo publicado quedó en Azure' };
+  }
+
+  // -------------------------------------------------------------------------
+  // Utilidades
+  // -------------------------------------------------------------------------
+
+  private async generateCases(hu: AgentHu, criteria: string, codeContext: string, request: string, log: AgentLogger): Promise<any> {
+    const stream: Observable<any> = this.copilot.generateTestCasesSmartStream(
+      hu.description, criteria, AUTO_TECHNIQUE, request, codeContext, codeContext ? 'criteria-code' : 'criteria');
+    let lastReport = 0;
+    const event = await firstValueFrom(stream.pipe(
+      filter((e: any) => {
+        const size = (e?.content || '').length;
+        if (size - lastReport > 4000) {
+          lastReport = size;
+          log(`Recibiendo respuesta… ${Math.round(size / 1024)} KB`);
+        }
+        return !!e?.done;
+      }),
+      last(),
+    ));
+    const parsed = this.parser.cleanAndParseJSON(event?.content || '');
+    if (!parsed || !Array.isArray(parsed.testCases)) {
+      throw Object.assign(new Error('La respuesta de Copilot llegó incompleta o con formato inválido.'), { retryable: true });
+    }
+    return parsed;
+  }
+
+  private huSummary(hu: AgentHu, criteria?: string, scenarios: string[] = []): string {
+    return [
+      `HU ${hu.id}: ${hu.title}`,
+      hu.description.replace(/\s+/g, ' ').slice(0, 2500),
+      `Criterios:\n${(criteria || hu.acceptanceCriteria).slice(0, 3000)}`,
+      scenarios.length ? `Escenarios:\n${scenarios.map((s) => `- ${s}`).join('\n')}` : '',
+    ].filter(Boolean).join('\n\n');
+  }
+
+  private requireHu(run: AgentRun): AgentHu {
+    if (!run.context.hu) throw new AgentFatalError('Falta la HU: vuelve a ejecutar desde "Importar HU".');
+    return run.context.hu;
+  }
+
+  private assertNotProtected(planId: string, settings: AgentSettings): void {
+    if (isProtectedPlan(planId, settings)) {
+      throw new AgentFatalError(`El plan ${planId} está protegido: el agente no lo modifica.`);
+    }
+  }
+
+  private toRun(row: any, steps: any[]): AgentRun {
+    const byKey = new Map(steps.map((s: any) => [s.step_key, s]));
+    return {
+      id: row.id,
+      huId: row.hu_id,
+      azurePlanId: row.azure_plan_id,
+      mode: row.mode,
+      status: row.status,
+      currentStep: row.current_step,
+      huTitle: row.hu_title,
+      judgeScore: row.judge_score,
+      context: (row.context || {}) as AgentRunContext,
+      error: row.error,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      finishedAt: row.finished_at,
+      steps: createInitialSteps().map((base) => {
+        const s = byKey.get(base.key);
+        return s ? {
+          key: base.key,
+          status: s.status,
+          attempt: s.attempt || 0,
+          summary: s.summary,
+          log: s.log || [],
+          error: s.error,
+          startedAt: s.started_at,
+          finishedAt: s.finished_at,
+        } : base;
+      }),
+    };
+  }
+
+  /** Escenarios editados por el usuario durante la aprobación. */
+  async updateScenarios(run: AgentRun, scenarios: AgentScenario[]): Promise<void> {
+    run.context = { ...run.context, scenarios };
+    await this.saveRun(run);
+  }
+}
