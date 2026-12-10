@@ -117,10 +117,10 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
               </section>
             }
 
-            @if (s.key === 'approval' && run().status === 'waiting_approval') {
-              <!-- Revisión y aprobación (la pone la pantalla del agente): solo aquí, no debajo del tablero. -->
+            @if (s.key === 'approval') {
+              <!-- Tabla de escenarios (la pone la pantalla del agente): editable si espera aprobación, solo lectura después. -->
               <ng-content />
-            } @else if ((s.key === 'scenarios' || s.key === 'judge' || s.key === 'approval') && ctx().scenarios?.length) {
+            } @else if ((s.key === 'scenarios' || s.key === 'judge') && ctx().scenarios?.length) {
               <section class="sec"><h3>Escenarios ({{ ctx().scenarios?.length }})</h3>
                 @for (sc of ctx().scenarios; track sc.id) {
                   <details class="scn">

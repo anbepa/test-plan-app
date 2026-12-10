@@ -157,6 +157,11 @@
             <p class="muted small">Los escenarios sin decisión se aprueban al continuar.</p>
             <button type="button" class="btn btn-primary" (click)="approveAndContinue()" [disabled]="executing() || approvedCount() === 0">Aprobar y continuar</button>
           </section>
+        } @else if (scenarios().length) {
+          <section class="approval" aria-label="Escenarios del plan">
+            <h3>Escenarios ({{ approvedCount() }} de {{ scenarios().length }} publicados)</h3>
+            <app-agent-approval-table [scenarios]="scenarios()" [readonly]="true" />
+          </section>
         }
       </app-agent-step-dialog>
     </section>

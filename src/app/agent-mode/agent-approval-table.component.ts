@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AgentScenario } from './agent-mode.model';
 
@@ -15,6 +15,7 @@ import { AgentScenario } from './agent-mode.model';
   imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (!readonly()) {
     <div class="bar">
       <div class="bar-left">
         <button type="button" class="btn" (click)="approveAll()">Aprobar pendientes</button>
@@ -22,6 +23,7 @@ import { AgentScenario } from './agent-mode.model';
       </div>
       <button type="button" class="btn btn-add" (click)="add()">+ Agregar caso</button>
     </div>
+    }
 
     <div class="scroll" role="region" aria-label="Escenarios a aprobar" tabindex="0">
       <table>
@@ -33,12 +35,12 @@ import { AgentScenario } from './agent-mode.model';
         </thead>
         <tbody>
           @for (sc of scenarios(); track sc.id; let i = $index) {
-            <tr [class.is-rejected]="sc.decision === 'rejected'" [class.is-approved]="sc.decision === 'approved'" [class.is-editing]="editing() === sc.id">
+            <tr [attr.id]="'scn-' + sc.id" [class.is-rejected]="sc.decision === 'rejected'" [class.is-approved]="sc.decision === 'approved'" [class.is-editing]="editing() === sc.id">
               <td class="c-id" data-label="ID Caso">
                 <span class="cid">CP{{ i + 1 }}</span>
                 <span [class]="'pill pill-' + sc.decision">{{ label(sc) }}</span>
               </td>
-              @if (editing() === sc.id) {
+              @if (editing() === sc.id && !readonly()) {
                 <td data-label="Escenario"><textarea rows="3" [(ngModel)]="sc.title" aria-label="Título del escenario" (ngModelChange)="changed.emit()"></textarea></td>
                 <td data-label="Precondiciones"><textarea rows="3" [(ngModel)]="sc.preconditions" aria-label="Precondiciones" (ngModelChange)="changed.emit()"></textarea></td>
                 <td data-label="Paso a paso"><textarea rows="6" [ngModel]="stepsText(sc)" (ngModelChange)="setSteps(sc, $event)" aria-label="Pasos, uno por línea" placeholder="Un paso por línea"></textarea></td>
@@ -54,7 +56,9 @@ import { AgentScenario } from './agent-mode.model';
                 <td data-label="Paso a paso"><ol>@for (st of sc.steps; track $index) { <li>{{ st.accion }}</li> }</ol></td>
                 <td data-label="Resultado esperado" class="exp">{{ sc.expectedResults }}</td>
                 <td class="c-act" data-label="Acciones">
-                  @if (confirmDelete() === sc.id) {
+                  @if (readonly()) {
+                    <span class="ro">—</span>
+                  } @else if (confirmDelete() === sc.id) {
                     <span class="confirm">¿Eliminar?</span>
                     <button type="button" class="ic ic-no" (click)="remove(sc)" title="Sí, eliminar" aria-label="Confirmar eliminación">✓</button>
                     <button type="button" class="ic" (click)="confirmDelete.set(null)" title="Cancelar" aria-label="Cancelar eliminación">✕</button>
@@ -82,17 +86,18 @@ import { AgentScenario } from './agent-mode.model';
     .btn:hover { background: #eff6ff; }
     .scroll { max-height: 52vh; overflow: auto; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
     .scroll:focus-visible, .btn:focus-visible, .ic:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
-    table { width: 100%; border-collapse: collapse; font-size: .82rem; line-height: 1.4; }
-    th { position: sticky; top: 0; z-index: 1; background: #f1f5f9; text-align: left; padding: 8px 10px; font-weight: 700; color: #334155; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
-    td { padding: 8px 10px; vertical-align: top; border-bottom: 1px solid #e2e8f0; overflow-wrap: anywhere; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .82rem; line-height: 1.4; }
+    th { overflow-wrap: normal; position: sticky; top: 0; z-index: 1; background: #f1f5f9; text-align: left; padding: 8px 8px; font-weight: 700; color: #334155; border-bottom: 1px solid #e2e8f0; white-space: normal; }
+    td { padding: 8px 8px; vertical-align: top; border-bottom: 1px solid #e2e8f0; overflow-wrap: break-word; }
     tr:last-child td { border-bottom: 0; }
-    .c-id { width: 84px; } .c-act { width: 128px; white-space: nowrap; text-align: right; }
-    .c-title { min-width: 150px; } .c-pre { min-width: 140px; } .c-steps { min-width: 190px; } .c-exp { min-width: 190px; }
+    .c-id { width: 88px; } .c-act { width: 88px; text-align: right; }
+    .c-title { width: 17%; } .c-pre { width: 17%; } .c-steps { width: 26%; } .c-exp { width: 23%; }
+    .c-act .ic { margin: 0 0 4px 4px; width: 32px; height: 32px; }
     ol { margin: 0; padding-left: 18px; } .exp { white-space: pre-line; }
     .cid { display: block; font-weight: 700; margin-bottom: 4px; }
-    .pill { display: inline-block; font-size: .68rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #e2e8f0; color: #475569; }
+    .pill { display: inline-block; white-space: nowrap; font-size: .68rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #e2e8f0; color: #475569; }
     .pill-approved { background: #dcfce7; color: #166534; } .pill-rejected { background: #fee2e2; color: #991b1b; }
-    tr.is-rejected td:not(.c-act):not(.c-id) { opacity: .55; text-decoration: line-through; }
+    tr.is-rejected td:not(.c-act):not(.c-id) { opacity: .5; }
     tr.is-editing { background: #f8fafc; }
     .tag-warn { display: inline-block; margin-left: 6px; font-size: .68rem; padding: 1px 6px; border-radius: 6px; background: #fef3c7; color: #92400e; }
     textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: .82rem; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; resize: vertical; min-height: 60px; }
@@ -100,6 +105,7 @@ import { AgentScenario } from './agent-mode.model';
     .ic:hover { background: #f1f5f9; }
     .ic-ok.on { background: #16a34a; border-color: #16a34a; color: #fff; } .ic-no.on { background: #dc2626; border-color: #dc2626; color: #fff; }
     .confirm { font-size: .75rem; font-weight: 600; color: #991b1b; margin-right: 4px; }
+    .ro { font-size: .75rem; color: #64748b; }
     .empty td { text-align: center; color: #64748b; padding: 18px; }
     @media (max-width: 720px) {
       .scroll { max-height: 58vh; border: 0; background: transparent; }
@@ -116,16 +122,19 @@ import { AgentScenario } from './agent-mode.model';
 })
 export class AgentApprovalTableComponent {
   readonly scenarios = input.required<AgentScenario[]>();
+  /** Solo lectura (corrida ya aprobada o completada): sin botones de edición. */
+  readonly readonly = input(false);
   /** Se emite con la lista nueva al agregar o eliminar. */
   readonly scenariosChange = output<AgentScenario[]>();
   /** Se emite tras cualquier cambio in situ (decisión, edición). */
   readonly changed = output<void>();
 
+  private readonly host = inject(ElementRef<HTMLElement>);
   readonly editing = signal<string | null>(null);
   readonly confirmDelete = signal<string | null>(null);
 
   label(sc: AgentScenario): string {
-    return sc.decision === 'approved' ? 'Aprobado' : sc.decision === 'rejected' ? 'Rechazado' : 'Pendiente';
+    return sc.decision === 'approved' || (this.readonly() && sc.decision === 'pending') ? 'Aprobado' : sc.decision === 'rejected' ? 'Rechazado' : 'Pendiente';
   }
 
   stepsText(sc: AgentScenario): string {
@@ -164,6 +173,7 @@ export class AgentApprovalTableComponent {
     };
     this.scenariosChange.emit([...this.scenarios(), sc]);
     this.editing.set(sc.id);
+    setTimeout(() => this.host.nativeElement.querySelector(`#scn-${sc.id}`)?.scrollIntoView({ block: 'nearest' }), 50);
   }
 
   remove(sc: AgentScenario): void {
