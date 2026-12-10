@@ -2585,6 +2585,19 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
           nonEmpty.forEach((s, i) => { s.dbId = planSteps[i]?.id; });
         }
 
+        // Verificar contra la BD que lo seleccionado quedó aplicado (RLS puede
+        // rechazar en silencio una actualización o un borrado).
+        const remaining = buildSyncPreview(this.execution, planCases).changes;
+        for (const change of selected) {
+          const stillPending = remaining.some(r =>
+            r.kind === change.kind &&
+            (change.kind === 'delete' ? r.planCaseId === change.planCaseId : r.execTestCaseId === change.execTestCaseId));
+          if (stillPending && !failures.includes(change.title)) {
+            failures.push(change.title);
+            applied = Math.max(0, applied - 1);
+          }
+        }
+
         // Limpiar marcas de eliminados que ya no existen en la HU
         const existingIds = new Set(planCases.map((p: any) => p.id));
         const existingTitles = new Set(planCases.map((p: any) => String(p.title || '').trim().toLowerCase()));
