@@ -81,10 +81,17 @@
               </button>
             </div>
           </div>
-          <button type="button" class="btn-add-testcase-top" (click)="addTestCase($event)" title="Agregar un escenario en blanco">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            Agregar escenario
-          </button>
+          <div class="tab-actions-right">
+            <button type="button" class="btn-add-testcase-top btn-sync-plan" (click)="openPlanSync()"
+              title="Llevar al plan de pruebas los escenarios agregados, editados o eliminados en esta ejecución">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              Sincronizar con plan
+            </button>
+            <button type="button" class="btn-add-testcase-top" (click)="addTestCase($event)" title="Agregar un escenario en blanco">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Agregar escenario
+            </button>
+          </div>
         </div>
       </div>
 
@@ -161,6 +168,16 @@
                       </svg>
                     </span>
                     <span class="act-menu-text">Editar título</span>
+                  </button>
+
+                  <button class="act-menu-item" type="button" role="menuitem"
+                          (click)="openScenarioDetails(tc, $event); closeActionsMenu()">
+                    <span class="act-menu-icon act-edit-title">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/>
+                      </svg>
+                    </span>
+                    <span class="act-menu-text">Editar datos y resultado esperado</span>
                   </button>
 
                   <div class="act-menu-divider"></div>
@@ -538,6 +555,117 @@
     type="danger" confirmText="Eliminar"
     cancelText="Cancelar" (confirm)="confirmDeleteTestCase()" (cancel)="showDeleteTestCaseModal = false">
   </app-confirmation-modal>
+
+  <!-- Modal: detalle del escenario (título, precondiciones / datos, resultado esperado) -->
+  <div *ngIf="showScenarioDetailsModal" class="modal-backdrop" (click)="closeScenarioDetails()">
+    <div class="modal-box scenario-details-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="scenario-details-title">
+      <div class="modal-top">
+        <span class="modal-title-strong" id="scenario-details-title">Editar escenario</span>
+        <button class="modal-close" type="button" (click)="closeScenarioDetails()" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="sd-body">
+        <label class="sd-label" for="sd-title">Título</label>
+        <input id="sd-title" class="sd-input" type="text" [(ngModel)]="scenarioDetailsDraft.title" />
+        <label class="sd-label" for="sd-pre">Precondiciones / datos de prueba</label>
+        <textarea id="sd-pre" class="sd-textarea" rows="5" [(ngModel)]="scenarioDetailsDraft.preconditions"></textarea>
+        <label class="sd-label" for="sd-exp">Resultado esperado</label>
+        <textarea id="sd-exp" class="sd-textarea" rows="5" [(ngModel)]="scenarioDetailsDraft.expectedResults"></textarea>
+        <p class="sd-hint">Los cambios quedan en esta ejecución. Usa «Sincronizar con plan» para llevarlos al plan de pruebas.</p>
+      </div>
+      <div class="sync-footer">
+        <button type="button" class="btn-tb-sec" (click)="closeScenarioDetails()">Cancelar</button>
+        <button type="button" class="btn-save btn-primary-solid" (click)="saveScenarioDetails()">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: sincronizar ejecución → plan de pruebas -->
+  <div *ngIf="showPlanSyncModal" class="modal-backdrop" (click)="closePlanSync()">
+    <div class="modal-box plan-sync-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="plan-sync-title">
+      <div class="modal-top">
+        <span class="modal-title-strong" id="plan-sync-title">Sincronizar escenarios con el plan de pruebas</span>
+        <button class="modal-close" type="button" (click)="closePlanSync()" [disabled]="isApplyingPlanSync" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="sync-body">
+        <div *ngIf="isLoadingPlanSync" class="sync-state">Comparando la ejecución con la HU del plan…</div>
+        <div *ngIf="!isLoadingPlanSync && planSyncError" class="sync-state sync-error">{{ planSyncError }}</div>
+
+        <ng-container *ngIf="!isLoadingPlanSync && !planSyncError && planSyncPreview">
+          <p class="sync-intro">
+            Estos cambios hechos en la ejecución se aplicarán a la HU <strong>{{ execution?.huTitle }}</strong> del plan.
+            Los casos del plan que no forman parte de esta ejecución no se modifican.
+          </p>
+
+          <div class="sync-summary">
+            <span class="sync-chip sync-chip-update">{{ planSyncCount('update') }} editados</span>
+            <span class="sync-chip sync-chip-create">{{ planSyncCount('create') }} nuevos</span>
+            <span class="sync-chip sync-chip-delete">{{ planSyncCount('delete') }} eliminados</span>
+            <span class="sync-chip">{{ planSyncPreview.unchangedCount }} sin cambios</span>
+            <span class="sync-chip" *ngIf="planSyncPreview.notInExecutionCount > 0">{{ planSyncPreview.notInExecutionCount }} fuera de esta ejecución</span>
+          </div>
+
+          <div *ngIf="planSyncPreview.changes.length === 0" class="sync-state">
+            El plan de pruebas ya está al día con esta ejecución. No hay nada que sincronizar.
+          </div>
+
+          <ng-container *ngIf="planSyncPreview.changes.length > 0">
+            <div class="sync-select-all">
+              <button type="button" class="sync-link" (click)="setAllSyncChanges(true)">Seleccionar todo</button>
+              <button type="button" class="sync-link" (click)="setAllSyncChanges(false)">Quitar selección</button>
+            </div>
+
+            <div class="sync-list">
+              <div *ngFor="let change of planSyncPreview.changes" class="sync-item" [ngClass]="'sync-item-' + change.kind">
+                <div class="sync-item-head">
+                  <input type="checkbox" class="tc-checkbox" [(ngModel)]="change.selected" [attr.aria-label]="'Sincronizar ' + change.title" />
+                  <span class="sync-kind" [ngClass]="'sync-kind-' + change.kind">
+                    {{ change.kind === 'create' ? 'Nuevo' : change.kind === 'update' ? 'Editado' : 'Eliminar' }}
+                  </span>
+                  <div class="sync-item-title">
+                    <span>{{ change.title }}</span>
+                    <small *ngIf="change.previousTitle">Antes: {{ change.previousTitle }}</small>
+                    <small *ngIf="change.kind === 'update'">Cambia: {{ syncFieldLabels(change) }}</small>
+                    <small *ngIf="change.kind === 'delete'">Se eliminará del plan con sus {{ change.stepsCount }} paso(s)</small>
+                    <small *ngIf="change.kind === 'create'">Se agregará al final de la HU con {{ change.stepsCount }} paso(s)</small>
+                  </div>
+                  <button *ngIf="change.fields.length > 0" type="button" class="sync-link" (click)="toggleSyncChangeDetail(change)">
+                    {{ expandedSyncChangeKey === syncChangeKey(change) ? 'Ocultar' : 'Ver detalle' }}
+                  </button>
+                </div>
+                <div *ngFor="let w of change.warnings" class="sync-warning">⚠ {{ w }}</div>
+                <div *ngIf="expandedSyncChangeKey === syncChangeKey(change)" class="sync-diff">
+                  <div *ngFor="let f of change.fields" class="sync-diff-field">
+                    <div class="sync-diff-label">{{ f.label }}</div>
+                    <div class="sync-diff-cols">
+                      <div class="sync-diff-before" *ngIf="change.kind === 'update'">
+                        <span class="sync-diff-tag">Plan actual</span>
+                        <pre>{{ f.before || '—' }}</pre>
+                      </div>
+                      <div class="sync-diff-after">
+                        <span class="sync-diff-tag">{{ change.kind === 'update' ? 'Desde la ejecución' : 'Nuevo' }}</span>
+                        <pre>{{ f.after || '—' }}</pre>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ng-container>
+        </ng-container>
+      </div>
+
+      <div class="sync-footer">
+        <button type="button" class="btn-tb-sec" (click)="closePlanSync()" [disabled]="isApplyingPlanSync">Cancelar</button>
+        <button type="button" class="btn-save btn-primary-solid"
+          *ngIf="planSyncPreview && planSyncPreview.changes.length > 0"
+          [disabled]="isApplyingPlanSync || planSyncSelectedCount === 0"
+          (click)="applyPlanSync()">
+          {{ isApplyingPlanSync ? 'Sincronizando…' : 'Actualizar plan (' + planSyncSelectedCount + ')' }}
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Serenity History Modal -->
   <div *ngIf="showSerenityHistory" class="modal-backdrop" (click)="closeSerenityHistory()">

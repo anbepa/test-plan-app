@@ -1006,6 +1006,37 @@ export class DatabaseService {
   }
 
   /**
+   * Elimina casos de prueba de una HU (primero sus pasos). Solo borra casos que
+   * pertenezcan a la HU indicada, para no tocar otras HUs por error.
+   */
+  async deleteTestCasesFromUserStory(userStoryId: string, testCaseIds: string[]): Promise<void> {
+    if (!userStoryId || !testCaseIds?.length) return;
+    this.invalidateTestPlanCache();
+
+    const { data: owned, error: ownedError } = await this.supabase
+      .from('test_cases')
+      .select('id')
+      .eq('user_story_id', userStoryId)
+      .in('id', testCaseIds);
+    if (ownedError) throw ownedError;
+
+    const ids = (owned || []).map((row: any) => row.id);
+    if (ids.length === 0) return;
+
+    const { error: stepsError } = await this.supabase
+      .from('test_case_steps')
+      .delete()
+      .in('test_case_id', ids);
+    if (stepsError) throw stepsError;
+
+    const { error: casesError } = await this.supabase
+      .from('test_cases')
+      .delete()
+      .in('id', ids);
+    if (casesError) throw casesError;
+  }
+
+  /**
    * Guarda o actualiza un único caso de prueba y sus pasos sin afectar al resto.
    */
   /**

@@ -18,6 +18,7 @@ import type { SerenityReportRecord } from '../../../services/export/serenity-rep
 import { AzureDevOpsEvidenceService } from '../../../services/integrations/azure-devops-evidence.service';
 import { HuSyncService } from '../../../services/core/hu-sync.service';
 import { Subscription, firstValueFrom } from 'rxjs';
+import { buildSyncPreview, matchExecutionToPlan, SyncChange, SyncPreview } from '../../../services/core/execution-plan-sync';
 
 @Component({
   selector: 'app-plan-execution',
@@ -245,6 +246,19 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   draggedTestCaseIndex: number | null = null;
   editingTestCaseId: string | null = null;
   editingStepId: string | null = null;
+
+  // ── Sincronización Ejecución → Plan (HU) ──
+  showPlanSyncModal = false;
+  isLoadingPlanSync = false;
+  isApplyingPlanSync = false;
+  planSyncPreview: SyncPreview | null = null;
+  planSyncError = '';
+  expandedSyncChangeKey: string | null = null;
+
+  // ── Edición de detalle del escenario (título, precondiciones/datos, resultado esperado) ──
+  showScenarioDetailsModal = false;
+  scenarioDetailsTarget: TestCaseExecution | null = null;
+  scenarioDetailsDraft = { title: '', preconditions: '', expectedResults: '' };
 
   constructor(
     private router: Router,
@@ -2385,5 +2399,243 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     await this.autoSaveExecutionState();
     await this.updateStats();
     this.toastService.success('Escenario agregado');
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  // Detalle del escenario (título, precondiciones / datos, resultado esperado)
+  // ════════════════════════════════════════════════════════════════════
+
+  openScenarioDetails(tc: TestCaseExecution, event?: MouseEvent): void {
+    if (event) event.stopPropagation();
+    this.scenarioDetailsTarget = tc;
+    this.scenarioDetailsDraft = {
+      title: tc.title || '',
+      preconditions: tc.preconditions || '',
+      expectedResults: tc.expectedResults || ''
+    };
+    this.showScenarioDetailsModal = true;
+  }
+
+  closeScenarioDetails(): void {
+    this.showScenarioDetailsModal = false;
+    this.scenarioDetailsTarget = null;
+  }
+
+  async saveScenarioDetails(): Promise<void> {
+    const tc = this.scenarioDetailsTarget;
+    if (!tc || !this.execution) return;
+    const title = this.scenarioDetailsDraft.title.trim();
+    if (!title) {
+      this.toastService.warning('El título del escenario no puede quedar vacío');
+      return;
+    }
+    tc.title = title;
+    tc.preconditions = this.scenarioDetailsDraft.preconditions;
+    tc.expectedResults = this.scenarioDetailsDraft.expectedResults;
+    this.execution.updatedAt = Date.now();
+    await this.storageService.saveExecutionNow(this.execution);
+    this.persistExecutionContext();
+    this.closeScenarioDetails();
+    this.toastService.success('Escenario actualizado');
+    this.cdr.markForCheck();
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  // Sincronización Ejecución → Plan de pruebas (HU)
+  // ════════════════════════════════════════════════════════════════════
+
+  /** UUID de la HU en la tabla user_stories. */
+  private resolveHuDbUuid(): string | null {
+    const isUuid = (v?: string | null) => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+    const candidates = [this.execution?.huDbUuid, this.hu?.dbUuid, this.hu?.id, this.execution?.huId];
+    return candidates.find(c => isUuid(c)) || null;
+  }
+
+  get planSyncSelectedCount(): number {
+    return (this.planSyncPreview?.changes || []).filter(c => c.selected).length;
+  }
+
+  planSyncCount(kind: SyncChange['kind']): number {
+    return (this.planSyncPreview?.changes || []).filter(c => c.kind === kind).length;
+  }
+
+  syncFieldLabels(change: SyncChange): string {
+    return change.fields.map(f => f.label).join(', ');
+  }
+
+  syncChangeKey(change: SyncChange): string {
+    return `${change.kind}:${change.execTestCaseId || ''}:${change.planCaseId || ''}`;
+  }
+
+  toggleSyncChangeDetail(change: SyncChange): void {
+    const key = this.syncChangeKey(change);
+    this.expandedSyncChangeKey = this.expandedSyncChangeKey === key ? null : key;
+  }
+
+  setAllSyncChanges(selected: boolean): void {
+    (this.planSyncPreview?.changes || []).forEach(c => c.selected = selected);
+  }
+
+  async openPlanSync(): Promise<void> {
+    if (!this.execution) return;
+    this.showPlanSyncModal = true;
+    this.planSyncPreview = null;
+    this.planSyncError = '';
+    this.expandedSyncChangeKey = null;
+    this.isLoadingPlanSync = true;
+    this.cdr.markForCheck();
+
+    try {
+      const huUuid = this.resolveHuDbUuid();
+      if (!huUuid) {
+        this.planSyncError = 'No se pudo identificar la HU de esta ejecución en el plan de pruebas.';
+        return;
+      }
+      const huDb = await this.databaseService.getUserStoryWithTestCases(huUuid);
+      if (!huDb) {
+        this.planSyncError = 'No se pudo leer la HU del plan de pruebas. Revisa tu conexión e inténtalo de nuevo.';
+        return;
+      }
+      if (this.execution && !this.execution.huDbUuid) {
+        this.execution.huDbUuid = huDb.id;
+      }
+      this.planSyncPreview = buildSyncPreview(this.execution!, huDb.test_cases || []);
+    } catch (error) {
+      console.error('[PLAN-SYNC] Error preparando la vista previa:', error);
+      this.planSyncError = 'Error al comparar la ejecución con el plan de pruebas.';
+    } finally {
+      this.isLoadingPlanSync = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  closePlanSync(): void {
+    if (this.isApplyingPlanSync) return;
+    this.showPlanSyncModal = false;
+    this.planSyncPreview = null;
+    this.planSyncError = '';
+  }
+
+  async applyPlanSync(): Promise<void> {
+    if (!this.execution || !this.planSyncPreview || this.isApplyingPlanSync) return;
+    const selected = this.planSyncPreview.changes.filter(c => c.selected);
+    if (selected.length === 0) {
+      this.toastService.warning('Selecciona al menos un cambio para sincronizar');
+      return;
+    }
+    const huUuid = this.resolveHuDbUuid();
+    if (!huUuid) {
+      this.toastService.error('No se pudo identificar la HU de esta ejecución');
+      return;
+    }
+
+    this.isApplyingPlanSync = true;
+    this.cdr.markForCheck();
+    let applied = 0;
+    const failures: string[] = [];
+
+    try {
+      // 1) Eliminaciones
+      const deletions = selected.filter(c => c.kind === 'delete' && c.planCaseId);
+      if (deletions.length > 0) {
+        try {
+          await this.databaseService.deleteTestCasesFromUserStory(huUuid, deletions.map(c => c.planCaseId!));
+          applied += deletions.length;
+        } catch (error) {
+          console.error('[PLAN-SYNC] Error eliminando casos:', error);
+          failures.push(...deletions.map(c => c.title));
+        }
+      }
+
+      // 2) Actualizaciones y 3) creaciones, en el orden de la ejecución
+      const upserts = selected.filter(c => c.kind !== 'delete');
+      const byExecId = new Map(upserts.map(c => [c.execTestCaseId!, c]));
+      for (const tc of this.execution.testCases) {
+        const change = byExecId.get(tc.testCaseId);
+        if (!change) continue;
+        try {
+          const saved = await this.databaseService.saveSingleTestCase(huUuid, {
+            dbId: change.kind === 'update' ? change.planCaseId : undefined,
+            title: tc.title.trim(),
+            preconditions: tc.preconditions || '',
+            expectedResults: tc.expectedResults || '',
+            steps: (tc.steps || []).map((s, i) => ({ numero_paso: i + 1, accion: (s.accion || '').trim() }))
+          });
+          tc.dbId = saved.dbId;
+          applied++;
+        } catch (error) {
+          console.error(`[PLAN-SYNC] Error guardando "${tc.title}":`, error);
+          failures.push(tc.title);
+        }
+      }
+
+      // 4) Releer la HU (fuente de verdad) y re-vincular ids de casos y pasos
+      const huDb = await this.databaseService.getUserStoryWithTestCases(huUuid);
+      if (huDb) {
+        const planCases = huDb.test_cases || [];
+        const planById = new Map<string, any>(planCases.map((p: any) => [p.id, p]));
+        const matches = matchExecutionToPlan(this.execution.testCases, planCases);
+        for (const tc of this.execution.testCases) {
+          const planId = matches.get(tc.testCaseId);
+          if (!planId) continue;
+          tc.dbId = planId;
+          if (!byExecId.has(tc.testCaseId)) continue;
+          const planSteps = planById.get(planId)?.test_case_steps || [];
+          const nonEmpty = tc.steps.filter(s => (s.accion || '').trim());
+          nonEmpty.forEach((s, i) => { s.dbId = planSteps[i]?.id; });
+        }
+
+        // Limpiar marcas de eliminados que ya no existen en la HU
+        const existingIds = new Set(planCases.map((p: any) => p.id));
+        const existingTitles = new Set(planCases.map((p: any) => String(p.title || '').trim().toLowerCase()));
+        this.execution.deletedTestCaseDbIds = (this.execution.deletedTestCaseDbIds || []).filter(id => existingIds.has(id));
+        this.execution.deletedTestCaseTitles = (this.execution.deletedTestCaseTitles || []).filter(t => existingTitles.has(t));
+        this.execution.huDbUuid = huDb.id;
+
+        // Notificar a otras vistas abiertas (detalle del plan / escenarios de la HU)
+        const updatedHu: HUData = {
+          ...(this.hu || {} as HUData),
+          id: huDb.custom_id || huDb.id,
+          dbUuid: huDb.id,
+          title: huDb.title,
+          sprint: huDb.sprint || this.hu?.sprint || '',
+          originalInput: this.hu?.originalInput || {
+            generationMode: huDb.generation_mode || 'text',
+            description: huDb.description || '',
+            acceptanceCriteria: huDb.acceptance_criteria || ''
+          },
+          detailedTestCases: planCases.map((p: any) => ({
+            dbId: p.id,
+            title: p.title,
+            preconditions: p.preconditions || '',
+            expectedResults: p.expected_results || '',
+            position: p.position,
+            steps: (p.test_case_steps || []).map((st: any) => ({ dbId: st.id, numero_paso: st.step_number, accion: st.action }))
+          }))
+        };
+        this.huSyncService.publishHuUpdate(updatedHu, this.testPlanId, 'execution');
+      }
+
+      this.execution.updatedAt = Date.now();
+      await this.storageService.saveExecutionNow(this.execution);
+      this.persistExecutionContext();
+
+      if (failures.length === 0) {
+        this.toastService.success(`Plan de pruebas actualizado: ${applied} cambio(s) sincronizado(s)`);
+        this.showPlanSyncModal = false;
+        this.planSyncPreview = null;
+      } else {
+        this.toastService.error(`No se pudieron sincronizar ${failures.length} escenario(s): ${failures.join(', ')}`);
+        // Recalcular la vista previa con lo que quedó pendiente
+        this.isApplyingPlanSync = false;
+        await this.openPlanSync();
+      }
+    } catch (error) {
+      console.error('[PLAN-SYNC] Error aplicando la sincronización:', error);
+      this.toastService.error('Error al sincronizar con el plan de pruebas');
+    } finally {
+      this.isApplyingPlanSync = false;
+      this.cdr.markForCheck();
+    }
   }
 }

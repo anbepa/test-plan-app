@@ -975,6 +975,8 @@
   .search-input-wrap { flex: 1; min-width: 0; }
   .search-input { width: 100%; }
   .btn-add-testcase-top { width: 100%; justify-content: center; }
+  .tab-actions-right { width: 100%; }
+  .tab-actions-right .btn-add-testcase-top { flex: 1; }
 }
 
 /* ── Pagination ── */
@@ -1446,3 +1448,47 @@
 @media (max-width: 640px) {
   .tc-chevron { width: 40px !important; height: 40px !important; min-height: 40px !important; }
 }
+
+/* ── Sincronizar ejecución → plan ── */
+.tab-actions-right { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn-primary-solid { background: var(--primary-color, #007AFF); color: #fff; border-color: var(--primary-color, #007AFF); }
+.btn-primary-solid:hover:not([disabled]) { background: #0062cc; color: #fff; }
+.btn-primary-solid[disabled] { opacity: .55; cursor: not-allowed; }
+.plan-sync-modal { max-width: 820px; }
+.scenario-details-modal { max-width: 640px; }
+.sync-body, .sd-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+.sync-intro { margin: 0; font-size: 13px; color: #475569; line-height: 1.5; }
+.sync-state { padding: 18px; text-align: center; color: #475569; font-size: 14px; background: #f8fafc; border-radius: 12px; }
+.sync-error { color: #b91c1c; background: #fef2f2; }
+.sync-summary { display: flex; flex-wrap: wrap; gap: 6px; }
+.sync-chip { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #475569; }
+.sync-chip-update { background: #eff6ff; color: #1d4ed8; }
+.sync-chip-create { background: #ecfdf5; color: #047857; }
+.sync-chip-delete { background: #fef2f2; color: #b91c1c; }
+.sync-select-all { display: flex; gap: 12px; }
+.sync-link { background: none; border: none; color: var(--primary-color, #007AFF); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; white-space: nowrap; }
+.sync-list { display: flex; flex-direction: column; gap: 8px; }
+.sync-item { border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 12px; background: #fff; }
+.sync-item-head { display: flex; align-items: flex-start; gap: 10px; }
+.sync-item-head .tc-checkbox { margin-top: 3px; }
+.sync-kind { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; text-transform: uppercase; letter-spacing: .3px; flex-shrink: 0; }
+.sync-kind-update { background: #eff6ff; color: #1d4ed8; }
+.sync-kind-create { background: #ecfdf5; color: #047857; }
+.sync-kind-delete { background: #fef2f2; color: #b91c1c; }
+.sync-item-title { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 600; color: #0f172a; min-width: 0; }
+.sync-item-title small { font-weight: 400; color: #64748b; font-size: 12px; }
+.sync-warning { margin: 6px 0 0 34px; font-size: 12px; color: #b45309; }
+.sync-diff { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+.sync-diff-label { font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px; }
+.sync-diff-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.sync-diff-before, .sync-diff-after { border-radius: 8px; padding: 8px; font-size: 12px; }
+.sync-diff-before { background: #fef2f2; }
+.sync-diff-after { background: #ecfdf5; }
+.sync-diff-tag { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
+.sync-diff pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; color: #0f172a; }
+.sync-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border-color, #D1D1D6); }
+.sd-label { font-size: 12px; font-weight: 700; color: #334155; }
+.sd-input, .sd-textarea { width: 100%; box-sizing: border-box; border: 1.5px solid #d1d5db; border-radius: 10px; padding: 8px 10px; font-size: 13px; font-family: inherit; }
+.sd-input:focus, .sd-textarea:focus { outline: none; border-color: var(--primary-color, #007AFF); box-shadow: 0 0 0 3px rgba(0,122,255,.15); }
+.sd-textarea { resize: vertical; }
+.sd-hint { margin: 0; font-size: 12px; color: #64748b; }
