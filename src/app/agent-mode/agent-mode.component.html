@@ -163,6 +163,7 @@
                 <li>{{ riskText(risk) }} <span class="muted small">({{ impact(risk.impactLevel) }} · {{ probability(risk.probabilityLevel) }})</span></li>
               }
             </ul>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="copyRisks()">Copiar riesgos para la extensión de Azure</button>
           }
           @if ((step.key === 'publish' || step.key === 'verify' || step.key === 'sections') && previewHtml()) {
             <details class="preview">

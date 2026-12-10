@@ -5,7 +5,7 @@ import { AgentFlowBoardComponent } from './agent-flow-board.component';
 import { AgentModeService } from './agent-mode.service';
 import { AgentRunner } from './agent-runner';
 import { errorMessage } from './agent-runner';
-import { approvedScenarios, buildPlanDescriptionHtml, impactLabel, probabilityLabel, riskSentence } from './agent-plan';
+import { approvedScenarios, buildPlanDescriptionHtml, impactLabel, probabilityLabel, riskSentence, risksClipboardText } from './agent-plan';
 import {
   AGENT_STEPS,
   AgentMode,
@@ -325,6 +325,17 @@ export class AgentModeComponent implements OnInit {
   riskText = riskSentence;
   impact = impactLabel;
   probability = probabilityLabel;
+
+  async copyRisks(): Promise<void> {
+    const risks = this.run()?.context.risks || [];
+    if (!risks.length) return;
+    try {
+      await navigator.clipboard.writeText(risksClipboardText(risks));
+      this.toast.success('Riesgos copiados: pégalos en "Añadir" de la pestaña Riesgos en Azure.');
+    } catch {
+      this.toast.error('No se pudo copiar al portapapeles.');
+    }
+  }
 
   previewHtml(): string {
     const run = this.run();

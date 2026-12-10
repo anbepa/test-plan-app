@@ -166,20 +166,30 @@ export function buildTeamTableHtml(content: string): string {
   return `<table style="border-collapse:collapse;width:100%;"><thead><tr><th style="${CELL}text-align:left;">Rol</th><th style="${CELL}text-align:left;">Nombre</th></tr></thead><tbody>${body}</tbody></table>\n`;
 }
 
+/** Mismas columnas que la pestaña "Riesgos Para la Estrategia de Pruebas" de Azure. */
 export function buildRisksTableHtml(risks: readonly AgentRisk[]): string {
   if (!risks.length) return '<p>No se identificaron riesgos.</p>\n';
-  const header = ['Descripción del riesgo', 'Impacto', 'Probabilidad', 'Clasificación', 'Escenarios positivos', 'Escenarios alternos']
+  const header = ['Descripción Riesgo', 'Clasificación Riesgo', 'Escenarios Positivos', 'Escenarios Alternos']
     .map((h) => `<th style="${CELL}text-align:left;">${h}</th>`).join('');
   const list = (items: string[]) => items.length ? `<ul>${items.map((i) => `<li>${escapeHtml(i)}</li>`).join('')}</ul>` : '—';
   const body = risks.map((risk) => `<tr>`
     + `<td style="${CELL}">${escapeHtml(riskSentence(risk))}</td>`
-    + `<td style="${CELL}">${escapeHtml(impactLabel(risk.impactLevel))}</td>`
-    + `<td style="${CELL}">${escapeHtml(probabilityLabel(risk.probabilityLevel))}</td>`
-    + `<td style="${CELL}">${escapeHtml(riskClassification(risk))}</td>`
+    + `<td style="${CELL}">${escapeHtml(riskClassification(risk))} (impacto ${escapeHtml(impactLabel(risk.impactLevel).toLowerCase())}, ${escapeHtml(probabilityLabel(risk.probabilityLevel).toLowerCase())})</td>`
     + `<td style="${CELL}">${list(risk.positiveScenarios)}</td>`
     + `<td style="${CELL}">${list(risk.alternateScenarios)}</td>`
     + `</tr>`).join('');
   return `<table style="border-collapse:collapse;width:100%;"><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table>\n`;
+}
+
+/** Texto listo para pegar en "Añadir" de la extensión de riesgos (un bloque por riesgo). */
+export function risksClipboardText(risks: readonly AgentRisk[]): string {
+  return risks.map((risk, i) => [
+    `Riesgo ${i + 1}`,
+    `Descripción Riesgo: ${riskSentence(risk)}`,
+    `Clasificación Riesgo: ${riskClassification(risk)}`,
+    `Escenarios Positivos:\n${risk.positiveScenarios.map((x) => `- ${x}`).join('\n') || '-'}`,
+    `Escenarios Alternos:\n${risk.alternateScenarios.map((x) => `- ${x}`).join('\n') || '-'}`,
+  ].join('\n')).join('\n\n');
 }
 
 /**

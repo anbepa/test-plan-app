@@ -1,6 +1,7 @@
 import {
   buildPlanDescriptionHtml,
   buildRisksTableHtml,
+  risksClipboardText,
   escapeHtml,
   parseJudgeResponse,
   riskClassification,
@@ -65,6 +66,8 @@ describe('agent-plan', () => {
     expect(riskClassification({ ...risk, impactLevel: 5, probabilityLevel: 75 })).toBe('Alto');
     expect(riskClassification({ ...risk, impactLevel: 2, probabilityLevel: 25 })).toBe('Bajo');
     expect(buildRisksTableHtml([])).toContain('No se identificaron riesgos');
+    expect(buildRisksTableHtml([risk])).toContain('Escenarios Alternos');
+    expect(risksClipboardText([risk])).toContain('Descripción Riesgo: Probabilidad de que el reporte omita');
   });
 
   it('verifyPublishedPlan detecta diferencias', () => {
