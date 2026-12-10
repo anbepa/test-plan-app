@@ -33,7 +33,7 @@ describe('AgentRunner', () => {
     const { gateway, calls } = makeGateway();
     const run = await new AgentRunner(gateway, noSleep).run(makeRun(), settings);
     expect(run.status).toBe('completed');
-    expect(calls).toEqual(['hu', 'criteria', 'code', 'scenarios', 'judge', 'plan', 'risks', 'sections', 'publish', 'risk_sync', 'verify']);
+    expect(calls).toEqual(['hu', 'criteria', 'code', 'scenarios', 'judge', 'plan', 'sections', 'publish', 'risks', 'verify']);
     expect(run.steps.find((s) => s.key === 'approval')?.status).toBe('done');
     expect(run.context.scenarios?.[0].decision).toBe('approved');
   });
@@ -73,9 +73,9 @@ describe('AgentRunner', () => {
   });
 
   it('un paso que no aplica queda omitido sin error', async () => {
-    const { gateway } = makeGateway({ risk_sync: async () => ({ summary: 'Desactivado en parámetros', skipped: true }) });
+    const { gateway } = makeGateway({ risks: async () => ({ summary: 'Desactivado en parámetros', skipped: true }) });
     const run = await new AgentRunner(gateway, noSleep).run(makeRun(), settings);
-    const step = run.steps.find((s) => s.key === 'risk_sync');
+    const step = run.steps.find((s) => s.key === 'risks');
     expect(run.status).toBe('completed');
     expect(step?.status).toBe('skipped');
     expect(step?.error).toBeNull();

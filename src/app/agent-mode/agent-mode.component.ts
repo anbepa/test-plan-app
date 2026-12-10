@@ -191,6 +191,7 @@ export class AgentModeComponent implements OnInit {
       if (result.status === 'completed') this.toast.success(`Plan ${result.azurePlanId} publicado y verificado.`);
       if (result.status === 'waiting_approval') {
         this.selectedStep.set('approval');
+        this.dialogStep.set('approval');
         this.toast.info('El agente espera tu revisión de escenarios.');
       }
       if (result.status === 'failed') this.toast.error(`El agente se detuvo: ${result.error}`);
@@ -267,6 +268,7 @@ export class AgentModeComponent implements OnInit {
     try {
       await this.service.updateScenarios(run, this.scenarios());
       await this.service.createRunner().approve(run);
+      this.dialogStep.set(null);
       this.bump();
       void this.execute();
     } catch (error) {

@@ -53,14 +53,14 @@ describe('agent-plan', () => {
     expect(() => parseJudgeResponse('sin json')).toThrowError(/JSON/);
   });
 
-  it('el HTML del plan excluye escenarios rechazados, escapa texto e incluye riesgos', () => {
+  it('el HTML del plan excluye escenarios rechazados, escapa texto y no incluye riesgos', () => {
     const html = buildPlanDescriptionHtml(context);
     expect(html).toContain('Escenario aprobado');
     expect(html).not.toContain('Escenario rechazado');
     expect(html).toContain('Alcance &lt;b&gt;con&lt;/b&gt; etiquetas');
     expect(html).toContain('data-azure-hu="8106873"');
-    expect(html).toContain('8. Riesgos para la estrategia de pruebas');
-    expect(html).toContain('Reporte sin recaudo');
+    expect(html).not.toContain('Riesgos para la estrategia de pruebas');
+    expect(html).not.toContain('Reporte sin recaudo');
     expect(html).not.toContain('<h1');
   });
 

@@ -96,9 +96,6 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
                   </section>
                 }
               }
-              @case ('risk_sync') {
-                @if (ctx().riskSync; as rs) { <p class="box">{{ rs.created }} riesgo(s) creados · {{ rs.skipped }} omitido(s).</p> }
-              }
             }
 
             @if (s.key === 'judge' && ctx().judge; as j) {
@@ -110,11 +107,11 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
               </section>
             }
 
-            @if ((s.key === 'scenarios' || s.key === 'judge' || s.key === 'approval') && ctx().scenarios?.length) {
+            @if (s.key === 'approval' && run().status === 'waiting_approval') {
+              <!-- Revisión y aprobación (la pone la pantalla del agente): solo aquí, no debajo del tablero. -->
+              <ng-content />
+            } @else if ((s.key === 'scenarios' || s.key === 'judge' || s.key === 'approval') && ctx().scenarios?.length) {
               <section class="sec"><h3>Escenarios ({{ ctx().scenarios?.length }})</h3>
-                @if (s.key === 'approval' && run().status === 'waiting_approval') {
-                  <button type="button" class="btn btn-primary" (click)="reviewRequested.emit(); close()">Ir a revisar y aprobar</button>
-                }
                 @for (sc of ctx().scenarios; track sc.id) {
                   <details class="scn">
                     <summary>
@@ -132,14 +129,35 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
               </section>
             }
 
-            @if ((s.key === 'risks' || s.key === 'risk_sync') && ctx().risks?.length) {
+            @if (s.key === 'risks' && ctx().risks?.length) {
+              <!-- Misma estructura que "Riesgos del Plan" del modo manual -->
               <section class="sec"><h3>Riesgos ({{ ctx().risks?.length }})</h3>
-                <ul class="list">
-                  @for (r of ctx().risks; track $index) {
-                    <li>{{ riskText(r) }} <span class="muted">({{ impact(r.impactLevel) }} · {{ probability(r.probabilityLevel) }})</span></li>
-                  }
-                </ul>
-                <button type="button" class="btn btn-ghost" (click)="copyRisks.emit()">Copiar riesgos para Azure</button>
+                @if (ctx().riskSync; as rs) {
+                  <p class="box">{{ rs.created }} riesgo(s) creados en el plugin de Riesgos del plan{{ rs.skipped ? ' · ' + rs.skipped + ' ya existían' : '' }}.</p>
+                }
+                @for (r of ctx().risks; track $index; let i = $index) {
+                  <article class="risk-card" [attr.aria-label]="'Riesgo ' + (i + 1)">
+                    <h4 class="risk-subtitle">Riesgo {{ i + 1 }} · Descripción del riesgo</h4>
+                    <div class="risk-grid risk-grid-3">
+                      <div class="risk-field"><span class="risk-label">Probabilidad de:</span><p>{{ r.probabilidadDe }}</p></div>
+                      <div class="risk-field"><span class="risk-label">Puede ocurrir:</span><p>{{ r.puedeOcurrir }}</p></div>
+                      <div class="risk-field"><span class="risk-label">Lo que podría ocasionar:</span><p>{{ r.loQuePodriaOcasionar }}</p></div>
+                    </div>
+                    <h4 class="risk-subtitle">Clasificación del riesgo</h4>
+                    <div class="risk-grid risk-grid-2">
+                      <div class="risk-field"><span class="risk-label">Impacto</span><p>{{ impact(r.impactLevel) }}</p></div>
+                      <div class="risk-field"><span class="risk-label">Probabilidad</span><p>{{ probability(r.probabilityLevel) }}</p></div>
+                    </div>
+                    <h4 class="risk-subtitle">Plan de mitigación</h4>
+                    <div class="risk-grid risk-grid-2">
+                      <div class="risk-field"><span class="risk-label">Escenarios positivos</span>
+                        <ol class="list">@for (x of r.positiveScenarios; track $index) { <li>{{ x }}</li> }</ol></div>
+                      <div class="risk-field"><span class="risk-label">Escenarios alternos</span>
+                        <ol class="list">@for (x of r.alternateScenarios; track $index) { <li>{{ x }}</li> }</ol></div>
+                    </div>
+                  </article>
+                }
+                <button type="button" class="btn btn-ghost" (click)="copyRisks.emit()">Copiar riesgos</button>
               </section>
             }
 
@@ -168,7 +186,7 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
     </dialog>
   `,
   styles: [`
-    .dlg { padding: 0; border: none; border-radius: 14px; width: min(760px, calc(100vw - 32px)); max-height: min(86vh, 900px);
+    .dlg { margin: auto; inset: 0; padding: 0; border: none; border-radius: 14px; width: min(760px, calc(100vw - 32px)); max-height: min(86vh, 900px);
       box-shadow: 0 20px 50px rgba(15,23,42,.35); color: #0f172a; font: 14px/1.45 system-ui, sans-serif; overflow: hidden; }
     .dlg::backdrop { background: rgba(15,23,42,.55); }
     .dlg[open] { display: flex; animation: pop .16s ease-out; }
@@ -220,10 +238,19 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
     .scn[open] { display: grid; gap: 6px; }
     .tags { display: flex; flex-wrap: wrap; gap: 4px; }
     .tag { font-size: 11px; padding: 2px 6px; border-radius: 6px; background: #e0e7ff; color: #3730a3; }
+    .risk-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; background: #fff; }
+    .risk-subtitle { margin: 4px 0 0; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: #1e3a8a; font-weight: 700; }
+    .risk-grid { display: grid; gap: 10px; }
+    .risk-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .risk-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .risk-field { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; min-width: 0; }
+    .risk-field p { margin: 2px 0 0; word-break: break-word; }
+    .risk-label { font-size: 12px; font-weight: 600; color: #475569; }
     .preview { margin-top: 8px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; max-height: 360px; overflow: auto; }
     @media (max-width: 640px) {
       .dlg { width: 100vw; max-width: 100vw; max-height: 92vh; margin: auto 0 0; border-radius: 16px 16px 0 0; }
       .dlg-head, .dlg-content, .dlg-foot { padding-left: 14px; padding-right: 14px; }
+      .risk-grid-3, .risk-grid-2 { grid-template-columns: 1fr; }
       .dlg-foot { flex-wrap: wrap; } .dlg-foot .hint { display: none; }
       .dlg-foot .btn { flex: 1; }
     }
@@ -241,7 +268,6 @@ export class AgentStepDialogComponent {
   readonly closed = output<void>();
   readonly retry = output<AgentStepKey>();
   readonly copyRisks = output<void>();
-  readonly reviewRequested = output<void>();
 
   readonly total = AGENT_STEPS.length;
   readonly index = computed(() => AGENT_STEPS.findIndex((s) => s.key === this.stepKey()));

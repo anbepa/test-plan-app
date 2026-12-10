@@ -64,6 +64,8 @@ const STEP_COLUMNS = 'step_key, status, attempt, summary, log, error, started_at
  */
 @Injectable({ providedIn: 'root' })
 export class AgentModeService implements AgentGateway {
+  /** Riesgos ya generados cuyo alta en el plugin falló: el reintento los reutiliza. */
+  private readonly pendingRisks = new Map<string, AgentRisk[]>();
 
   constructor(
     private supabaseClient: SupabaseClientService,
@@ -220,10 +222,9 @@ export class AgentModeService implements AgentGateway {
       case 'scenarios': return this.stepScenarios(run, log);
       case 'judge': return this.stepJudge(run, log);
       case 'plan': return this.stepPlan(run, settings, log);
-      case 'risks': return this.stepRisks(run, log);
+      case 'risks': return this.stepRisks(run, settings, log);
       case 'sections': return this.stepSections(run, log);
       case 'publish': return this.stepPublish(run, settings, log);
-      case 'risk_sync': return this.stepRiskSync(run, settings, log);
       case 'verify': return this.stepVerify(run, settings, log);
       default: throw new AgentFatalError(`Paso desconocido: ${key}`);
     }
@@ -295,8 +296,8 @@ export class AgentModeService implements AgentGateway {
 
   private async stepScenarios(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
     const hu = this.requireHu(run);
-    const criteria = run.context.criteria || hu.acceptanceCriteria;
     const codeContext = run.context.codeContext || '';
+    const criteria = this.generationCriteria(run);
     log(codeContext ? 'Generando escenarios con criterios + código…' : 'Generando escenarios con criterios…');
     const result = await this.generateCases(hu, criteria, codeContext, '', log);
     const source = codeContext ? 'criteria-code' : 'criteria';
@@ -310,8 +311,8 @@ export class AgentModeService implements AgentGateway {
 
   private async stepJudge(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
     const hu = this.requireHu(run);
-    const criteria = run.context.criteria || hu.acceptanceCriteria;
     const codeContext = run.context.codeContext || '';
+    const criteria = this.generationCriteria(run);
     let scenarios = run.context.scenarios || [];
     let repaired = 0;
 
@@ -355,25 +356,6 @@ export class AgentModeService implements AgentGateway {
     };
   }
 
-  private async stepRisks(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
-    const hu = this.requireHu(run);
-    const scenarios = approvedScenarios(run.context.scenarios).map((s) => s.title);
-    const summary = this.huSummary(hu, run.context.criteria);
-    const risks: AgentRisk[] = [];
-    for (let i = 0; i < RISK_COUNT; i++) {
-      log(`Copilot genera el riesgo ${i + 1} de ${RISK_COUNT}…`);
-      const raw = await firstValueFrom(this.copilot.generateRiskStrategy(summary, scenarios, 1, risks.map(riskSentence)));
-      const risk = toAgentRisk(raw);
-      const duplicated = risks.some((r) => r.probabilidadDe.toLowerCase() === risk.probabilidadDe.toLowerCase());
-      if (duplicated) {
-        log('No hay otro riesgo sustentado distinto: se deja uno.');
-        break;
-      }
-      risks.push(risk);
-    }
-    return { context: { risks }, summary: `${risks.length} riesgo(s)` };
-  }
-
   private async stepSections(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
     const hu = this.requireHu(run);
     const config = await this.generalSections.ready();
@@ -415,7 +397,7 @@ export class AgentModeService implements AgentGateway {
 
     const html = buildPlanDescriptionHtml(run.context);
     const fields = { ...settings.fieldValues };
-    log(`Publicando descripción (${Math.round(html.length / 1024)} KB), riesgos y ${Object.keys(fields).length} campo(s)…`);
+    log(`Publicando descripción (${Math.round(html.length / 1024)} KB) y ${Object.keys(fields).length} campo(s)…`);
     const response = await this.azureEvidence.updateTestPlanFields(run.azurePlanId, sections.planTitle, html, fields);
     return {
       context: {
@@ -432,21 +414,48 @@ export class AgentModeService implements AgentGateway {
     };
   }
 
-  /** Crea los riesgos en la pestaña Riesgos (Matriz de Riesgos). Opcional: si falla, el plan ya quedó publicado. */
-  private async stepRiskSync(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
+  /**
+   * Único paso de riesgos: Copilot los genera y se crean en el plugin de Riesgos del plan
+   * (Matriz de Riesgos). No se escriben en la descripción del plan.
+   */
+  private async stepRisks(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
     this.assertNotProtected(run.azurePlanId, settings);
     const config = settings.riskMatrix;
-    if (!config.enabled) {
-      log('Desactivado en Parámetros del agente: los riesgos quedan en la sección 8 y con el botón Copiar.');
-      return { summary: 'Desactivado en parámetros', skipped: true };
+    // Se valida antes de gastar llamadas de Copilot.
+    if (config.enabled) {
+      const missing = riskMatrixMissing(config);
+      if (missing.length) throw new AgentFatalError(`Falta configurar en Parámetros: ${missing.join(', ')}.`);
     }
-    const missing = riskMatrixMissing(config);
-    if (missing.length) throw new AgentFatalError(`Falta configurar en Parámetros: ${missing.join(', ')}.`);
-    const risks = run.context.risks || [];
-    if (!risks.length) return { summary: 'No hay riesgos para crear', skipped: true };
+
+    // Si un intento anterior generó los riesgos pero falló al crearlos, se reutilizan (evita duplicados en el plugin).
+    let risks = this.pendingRisks.get(run.id) || [];
+    if (!risks.length) {
+      const hu = this.requireHu(run);
+      const scenarios = approvedScenarios(run.context.scenarios).map((s) => s.title);
+      const summary = this.huSummary(hu, run.context.criteria);
+      for (let i = 0; i < RISK_COUNT; i++) {
+        log(`Copilot genera el riesgo ${i + 1} de ${RISK_COUNT}…`);
+        const raw = await firstValueFrom(this.copilot.generateRiskStrategy(summary, scenarios, 1, risks.map(riskSentence)));
+        const risk = toAgentRisk(raw);
+        const duplicated = risks.some((r) => r.probabilidadDe.toLowerCase() === risk.probabilidadDe.toLowerCase());
+        if (duplicated) {
+          log('No hay otro riesgo sustentado distinto: se deja uno.');
+          break;
+        }
+        risks.push(risk);
+      }
+      this.pendingRisks.set(run.id, risks);
+    }
+
+    if (!config.enabled) {
+      this.pendingRisks.delete(run.id);
+      log('El plugin de Riesgos está desactivado en Parámetros del agente: usa el botón Copiar.');
+      return { context: { risks }, summary: `${risks.length} riesgo(s) · plugin desactivado` };
+    }
+    if (!risks.length) return { context: { risks }, summary: 'No hay riesgos para crear', skipped: true };
 
     const payloads = buildRiskMatrixPayloads(risks, run.azurePlanId, config);
-    log(`Creando ${payloads.length} riesgo(s) en la pestaña Riesgos del plan ${run.azurePlanId}…`);
+    log(`Creando ${payloads.length} riesgo(s) en el plugin de Riesgos del plan ${run.azurePlanId}…`);
     let result: { created: string[]; skipped: string[] };
     try {
       result = await this.azureEvidence.createRiskMatrixEntries(run.azurePlanId, payloads);
@@ -456,10 +465,11 @@ export class AgentModeService implements AgentGateway {
       if (error?.status === 501 || error?.status === 424 || error?.status === 400) throw new AgentFatalError(message);
       throw Object.assign(new Error(message), { status: error?.status });
     }
+    this.pendingRisks.delete(run.id);
     if (result.skipped.length) log(`${result.skipped.length} riesgo(s) ya existían en el plan: no se duplicaron.`);
     return {
-      context: { riskSync: { created: result.created.length, skipped: result.skipped.length } },
-      summary: `${result.created.length} riesgo(s) creados${result.skipped.length ? ` · ${result.skipped.length} ya existían` : ''}`,
+      context: { risks, riskSync: { created: result.created.length, skipped: result.skipped.length } },
+      summary: `${result.created.length} riesgo(s) creados en el plugin${result.skipped.length ? ` · ${result.skipped.length} ya existían` : ''}`,
     };
   }
 
@@ -504,6 +514,16 @@ export class AgentModeService implements AgentGateway {
       throw Object.assign(new Error('La respuesta de Copilot llegó incompleta o con formato inválido.'), { retryable: true });
     }
     return parsed;
+  }
+
+  /**
+   * Criterios que se envían al generador, igual que "Generar planes de prueba":
+   * en "Solo criterios" (sin código) van tal cual los escribió el funcional; la lista
+   * interpretada CA-xx solo se usa cuando hay contexto de código ("Criterios + código").
+   */
+  private generationCriteria(run: AgentRun): string {
+    const hu = this.requireHu(run);
+    return run.context.codeContext ? (run.context.criteria || hu.acceptanceCriteria) : hu.acceptanceCriteria;
   }
 
   private huSummary(hu: AgentHu, criteria?: string, scenarios: string[] = []): string {

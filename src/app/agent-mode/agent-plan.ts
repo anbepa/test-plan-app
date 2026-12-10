@@ -65,14 +65,17 @@ export const JUDGE_SYSTEM_PROMPT = `Eres un QA Lead que audita matrices de prueb
 
 export function buildJudgePrompt(hu: AgentHu, criteria: string, scenarios: readonly AgentScenario[]): string {
   const list = scenarios.map((s, i) =>
-    `${i + 1}. ${s.title} [cubre: ${s.coveredCriteria.join(', ') || 'sin declarar'}]\n   Resultado esperado: ${s.expectedResults.slice(0, 300)}`
+    `${i + 1}. ${s.title} [cubre: ${s.coveredCriteria.join(', ') || 'sin declarar'}]`
+    + (s.preconditions ? `\n   Precondiciones: ${s.preconditions}` : '')
+    + `\n   Pasos:\n${s.steps.map((st) => `     ${st.numero_paso}. ${st.accion}`).join('\n')}`
+    + `\n   Resultado esperado (completo):\n${s.expectedResults}`
   ).join('\n');
   return `Evalúa si la matriz de escenarios cubre la historia de usuario.
 
 HU ${hu.id}: ${hu.title}
 ${hu.description.slice(0, 3000)}
 
-CRITERIOS (lista normalizada):
+CRITERIOS DE ACEPTACIÓN:
 ${criteria.slice(0, 5000)}
 
 ESCENARIOS:
@@ -80,6 +83,8 @@ ${list}
 
 Reglas:
 - Un criterio está cubierto solo si algún escenario lo valida de forma explícita (no basta con declararlo).
+- Los escenarios se muestran completos (pasos y resultado esperado): no los califiques como truncados.
+- Es correcto que un escenario agrupe varias reglas o registros de la misma pantalla o proceso: no lo penalices por eso.
 - Señala escenarios duplicados, ambiguos o que no aporten.
 - score: 0 a 100 (100 = todos los criterios cubiertos, sin duplicados ni ambigüedades).
 - uncovered: IDs de criterios sin cobertura real (por ejemplo "CA-03").
@@ -219,7 +224,7 @@ export function buildPlanDescriptionHtml(context: AgentRunContext): string {
   html += `<h2>5. Limitaciones</h2>\n${paragraph(sections.limitations, 'No especificadas')}`;
   html += `<h2>6. Supuestos</h2>\n${paragraph(sections.assumptions, 'No especificados')}`;
   html += `<h2>7. Equipo de trabajo</h2>\n${buildTeamTableHtml(sections.teamContent)}`;
-  html += `<h2>8. Riesgos para la estrategia de pruebas</h2>\n${buildRisksTableHtml(context.risks || [])}`;
+  // Los riesgos NO van en el documento: se crean en el plugin de Riesgos del plan.
   return html;
 }
 
@@ -249,7 +254,6 @@ export function verifyPublishedPlan(
   const description = normalizeHtmlText(String(actualFields['System.Description'] || ''));
   const missing = expected.scenarioTitles.filter((t) => !description.includes(normalizeHtmlText(escapeHtml(t))));
   if (missing.length) problems.push(`Faltan ${missing.length} escenario(s) en la descripción.`);
-  if (!/Riesgos para la estrategia de pruebas/i.test(description)) problems.push('No aparece la sección de riesgos.');
   Object.entries(expected.fields).forEach(([ref, value]) => {
     if (String(actualFields[ref] ?? '').trim() !== String(value).trim()) problems.push(`El campo ${ref} no quedó con "${value}".`);
   });

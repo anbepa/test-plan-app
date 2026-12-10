@@ -40,10 +40,10 @@ export const AGENT_STEPS: readonly AgentStepDefinition[] = [
   { key: 'judge', label: 'Juez de cobertura', description: 'Revisa criterio por criterio y completa lo que falte' },
   { key: 'approval', label: 'Aprobación', description: 'Aprobar, rechazar o editar escenarios' },
   { key: 'plan', label: 'Asociar plan', description: 'Valida el plan de Azure y que no esté protegido' },
-  { key: 'risks', label: 'Riesgos', description: 'Copilot genera los riesgos para la estrategia de pruebas' },
   { key: 'sections', label: 'Secciones generales', description: 'Fuera de alcance, estrategia, limitaciones y supuestos' },
-  { key: 'publish', label: 'Publicar en Azure', description: 'Actualiza el plan (descripción, riesgos y parámetros)' },
-  { key: 'risk_sync', label: 'Riesgos en Azure', description: 'Crea los riesgos en la pestaña Riesgos del plan (Matriz de Riesgos)', optional: true },
+  { key: 'publish', label: 'Publicar en Azure', description: 'Actualiza el plan (descripción y parámetros)' },
+  // Un solo paso de riesgos: se generan y se crean en el plugin de Riesgos del plan (no van en la descripción).
+  { key: 'risks', label: 'Riesgos', description: 'Copilot genera los riesgos y los crea en el plugin de Riesgos del plan' },
   { key: 'verify', label: 'Verificar', description: 'Relee el plan en Azure y confirma lo publicado' },
 ];
 
