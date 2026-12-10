@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { AgentStepDialogComponent } from './agent-step-dialog.component';
+import { AgentApprovalTableComponent } from './agent-approval-table.component';
 import { AgentFlowBoardComponent } from './agent-flow-board.component';
 import { AgentModeService } from './agent-mode.service';
 import { AgentRunner } from './agent-runner';
@@ -39,7 +40,7 @@ const RUN_STATUS_LABEL: Record<AgentRunStatus, string> = {
 @Component({
   selector: 'app-agent-mode',
   standalone: true,
-  imports: [FormsModule, DatePipe, AgentFlowBoardComponent, AgentStepDialogComponent],
+  imports: [FormsModule, DatePipe, AgentFlowBoardComponent, AgentStepDialogComponent, AgentApprovalTableComponent],
   templateUrl: './agent-mode.component.html',
   styleUrls: ['./agent-mode.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,7 +66,6 @@ export class AgentModeComponent implements OnInit {
   readonly executing = signal(false);
   readonly loadError = signal<string | null>(null);
   readonly showSettings = signal(false);
-  readonly expandedScenario = signal<string | null>(null);
   /** Contador para forzar el recálculo cuando el orquestador muta la corrida. */
   private readonly tick = signal(0);
 
@@ -239,27 +239,15 @@ export class AgentModeComponent implements OnInit {
   // Aprobación de escenarios
   // -------------------------------------------------------------------------
 
-  /** Marca todos los escenarios pendientes como aprobados. */
-  approveAllPending(): void {
-    this.scenarios().forEach((sc) => { if (sc.decision === 'pending') sc.decision = 'approved'; });
+  setScenarios(list: AgentScenario[]): void {
+    const run = this.run();
+    if (!run) return;
+    run.context = { ...run.context, scenarios: list };
     this.bump();
   }
 
-  setDecision(scenario: AgentScenario, decision: AgentScenario['decision']): void {
-    scenario.decision = scenario.decision === decision ? 'pending' : decision;
+  bumpScenarios(): void {
     this.bump();
-  }
-
-  toggleExpanded(id: string): void {
-    this.expandedScenario.set(this.expandedScenario() === id ? null : id);
-  }
-
-  stepsText(scenario: AgentScenario): string {
-    return scenario.steps.map((s) => s.accion).join('\n');
-  }
-
-  setStepsText(scenario: AgentScenario, text: string): void {
-    scenario.steps = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((accion, i) => ({ numero_paso: i + 1, accion }));
   }
 
   async approveAndContinue(): Promise<void> {

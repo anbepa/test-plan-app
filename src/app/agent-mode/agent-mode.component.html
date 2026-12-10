@@ -153,42 +153,7 @@
                 }
               }
             </div>
-            <div class="approval-tools">
-              <button type="button" class="btn btn-ghost btn-sm" (click)="approveAllPending()">Aprobar todos los pendientes</button>
-              <span class="muted small">Toca un título para ver y editar sus pasos.</span>
-            </div>
-            <ul class="scenario-list">
-              @for (sc of scenarios(); track sc.id) {
-                <li class="scenario" [class.is-rejected]="sc.decision === 'rejected'" [class.is-approved]="sc.decision === 'approved'">
-                  <div class="scenario-row">
-                    <button type="button" class="link" (click)="toggleExpanded(sc.id)" [attr.aria-expanded]="expandedScenario() === sc.id">
-                      {{ sc.title }}
-                    </button>
-                    @if (sc.coveredCriteria.length) {
-                      <span class="criteria-tags">
-                        @for (ca of sc.coveredCriteria; track ca) { <span class="tag">{{ ca }}</span> }
-                      </span>
-                    } @else {
-                      <span class="tag tag-warn" title="El escenario no declara qué criterio cubre">Sin criterio</span>
-                    }
-                    <div class="scenario-actions">
-                      <button type="button" class="btn btn-sm" [class.btn-ok]="sc.decision === 'approved'" (click)="setDecision(sc, 'approved')" [attr.aria-pressed]="sc.decision === 'approved'">Aprobar</button>
-                      <button type="button" class="btn btn-sm" [class.btn-no]="sc.decision === 'rejected'" (click)="setDecision(sc, 'rejected')" [attr.aria-pressed]="sc.decision === 'rejected'">Rechazar</button>
-                    </div>
-                  </div>
-                  @if (expandedScenario() === sc.id) {
-                    <div class="scenario-edit">
-                      <label>Título <input type="text" [(ngModel)]="sc.title" /></label>
-                      <label>Precondiciones <textarea rows="2" [(ngModel)]="sc.preconditions"></textarea></label>
-                      <label>Pasos (uno por línea)
-                        <textarea rows="5" [ngModel]="stepsText(sc)" (ngModelChange)="setStepsText(sc, $event)"></textarea>
-                      </label>
-                      <label>Resultado esperado <textarea rows="2" [(ngModel)]="sc.expectedResults"></textarea></label>
-                    </div>
-                  }
-                </li>
-              }
-            </ul>
+            <app-agent-approval-table [scenarios]="scenarios()" (scenariosChange)="setScenarios($event)" (changed)="bumpScenarios()" />
             <p class="muted small">Los escenarios sin decisión se aprueban al continuar.</p>
             <button type="button" class="btn btn-primary" (click)="approveAndContinue()" [disabled]="executing() || approvedCount() === 0">Aprobar y continuar</button>
           </section>
