@@ -1006,6 +1006,37 @@ export class DatabaseService {
   }
 
   /**
+   * Elimina casos de prueba de una HU (primero sus pasos). Solo borra casos que
+   * pertenezcan a la HU indicada, para no tocar otras HUs por error.
+   */
+  async deleteTestCasesFromUserStory(userStoryId: string, testCaseIds: string[]): Promise<void> {
+    if (!userStoryId || !testCaseIds?.length) return;
+    this.invalidateTestPlanCache();
+
+    const { data: owned, error: ownedError } = await this.supabase
+      .from('test_cases')
+      .select('id')
+      .eq('user_story_id', userStoryId)
+      .in('id', testCaseIds);
+    if (ownedError) throw ownedError;
+
+    const ids = (owned || []).map((row: any) => row.id);
+    if (ids.length === 0) return;
+
+    const { error: stepsError } = await this.supabase
+      .from('test_case_steps')
+      .delete()
+      .in('test_case_id', ids);
+    if (stepsError) throw stepsError;
+
+    const { error: casesError } = await this.supabase
+      .from('test_cases')
+      .delete()
+      .in('id', ids);
+    if (casesError) throw casesError;
+  }
+
+  /**
    * Guarda o actualiza un único caso de prueba y sus pasos sin afectar al resto.
    */
   /**
@@ -1048,31 +1079,37 @@ export class DatabaseService {
         testCaseId = tcData.id;
       }
 
-      // 2. Eliminar pasos anteriores (si existe)
-      const { error: delError } = await this.supabase
+      // 2. Pasos: primero se insertan los nuevos y después se borran los
+      //    anteriores. Así, si la inserción falla, el caso conserva sus pasos
+      //    (antes se borraban primero y un error lo dejaba sin pasos).
+      const { data: oldSteps, error: oldStepsError } = await this.supabase
         .from('test_case_steps')
-        .delete()
+        .select('id')
         .eq('test_case_id', testCaseId);
-      
-      if (delError) throw delError;
+      if (oldStepsError) throw oldStepsError;
 
-      // 3. Insertar pasos nuevos
-      if (testCase.steps && testCase.steps.length > 0) {
-        // Filtrar pasos vacíos
-        const validSteps = testCase.steps.filter(s => s.accion?.trim());
-        if (validSteps.length > 0) {
-          const stepsToInsert = validSteps.map((s, idx) => ({
-            test_case_id: testCaseId,
-            step_number: idx + 1,
-            action: s.accion
-          }));
+      const validSteps = (testCase.steps || []).filter(s => s.accion?.trim());
+      if (validSteps.length > 0) {
+        const stepsToInsert = validSteps.map((s, idx) => ({
+          test_case_id: testCaseId,
+          step_number: idx + 1,
+          action: s.accion
+        }));
 
-          const { error: stepError } = await this.supabase
-            .from('test_case_steps')
-            .insert(stepsToInsert);
-          
-          if (stepError) throw stepError;
-        }
+        const { error: stepError } = await this.supabase
+          .from('test_case_steps')
+          .insert(stepsToInsert);
+
+        if (stepError) throw stepError;
+      }
+
+      const oldStepIds = (oldSteps || []).map((row: any) => row.id);
+      if (oldStepIds.length > 0) {
+        const { error: delError } = await this.supabase
+          .from('test_case_steps')
+          .delete()
+          .in('id', oldStepIds);
+        if (delError) throw delError;
       }
 
       return { ...testCase, dbId: testCaseId };
