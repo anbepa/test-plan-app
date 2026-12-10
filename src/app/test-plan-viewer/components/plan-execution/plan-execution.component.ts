@@ -18,7 +18,8 @@ import type { SerenityReportRecord } from '../../../services/export/serenity-rep
 import { AzureDevOpsEvidenceService } from '../../../services/integrations/azure-devops-evidence.service';
 import { HuSyncService } from '../../../services/core/hu-sync.service';
 import { Subscription, firstValueFrom } from 'rxjs';
-import { buildSyncPreview, matchExecutionToPlan, SyncChange, SyncPreview } from '../../../services/core/execution-plan-sync';
+import { SyncChange, SyncPreview } from '../../../services/core/execution-plan-sync';
+import { ExecutionPlanSyncService } from '../../../services/core/execution-plan-sync.service';
 
 @Component({
   selector: 'app-plan-execution',
@@ -270,6 +271,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     private azureEvidenceService: AzureDevOpsEvidenceService,
     private http: HttpClient,
     private huSyncService: HuSyncService,
+    private planSyncService: ExecutionPlanSyncService,
     private cdr: ChangeDetectorRef
   ) { }
 
@@ -2446,9 +2448,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
   /** UUID de la HU en la tabla user_stories. */
   private resolveHuDbUuid(): string | null {
-    const isUuid = (v?: string | null) => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-    const candidates = [this.execution?.huDbUuid, this.hu?.dbUuid, this.hu?.id, this.execution?.huId];
-    return candidates.find(c => isUuid(c)) || null;
+    return this.planSyncService.resolveHuDbUuid(this.execution, this.hu);
   }
 
   get planSyncSelectedCount(): number {
@@ -2491,15 +2491,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         this.planSyncError = 'No se pudo identificar la HU de esta ejecución en el plan de pruebas.';
         return;
       }
-      const huDb = await this.databaseService.getUserStoryWithTestCases(huUuid);
-      if (!huDb) {
-        this.planSyncError = 'No se pudo leer la HU del plan de pruebas. Revisa tu conexión e inténtalo de nuevo.';
-        return;
-      }
-      if (this.execution && !this.execution.huDbUuid) {
-        this.execution.huDbUuid = huDb.id;
-      }
-      this.planSyncPreview = buildSyncPreview(this.execution!, huDb.test_cases || []);
+      this.planSyncPreview = await this.planSyncService.preview(this.execution!, huUuid);
     } catch (error) {
       console.error('[PLAN-SYNC] Error preparando la vista previa:', error);
       this.planSyncError = 'Error al comparar la ejecución con el plan de pruebas.';
@@ -2531,101 +2523,11 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
     this.isApplyingPlanSync = true;
     this.cdr.markForCheck();
-    let applied = 0;
-    const failures: string[] = [];
 
     try {
-      // 1) Eliminaciones
-      const deletions = selected.filter(c => c.kind === 'delete' && c.planCaseId);
-      if (deletions.length > 0) {
-        try {
-          await this.databaseService.deleteTestCasesFromUserStory(huUuid, deletions.map(c => c.planCaseId!));
-          applied += deletions.length;
-        } catch (error) {
-          console.error('[PLAN-SYNC] Error eliminando casos:', error);
-          failures.push(...deletions.map(c => c.title));
-        }
-      }
-
-      // 2) Actualizaciones y 3) creaciones, en el orden de la ejecución
-      const upserts = selected.filter(c => c.kind !== 'delete');
-      const byExecId = new Map(upserts.map(c => [c.execTestCaseId!, c]));
-      for (const tc of this.execution.testCases) {
-        const change = byExecId.get(tc.testCaseId);
-        if (!change) continue;
-        try {
-          const saved = await this.databaseService.saveSingleTestCase(huUuid, {
-            dbId: change.kind === 'update' ? change.planCaseId : undefined,
-            title: tc.title.trim(),
-            preconditions: tc.preconditions || '',
-            expectedResults: tc.expectedResults || '',
-            steps: (tc.steps || []).map((s, i) => ({ numero_paso: i + 1, accion: (s.accion || '').trim() }))
-          });
-          tc.dbId = saved.dbId;
-          applied++;
-        } catch (error) {
-          console.error(`[PLAN-SYNC] Error guardando "${tc.title}":`, error);
-          failures.push(tc.title);
-        }
-      }
-
-      // 4) Releer la HU (fuente de verdad) y re-vincular ids de casos y pasos
-      const huDb = await this.databaseService.getUserStoryWithTestCases(huUuid);
-      if (huDb) {
-        const planCases = huDb.test_cases || [];
-        const planById = new Map<string, any>(planCases.map((p: any) => [p.id, p]));
-        const matches = matchExecutionToPlan(this.execution.testCases, planCases);
-        for (const tc of this.execution.testCases) {
-          const planId = matches.get(tc.testCaseId);
-          if (!planId) continue;
-          tc.dbId = planId;
-          if (!byExecId.has(tc.testCaseId)) continue;
-          const planSteps = planById.get(planId)?.test_case_steps || [];
-          const nonEmpty = tc.steps.filter(s => (s.accion || '').trim());
-          nonEmpty.forEach((s, i) => { s.dbId = planSteps[i]?.id; });
-        }
-
-        // Verificar contra la BD que lo seleccionado quedó aplicado (RLS puede
-        // rechazar en silencio una actualización o un borrado).
-        const remaining = buildSyncPreview(this.execution, planCases).changes;
-        for (const change of selected) {
-          const stillPending = remaining.some(r =>
-            r.kind === change.kind &&
-            (change.kind === 'delete' ? r.planCaseId === change.planCaseId : r.execTestCaseId === change.execTestCaseId));
-          if (stillPending && !failures.includes(change.title)) {
-            failures.push(change.title);
-            applied = Math.max(0, applied - 1);
-          }
-        }
-
-        // Limpiar marcas de eliminados que ya no existen en la HU
-        const existingIds = new Set(planCases.map((p: any) => p.id));
-        const existingTitles = new Set(planCases.map((p: any) => String(p.title || '').trim().toLowerCase()));
-        this.execution.deletedTestCaseDbIds = (this.execution.deletedTestCaseDbIds || []).filter(id => existingIds.has(id));
-        this.execution.deletedTestCaseTitles = (this.execution.deletedTestCaseTitles || []).filter(t => existingTitles.has(t));
-        this.execution.huDbUuid = huDb.id;
-
+      const { applied, failures, updatedHu } = await this.planSyncService.apply(this.execution, huUuid, selected, this.hu);
+      if (updatedHu) {
         // Notificar a otras vistas abiertas (detalle del plan / escenarios de la HU)
-        const updatedHu: HUData = {
-          ...(this.hu || {} as HUData),
-          id: huDb.custom_id || huDb.id,
-          dbUuid: huDb.id,
-          title: huDb.title,
-          sprint: huDb.sprint || this.hu?.sprint || '',
-          originalInput: this.hu?.originalInput || {
-            generationMode: huDb.generation_mode || 'text',
-            description: huDb.description || '',
-            acceptanceCriteria: huDb.acceptance_criteria || ''
-          },
-          detailedTestCases: planCases.map((p: any) => ({
-            dbId: p.id,
-            title: p.title,
-            preconditions: p.preconditions || '',
-            expectedResults: p.expected_results || '',
-            position: p.position,
-            steps: (p.test_case_steps || []).map((st: any) => ({ dbId: st.id, numero_paso: st.step_number, accion: st.action }))
-          }))
-        };
         this.huSyncService.publishHuUpdate(updatedHu, this.testPlanId, 'execution');
       }
 
@@ -2639,7 +2541,6 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         this.planSyncPreview = null;
       } else {
         this.toastService.error(`No se pudieron sincronizar ${failures.length} escenario(s): ${failures.join(', ')}`);
-        // Recalcular la vista previa con lo que quedó pendiente
         this.isApplyingPlanSync = false;
         await this.openPlanSync();
       }
