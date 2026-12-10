@@ -102,7 +102,8 @@ export const CODE_AGENT_BUDGET = {
   searchBatchSize: 30,
   maxSearchMatches: 80,
   /** Jueces en paralelo (criterios ↔ código): el estado de cada criterio se decide por mayoría. */
-  judgeVotes: 3,
+  // 2 votos (antes 3): la llamada va a temperatura 0, así que el tercer voto casi siempre repetía el veredicto.
+  judgeVotes: 2,
   /** Receta de datos: pasos del sub-agente que busca cómo se crea cada dato (corre junto al juez). */
   recipeSteps: 5,
   /** search_app del agente principal: lo que no aparece en 4 búsquedas rara vez aparece en la 9.ª (cada paso reenvía todo el historial). */
@@ -307,7 +308,7 @@ export class CodeAgentRunner {
       }
 
       emit({ type: 'progress', message: overBudget ? 'Sintetizando contexto técnico…' : `Paso ${step}: analizando…` });
-      const { message: reply, usage } = await this.gateway.llm(messages, { tools: CODE_AGENT_TOOLS, forceFinish: overBudget });
+      const { message: reply, usage } = await this.gateway.llm(compactOldToolResults(messages), { tools: CODE_AGENT_TOOLS, forceFinish: overBudget });
       stats.llmCalls++;
       stats.promptTokens += usage?.prompt_tokens || 0;
       stats.completionTokens += usage?.completion_tokens || 0;
@@ -1231,6 +1232,25 @@ const CA_STATUS = /^(\s*[-*]\s*\[(CA-\d+)\][^\n]*?→\s*)(IMPLEMENTADO|PARCIAL|D
  * (empate → el más prudente: un ⚠ de más cuesta menos que un defecto sin
  * detectar) y el texto sale del veredicto que más coincide con la mayoría.
  */
+/**
+ * Vista compacta del historial para cada vuelta: los resultados de herramientas de vueltas
+ * anteriores a las últimas KEEP_RECENT_TOOL_RESULTS se recortan (el modelo ya sacó sus conclusiones
+ * de ahí y los archivos se pueden volver a pedir). No modifica `messages`: la exploración y los
+ * archivos revisados no cambian; solo se reenvía menos texto viejo en cada llamada.
+ */
+export const KEEP_RECENT_TOOL_RESULTS = 6;
+export const OLD_TOOL_RESULT_CHARS = 2500;
+export function compactOldToolResults(messages: ChatMessage[]): ChatMessage[] {
+  const toolIndexes = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter((i) => i >= 0);
+  const old = new Set(toolIndexes.slice(0, Math.max(0, toolIndexes.length - KEEP_RECENT_TOOL_RESULTS)));
+  if (!old.size) return messages;
+  return messages.map((m, i) => {
+    const content = typeof m.content === 'string' ? m.content : '';
+    if (!old.has(i) || content.length <= OLD_TOOL_RESULT_CHARS) return m;
+    return { ...m, content: `${content.slice(0, OLD_TOOL_RESULT_CHARS)}\n…[resultado anterior recortado; vuelve a pedirlo si lo necesitas]` };
+  });
+}
+
 export function mergeJudgeVotes(outputs: string[]): string {
   const parsed = outputs.map((output) => {
     const lines = output.split('\n').filter((line) => CA_STATUS.test(line));

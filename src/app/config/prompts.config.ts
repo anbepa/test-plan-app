@@ -424,7 +424,12 @@ SALIDA:
     const definition = staticSectionDefinition(sectionName);
     const current = (existingContent || '').trim();
 
+    // El contexto de la HU va PRIMERO: es idéntico en las 4 secciones, así el proveedor puede
+    // reutilizar ese prefijo en caché y solo cambia la parte propia de cada sección.
     return `
+CONTEXTO DE HUS, CRITERIOS Y ESCENARIOS — ÚNICA FUENTE DE INFORMACIÓN:
+${huSummary}
+
 Actúa como QA Lead Senior. Redacta la sección "${sectionName}" de un plan de pruebas.
 
 QUÉ DEBE CONTENER ESTA SECCIÓN:
@@ -432,9 +437,6 @@ ${definition.include}
 
 QUÉ NO DEBE CONTENER (pertenece a otras secciones del plan):
 ${definition.exclude}
-
-CONTEXTO DE HUS, CRITERIOS Y ESCENARIOS — ÚNICA FUENTE DE INFORMACIÓN:
-${huSummary}
 
 CONTENIDO ACTUAL DE LA SECCIÓN:
 ${current || '(vacío)'}
