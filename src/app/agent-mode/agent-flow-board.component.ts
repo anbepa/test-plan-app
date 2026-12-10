@@ -11,11 +11,26 @@ interface BoardNodeData {
   selected: boolean;
 }
 
-const PER_ROW = 4;
-const NODE_W = 200;
-const NODE_H = 86;
-const GAP_X = 70;
-const GAP_Y = 70;
+const NODE_H = 104;
+const GAP_Y = 56;
+
+interface BoardLayout { perRow: number; nodeW: number; gapX: number; height: number; }
+
+/** Escritorio: 4 nodos por fila. Celular: 2 por fila y más angostos, para no tener que mover el lienzo. */
+function boardLayout(compact: boolean): BoardLayout {
+  const perRow = compact ? 2 : 4;
+  const rows = Math.ceil(AGENT_STEPS.length / perRow);
+  return {
+    perRow,
+    nodeW: compact ? 138 : 200,
+    gapX: compact ? 20 : 70,
+    height: rows * NODE_H + (rows - 1) * GAP_Y + 40,
+  };
+}
+
+function isCompactScreen(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 720px)').matches;
+}
 
 const STATUS_LABEL: Record<AgentStepStatus, string> = {
   pending: 'Pendiente',
@@ -36,11 +51,11 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
   imports: [Vflow],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="board" role="region" aria-label="Flujo del agente">
+    <div class="board" [style.height.px]="layout.height" role="region" aria-label="Flujo del agente">
       <vflow [nodes]="nodes()" [edges]="edges()" [background]="{ type: 'dots', color: '#cbd5e1', gap: 18 }"
              [minZoom]="0.4" [maxZoom]="1.6" view="auto">
         <ng-template let-ctx nodeHtml>
-          <button type="button" class="node" [class]="'node status-' + ctx.node.data.status"
+          <button type="button" class="node" [style.width.px]="layout.nodeW" [class]="'node status-' + ctx.node.data.status"
                   [class.is-selected]="ctx.node.data.selected"
                   (click)="stepSelected.emit(ctx.node.data.key)"
                   [attr.aria-label]="ctx.node.data.label + ': ' + statusLabel(ctx.node.data.status)">
@@ -50,7 +65,7 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
               <span class="node-dot" aria-hidden="true"></span>
             </span>
             <span class="node-status">{{ statusLabel(ctx.node.data.status) }}</span>
-            @if (ctx.node.data.summary) {
+            @if (ctx.node.data.summary && ctx.node.data.status !== 'pending') {
               <span class="node-summary" [title]="ctx.node.data.summary">{{ ctx.node.data.summary }}</span>
             }
             <handle type="target" [position]="ctx.node.data.targetSide" />
@@ -62,8 +77,8 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
   `,
   styles: [`
     :host { display: block; }
-    .board { height: 380px; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #f8fafc; }
-    .node { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; width: ${NODE_W}px; min-height: ${NODE_H}px;
+    .board { max-height: 70vh; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #f8fafc; }
+    .node { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; height: ${NODE_H}px; overflow: hidden;
       padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(15,23,42,.08);
       cursor: pointer; font: 500 13px/1.3 system-ui, sans-serif; color: #0f172a; border-left-width: 5px; }
     .node:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
@@ -92,16 +107,18 @@ export class AgentFlowBoardComponent {
   readonly steps = input.required<AgentStepState[]>();
   readonly selectedKey = input<AgentStepKey | null>(null);
   readonly stepSelected = output<AgentStepKey>();
+  readonly layout = boardLayout(isCompactScreen());
 
   readonly nodes = computed<Node<BoardNodeData & { sourceSide: string; targetSide: string }>[]>(() => {
     const byKey = new Map(this.steps().map((s) => [s.key, s]));
     return AGENT_STEPS.map((def, i) => {
-      const row = Math.floor(i / PER_ROW);
-      const col = i % PER_ROW;
+      const { perRow, nodeW, gapX } = this.layout;
+      const row = Math.floor(i / perRow);
+      const col = i % perRow;
       // Serpentina: las filas impares van de derecha a izquierda.
-      const x = (row % 2 === 0 ? col : PER_ROW - 1 - col) * (NODE_W + GAP_X);
+      const x = (row % 2 === 0 ? col : perRow - 1 - col) * (nodeW + gapX);
       const y = row * (NODE_H + GAP_Y);
-      const lastInRow = col === PER_ROW - 1;
+      const lastInRow = col === perRow - 1;
       const firstInRow = col === 0;
       const ltr = row % 2 === 0;
       const step = byKey.get(def.key);

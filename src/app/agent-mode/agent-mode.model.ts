@@ -92,6 +92,8 @@ export interface AgentPlanInfo {
   title: string;
   state: string;
   areaPath: string;
+  /** Enlace para abrir el plan en Azure DevOps. */
+  url?: string;
 }
 
 export interface AgentSections {

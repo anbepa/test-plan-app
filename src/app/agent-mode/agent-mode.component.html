@@ -70,10 +70,11 @@
     @if (isPlanProtected(planId)) {
       <p class="agent-alert agent-alert-warn" role="status">El plan {{ planId }} está protegido: el agente no lo modifica.</p>
     }
-    <p class="muted small">
-      Desatendido: aprueba los escenarios solo si el juez da {{ settings().autoApproveThreshold }} o más y no falta ningún criterio.
-      Supervisado: siempre se detiene para que revises los escenarios. Mantén esta pestaña abierta (puede estar en segundo plano); si se cierra, la corrida continúa desde el último paso al reanudar.
-    </p>
+    <ul class="mode-help muted small">
+      <li><strong>Desatendido:</strong> aprueba solo si el juez da {{ settings().autoApproveThreshold }}/100 o más y no falta ningún criterio; si no, se detiene para que revises.</li>
+      <li><strong>Supervisado:</strong> siempre se detiene para que revises los escenarios.</li>
+      <li>Deja esta pestaña abierta (puede quedar en segundo plano). Si se cierra, usa <em>Reanudar</em> y sigue desde el último paso.</li>
+    </ul>
   </section>
 
   @if (current(); as r) {
@@ -81,10 +82,31 @@
       <div class="run-head">
         <div>
           <h2 id="agent-run-title">HU {{ r.huId }}{{ r.huTitle ? ' · ' + r.huTitle : '' }}</h2>
-          <p class="muted small">Plan {{ r.azurePlanId }} · {{ r.mode === 'unattended' ? 'Desatendido' : 'Supervisado' }} · {{ r.createdAt | date:'short' }}</p>
+          <p class="muted small">Plan {{ r.azurePlanId }} · {{ r.mode === 'unattended' ? 'Desatendido' : 'Supervisado' }} · {{ r.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
         </div>
-        <span class="run-status" [class]="'run-status run-' + r.status" role="status">{{ runStatusLabel(r.status) }}</span>
+        <span [class]="'run-status run-' + r.status" role="status">{{ runStatusLabel(r.status) }}</span>
       </div>
+
+      <div class="run-progress" role="progressbar" aria-label="Avance de la corrida" aria-valuemin="0" [attr.aria-valuemax]="progress().total" [attr.aria-valuenow]="progress().done">
+        <div class="run-progress-bar"><span [style.width.%]="progress().percent" [class]="'fill-' + r.status"></span></div>
+        <span class="muted small">{{ progress().done }} de {{ progress().total }} pasos{{ r.status === 'running' && r.currentStep ? ' · ahora: ' + stepLabel(r.currentStep) : '' }}</span>
+      </div>
+
+      @if (r.status === 'completed') {
+        <div class="result-banner" role="status">
+          <div>
+            <strong>Plan publicado y verificado en Azure.</strong>
+            <span class="muted small">
+              {{ approvedCount() }} escenario(s) · {{ r.context.risks?.length || 0 }} riesgo(s)
+              @if (r.context.judge) { · juez {{ r.context.judge.score }}/100 }
+              @if (r.context.publish?.rev) { · rev {{ r.context.publish?.rev }} }
+            </span>
+          </div>
+          @if (r.context.plan?.url) {
+            <a class="btn btn-primary btn-sm" [href]="r.context.plan?.url" target="_blank" rel="noopener">Abrir plan {{ r.azurePlanId }} en Azure</a>
+          }
+        </div>
+      }
 
       <div class="run-actions">
         @if (executing()) {
@@ -104,8 +126,20 @@
           <div class="approval-head">
             <h3 id="approval-title">Revisa los escenarios ({{ approvedCount() }} de {{ scenarios().length }} irán al plan)</h3>
             @if (r.context.judge; as judge) {
-              <p class="muted small">Juez: {{ judge.score }}/100{{ judge.uncovered.length ? ' · sin cubrir: ' + judge.uncovered.join(', ') : '' }}</p>
+              <p class="muted small">Juez: {{ judge.score }}/100 (mínimo para aprobar solo: {{ settings().autoApproveThreshold }}){{ judge.repaired ? ' · se agregaron ' + judge.repaired + ' escenario(s) para completar cobertura' : '' }}</p>
+              @if (judge.uncovered.length) {
+                <p class="agent-alert agent-alert-warn small">Criterios sin cubrir: <strong>{{ judge.uncovered.join(', ') }}</strong>. Edita un escenario o agrega el criterio antes de continuar.</p>
+              }
+              @if (judge.issues.length) {
+                <ul class="judge-issues small">
+                  @for (issue of judge.issues; track $index) { <li>{{ issue }}</li> }
+                </ul>
+              }
             }
+          </div>
+          <div class="approval-tools">
+            <button type="button" class="btn btn-ghost btn-sm" (click)="approveAllPending()">Aprobar todos los pendientes</button>
+            <span class="muted small">Toca un título para ver y editar sus pasos.</span>
           </div>
           <ul class="scenario-list">
             @for (sc of scenarios(); track sc.id) {
@@ -114,7 +148,13 @@
                   <button type="button" class="link" (click)="toggleExpanded(sc.id)" [attr.aria-expanded]="expandedScenario() === sc.id">
                     {{ sc.title }}
                   </button>
-                  <span class="muted small">{{ sc.coveredCriteria.join(', ') }}</span>
+                  @if (sc.coveredCriteria.length) {
+                    <span class="criteria-tags">
+                      @for (ca of sc.coveredCriteria; track ca) { <span class="tag">{{ ca }}</span> }
+                    </span>
+                  } @else {
+                    <span class="tag tag-warn" title="El escenario no declara qué criterio cubre">Sin criterio</span>
+                  }
                   <div class="scenario-actions">
                     <button type="button" class="btn btn-sm" [class.btn-ok]="sc.decision === 'approved'" (click)="setDecision(sc, 'approved')" [attr.aria-pressed]="sc.decision === 'approved'">Aprobar</button>
                     <button type="button" class="btn btn-sm" [class.btn-no]="sc.decision === 'rejected'" (click)="setDecision(sc, 'rejected')" [attr.aria-pressed]="sc.decision === 'rejected'">Rechazar</button>
@@ -181,24 +221,33 @@
     @if (!runs().length) {
       <p class="muted">Todavía no hay corridas.</p>
     } @else {
+      <div class="table-scroll">
       <table class="history">
         <thead><tr><th>Fecha</th><th>HU</th><th>Plan</th><th>Estado</th><th>Juez</th><th></th></tr></thead>
         <tbody>
           @for (item of runs(); track item.id) {
             <tr [class.is-current]="current()?.id === item.id">
-              <td>{{ item.createdAt | date:'short' }}</td>
-              <td>{{ item.huId }}{{ item.huTitle ? ' · ' + item.huTitle : '' }}</td>
+              <td class="nowrap">{{ item.createdAt | date:'dd/MM HH:mm' }}</td>
+              <td class="history-hu"><strong>{{ item.huId }}</strong> <span class="truncate" [title]="item.huTitle || ''">{{ item.huTitle }}</span></td>
               <td>{{ item.azurePlanId }}</td>
-              <td>{{ runStatusLabel(item.status) }}{{ item.status === 'running' || item.status === 'failed' ? ' · ' + stepLabel(item.currentStep) : '' }}</td>
+              <td>
+                <span [class]="'run-status run-' + item.status">{{ runStatusLabel(item.status) }}</span>
+                @if (item.status === 'running' || item.status === 'failed' || item.status === 'paused') {
+                  <span class="muted small step-hint">{{ stepLabel(item.currentStep) }}</span>
+                }
+              </td>
               <td>{{ item.judgeScore ?? '—' }}</td>
-              <td class="history-actions">
-                <button type="button" class="btn btn-ghost btn-sm" (click)="openRun(item.id)" [disabled]="executing()">Abrir</button>
-                <button type="button" class="btn btn-ghost btn-sm" (click)="deleteRun(item.id)" [disabled]="executing()" aria-label="Eliminar corrida">✕</button>
+              <td>
+                <div class="history-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="openRun(item.id)" [disabled]="executing()">Abrir</button>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="deleteRun(item.id)" [disabled]="executing()" [attr.aria-label]="'Eliminar corrida de la HU ' + item.huId">✕</button>
+                </div>
               </td>
             </tr>
           }
         </tbody>
       </table>
+      </div>
     }
   </section>
 </section>

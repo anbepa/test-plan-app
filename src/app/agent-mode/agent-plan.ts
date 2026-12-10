@@ -254,3 +254,10 @@ export function verifyPublishedPlan(
   });
   return problems;
 }
+
+/** Convierte la URL de API de un work item en el enlace que abre la persona en Azure DevOps. */
+export function workItemHtmlUrl(apiUrl: string | null | undefined): string {
+  const url = String(apiUrl || '').trim();
+  if (!/^https:\/\/dev\.azure\.com\//i.test(url)) return '';
+  return url.replace(/\/_apis\/wit\/workItems\/(\d+).*$/i, '/_workitems/edit/$1');
+}

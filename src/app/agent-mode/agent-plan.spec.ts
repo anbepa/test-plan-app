@@ -1,4 +1,5 @@
 import {
+  workItemHtmlUrl,
   buildPlanDescriptionHtml,
   buildRisksTableHtml,
   risksClipboardText,
@@ -80,5 +81,12 @@ describe('agent-plan', () => {
 
   it('escapeHtml', () => {
     expect(escapeHtml(`<a href="x">'&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+  });
+
+  it('workItemHtmlUrl convierte la URL de API en el enlace de Azure', () => {
+    expect(workItemHtmlUrl('https://dev.azure.com/Org/abc-123/_apis/wit/workItems/7695070'))
+      .toBe('https://dev.azure.com/Org/abc-123/_workitems/edit/7695070');
+    expect(workItemHtmlUrl('javascript:alert(1)')).toBe('');
+    expect(workItemHtmlUrl(undefined)).toBe('');
   });
 });

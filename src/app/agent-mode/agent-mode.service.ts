@@ -42,6 +42,7 @@ import {
   toAgentRisk,
   toAgentScenario,
   verifyPublishedPlan,
+  workItemHtmlUrl,
 } from './agent-plan';
 
 /** El Modo agente usa siempre Copilot (GitHub Models), sin importar el proveedor activo. */
@@ -343,7 +344,7 @@ export class AgentModeService implements AgentGateway {
     log(`Validando el plan ${run.azurePlanId} en Azure DevOps…`);
     const info = await this.azureEvidence.validateTestPlan(run.azurePlanId);
     return {
-      context: { plan: { planId: info.planId, title: info.planTitle, state: info.planState, areaPath: info.areaPath } },
+      context: { plan: { planId: info.planId, title: info.planTitle, state: info.planState, areaPath: info.areaPath, url: workItemHtmlUrl(info.sourceUrl) } },
       summary: `${info.planTitle} (${info.planState})`,
     };
   }

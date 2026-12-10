@@ -94,6 +94,13 @@ export class AgentModeComponent implements OnInit {
 
   readonly approvedCount = computed(() => approvedScenarios(this.scenarios()).length);
 
+  /** Pasos terminados (listos u omitidos) para mostrar el avance. */
+  readonly progress = computed(() => {
+    const steps = this.runSteps();
+    const done = steps.filter((s) => s.status === 'done' || s.status === 'skipped').length;
+    return { done, total: steps.length, percent: steps.length ? Math.round((done / steps.length) * 100) : 0 };
+  });
+
   /** Vista de la corrida (copia superficial para que OnPush note los cambios internos). */
   readonly current = computed(() => {
     this.tick();
@@ -152,7 +159,7 @@ export class AgentModeComponent implements OnInit {
     try {
       const run = await this.service.getRun(id);
       this.run.set(run);
-      this.selectedStep.set(run.currentStep || 'hu');
+      this.selectedStep.set(run.status === 'completed' ? 'verify' : run.currentStep || 'hu');
       this.bump();
     } catch (error) {
       this.toast.error(errorMessage(error));
@@ -225,6 +232,12 @@ export class AgentModeComponent implements OnInit {
   // -------------------------------------------------------------------------
   // Aprobación de escenarios
   // -------------------------------------------------------------------------
+
+  /** Marca todos los escenarios pendientes como aprobados. */
+  approveAllPending(): void {
+    this.scenarios().forEach((sc) => { if (sc.decision === 'pending') sc.decision = 'approved'; });
+    this.bump();
+  }
 
   setDecision(scenario: AgentScenario, decision: AgentScenario['decision']): void {
     scenario.decision = scenario.decision === decision ? 'pending' : decision;

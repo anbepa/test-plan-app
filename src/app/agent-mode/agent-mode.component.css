@@ -5,6 +5,10 @@
 .agent-header h1 { margin: 0; font-size: 1.6rem; }
 .agent-sub { margin: 4px 0 0; color: #475569; }
 
+.agent-page > * { min-width: 0; }
+.agent-page > .card { margin: 0; }
+.card > * { min-width: 0; }
+.table-scroll { overflow-x: auto; }
 .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; display: grid; gap: 12px; }
 .card h2 { margin: 0; font-size: 1.15rem; }
 .muted { color: #64748b; margin: 0; }
@@ -70,8 +74,37 @@ textarea { resize: vertical; }
 .history th, .history td { text-align: left; padding: 8px; border-bottom: 1px solid #e2e8f0; }
 .history tr.is-current { background: #eff6ff; }
 .history-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.history td { vertical-align: middle; }
+.history .nowrap { white-space: nowrap; }
+.history-hu { max-width: 420px; }
+.history-hu .truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #475569; font-size: .85rem; }
+.step-hint { display: block; margin-top: 2px; }
+.run-paused { background: #f1f5f9; color: #334155; }
+.run-cancelled { background: #f1f5f9; color: #64748b; }
+
+.mode-help { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.run-progress { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+.run-progress-bar { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.run-progress-bar span { display: block; height: 100%; background: #2563eb; transition: width .3s ease; }
+.run-progress-bar .fill-completed { background: #16a34a; }
+.run-progress-bar .fill-failed { background: #dc2626; }
+.run-progress-bar .fill-waiting_approval { background: #d97706; }
+.result-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px;
+  border-radius: 10px; background: #f0fdf4; border: 1px solid #bbf7d0; }
+.result-banner > div { display: grid; gap: 2px; color: #14532d; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.approval-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.judge-issues { margin: 0; padding-left: 18px; color: #475569; display: grid; gap: 2px; }
+.criteria-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.tag { padding: 1px 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.tag-warn { background: #fef3c7; color: #92400e; }
+@media (prefers-reduced-motion: reduce) { .run-progress-bar span { transition: none; } }
 
 @media (max-width: 720px) {
   .field-row, .scenario-row { grid-template-columns: 1fr; }
+  .criteria-tags { justify-content: flex-start; }
+  .run-progress { grid-template-columns: 1fr; gap: 4px; }
+  .history-hu { max-width: 160px; }
+  .agent-header { flex-direction: column; }
   .history th:nth-child(3), .history td:nth-child(3), .history th:nth-child(5), .history td:nth-child(5) { display: none; }
 }
