@@ -6,7 +6,7 @@ import { AzureDevOpsIntegrationService } from '../services/integrations/azure-de
 import { AzureDevOpsEvidenceService } from '../services/integrations/azure-devops-evidence.service';
 import { CodeExplorerAgentService } from '../services/ai/code-explorer-agent.service';
 import { GitHubModelsService } from '../services/ai/github-models.service';
-import { GeminiParserService } from '../services/ai/gemini-parser.service';
+import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
 import { GeneralSectionsConfigService } from '../services/core/general-sections-config.service';
 import {
   CRITERIA_NORMALIZATION_SYSTEM,
@@ -71,7 +71,6 @@ export class AgentModeService implements AgentGateway {
     private azureEvidence: AzureDevOpsEvidenceService,
     private codeExplorer: CodeExplorerAgentService,
     private copilot: GitHubModelsService,
-    private parser: GeminiParserService,
     private generalSections: GeneralSectionsConfigService,
   ) {}
 
@@ -300,7 +299,8 @@ export class AgentModeService implements AgentGateway {
     const codeContext = run.context.codeContext || '';
     log(codeContext ? 'Generando escenarios con criterios + código…' : 'Generando escenarios con criterios…');
     const result = await this.generateCases(hu, criteria, codeContext, '', log);
-    const scenarios = (result?.testCases || []).map((tc: any, i: number) => toAgentScenario(tc, i));
+    const source = codeContext ? 'criteria-code' : 'criteria';
+    const scenarios = (result?.testCases || []).map((tc: any, i: number) => toAgentScenario(withTechnicalReference(tc, source), i));
     if (!scenarios.length) throw Object.assign(new Error('Copilot no devolvió escenarios.'), { retryable: true });
     return {
       context: { scenarios, scope: String(result?.scope || '').trim() },
@@ -317,14 +317,13 @@ export class AgentModeService implements AgentGateway {
 
     // 1) Revisión determinista: criterios que ningún escenario declara cubrir.
     const gap = uncoveredCriteria(criteria, scenarios, codeContext);
-    if (gap.length) {
+    // Igual que "Generar planes": la reparación aplica solo cuando hay código como fuente.
+    if (gap.length && codeContext) {
       log(`Sin cobertura declarada: ${gap.join(', ')}. Se generan solo los casos faltantes…`);
-      const request = `Completa la cobertura de la matriz: genera SOLO casos nuevos que cubran ${gap.join(', ')}. `
-        + `Ya existen estos casos (no los repitas): ${scenarios.map((s) => s.title).join(' | ')}.`;
+      const request = coverageRepairRequest(gap, scenarios.map((s) => s.title));
       const extra = await this.generateCases(hu, criteria, codeContext, request, log);
-      const added = (extra?.testCases || [])
-        .filter((tc: any) => (tc.coveredCriteria || []).some((id: string) => gap.includes(id)))
-        .map((tc: any, i: number) => toAgentScenario(tc, scenarios.length + i));
+      const added = casesCoveringGap(extra?.testCases, gap)
+        .map((tc: any, i: number) => toAgentScenario(withTechnicalReference(tc, 'criteria-code'), scenarios.length + i));
       scenarios = [...scenarios, ...added];
       repaired = added.length;
       log(`Se agregaron ${added.length} escenario(s).`);
@@ -500,7 +499,7 @@ export class AgentModeService implements AgentGateway {
       }),
       last(),
     ));
-    const parsed = this.parser.cleanAndParseJSON(event?.content || '');
+    const parsed = parseStreamResult(event?.content || '');
     if (!parsed || !Array.isArray(parsed.testCases)) {
       throw Object.assign(new Error('La respuesta de Copilot llegó incompleta o con formato inválido.'), { retryable: true });
     }

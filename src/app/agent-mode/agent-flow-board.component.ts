@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, input, output } from '@angular/core';
 import { Edge, Node, Vflow } from 'ngx-vflow';
 import { AGENT_STEPS, AgentStepKey, AgentStepState, AgentStepStatus } from './agent-mode.model';
 
@@ -14,7 +14,9 @@ interface BoardNodeData {
 const NODE_H = 104;
 const GAP_Y = 56;
 
-interface BoardLayout { perRow: number; nodeW: number; gapX: number; height: number; }
+interface BoardLayout { perRow: number; nodeW: number; gapX: number; height: number; width: number; }
+
+const PAD = 20;
 
 /** Escritorio: 4 nodos por fila. Celular: 2 por fila y más angostos, para no tener que mover el lienzo. */
 function boardLayout(compact: boolean): BoardLayout {
@@ -24,7 +26,8 @@ function boardLayout(compact: boolean): BoardLayout {
     perRow,
     nodeW: compact ? 138 : 200,
     gapX: compact ? 20 : 70,
-    height: rows * NODE_H + (rows - 1) * GAP_Y + 40,
+    height: rows * NODE_H + (rows - 1) * GAP_Y + PAD * 2,
+    width: perRow * (compact ? 138 : 200) + (perRow - 1) * (compact ? 20 : 70) + PAD * 2,
   };
 }
 
@@ -52,8 +55,9 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="board" [style.height.px]="layout.height" role="region" aria-label="Flujo del agente">
+      <div class="canvas" [style.width.px]="layout.width" [style.height.px]="layout.height">
       <vflow [nodes]="nodes()" [edges]="edges()" [background]="{ type: 'dots', color: '#cbd5e1', gap: 18 }"
-             [minZoom]="0.4" [maxZoom]="1.6" view="auto">
+             [minZoom]="1" [maxZoom]="1" [view]="[layout.width, layout.height]">
         <ng-template let-ctx nodeHtml>
           <button type="button" class="node" [style.width.px]="layout.nodeW" [class]="'node status-' + ctx.node.data.status"
                   [class.is-selected]="ctx.node.data.selected"
@@ -73,10 +77,12 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
           </button>
         </ng-template>
       </vflow>
+      </div>
     </div>
   `,
   styles: [`
     :host { display: block; }
+    .canvas { margin: 0 auto; }
     .board { max-height: 70vh; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #f8fafc; }
     .node { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; height: ${NODE_H}px; overflow: hidden;
       padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(15,23,42,.08);
@@ -104,6 +110,19 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
   `],
 })
 export class AgentFlowBoardComponent {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    // Tablero FIJO: se cortan (en captura) los gestos que mueven o acercan el lienzo.
+    // El clic sigue llegando a los nodos para seleccionar el paso.
+    afterNextRender(() => {
+      const stop = (e: Event) => e.stopPropagation();
+      for (const type of ['wheel', 'mousedown', 'pointerdown', 'touchstart', 'dblclick']) {
+        this.host.nativeElement.addEventListener(type, stop, { capture: true, passive: type !== 'wheel' ? true : false });
+      }
+    });
+  }
+
   readonly steps = input.required<AgentStepState[]>();
   readonly selectedKey = input<AgentStepKey | null>(null);
   readonly stepSelected = output<AgentStepKey>();
@@ -116,8 +135,8 @@ export class AgentFlowBoardComponent {
       const row = Math.floor(i / perRow);
       const col = i % perRow;
       // Serpentina: las filas impares van de derecha a izquierda.
-      const x = (row % 2 === 0 ? col : perRow - 1 - col) * (nodeW + gapX);
-      const y = row * (NODE_H + GAP_Y);
+      const x = PAD + (row % 2 === 0 ? col : perRow - 1 - col) * (nodeW + gapX);
+      const y = PAD + row * (NODE_H + GAP_Y);
       const lastInRow = col === perRow - 1;
       const firstInRow = col === 0;
       const ltr = row % 2 === 0;

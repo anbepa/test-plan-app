@@ -1,3 +1,4 @@
+import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
 import { RouterLink } from '@angular/router';
 import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, Inject, PLATFORM_ID, Output, EventEmitter, Input, ChangeDetectorRef } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
@@ -1761,7 +1762,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
           if (event.done) {
             // Parsear el JSON completo una vez terminado el stream
-            const result = this.parseStreamResult(event.content);
+            const result = parseStreamResult(event.content);
             if (result && result.testCases && this.generatedHUData) {
               this.generatedHUData.generatedScope = result.scope || 'Scope no generado';
 
@@ -1826,16 +1827,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
    * campos aparte (executionLayer/technicalReference) y solo se agrega a precondiciones si es de back.
    */
   private toUiTestCase(tc: any, isExpanded = false): UIDetailedTestCase {
-    const { executionLayer, technicalReference, ...rest } = tc || {};
-    const reference = String(technicalReference || '').trim();
-    let preconditions = String(rest.preconditions || '').trim();
-    if (this.contextSource !== 'criteria' && String(executionLayer || '').toLowerCase() === 'back' && reference
-      && !/referencia técnica/i.test(preconditions)) {
-      preconditions = `${preconditions}${preconditions && !/[.]$/.test(preconditions) ? '.' : ''} Referencia técnica: ${reference}`.trim();
-    }
+    const rest = withTechnicalReference(tc, this.contextSource);
     return {
       ...rest,
-      preconditions,
       steps: this.normalizeSteps(rest.steps ?? rest.stepByStep ?? rest.step_by_step ?? rest.pasoAPaso ?? rest.pasos ?? rest.procedure),
       isExpanded
     };
@@ -1849,16 +1843,14 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     const gap = [...this.criteriaCoverageGap];
     const current = this.generatedHUData?.detailedTestCases || [];
     if (!gap.length || !this.generatedHUData) return;
-    const request = `Completa la cobertura de la matriz: genera SOLO casos nuevos que cubran ${gap.join(', ')}. `
-      + `Ya existen estos casos (no los repitas): ${current.map((tc) => tc.title).join(' | ')}.`;
+    const request = coverageRepairRequest(gap, current.map((tc) => tc.title));
     try {
       const event: any = await firstValueFrom(this.aiService.generateTestCasesSmartStream(
         huData.originalInput.description!, huData.originalInput.acceptanceCriteria!,
         this.currentSelectedTechnique || this.AUTO_TECHNIQUE, request, codeContext, this.contextSource
       ).pipe(filter((e: any) => !!e?.done)));
-      const result = this.parseStreamResult(event?.content || '');
-      const added = (result?.testCases || []).filter((tc: any) =>
-        (tc.coveredCriteria || []).some((id: string) => gap.includes(id)));
+      const result = parseStreamResult(event?.content || '');
+      const added = casesCoveringGap(result?.testCases, gap);
       if (!added.length || !this.generatedHUData) return;
       this.generatedHUData.detailedTestCases = [...current, ...added.map((tc: any) => this.toUiTestCase(tc))];
       this.criteriaCoverageGap = uncoveredCriteria(huData.originalInput.acceptanceCriteria || '', this.generatedHUData.detailedTestCases, codeContext);
@@ -1866,101 +1858,6 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       console.warn('[GENERATION] No se pudo completar la cobertura automáticamente:', error);
     }
   }
-
-  /** Parsea el contenido JSON del stream final */
-  private parseStreamResult(content: string): any {
-    if (!content) return null;
-    const clean = content.trim()
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/```\s*$/, '')
-      .trim();
-
-    try {
-      return JSON.parse(clean);
-    } catch { /* continuar con estrategias de recuperación */ }
-
-    // Extraer el bloque JSON más externo
-    const start = clean.indexOf('{');
-    if (start === -1) {
-      console.warn('[GENERATION] No se encontró JSON en el stream');
-      return null;
-    }
-    const candidate = clean.slice(start);
-    try {
-      return JSON.parse(candidate);
-    } catch { /* posible JSON truncado */ }
-
-    const repaired = this.repairTruncatedJson(candidate);
-    if (repaired) {
-      try {
-        const parsed = JSON.parse(repaired);
-        console.warn('[GENERATION] JSON truncado recuperado parcialmente');
-        return parsed;
-      } catch { /* no recuperable */ }
-    }
-
-    console.warn('[GENERATION] No se pudo parsear JSON del stream');
-    return null;
-  }
-
-  /**
-   * Intenta cerrar un JSON truncado (stream cortado) descartando el último
-   * fragmento incompleto y balanceando llaves/corchetes.
-   */
-  private repairTruncatedJson(text: string): string | null {
-    let inString = false;
-    let escaped = false;
-    const stack: string[] = [];
-    let lastSafeIndex = -1;
-
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-
-      if (inString) {
-        if (escaped) { escaped = false; continue; }
-        if (ch === '\\') { escaped = true; continue; }
-        if (ch === '"') inString = false;
-        continue;
-      }
-
-      if (ch === '"') { inString = true; continue; }
-      if (ch === '{' || ch === '[') { stack.push(ch === '{' ? '}' : ']'); continue; }
-      if (ch === '}' || ch === ']') {
-        stack.pop();
-        lastSafeIndex = i;
-        continue;
-      }
-    }
-
-    if (stack.length === 0) return null;
-    if (lastSafeIndex === -1) return null;
-
-    // Cortar después del último elemento completo y cerrar lo que falte
-    const truncated = text.slice(0, lastSafeIndex + 1);
-
-    // Recalcular el stack sobre el texto recortado
-    const closers: string[] = [];
-    inString = false;
-    escaped = false;
-    for (let i = 0; i < truncated.length; i++) {
-      const ch = truncated[i];
-      if (inString) {
-        if (escaped) { escaped = false; continue; }
-        if (ch === '\\') { escaped = true; continue; }
-        if (ch === '"') inString = false;
-        continue;
-      }
-      if (ch === '"') { inString = true; continue; }
-      if (ch === '{') { closers.push('}'); continue; }
-      if (ch === '[') { closers.push(']'); continue; }
-      if (ch === '}' || ch === ']') { closers.pop(); continue; }
-    }
-
-    return truncated + closers.reverse().join('');
-  }
-
-
 
   startRefinementMode(): void {
     if (this.generatedHUData && this.generatedHUData.detailedTestCases) {
@@ -2028,7 +1925,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
 
         if (event.done) {
-          const result = this.parseStreamResult(event.content);
+          const result = parseStreamResult(event.content);
           if (result && result.testCases && this.generatedHUData) {
             const existingExpansionStates = new Map<string, boolean>();
             this.generatedHUData.detailedTestCases.forEach(existingTc => {
