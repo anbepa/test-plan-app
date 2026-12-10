@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
+import { AgentStepDialogComponent } from './agent-step-dialog.component';
 import { AgentFlowBoardComponent } from './agent-flow-board.component';
 import { AgentModeService } from './agent-mode.service';
 import { AgentRunner } from './agent-runner';
@@ -38,7 +39,7 @@ const RUN_STATUS_LABEL: Record<AgentRunStatus, string> = {
 @Component({
   selector: 'app-agent-mode',
   standalone: true,
-  imports: [FormsModule, DatePipe, AgentFlowBoardComponent],
+  imports: [FormsModule, DatePipe, AgentFlowBoardComponent, AgentStepDialogComponent],
   templateUrl: './agent-mode.component.html',
   styleUrls: ['./agent-mode.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,6 +60,7 @@ export class AgentModeComponent implements OnInit {
   readonly runs = signal<AgentRun[]>([]);
   readonly run = signal<AgentRun | null>(null);
   readonly selectedStep = signal<AgentStepKey | null>(null);
+  readonly dialogStep = signal<AgentStepKey | null>(null);
   readonly busy = signal(false);
   readonly executing = signal(false);
   readonly loadError = signal<string | null>(null);

@@ -62,7 +62,8 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
           <button type="button" class="node" [style.width.px]="layout.nodeW" [class]="'node status-' + ctx.node.data.status"
                   [class.is-selected]="ctx.node.data.selected"
                   (click)="stepSelected.emit(ctx.node.data.key)"
-                  [attr.aria-label]="ctx.node.data.label + ': ' + statusLabel(ctx.node.data.status)">
+                  aria-haspopup="dialog" [attr.data-step]="ctx.node.data.key"
+                  [attr.aria-label]="'Paso ' + ctx.node.data.index + ', ' + ctx.node.data.label + ': ' + statusLabel(ctx.node.data.status) + '. Abrir detalle'">
             <span class="node-head">
               <span class="node-index">{{ ctx.node.data.index }}</span>
               <span class="node-title">{{ ctx.node.data.label }}</span>
@@ -87,6 +88,7 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
     .node { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; height: ${NODE_H}px; overflow: hidden;
       padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(15,23,42,.08);
       cursor: pointer; font: 500 13px/1.3 system-ui, sans-serif; color: #0f172a; border-left-width: 5px; }
+    .node:hover { box-shadow: 0 2px 8px rgba(37,99,235,.25); border-color: #93c5fd; }
     .node:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
     .node.is-selected { box-shadow: 0 0 0 2px #2563eb; }
     .node-head { display: flex; align-items: center; gap: 8px; }

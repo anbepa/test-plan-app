@@ -131,7 +131,7 @@
         }
       </div>
 
-      <app-agent-flow-board [steps]="runSteps()" [selectedKey]="selectedStep()" (stepSelected)="selectedStep.set($event)" />
+      <app-agent-flow-board [steps]="runSteps()" [selectedKey]="selectedStep()" (stepSelected)="selectedStep.set($event); dialogStep.set($event)" />
 
       @if (r.status === 'waiting_approval' && selectedStep() === 'approval') {
         <section class="approval" aria-labelledby="approval-title">
@@ -190,41 +190,10 @@
         </section>
       }
 
-      @if (selectedStepState(); as step) {
-        <section class="step-detail" aria-live="polite">
-          <div class="step-detail-head">
-            <h3>{{ selectedStepDef()?.label }}</h3>
-            @if (!executing() && (step.status === 'done' || step.status === 'failed' || step.status === 'skipped') && r.status !== 'completed') {
-              <button type="button" class="btn btn-ghost btn-sm" (click)="retryFrom(step.key)">Repetir desde aquí</button>
-            }
-          </div>
-          <p class="muted small">{{ selectedStepDef()?.description }}</p>
-          @if (step.summary) { <p><strong>Resultado:</strong> {{ step.summary }}</p> }
-          @if (step.error) { <p class="agent-alert agent-alert-error small">{{ step.error }}</p> }
-          @if (step.startedAt) {
-            <p class="muted small">Inicio {{ step.startedAt | date:'mediumTime' }}{{ step.finishedAt ? ' · fin ' + (step.finishedAt | date:'mediumTime') : '' }}{{ step.attempt > 1 ? ' · intento ' + step.attempt : '' }}</p>
-          }
-          @if (step.log.length) {
-            <ol class="step-log">
-              @for (line of step.log; track $index) { <li>{{ line }}</li> }
-            </ol>
-          }
-          @if ((step.key === 'risks' || step.key === 'risk_sync') && r.context.risks?.length) {
-            <ul class="risk-list">
-              @for (risk of r.context.risks; track $index) {
-                <li>{{ riskText(risk) }} <span class="muted small">({{ impact(risk.impactLevel) }} · {{ probability(risk.probabilityLevel) }})</span></li>
-              }
-            </ul>
-            <button type="button" class="btn btn-ghost btn-sm" (click)="copyRisks()">Copiar riesgos para la extensión de Azure</button>
-          }
-          @if ((step.key === 'publish' || step.key === 'verify' || step.key === 'sections') && previewHtml()) {
-            <details class="preview">
-              <summary>Ver el plan que se publica</summary>
-              <div class="preview-html" [innerHTML]="previewHtml()"></div>
-            </details>
-          }
-        </section>
-      }
+      <p class="muted small board-hint">Toca un paso del tablero para ver su detalle completo.</p>
+      <app-agent-step-dialog [run]="r" [stepKey]="dialogStep()" [canRetryStep]="!executing() && r.status !== 'completed'"
+        (navigate)="dialogStep.set($event); selectedStep.set($event)" (closed)="dialogStep.set(null)"
+        (retry)="retryFrom($event)" (copyRisks)="copyRisks()" (reviewRequested)="selectedStep.set('approval')" />
     </section>
   }
 
