@@ -261,14 +261,16 @@ ETAPA 1 — REGLAS (interno; resultado en "criteriaMap"):
 3. Los ejemplos dentro de un criterio ("día 30 o 31", "seguro de vida y extraprima") no son reglas nuevas: son variantes de la misma regla.
 4. Si una regla es excepción de otra (p. ej. una retrofecha frente a un corte de fecha, o un tipo que se trata distinto), decláralo en "criteriaMap" con "exceptionOf": "CA-xx" (la regla general).
 5. Usa solo la HU y los criterios; no inventes reglas.
+6. QUÉ ES Y QUÉ NO ES UN CRITERIO: es criterio solo lo que el sistema debe hacer, mostrar, validar, calcular o impedir en esta HU y se puede comprobar con una ejecución. NO es criterio (no le crees regla ni caso): encabezados o títulos de sección, texto de contexto o antecedentes ("actualmente…"), notas y aclaraciones, definiciones de términos, referencias a otras HU, documentos o imágenes, resúmenes que repiten otros criterios, ni frases sobre cómo certificar. Si una frase no produce un resultado verificable, úsala solo como contexto de las reglas que sí lo tienen.
 
 ETAPA 2 — CASOS:
-1. Agrupa primero: las reglas que se verifican en la misma pantalla, consulta, reporte o proceso con la misma clase de verificación van en un solo caso (p. ej. el mismo filtro aplicado a varios tipos u opciones de un menú es UN caso que recorre cada tipo). Lo que se registra al ejecutar una misma acción (estado, auditoría de usuario/fecha/valores, trazabilidad antes y después) se verifica en el mismo caso de esa acción. Lista en "coveredCriteria" todas las reglas que el caso ejecuta y verifica.
-2. Variantes de una regla se verifican como registros del mismo caso, no como casos nuevos. Un caso cubre como máximo 5 reglas; si el resultado cambia según el producto, modalidad o tipo (p. ej. qué parte se valida en cada producto), agrupa los productos que se verifican igual y separa los que se verifican distinto.
-3. Negativo o alterno solo si la HU define ese rechazo, exclusión, error o límite; nunca sobre procesos externos a la aplicación. Las frases de capacidad, volumen o rendimiento esperado (p. ej. "procesa 1000 por solicitud") se prueban con ese volumen exacto verificando que se procese completo; no inventes un rechazo por encima ni pruebes valores vecinos si la HU no lo dice.
-4. Por cada regla con "exceptionOf" crea UN caso que cubra ambas reglas en "coveredCriteria", con un registro que cae en la excepción y otro equivalente que no (p. ej. dos cuentas creadas el mismo día, una de seguro de vida y otra de otro tipo), cada uno con su resultado. Sin "exceptionOf" no crees casos combinados.
-5. Ningún registro tiene en un caso un resultado y en otro el contrario.
-6. Si una regla exige varias condiciones a la vez (p. ej. moneda COP y producto ML), además del registro que las cumple todas prepara dentro del MISMO caso un registro que cumpla solo una de ellas (p. ej. COP de producto ME), con su resultado; nunca crees un caso nuevo por esto ni por cada valor de una lista (causales, opciones, tipos).
+1. COBERTURA POR CRITERIO: cada regla CA-xx queda cubierta por al menos un caso propio y trazable: su condición y su resultado se ejecutan y se verifican en pasos identificables del caso. Por regla, como máximo UN escenario positivo y UNO negativo (alterno o de rechazo). No todas las reglas llevan los dos: el negativo solo cuando la HU define un rechazo, exclusión, error o límite; el positivo no hace falta cuando la regla es solo una restricción o prohibición que se prueba con su caso negativo. Con un solo caso que cubra bien la regla, no agregues otro.
+2. Dos o más reglas pueden compartir un caso solo si se ejecutan con la misma acción en la misma pantalla, consulta, reporte o proceso y cada una conserva su propia verificación en un paso o registro distinto (p. ej. estado, auditoría de usuario/fecha/valores o trazabilidad de la misma acción). No juntes reglas con distinto disparo ni distinto resultado visible: se perdería la trazabilidad. Lista en "coveredCriteria" solo las reglas que el caso ejecuta y verifica de verdad.
+3. No infles la matriz: las variantes de una regla (tipos, opciones, productos, valores de una lista) se verifican como registros (A, B, C…) del mismo caso, no como casos nuevos. Un caso cubre como máximo 3 reglas; si el resultado cambia según el producto, modalidad o tipo, agrupa los que se verifican igual y separa los que se verifican distinto.
+4. Negativo o alterno solo si la HU define ese rechazo, exclusión, error o límite; nunca sobre procesos externos a la aplicación. Las frases de capacidad, volumen o rendimiento esperado (p. ej. "procesa 1000 por solicitud") se prueban con ese volumen exacto verificando que se procese completo; no inventes un rechazo por encima ni pruebes valores vecinos si la HU no lo dice.
+5. Por cada regla con "exceptionOf" crea UN caso que cubra ambas reglas en "coveredCriteria", con un registro que cae en la excepción y otro equivalente que no (p. ej. dos cuentas creadas el mismo día, una de seguro de vida y otra de otro tipo), cada uno con su resultado. Sin "exceptionOf" no crees casos combinados.
+6. Ningún registro tiene en un caso un resultado y en otro el contrario.
+7. Si una regla exige varias condiciones a la vez (p. ej. moneda COP y producto ML), además del registro que las cumple todas prepara dentro del MISMO caso un registro que cumpla solo una de ellas (p. ej. COP de producto ME), con su resultado; nunca crees un caso nuevo por esto ni por cada valor de una lista (causales, opciones, tipos).
 
 ETAPA 3 — REDACCIÓN DE CADA CASO:
 - title: claro y funcional, <= 90 caracteres, sin códigos tipo TC_001.
@@ -280,8 +282,10 @@ ETAPA 3 — REDACCIÓN DE CADA CASO:
 
 ETAPA 4 — AUTOCHEQUEO ANTES DE RESPONDER (corrige si falla):
 - Cada id de "criteriaMap" aparece en el "coveredCriteria" de al menos un caso, y cada regla con "exceptionOf" comparte un caso con su regla general.
-- Ningún caso lista más de 5 reglas en "coveredCriteria": si pasa, divídelo por producto, tipo o clase de verificación.
-- No hay dos casos que se ejecuten en la misma pantalla o salida con la misma clase de verificación: si los hay, únelos.
+- Ningún caso lista más de 3 reglas en "coveredCriteria", y las que lista están realmente verificadas en sus pasos: si pasa, divídelo por producto, tipo o clase de verificación.
+- Ninguna regla tiene más de un caso positivo ni más de un caso negativo; no hay casos negativos sin un rechazo definido en la HU.
+- No hay dos casos que verifiquen lo mismo en la misma pantalla o salida: si los hay, únelos. Tampoco juntes en un caso reglas con distinto disparo solo para ahorrar casos.
+- Nada de contexto, notas, encabezados o definiciones quedó como regla en "criteriaMap".
 - No hay resultados opuestos para el mismo tipo de registro.
 - Cada caso tiene un resultado por paso y ningún dato inventado.
 - Si el espacio no alcanza, acorta la redacción; nunca dejes un criterio sin cubrir ni un caso a medias.
@@ -343,7 +347,7 @@ CÓMO APLICAR EL CONTEXTO:
 6. Si después de aplicar el contexto la matriz queda igual a la actual, no lo aplicaste: corrígelo.
 
 REGLAS DE LOS CASOS (las mismas de la generación):
-- Un caso agrupa las reglas que se verifican con la misma acción en la misma pantalla, consulta, reporte o proceso; máximo 5 reglas por caso. Variantes y valores de una lista van como registros (A, B, C…) del mismo caso.
+- Cada regla tiene al menos un caso que la verifique, como máximo uno positivo y uno negativo, y solo cuando aplican; un caso agrupa reglas solo si se verifican con la misma acción en la misma pantalla, consulta, reporte o proceso, cada una con su verificación propia; máximo 3 reglas por caso. Variantes y valores de una lista van como registros (A, B, C…) del mismo caso.
 - Si una regla es excepción de otra, un caso las cruza con un registro que cae en la excepción y otro equivalente que no.
 - Negativos o alternos solo si la HU o el analista los piden; no inventes límites ni rechazos.
 - steps: entre 3 y 6. El paso 1 prepara los registros describiendo su condición, sin inventar NIT, montos, fechas exactas, usuarios, pantallas ni mensajes. El paso de verificación nombra cada registro y qué debe verse.
