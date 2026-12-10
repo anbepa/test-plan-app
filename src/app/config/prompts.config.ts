@@ -238,12 +238,9 @@ CÓMO USAR EL CÓDIGO:
 `;
 }
 
-function criteriaOnlyGenerationPrompt(description: string, acceptanceCriteria: string, technique: string, userRequest: string, codeContext: string = ''): string {
+function criteriaOnlyGenerationPrompt(description: string, acceptanceCriteria: string, technique: string, userRequest: string, codeContext: string = '', cacheFriendly: boolean = false): string {
   const codeBlock = criteriaCodeBlock(codeContext);
-  return `
-Actúa como QA Senior. Diseña la matriz de casos de prueba de esta HU: que cubra todos los criterios, sin redundancias y ejecutable por una persona funcional. Todo en español.
-
-HISTORIA DE USUARIO:
+  const DATA = `HISTORIA DE USUARIO:
 ${description}
 
 CRITERIOS DE ACEPTACIÓN (pueden estar desordenados):
@@ -255,7 +252,8 @@ INSTRUCCIÓN DEL ANALISTA — PRIORIDAD ALTA:
 ${userRequest?.trim() || 'Ninguna.'}
 La instrucción puede cambiar enfoque, cantidad o detalle, pero no inventar ni contradecir requisitos, ni dejar criterios sin cubrir.
 ${codeBlock}
-ETAPA 1 — REGLAS (interno; resultado en "criteriaMap"):
+`;
+  const RULES = `ETAPA 1 — REGLAS (interno; resultado en "criteriaMap"):
 1. Cada criterio del funcional es una regla CA-01, CA-02… en el orden en que aparece. Divídelo solo si contiene resultados independientes que se verifican por separado.
 2. Las dos caras de un mismo límite (incluye hasta X / excluye después de X) son una sola regla.
 3. Los ejemplos dentro de un criterio ("día 30 o 31", "seguro de vida y extraprima") no son reglas nuevas: son variantes de la misma regla.
@@ -311,6 +309,21 @@ SALIDA: solo JSON válido, sin markdown; el primer carácter es "{" y el último
   ]
 }
 `;
+  return cacheFriendly
+    ? `
+Actúa como QA Senior. Diseña la matriz de casos de prueba de esta HU: que cubra todos los criterios, sin redundancias y ejecutable por una persona funcional. Todo en español.
+
+${RULES}
+
+DATOS DE ESTA HU (aplica a ellos todas las reglas anteriores):
+
+${DATA}
+Responde solo con el JSON descrito en SALIDA.
+`
+    : `
+Actúa como QA Senior. Diseña la matriz de casos de prueba de esta HU: que cubra todos los criterios, sin redundancias y ejecutable por una persona funcional. Todo en español.
+
+${DATA}${RULES}`;
 }
 
 /** Refinamiento en "Solo criterios": el contexto del analista manda; se conserva lo correcto y la cobertura. */
@@ -607,11 +620,12 @@ El primer carácter debe ser "{" y el último "}". Respeta las extensiones indic
     technique: string = 'Automática',
     userRequest: string = '',
     codeContext: string = '',
-    contextSource: ContextSource = 'criteria'
+    contextSource: ContextSource = 'criteria',
+    cacheFriendly: boolean = false
   ): string => contextSource === 'criteria'
-    ? criteriaOnlyGenerationPrompt(description, acceptanceCriteria, technique, userRequest)
+    ? criteriaOnlyGenerationPrompt(description, acceptanceCriteria, technique, userRequest, '', cacheFriendly)
     : contextSource === 'criteria-code' && codeContext.trim()
-    ? criteriaOnlyGenerationPrompt(description, acceptanceCriteria, technique, userRequest, codeContext)
+    ? criteriaOnlyGenerationPrompt(description, acceptanceCriteria, technique, userRequest, codeContext, cacheFriendly)
     : `
 Actúa como QA Senior especializado en diseño de pruebas. Genera una matriz suficiente, trazable y sin redundancias. Todo el contenido de salida debe estar en español.
 

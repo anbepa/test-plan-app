@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, firstValueFrom } from 'rxjs';
 import { AiProvidersService } from './ai-providers.service';
+import { AiModelRouter } from './ai-model-router.service';
 import { AzureReposService } from '../integrations/azure-repos.service';
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { TRANSIENT_RETRY_DELAYS_MS, isTransientError } from '../core/transient-retry';
@@ -30,7 +31,8 @@ export class CodeExplorerAgentService {
     private providersService: AiProvidersService,
     private azureRepos: AzureReposService,
     private supabaseClient: SupabaseClientService,
-    private usageMeter: AiUsageMeter
+    private usageMeter: AiUsageMeter,
+    private modelRouter: AiModelRouter
   ) {}
 
   explore(input: CodeExplorationInput): Observable<CodeAgentEvent> {
@@ -201,7 +203,8 @@ export class CodeExplorerAgentService {
         let response: any;
         if (providerId === 'github-models') {
           const headers = await this.buildAuthHeaders();
-          response = await firstValueFrom(this.http.post<any>('/api/integrations/github-models/chat', common, { headers }));
+          const stageModel = this.modelRouter.current();
+          response = await firstValueFrom(this.http.post<any>('/api/integrations/github-models/chat', stageModel ? { ...common, model: stageModel } : common, { headers }));
           this.usageMeter.recordResponse(tools.length ? 'code-agent' : 'complete', response?.model, response?.usage, {
             promptText: messages.map((m) => String(m.content || '')).join('\n'),
             completionText: String(response?.choices?.[0]?.message?.content || ''),

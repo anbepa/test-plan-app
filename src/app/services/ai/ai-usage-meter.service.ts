@@ -87,5 +87,7 @@ export function formatUsageLine(calls: AiCallUsage[]): string {
   const detail = calls.length > 1
     ? ' [' + calls.map((c) => `${c.label} ${c.promptTokens}/${c.completionTokens}`).join(', ') + ']'
     : '';
-  return `Tokens: ${t.calls} llamada(s) · entrada ${t.promptTokens}${cached} · salida ${t.completionTokens}${est}${detail}`;
+  const models = Array.from(new Set(calls.map((c) => c.model).filter(Boolean)));
+  const modelText = models.length ? ` · modelo ${models.join(', ')}` : '';
+  return `Tokens: ${t.calls} llamada(s) · entrada ${t.promptTokens}${cached} · salida ${t.completionTokens}${est}${modelText}${detail}`;
 }

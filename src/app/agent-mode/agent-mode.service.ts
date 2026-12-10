@@ -7,6 +7,9 @@ import { AzureDevOpsEvidenceService } from '../services/integrations/azure-devop
 import { CodeExplorerAgentService } from '../services/ai/code-explorer-agent.service';
 import { AiUsageMeter, formatUsageLine } from '../services/ai/ai-usage-meter.service';
 import { GitHubModelsService } from '../services/ai/github-models.service';
+import { AiModelRouter } from '../services/ai/ai-model-router.service';
+import { sanitizeStageModels } from '../services/ai/ai-model-router';
+import { GitHubModelsIntegrationService } from '../services/integrations/github-models-integration.service';
 import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
 import { TestPlanMapperService } from '../services/database/test-plan-mapper.service';
 import { AzureReposService } from '../services/integrations/azure-repos.service';
@@ -65,6 +68,8 @@ const RISK_COUNT = 1;
 
 /** Vueltas máximas de corrección del juez (cuida el costo de tokens). */
 const MAX_REPAIR_ROUNDS = 2;
+/** Tope de tokens (entrada + salida) del bucle del juez en un paso: si se pasa, no se abre otra vuelta. */
+const JUDGE_TOKEN_BUDGET = 60_000;
 
 const RUN_COLUMNS = 'id, hu_id, azure_plan_id, mode, status, current_step, hu_title, judge_score, context, error, created_at, updated_at, finished_at';
 const STEP_COLUMNS = 'step_key, status, attempt, summary, log, error, started_at, finished_at';
@@ -89,6 +94,8 @@ export class AgentModeService implements AgentGateway {
     private mapper: TestPlanMapperService,
     private azureRepos: AzureReposService,
     private usageMeter: AiUsageMeter,
+    private modelRouter: AiModelRouter,
+    private modelsIntegration: GitHubModelsIntegrationService,
   ) {}
 
   private get db() {
@@ -184,11 +191,16 @@ export class AgentModeService implements AgentGateway {
   // Parámetros
   // -------------------------------------------------------------------------
 
+  /** ¿El error es "falta la columna stage_models" (migración sin aplicar)? */
+  private missingStageModelsColumn(error: { message?: string } | null): boolean {
+    return !!error && /stage_models/i.test(error.message || '');
+  }
+
   async loadSettings(): Promise<AgentSettings> {
-    const { data, error } = await this.db
-      .from('agent_settings')
-      .select('field_values, field_labels, protected_plan_ids, auto_approve_threshold, risk_matrix')
-      .maybeSingle();
+    const columns = 'field_values, field_labels, protected_plan_ids, auto_approve_threshold, risk_matrix';
+    let { data, error } = await this.db.from('agent_settings').select(`${columns}, stage_models`).maybeSingle();
+    // Sin la columna (migración pendiente) el agente sigue con los modelos recomendados.
+    if (this.missingStageModelsColumn(error)) ({ data, error } = await this.db.from('agent_settings').select(columns).maybeSingle());
     if (error) throw new Error(error.message);
     if (!data) return { ...EMPTY_AGENT_SETTINGS };
     return {
@@ -197,6 +209,7 @@ export class AgentModeService implements AgentGateway {
       protectedPlanIds: (data.protected_plan_ids || []) as string[],
       autoApproveThreshold: Number(data.auto_approve_threshold) || EMPTY_AGENT_SETTINGS.autoApproveThreshold,
       riskMatrix: toRiskMatrixConfig(data.risk_matrix),
+      stageModels: sanitizeStageModels((data as any).stage_models),
     };
   }
 
@@ -204,14 +217,19 @@ export class AgentModeService implements AgentGateway {
     const { data: userData } = await this.db.auth.getUser();
     const userId = userData?.user?.id;
     if (!userId) throw new Error('Sesión inválida. Inicia sesión nuevamente.');
-    const { error } = await this.db.from('agent_settings').upsert({
+    const row = {
       user_id: userId,
       field_values: settings.fieldValues,
       field_labels: settings.fieldLabels,
       protected_plan_ids: settings.protectedPlanIds,
       auto_approve_threshold: settings.autoApproveThreshold,
       risk_matrix: settings.riskMatrix,
-    });
+    };
+    let { error } = await this.db.from('agent_settings').upsert({ ...row, stage_models: settings.stageModels });
+    if (this.missingStageModelsColumn(error)) {
+      ({ error } = await this.db.from('agent_settings').upsert(row));
+      if (!error) throw new Error('Parámetros guardados, pero los modelos por etapa no: falta aplicar la migración (columna stage_models en agent_settings).');
+    }
     if (error) throw new Error(error.message);
   }
 
@@ -232,15 +250,46 @@ export class AgentModeService implements AgentGateway {
   /** Ejecuta el paso midiendo los tokens que consumen sus llamadas a Copilot (queda en el registro del paso). */
   async executeStep(key: AgentStepKey, run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
     this.usageMeter.begin();
+    await this.prepareModels(settings, log);
     try {
       return await this.runStep(key, run, settings, log);
     } finally {
+      this.modelRouter.clear();
       const { calls } = this.usageMeter.end();
       if (calls.length) {
         const line = formatUsageLine(calls);
         console.info(`[agent-tokens] ${key} · ${line}`);
         log(line);
       }
+    }
+  }
+
+  /** Catálogo real de la cuenta (api.githubcopilot.com/models vía el backend), cacheado 10 min. */
+  private catalog: { at: number; ids: string[] | null } | null = null;
+
+  private async prepareModels(settings: AgentSettings, log: AgentLogger): Promise<void> {
+    if (!this.catalog || Date.now() - this.catalog.at > 10 * 60_000) {
+      let ids: string[] | null = null;
+      try {
+        const response = await firstValueFrom(this.modelsIntegration.listModels());
+        ids = (response?.models || []).map((m: any) => String(m.id)).filter(Boolean);
+        if (!ids.length) ids = null;
+      } catch { /* sin catálogo: el backend cae al modelo de la conexión si el pedido falla */ }
+      this.catalog = { at: Date.now(), ids };
+    }
+    this.modelRouter.configure(settings.stageModels, this.catalog.ids);
+    const missing = Object.entries(settings.stageModels)
+      .filter(([, id]) => id && this.catalog?.ids && !this.catalog.ids.some((c) => c.toLowerCase() === id.toLowerCase()));
+    if (missing.length) log(`Modelo no disponible en tu cuenta (${missing.map(([k, id]) => `${k}: ${id}`).join(', ')}): se usa el de la conexión.`);
+  }
+
+  /** Ids de modelos que la cuenta realmente tiene (para el desplegable de Parámetros). */
+  async listAvailableModels(): Promise<string[]> {
+    try {
+      const response = await firstValueFrom(this.modelsIntegration.listModels());
+      return (response?.models || []).map((m: any) => String(m.id)).filter(Boolean);
+    } catch {
+      return [];
     }
   }
 
@@ -285,6 +334,7 @@ export class AgentModeService implements AgentGateway {
     }
     if (isNormalizedCriteria(raw)) return { context: { criteria: raw }, summary: 'Criterios ya normalizados' };
     log('Copilot interpreta los criterios…');
+    this.modelRouter.use('criteria');
     const text = await this.codeExplorer.complete([
       { role: 'system', content: CRITERIA_NORMALIZATION_SYSTEM },
       { role: 'user', content: CRITERIA_NORMALIZATION_USER(hu.description, raw) },
@@ -296,6 +346,7 @@ export class AgentModeService implements AgentGateway {
 
   private async stepCode(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
     const hu = this.requireHu(run);
+    this.modelRouter.use('code');
     const events = this.codeExplorer.explore({
       target: null,
       workItemId: Number(hu.id),
@@ -337,6 +388,7 @@ export class AgentModeService implements AgentGateway {
     if (!enabled) return '';
     try {
       log('Armando consultas de datos QA…');
+      this.modelRouter.use('qa_data');
       const queries = await this.codeExplorer.buildQaDataQueries(codeContext, COPILOT_PROVIDER);
       if (!queries.length) { log('El contexto técnico no trae datos a buscar en QA.'); return ''; }
       log(`Consultando ${queries.length} dato(s) en la BD de QA (Azure, 1–2 min)…`);
@@ -360,6 +412,7 @@ export class AgentModeService implements AgentGateway {
     const codeContext = run.context.codeContext || '';
     const criteria = this.generationCriteria(run);
     log(codeContext ? 'Generando escenarios con criterios + código…' : 'Generando escenarios con criterios…');
+    this.modelRouter.use('scenarios');
     const result = await this.generateCases(hu, criteria, codeContext, '', log);
     const source = codeContext ? 'criteria-code' : 'criteria';
     const scenarios = (result?.testCases || []).map((tc: any, i: number) => toAgentScenario(withTechnicalReference(tc, source), i));
@@ -402,6 +455,7 @@ export class AgentModeService implements AgentGateway {
 
     const evaluate = async (list: AgentScenario[]) => {
       const visible = approvedScenarios(list);
+      this.modelRouter.use('judge');
       const raw = await firstValueFrom(this.copilot.completeText([
         { role: 'system', content: JUDGE_SYSTEM_PROMPT },
         { role: 'user', content: buildJudgePrompt(hu, criteria, visible) },
@@ -420,6 +474,8 @@ export class AgentModeService implements AgentGateway {
     for (let round = 1; ; round++) {
       if (verdict.uncovered.length === 0 && verdict.score >= threshold) { stopReason = 'Cobertura completa y puntaje sobre el umbral.'; break; }
       if (round > MAX_REPAIR_ROUNDS) { stopReason = `Se alcanzó el máximo de ${MAX_REPAIR_ROUNDS} vuelta(s) de corrección.`; break; }
+      const spent = AiUsageMeter.totalsOf(this.usageMeter.peek());
+      if (spent.promptTokens + spent.completionTokens > JUDGE_TOKEN_BUDGET) { stopReason = `Se alcanzó el tope de ${JUDGE_TOKEN_BUDGET} tokens del bucle del juez.`; break; }
 
       // Solo la parte débil: criterios sin cubrir (se generan) y duplicados seguros (se descartan).
       const dropIds = safeDuplicateIds(verdict.duplicates, verdict.visible);
@@ -461,6 +517,7 @@ export class AgentModeService implements AgentGateway {
     hu: AgentHu, criteria: string, codeContext: string, gap: string[], issues: readonly string[],
     existing: readonly AgentScenario[], log: AgentLogger,
   ): Promise<AgentScenario[]> {
+    this.modelRouter.use('repair');
     const titles = approvedScenarios(existing).map((s) => s.title);
     const request = coverageRepairRequest(gap, titles) + buildRepairFeedback(issues);
     const extra = await this.generateCases(hu, criteria, codeContext, request, log);
@@ -489,6 +546,7 @@ export class AgentModeService implements AgentGateway {
       ['assumptions', 'Supuestos'],
     ];
     const generated: Record<string, string> = {};
+    this.modelRouter.use('sections');
     for (const [key, name] of names) {
       log(`Copilot redacta "${name}"…`);
       const text = await firstValueFrom(this.copilot.generateEnhancedStaticSectionContent(name, '', summary, 1));
@@ -556,6 +614,7 @@ export class AgentModeService implements AgentGateway {
       const titles = approvedScenarios(run.context.scenarios).map((s) => s.title);
       const scenarios = buildScenarioOptionsForRisk([{ id: hu.id, detailedTestCases: titles.map((title) => ({ title })) }]);
       const summary = this.huSummary(run, titles);
+      this.modelRouter.use('risks');
       for (let i = 0; i < RISK_COUNT; i++) {
         log(`Copilot genera el riesgo ${i + 1} de ${RISK_COUNT}…`);
         const raw = await firstValueFrom(this.copilot.generateRiskStrategy(summary, scenarios, 1, risks.map(riskSentence)));
@@ -619,7 +678,7 @@ export class AgentModeService implements AgentGateway {
 
   private async generateCases(hu: AgentHu, criteria: string, codeContext: string, request: string, log: AgentLogger): Promise<any> {
     const stream: Observable<any> = this.copilot.generateTestCasesSmartStream(
-      hu.description, criteria, AUTO_TECHNIQUE, request, codeContext, codeContext ? 'criteria-code' : 'criteria');
+      hu.description, criteria, AUTO_TECHNIQUE, request, codeContext, codeContext ? 'criteria-code' : 'criteria', true);
     let lastReport = 0;
     const event = await firstValueFrom(stream.pipe(
       filter((e: any) => {

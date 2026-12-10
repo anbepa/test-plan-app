@@ -625,3 +625,22 @@ export async function githubModelsChatCompletionStream(
 
   return response;
 }
+
+/** Cadena de modelos: el pedido por la etapa, luego el de la conexión y un último recurso. */
+export function buildModelChain(requested: unknown, selected: string | null | undefined, lastResort = 'gpt-4o'): string[] {
+  const chain: string[] = [];
+  for (const id of [requested, selected, lastResort]) {
+    const value = String(id || '').trim();
+    if (value && !chain.some((c) => c.toLowerCase() === value.toLowerCase())) chain.push(value);
+  }
+  return chain;
+}
+
+/** ¿El error del proveedor significa "este modelo no sirve para tu cuenta"? (se prueba el siguiente). */
+export function isModelUnavailableError(status: number, message: string): boolean {
+  if (status === 404) return true;
+  if (status === 400 || status === 403 || status === 502) {
+    return /model|not supported|not available|no disponible|unsupported/i.test(message || '');
+  }
+  return false;
+}

@@ -9,7 +9,7 @@ function makeRun(mode: AgentRun['mode'] = 'unattended'): AgentRun {
   };
 }
 
-const settings: AgentSettings = { fieldValues: {}, fieldLabels: {}, protectedPlanIds: ['8113195'], autoApproveThreshold: 85, riskMatrix: { ...EMPTY_RISK_MATRIX } };
+const settings: AgentSettings = { fieldValues: {}, fieldLabels: {}, protectedPlanIds: ['8113195'], autoApproveThreshold: 85, riskMatrix: { ...EMPTY_RISK_MATRIX }, stageModels: {} };
 
 function makeGateway(overrides: Partial<Record<AgentStepKey, () => Promise<any>>> = {}) {
   const calls: AgentStepKey[] = [];

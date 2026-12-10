@@ -9,6 +9,7 @@ import { GeminiParserService, PartialParseResult } from './gemini-parser.service
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { StreamEvent } from './deepseek-client.service';
 import { AiUsageMeter } from './ai-usage-meter.service';
+import { AiModelRouter } from './ai-model-router.service';
 
 /**
  * Servicio de generación/refinamiento de casos usando GitHub Models (Copilot).
@@ -39,7 +40,8 @@ export class GitHubModelsService {
         private parserService: GeminiParserService,
         private supabaseClient: SupabaseClientService,
         private ngZone: NgZone,
-        private usageMeter: AiUsageMeter
+        private usageMeter: AiUsageMeter,
+        private modelRouter: AiModelRouter
     ) { }
 
     // ---- Infra HTTP -------------------------------------------------------
@@ -54,8 +56,10 @@ export class GitHubModelsService {
         max_tokens?: number;
         response_format?: { type: 'json_object' | 'text' };
     }, label: string = 'chat'): Observable<any> {
+        const model = this.modelRouter.current();
+        const body = model ? { ...payload, model } : payload;
         return from(this.buildAuthHeaders()).pipe(
-            switchMap((headers) => this.http.post<any>(this.chatUrl, payload, { headers })),
+            switchMap((headers) => this.http.post<any>(this.chatUrl, body, { headers })),
             tap((response) => this.usageMeter.recordResponse(label, response?.model, response?.usage, {
                 promptText: payload.messages.map(m => m.content).join('\n'),
                 completionText: this.getContentFromResponse(response)
@@ -108,6 +112,8 @@ export class GitHubModelsService {
         max_tokens?: number;
         response_format?: { type: 'json_object' | 'text' };
     }, label: string = 'chat-stream'): Observable<StreamEvent> {
+        // El modelo de la etapa se fija al armar la llamada (no al suscribirse).
+        const model = this.modelRouter.current();
         return new Observable<StreamEvent>(observer => {
             let accContent = '';
             let streamUsage: any = null;
@@ -149,7 +155,7 @@ export class GitHubModelsService {
                             'Content-Type': 'application/json',
                             Authorization: `Bearer ${token}`
                         },
-                        body: JSON.stringify({ ...payload, stream: true })
+                        body: JSON.stringify({ ...payload, ...(model ? { model } : {}), stream: true })
                     });
                 } catch (err) {
                     this.ngZone.run(() => observer.error(err));
@@ -244,9 +250,10 @@ export class GitHubModelsService {
         technique: string,
         userRequest: string = '',
         codeContext: string = '',
-        contextSource: ContextSource = 'criteria'
+        contextSource: ContextSource = 'criteria',
+        cacheFriendly: boolean = false
     ): Observable<StreamEvent> {
-        const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique, userRequest, codeContext, contextSource);
+        const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique, userRequest, codeContext, contextSource, cacheFriendly);
         return this.callChatStream({
             messages: [{ role: 'user', content: promptText }],
             // Con contexto de código la matriz debe ser estable entre corridas.

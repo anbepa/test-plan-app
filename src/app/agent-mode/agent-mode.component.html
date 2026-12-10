@@ -45,6 +45,22 @@
           <input type="number" min="50" max="100" [(ngModel)]="threshold" />
         </label>
       </div>
+      <fieldset class="risk-matrix stage-models">
+        <legend>Modelo de Copilot por etapa</legend>
+        <p class="muted small">Vacío = el modelo elegido en la conexión de GitHub Models. Los livianos bajan tokens en tareas simples; si un modelo no está en tu cuenta se usa el de la conexión.</p>
+        <div class="risk-matrix-grid">
+          @for (stage of aiStages; track stage.key) {
+            <label><span class="stage-name">{{ stage.label }} <span class="muted small">({{ stage.tier === 'light' ? 'liviana' : 'fuerte' }})</span></span>
+              <input type="text" list="agent-model-list" [(ngModel)]="stageModels[stage.key]" [attr.aria-label]="'Modelo de ' + stage.label" placeholder="Modelo de la conexión" (focus)="loadModelCatalog()" />
+              <span class="muted small">{{ stage.hint }}</span>
+            </label>
+          }
+        </div>
+        <datalist id="agent-model-list">
+          @for (id of availableModels(); track id) { <option [value]="id"></option> }
+        </datalist>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="resetStageModels()">Restablecer recomendados</button>
+      </fieldset>
       <fieldset class="risk-matrix">
         <legend>Plugin de Riesgos del plan (Matriz de Riesgos)</legend>
         <label class="check"><input type="checkbox" [(ngModel)]="riskMatrix.enabled" /> Crear los riesgos en el plugin de Riesgos</label>

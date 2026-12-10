@@ -113,3 +113,5 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .history th:nth-child(3), .history td:nth-child(3), .history th:nth-child(5), .history td:nth-child(5) { display: none; }
 }
 .board-hint { margin: 6px 0 0; text-align: center; }
+.stage-name { display: block; }
+.stage-models .risk-matrix-grid label { align-content: start; }

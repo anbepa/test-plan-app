@@ -1,12 +1,14 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   ApiError,
+  buildModelChain,
   deviceStart,
   devicePoll,
   disconnectGithubConnection,
   getAuthenticatedUser,
   getGithubConnection,
   getGithubConnectionWithSecret,
+  isModelUnavailableError,
   githubModelsChatCompletion,
   githubModelsChatCompletionStream,
   listGithubModels,
@@ -238,19 +240,20 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
   }
 
   // El modelo efectivo: el que mande el cliente o el seleccionado en la conexión.
-  const model = String(body.model || secret.selected_model || 'gpt-4o');
+  const chain = buildModelChain(body.model, secret.selected_model);
 
   // Modo STREAM (SSE): igual que deepseek-proxy. Se envían los headers de
   // inmediato y se hace pipe del stream de Copilot al cliente. Esto evita el
   // 504 de Vercel en respuestas largas (max_tokens alto).
   if (body.stream === true) {
-    const upstream = await githubModelsChatCompletionStream(secret.token, {
+    // Los errores de modelo llegan antes de enviar headers: se prueba el siguiente de la cadena.
+    const upstream = await withModelFallback(chain, (model) => githubModelsChatCompletionStream(secret.token, {
       model,
       messages,
       temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
       max_tokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
       response_format: body.response_format,
-    });
+    }));
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -275,7 +278,7 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
     return;
   }
 
-  const completion = await githubModelsChatCompletion(secret.token, {
+  const completion = await withModelFallback(chain, (model) => githubModelsChatCompletion(secret.token, {
     model,
     messages,
     temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
@@ -283,7 +286,25 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
     response_format: body.response_format,
     tools: Array.isArray(body.tools) ? body.tools : undefined,
     tool_choice: body.tool_choice,
-  });
+  }));
 
   res.status(200).json(completion);
+}
+
+/** Prueba cada modelo de la cadena; pasa al siguiente solo si el error dice que ese modelo no está disponible. */
+async function withModelFallback<T>(chain: string[], call: (model: string) => Promise<T>): Promise<T> {
+  let lastError: unknown;
+  for (let i = 0; i < chain.length; i++) {
+    try {
+      const result = await call(chain[i]);
+      if (i > 0) console.warn(`[GITHUB_MODELS][CHAT] modelo ${chain[0]} no disponible; se usó ${chain[i]}`);
+      return result;
+    } catch (error: any) {
+      lastError = error;
+      const status = Number(error?.status) || 0;
+      if (i < chain.length - 1 && isModelUnavailableError(status, String(error?.message || ''))) continue;
+      throw error;
+    }
+  }
+  throw lastError;
 }

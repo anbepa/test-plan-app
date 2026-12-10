@@ -20,6 +20,7 @@ import {
   EMPTY_RISK_MATRIX,
   RiskMatrixConfig,
 } from './agent-mode.model';
+import { AI_STAGES, DEFAULT_STAGE_MODELS, sanitizeStageModels } from '../services/ai/ai-model-router';
 import { ToastService } from '../services/core/toast.service';
 
 interface FieldRow { label: string; ref: string; value: string; }
@@ -74,6 +75,9 @@ export class AgentModeComponent implements OnInit {
   protectedIdsText = '';
   threshold = 85;
   riskMatrix: RiskMatrixConfig = { ...EMPTY_RISK_MATRIX };
+  stageModels: Record<string, string> = { ...DEFAULT_STAGE_MODELS } as Record<string, string>;
+  readonly aiStages = AI_STAGES;
+  readonly availableModels = signal<string[]>([]);
   sourcePlanId = '';
 
   private runner: AgentRunner | null = null;
@@ -307,6 +311,7 @@ export class AgentModeComponent implements OnInit {
       fieldLabels: Object.fromEntries(rows.map((r) => [r.ref, r.label || r.ref])),
       protectedPlanIds: this.protectedIdsText.split(/[\s,;]+/).map((s) => s.trim()).filter((s) => /^\d+$/.test(s)),
       autoApproveThreshold: Math.max(50, Math.min(100, Math.round(Number(this.threshold) || 85))),
+      stageModels: sanitizeStageModels(this.stageModels, {}),
       riskMatrix: {
         enabled: !!this.riskMatrix.enabled,
         appCode: this.riskMatrix.appCode.trim(),
@@ -373,6 +378,17 @@ export class AgentModeComponent implements OnInit {
     this.protectedIdsText = settings.protectedPlanIds.join(', ');
     this.threshold = settings.autoApproveThreshold;
     this.riskMatrix = { ...EMPTY_RISK_MATRIX, ...settings.riskMatrix };
+    this.stageModels = { ...settings.stageModels } as Record<string, string>;
+  }
+
+  /** Carga (una vez) los modelos reales de la cuenta para el desplegable. */
+  async loadModelCatalog(): Promise<void> {
+    if (this.availableModels().length) return;
+    this.availableModels.set(await this.service.listAvailableModels());
+  }
+
+  resetStageModels(): void {
+    this.stageModels = { ...DEFAULT_STAGE_MODELS } as Record<string, string>;
   }
 
   private async reloadRuns(): Promise<void> {

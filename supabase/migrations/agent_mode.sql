@@ -96,6 +96,10 @@ CREATE TRIGGER trg_agent_runs_updated_at
 ALTER TABLE public.agent_settings
   ADD COLUMN IF NOT EXISTS risk_matrix JSONB NOT NULL DEFAULT '{}'::jsonb;
 
+-- Modelo de Copilot por etapa: { "criteria": "gpt-4o-mini", ... }; vacío = el de la conexión.
+ALTER TABLE public.agent_settings
+  ADD COLUMN IF NOT EXISTS stage_models JSONB NOT NULL DEFAULT '{}'::jsonb;
+
 DROP TRIGGER IF EXISTS trg_agent_settings_updated_at ON public.agent_settings;
 CREATE TRIGGER trg_agent_settings_updated_at
   BEFORE UPDATE ON public.agent_settings

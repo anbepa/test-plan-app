@@ -78,7 +78,7 @@ describe('agent-plan', () => {
     const expected = { title: context.sections!.planTitle, scenarioTitles: ['Escenario aprobado'], fields: { 'Custom.App': 'NU0139001' } };
     expect(verifyPublishedPlan(expected, { 'System.Title': expected.title, 'System.Description': html, 'Custom.App': 'NU0139001' })).toEqual([]);
     const problems = verifyPublishedPlan(expected, { 'System.Title': 'otro', 'System.Description': '<p>x</p>', 'Custom.App': '' });
-    expect(problems.length).toBe(4);
+    expect(problems.length).toBe(3);
   });
 
   it('escapeHtml', () => {

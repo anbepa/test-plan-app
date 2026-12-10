@@ -1,3 +1,5 @@
+import { DEFAULT_STAGE_MODELS, StageModels } from '../services/ai/ai-model-router';
+
 /**
  * Modelos del Modo agente: una corrida crea y publica el plan de pruebas de una
  * HU de punta a punta. Independiente de los modelos del gestor de planes.
@@ -212,6 +214,8 @@ export interface AgentSettings {
   autoApproveThreshold: number;
   /** Creación de riesgos en la pestaña Riesgos (columna risk_matrix). */
   riskMatrix: RiskMatrixConfig;
+  /** Modelo de Copilot por etapa ('' = el de la conexión). Columna stage_models. */
+  stageModels: StageModels;
 }
 
 export const EMPTY_AGENT_SETTINGS: AgentSettings = {
@@ -220,6 +224,7 @@ export const EMPTY_AGENT_SETTINGS: AgentSettings = {
   protectedPlanIds: [],
   autoApproveThreshold: 85,
   riskMatrix: { ...EMPTY_RISK_MATRIX },
+  stageModels: { ...DEFAULT_STAGE_MODELS },
 };
 
 export interface AgentStartInput {
