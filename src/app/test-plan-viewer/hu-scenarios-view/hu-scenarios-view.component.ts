@@ -1,4 +1,4 @@
-import { CommonModule } from '@angular/common';
+
 import { Component, OnDestroy, OnInit, ViewChild, ChangeDetectorRef, HostListener, ElementRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -16,7 +16,7 @@ import { AiUnifiedService } from '../../services/ai/ai-unified.service';
 @Component({
   selector: 'app-hu-scenarios-view',
   standalone: true,
-  imports: [CommonModule, FormsModule, ExcelMatrixExporterComponent, ConfirmationModalComponent],
+  imports: [FormsModule, ExcelMatrixExporterComponent, ConfirmationModalComponent],
   templateUrl: './hu-scenarios-view.component.html',
   styleUrls: ['./hu-scenarios-view.component.css']
 })
@@ -630,9 +630,12 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
     this.exportMenuOpen = !this.exportMenuOpen;
   }
 
-  exportMatrix(format: 'docx' | 'xlsx' | 'pdf', event: Event): void {
+  async exportMatrix(format: 'docx' | 'xlsx' | 'pdf', event: Event): Promise<void> {
     event.stopPropagation();
     if (!this.hu) return;
+
+    // Cerrar el menú antes de esperar la carga de la librería de exportación.
+    this.exportMenuOpen = false;
 
     if (format === 'docx') {
       this.exportService.exportToDOCX(this.hu);
@@ -641,15 +644,13 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
     } else if (format === 'pdf') {
       try {
         // Solo los escenarios de ESTA HU, no los del plan completo.
-        this.exportService.exportScenariosToPDF(this.hu, this.testPlanTitle);
+        await this.exportService.exportScenariosToPDF(this.hu, this.testPlanTitle);
         this.toastService.success('Escenarios PDF descargados exitosamente');
       } catch (error: any) {
         console.error('Error generando escenarios PDF:', error);
         this.toastService.error(error?.message || 'Error al generar el PDF de escenarios');
       }
     }
-
-    this.exportMenuOpen = false;
   }
 
   filteredTestCases(): DetailedTestCase[] {
@@ -802,14 +803,9 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
 
     const cases = this.hu!.detailedTestCases || [];
 
-    console.log(`🚀 Intentando guardar HU: ${userStoryId}`, {
-      count: cases.length,
-      cases: cases
-    });
 
     try {
       const result = await this.databaseService.saveHuScenariosTransactional(userStoryId, cases);
-      console.log('✅ Guardado exitoso. Registros en BD:', result);
       // BUG 2: usar mensaje personalizado si se provee (ej. al eliminar),
       // en lugar del generico "N escenarios guardados en base de datos".
       this.toastService.success(successMessage ?? `${cases.length} escenarios guardados en base de datos`);
