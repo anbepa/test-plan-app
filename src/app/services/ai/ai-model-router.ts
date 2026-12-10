@@ -25,18 +25,14 @@ export const AI_STAGES: readonly AiStageDefinition[] = [
   { key: 'qa_data', label: 'Consultas de datos QA', hint: 'Arma consultas SQL cortas.', tier: 'light' },
 ];
 
-/** Vacío = el modelo elegido en la conexión de GitHub Models (comportamiento anterior). */
+/**
+ * Por etapa: '' = automático (etapas livianas: el modelo más barato que la cuenta realmente
+ * tiene; etapas fuertes: el modelo de la conexión) o el id exacto elegido por la persona.
+ */
 export type StageModels = Partial<Record<AiStage, string>>;
 
-/** Modelo liviano recomendado; si la cuenta no lo tiene, el backend cae al de la conexión. */
-export const LIGHT_MODEL = 'gpt-4o-mini';
-
-export const DEFAULT_STAGE_MODELS: StageModels = {
-  criteria: LIGHT_MODEL,
-  sections: LIGHT_MODEL,
-  risks: LIGHT_MODEL,
-  qa_data: LIGHT_MODEL,
-};
+/** Sin modelos fijos en el código: todo sale del catálogo real de la cuenta. */
+export const DEFAULT_STAGE_MODELS: StageModels = {};
 
 const STAGE_KEYS = new Set<string>(AI_STAGES.map((s) => s.key));
 
@@ -53,15 +49,99 @@ export function sanitizeStageModels(raw: unknown, base: StageModels = DEFAULT_ST
   return result;
 }
 
-/**
- * Modelo a pedir para una etapa. Si ya se conoce el catálogo real de la cuenta y el modelo
- * configurado no está, se devuelve '' (usa el de la conexión). Sin catálogo se confía en el
- * respaldo del backend, que reintenta con el modelo de la conexión si el pedido falla.
- */
-export function resolveStageModel(stage: AiStage | null, models: StageModels, available: readonly string[] | null): string {
-  if (!stage) return '';
-  const wanted = (models[stage] || '').trim();
-  if (!wanted) return '';
-  if (available && available.length && !available.some((id) => id.toLowerCase() === wanted.toLowerCase())) return '';
-  return wanted;
+/** Un modelo del catálogo real de la cuenta, con los metadatos que informa Copilot. */
+export interface CatalogModel {
+  id: string;
+  displayName?: string;
+  family?: string;
+  category?: string;
+  multiplier?: number;
+  preview?: boolean;
+  streaming?: boolean;
+  tools?: boolean;
+}
+
+export interface ModelCatalog {
+  models: CatalogModel[];
+  /** Modelo elegido en la conexión de GitHub Models. */
+  selectedModel: string | null;
+  /** true solo si la lista vino de api.githubcopilot.com/models (no de la lista genérica de respaldo). */
+  verified: boolean;
+  error?: string;
+}
+
+export interface StageChoice {
+  /** '' = no se pide modelo: el backend usa el de la conexión. */
+  model: string;
+  reason: string;
+}
+
+const LIGHT_NAME = /(mini|nano|flash|haiku|lite|small)/i;
+
+function findModel(catalog: ModelCatalog, id: string | null | undefined): CatalogModel | undefined {
+  const wanted = (id || '').toLowerCase();
+  return wanted ? catalog.models.find((m) => m.id.toLowerCase() === wanted) : undefined;
+}
+
+/** Costo relativo: el multiplicador si lo informa Copilot; si no, un valor neutro según la categoría. */
+function relativeCost(m: CatalogModel): number {
+  if (typeof m.multiplier === 'number') return m.multiplier;
+  if (m.category === 'lightweight') return 0.5;
+  if (m.category === 'powerful') return 3;
+  return 1;
+}
+
+/** El modelo claramente más barato que el de la conexión, o null si no hay uno (entonces se usa el de la conexión). */
+export function pickLightModel(catalog: ModelCatalog): { model: CatalogModel; reason: string } | null {
+  const connection = findModel(catalog, catalog.selectedModel);
+  const connectionCost = connection ? relativeCost(connection) : null;
+  const candidates = catalog.models
+    .filter((m) => m.id.toLowerCase() !== (catalog.selectedModel || '').toLowerCase())
+    .filter((m) => m.streaming !== false)
+    .filter((m) => m.category === 'lightweight' || LIGHT_NAME.test(m.id) || LIGHT_NAME.test(m.displayName || ''))
+    .filter((m) => connectionCost === null || relativeCost(m) < connectionCost || (m.category === 'lightweight' && connection?.category !== 'lightweight'))
+    .sort((a, b) =>
+      relativeCost(a) - relativeCost(b)
+      || Number(!!a.preview) - Number(!!b.preview)
+      || Number(b.category === 'lightweight') - Number(a.category === 'lightweight')
+      || a.id.localeCompare(b.id));
+  const model = candidates[0];
+  if (!model) return null;
+  const parts = [model.category ? `categoría ${model.category}` : '', typeof model.multiplier === 'number' ? `costo x${model.multiplier}` : '']
+    .filter(Boolean).join(', ');
+  return { model, reason: `el más liviano de tu cuenta${parts ? ` (${parts})` : ''}` };
+}
+
+/** Modelo a usar en una etapa y por qué. Nunca devuelve un modelo que no esté en el catálogo verificado. */
+export function chooseStageModel(stage: AiStage | null, configured: StageModels, catalog: ModelCatalog | null): StageChoice {
+  if (!stage) return { model: '', reason: 'sin etapa activa' };
+  if (!catalog || !catalog.verified || !catalog.models.length) {
+    return { model: '', reason: 'no se pudo verificar el catálogo de tu cuenta: se usa el modelo de la conexión' };
+  }
+  const wanted = (configured[stage] || '').trim();
+  if (wanted) {
+    const found = findModel(catalog, wanted);
+    return found
+      ? { model: found.id, reason: 'elegido en Parámetros' }
+      : { model: '', reason: `"${wanted}" no está en tu cuenta: se usa el modelo de la conexión` };
+  }
+  const def = AI_STAGES.find((s) => s.key === stage);
+  if (def?.tier === 'light') {
+    const light = pickLightModel(catalog);
+    if (light) return { model: light.model.id, reason: light.reason };
+    return { model: '', reason: 'tu cuenta no tiene uno claramente más barato: se usa el modelo de la conexión' };
+  }
+  return { model: '', reason: 'etapa que decide la calidad: modelo de la conexión' };
+}
+
+/** Quita los ids guardados que ya no existen en la cuenta. Devuelve lo limpio y lo que se quitó. */
+export function cleanStageModels(models: StageModels, catalog: ModelCatalog | null): { models: StageModels; removed: string[] } {
+  if (!catalog || !catalog.verified || !catalog.models.length) return { models, removed: [] };
+  const cleaned: StageModels = { ...models };
+  const removed: string[] = [];
+  for (const stage of AI_STAGES) {
+    const id = (models[stage.key] || '').trim();
+    if (id && !findModel(catalog, id)) { cleaned[stage.key] = ''; removed.push(`${stage.label}: ${id}`); }
+  }
+  return { models: cleaned, removed };
 }

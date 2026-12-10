@@ -154,8 +154,8 @@ async function handleModels(req: VercelRequest, res: VercelResponse): Promise<vo
   if (!secret || !secret.token) {
     throw new ApiError(404, 'Conecta primero con GitHub para listar los modelos.');
   }
-  const models = await listGithubModels(secret.token);
-  res.status(200).json({ models });
+  const listing = await listGithubModels(secret.token);
+  res.status(200).json({ models: listing.models, source: listing.source, error: listing.error, selectedModel: secret.selected_model || null });
 }
 
 // ---- /device/start --------------------------------------------------------

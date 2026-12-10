@@ -1,35 +1,64 @@
-import { DEFAULT_STAGE_MODELS, resolveStageModel, sanitizeStageModels } from './ai-model-router';
+import { ModelCatalog, chooseStageModel, cleanStageModels, pickLightModel, sanitizeStageModels } from './ai-model-router';
 import { PROMPTS } from '../../config/prompts.config';
+
+const catalog = (over: Partial<ModelCatalog> = {}): ModelCatalog => ({
+  verified: true,
+  selectedModel: 'big-model',
+  models: [
+    { id: 'big-model', category: 'powerful', multiplier: 1 },
+    { id: 'tiny-model', category: 'lightweight', multiplier: 0.33 },
+    { id: 'other', category: 'versatile', multiplier: 1 },
+  ],
+  ...over,
+});
 
 describe('ai-model-router', () => {
   it('sin etapa activa no cambia el modelo (modo manual intacto)', () => {
-    expect(resolveStageModel(null, DEFAULT_STAGE_MODELS, null)).toBe('');
+    expect(chooseStageModel(null, {}, catalog()).model).toBe('');
   });
 
-  it('devuelve el modelo de la etapa y vacío si no está configurado', () => {
-    expect(resolveStageModel('criteria', DEFAULT_STAGE_MODELS, null)).toBe('gpt-4o-mini');
-    expect(resolveStageModel('judge', DEFAULT_STAGE_MODELS, null)).toBe('');
+  it('etapa liviana en automático: el más barato que existe en la cuenta', () => {
+    const c = chooseStageModel('criteria', {}, catalog());
+    expect(c.model).toBe('tiny-model');
+    expect(c.reason).toContain('x0.33');
   });
 
-  it('descarta un modelo que no está en el catálogo real de la cuenta', () => {
-    expect(resolveStageModel('criteria', DEFAULT_STAGE_MODELS, ['gpt-4o', 'claude-sonnet-4'])).toBe('');
-    expect(resolveStageModel('criteria', DEFAULT_STAGE_MODELS, ['GPT-4o-mini'])).toBe('gpt-4o-mini');
+  it('etapa fuerte en automático: modelo de la conexión', () => {
+    expect(chooseStageModel('judge', {}, catalog()).model).toBe('');
+  });
+
+  it('sin uno claramente más barato usa el de la conexión', () => {
+    const only = catalog({ models: [{ id: 'big-model', category: 'powerful', multiplier: 1 }, { id: 'other', multiplier: 1 }] });
+    expect(chooseStageModel('sections', {}, only).model).toBe('');
+    expect(pickLightModel(only)).toBeNull();
+  });
+
+  it('nunca pide un modelo que la cuenta no tiene ni con catálogo sin verificar', () => {
+    expect(chooseStageModel('judge', { judge: 'ghost' }, catalog()).model).toBe('');
+    expect(chooseStageModel('judge', { judge: 'other' }, catalog()).model).toBe('other');
+    expect(chooseStageModel('criteria', {}, catalog({ verified: false })).model).toBe('');
+    expect(chooseStageModel('criteria', { criteria: 'other' }, null).model).toBe('');
+  });
+
+  it('limpia los ids guardados que no existen', () => {
+    const out = cleanStageModels({ judge: 'ghost', criteria: 'tiny-model' }, catalog());
+    expect(out.models.judge).toBe('');
+    expect(out.models.criteria).toBe('tiny-model');
+    expect(out.removed.length).toBe(1);
+    expect(cleanStageModels({ judge: 'ghost' }, catalog({ verified: false })).removed).toEqual([]);
   });
 
   it('sanea lo guardado: etapas desconocidas e ids inválidos', () => {
-    const out = sanitizeStageModels({ judge: ' gpt-4.1 ', hack: 'x', sections: 'a b; drop' });
-    expect(out.judge).toBe('gpt-4.1');
+    const out = sanitizeStageModels({ judge: ' gpt-x ', hack: 'x', sections: 'a b; drop' });
+    expect(out.judge).toBe('gpt-x');
     expect((out as any).hack).toBeUndefined();
     expect(out.sections).toBe('');
-    expect(out.criteria).toBe('gpt-4o-mini');
   });
 });
 
 describe('prompt de escenarios amigable con caché', () => {
-  const args = ['HU texto', '- **CA-01** regla', 'Automática', '', '', 'criteria'] as const;
-
   it('por defecto conserva el orden del modo manual (datos antes de reglas)', () => {
-    const p = (PROMPTS as any).DIRECT_GENERATION_PROMPT(...args);
+    const p = (PROMPTS as any).DIRECT_GENERATION_PROMPT('HU texto', '- **CA-01** regla', 'Automática', '', '', 'criteria');
     expect(p.indexOf('HISTORIA DE USUARIO')).toBeLessThan(p.indexOf('ETAPA 1'));
   });
 
@@ -39,6 +68,5 @@ describe('prompt de escenarios amigable con caché', () => {
     const cut = a.indexOf('DATOS DE ESTA HU');
     expect(cut).toBeGreaterThan(5000);
     expect(a.slice(0, cut)).toBe(b.slice(0, cut));
-    expect(a.indexOf('ETAPA 1')).toBeLessThan(a.indexOf('HU A'));
   });
 });

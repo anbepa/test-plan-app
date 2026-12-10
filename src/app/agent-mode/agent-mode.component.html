@@ -47,11 +47,11 @@
       </div>
       <fieldset class="risk-matrix stage-models">
         <legend>Modelo de Copilot por etapa</legend>
-        <p class="muted small">Vacío = el modelo elegido en la conexión de GitHub Models. Los livianos bajan tokens en tareas simples; si un modelo no está en tu cuenta se usa el de la conexión.</p>
+        <p class="muted small">Vacío = automático: las etapas livianas usan el modelo más barato que tu cuenta realmente tiene (si no hay uno claramente más barato, el de la conexión) y las fuertes el de la conexión. Solo se piden modelos que aparecen en el catálogo de tu cuenta.</p>
         <div class="risk-matrix-grid">
           @for (stage of aiStages; track stage.key) {
             <label><span class="stage-name">{{ stage.label }} <span class="muted small">({{ stage.tier === 'light' ? 'liviana' : 'fuerte' }})</span></span>
-              <input type="text" list="agent-model-list" [(ngModel)]="stageModels[stage.key]" [attr.aria-label]="'Modelo de ' + stage.label" placeholder="Modelo de la conexión" (focus)="loadModelCatalog()" />
+              <input type="text" list="agent-model-list" [(ngModel)]="stageModels[stage.key]" [attr.aria-label]="'Modelo de ' + stage.label" placeholder="Automático" (focus)="loadModelCatalog()" />
               <span class="muted small">{{ stage.hint }}</span>
             </label>
           }
@@ -59,7 +59,38 @@
         <datalist id="agent-model-list">
           @for (id of availableModels(); track id) { <option [value]="id"></option> }
         </datalist>
-        <button type="button" class="btn btn-ghost btn-sm" (click)="resetStageModels()">Restablecer recomendados</button>
+        <div class="inline-form">
+          <button type="button" class="btn btn-ghost btn-sm" (click)="resetStageModels()">Dejar todo en automático</button>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="diagnoseModels()">Consultar modelos de mi cuenta</button>
+        </div>
+        @if (modelsDiag(); as diag) {
+          <div class="models-diag" role="status">
+            @if (diag.loading) { <p class="muted small">Consultando el catálogo de Copilot…</p> }
+            @if (diag.failure) { <p class="muted small">No se pudo consultar: {{ diag.failure }}</p> }
+            @if (diag.catalog; as cat) {
+              @if (cat.verified) {
+                <p class="small">Catálogo real de tu cuenta ({{ cat.models.length }} modelos). Modelo de la conexión: <strong>{{ cat.selectedModel || 'sin elegir' }}</strong>.</p>
+                <div class="models-table-wrap">
+                  <table class="models-table">
+                    <thead><tr><th>Modelo</th><th>Familia</th><th>Categoría</th><th>Costo</th></tr></thead>
+                    <tbody>
+                      @for (m of cat.models; track m.id) {
+                        <tr><td>{{ m.id }}</td><td>{{ m.family || '—' }}</td><td>{{ m.category || '—' }}</td><td>{{ m.multiplier != null ? 'x' + m.multiplier : '—' }}</td></tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <p class="small">No se pudo verificar el catálogo de tu cuenta{{ cat.error ? ': ' + cat.error : '' }}. El agente usará solo el modelo de la conexión.</p>
+              }
+            }
+            @if (diag.choices) {
+              <ul class="small models-choices">
+                @for (c of diag.choices; track c.stage) { <li><strong>{{ c.label }}:</strong> {{ c.model || 'modelo de la conexión' }} · {{ c.reason }}</li> }
+              </ul>
+            }
+          </div>
+        }
       </fieldset>
       <fieldset class="risk-matrix">
         <legend>Plugin de Riesgos del plan (Matriz de Riesgos)</legend>

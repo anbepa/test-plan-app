@@ -20,7 +20,7 @@ import {
   EMPTY_RISK_MATRIX,
   RiskMatrixConfig,
 } from './agent-mode.model';
-import { AI_STAGES, DEFAULT_STAGE_MODELS, sanitizeStageModels } from '../services/ai/ai-model-router';
+import { AI_STAGES, DEFAULT_STAGE_MODELS, ModelCatalog, sanitizeStageModels } from '../services/ai/ai-model-router';
 import { ToastService } from '../services/core/toast.service';
 
 interface FieldRow { label: string; ref: string; value: string; }
@@ -78,6 +78,7 @@ export class AgentModeComponent implements OnInit {
   stageModels: Record<string, string> = { ...DEFAULT_STAGE_MODELS } as Record<string, string>;
   readonly aiStages = AI_STAGES;
   readonly availableModels = signal<string[]>([]);
+  readonly modelsDiag = signal<{ loading: boolean; failure?: string; catalog?: ModelCatalog; choices?: { stage: string; label: string; model: string; reason: string }[] } | null>(null);
   sourcePlanId = '';
 
   private runner: AgentRunner | null = null;
@@ -129,6 +130,7 @@ export class AgentModeComponent implements OnInit {
       this.settings.set(settings);
       this.fillSettingsForm(settings);
       this.runs.set(runs);
+      void this.cleanSavedModels(settings);
     } catch (error) {
       this.loadError.set(`No se pudo cargar el Modo agente: ${errorMessage(error)}. ¿Se aplicó la migración agent_mode.sql?`);
     }
@@ -384,11 +386,39 @@ export class AgentModeComponent implements OnInit {
   /** Carga (una vez) los modelos reales de la cuenta para el desplegable. */
   async loadModelCatalog(): Promise<void> {
     if (this.availableModels().length) return;
-    this.availableModels.set(await this.service.listAvailableModels());
+    const catalog = await this.service.fetchCatalog();
+    if (catalog.verified) this.availableModels.set(catalog.models.map((m) => m.id));
+  }
+
+  /** Quita los modelos guardados que la cuenta ya no tiene y avisa. */
+  private async cleanSavedModels(settings: AgentSettings): Promise<void> {
+    try {
+      const { settings: cleaned, removed } = await this.service.validateStageModels(settings);
+      if (!removed.length) return;
+      this.settings.set(cleaned);
+      this.fillSettingsForm(cleaned);
+      this.toast.error(`Modelos que tu cuenta no tiene, quitados de Parámetros: ${removed.join('; ')}.`);
+    } catch { /* la validación es secundaria */ }
+  }
+
+  /** Diagnóstico: modelos reales de la cuenta y cuál se usaría en cada etapa. */
+  async diagnoseModels(): Promise<void> {
+    this.modelsDiag.set({ loading: true });
+    try {
+      const { catalog, choices } = await this.service.diagnoseModels(this.currentSettingsDraft());
+      this.availableModels.set(catalog.verified ? catalog.models.map((m) => m.id) : []);
+      this.modelsDiag.set({ loading: false, catalog, choices });
+    } catch (error) {
+      this.modelsDiag.set({ loading: false, failure: errorMessage(error) });
+    }
+  }
+
+  private currentSettingsDraft(): AgentSettings {
+    return { ...this.settings(), stageModels: sanitizeStageModels(this.stageModels, {}) };
   }
 
   resetStageModels(): void {
-    this.stageModels = { ...DEFAULT_STAGE_MODELS } as Record<string, string>;
+    this.stageModels = {};
   }
 
   private async reloadRuns(): Promise<void> {

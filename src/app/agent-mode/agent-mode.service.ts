@@ -8,7 +8,7 @@ import { CodeExplorerAgentService } from '../services/ai/code-explorer-agent.ser
 import { AiUsageMeter, formatUsageLine } from '../services/ai/ai-usage-meter.service';
 import { GitHubModelsService } from '../services/ai/github-models.service';
 import { AiModelRouter } from '../services/ai/ai-model-router.service';
-import { sanitizeStageModels } from '../services/ai/ai-model-router';
+import { AI_STAGES, AiStage, ModelCatalog, chooseStageModel, cleanStageModels, sanitizeStageModels } from '../services/ai/ai-model-router';
 import { GitHubModelsIntegrationService } from '../services/integrations/github-models-integration.service';
 import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
 import { TestPlanMapperService } from '../services/database/test-plan-mapper.service';
@@ -250,7 +250,7 @@ export class AgentModeService implements AgentGateway {
   /** Ejecuta el paso midiendo los tokens que consumen sus llamadas a Copilot (queda en el registro del paso). */
   async executeStep(key: AgentStepKey, run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
     this.usageMeter.begin();
-    await this.prepareModels(settings, log);
+    await this.prepareModels(key, settings, log);
     try {
       return await this.runStep(key, run, settings, log);
     } finally {
@@ -265,32 +265,64 @@ export class AgentModeService implements AgentGateway {
   }
 
   /** Catálogo real de la cuenta (api.githubcopilot.com/models vía el backend), cacheado 10 min. */
-  private catalog: { at: number; ids: string[] | null } | null = null;
+  private catalog: { at: number; value: ModelCatalog } | null = null;
 
-  private async prepareModels(settings: AgentSettings, log: AgentLogger): Promise<void> {
-    if (!this.catalog || Date.now() - this.catalog.at > 10 * 60_000) {
-      let ids: string[] | null = null;
-      try {
-        const response = await firstValueFrom(this.modelsIntegration.listModels());
-        ids = (response?.models || []).map((m: any) => String(m.id)).filter(Boolean);
-        if (!ids.length) ids = null;
-      } catch { /* sin catálogo: el backend cae al modelo de la conexión si el pedido falla */ }
-      this.catalog = { at: Date.now(), ids };
-    }
-    this.modelRouter.configure(settings.stageModels, this.catalog.ids);
-    const missing = Object.entries(settings.stageModels)
-      .filter(([, id]) => id && this.catalog?.ids && !this.catalog.ids.some((c) => c.toLowerCase() === id.toLowerCase()));
-    if (missing.length) log(`Modelo no disponible en tu cuenta (${missing.map(([k, id]) => `${k}: ${id}`).join(', ')}): se usa el de la conexión.`);
-  }
-
-  /** Ids de modelos que la cuenta realmente tiene (para el desplegable de Parámetros). */
-  async listAvailableModels(): Promise<string[]> {
+  /** Consulta el catálogo de la cuenta. Con force ignora la caché (botón de diagnóstico). */
+  async fetchCatalog(force = false): Promise<ModelCatalog> {
+    if (!force && this.catalog && Date.now() - this.catalog.at < 10 * 60_000) return this.catalog.value;
+    let value: ModelCatalog;
     try {
       const response = await firstValueFrom(this.modelsIntegration.listModels());
-      return (response?.models || []).map((m: any) => String(m.id)).filter(Boolean);
-    } catch {
-      return [];
+      value = {
+        models: (response?.models || []).map((m) => ({ ...m, displayName: m.displayName })).filter((m) => m.id),
+        selectedModel: response?.selectedModel ?? null,
+        verified: response?.source === 'copilot',
+        error: response?.error,
+      };
+    } catch (error: any) {
+      value = { models: [], selectedModel: null, verified: false, error: error?.error?.message || error?.message || 'No se pudo consultar el catálogo.' };
     }
+    this.catalog = { at: Date.now(), value };
+    return value;
+  }
+
+  /** Quita de los parámetros los modelos guardados que ya no existen en la cuenta (y lo persiste). */
+  async validateStageModels(settings: AgentSettings): Promise<{ settings: AgentSettings; removed: string[] }> {
+    const catalog = await this.fetchCatalog();
+    const { models, removed } = cleanStageModels(settings.stageModels, catalog);
+    if (!removed.length) return { settings, removed };
+    const cleaned = { ...settings, stageModels: models };
+    try { await this.saveSettings(cleaned); } catch { /* se corrige en memoria aunque no se pueda guardar */ }
+    return { settings: cleaned, removed };
+  }
+
+  private static readonly STEP_STAGES: Partial<Record<AgentStepKey, AiStage[]>> = {
+    criteria: ['criteria'],
+    code: ['code', 'qa_data'],
+    scenarios: ['scenarios'],
+    judge: ['judge', 'repair'],
+    sections: ['sections'],
+    risks: ['risks'],
+  };
+
+  /** Fija el catálogo real y deja en el registro del paso qué modelo usa cada etapa y por qué. */
+  private async prepareModels(key: AgentStepKey, settings: AgentSettings, log: AgentLogger): Promise<void> {
+    const catalog = await this.fetchCatalog();
+    this.modelRouter.configure(settings.stageModels, catalog);
+    for (const stage of AgentModeService.STEP_STAGES[key] || []) {
+      const choice = this.modelRouter.choice(stage);
+      log(`Modelo (${stage}): ${choice.model || `${catalog.selectedModel || 'el de la conexión'} (conexión)`} · ${choice.reason}`);
+    }
+  }
+
+  /** Para el diagnóstico de Parámetros: catálogo de la cuenta y modelo que se usaría en cada etapa. */
+  async diagnoseModels(settings: AgentSettings): Promise<{ catalog: ModelCatalog; choices: { stage: AiStage; label: string; model: string; reason: string }[] }> {
+    const catalog = await this.fetchCatalog(true);
+    const choices = AI_STAGES.map((def) => {
+      const c = chooseStageModel(def.key, settings.stageModels, catalog);
+      return { stage: def.key, label: def.label, model: c.model || catalog.selectedModel || '', reason: c.reason };
+    });
+    return { catalog, choices };
   }
 
   private runStep(key: AgentStepKey, run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
