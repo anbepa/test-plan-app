@@ -57,6 +57,11 @@ export class AiUsageMeter {
     });
   }
 
+  /** Llamadas registradas hasta ahora en la medición abierta (sin cerrarla). */
+  peek(): AiCallUsage[] {
+    return this.current ? [...this.current] : [];
+  }
+
   end(): { calls: AiCallUsage[]; totals: AiUsageTotals } {
     const calls = this.current || [];
     this.current = null;

@@ -49,7 +49,7 @@ describe('agent-plan', () => {
 
   it('parseJudgeResponse acepta texto alrededor del JSON y acota el puntaje', () => {
     expect(parseJudgeResponse('ok {"score": 140, "uncovered": ["CA-02"], "issues": []} fin'))
-      .toEqual({ score: 100, uncovered: ['CA-02'], issues: [] });
+      .toEqual({ score: 100, uncovered: ['CA-02'], issues: [], duplicates: [] });
     expect(() => parseJudgeResponse('sin json')).toThrowError(/JSON/);
   });
 

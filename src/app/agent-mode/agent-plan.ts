@@ -88,11 +88,13 @@ Reglas:
 - Señala escenarios duplicados, ambiguos o que no aporten.
 - score: 0 a 100 (100 = todos los criterios cubiertos, sin duplicados ni ambigüedades).
 - uncovered: IDs de criterios sin cobertura real (por ejemplo "CA-03").
+- issues: fallas concretas y accionables (qué criterio o escenario falla y por qué), no impresiones generales.
+- duplicates: pares de escenarios que validan lo mismo; "drop" es el número del que sobra y "keep" el que se conserva (números de la lista de arriba). Vacío si no hay.
 
-Devuelve exclusivamente: {"score": 0, "uncovered": ["CA-01"], "issues": ["texto breve"]}`;
+Devuelve exclusivamente: {"score": 0, "uncovered": ["CA-01"], "issues": ["texto breve"], "duplicates": [{"drop": 3, "keep": 1}]}`;
 }
 
-export function parseJudgeResponse(raw: string): Omit<AgentJudgeResult, 'repaired'> {
+export function parseJudgeResponse(raw: string): Omit<AgentJudgeResult, 'repaired'> & { duplicates: { drop: number; keep: number }[] } {
   const text = String(raw || '').trim();
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
@@ -102,7 +104,34 @@ export function parseJudgeResponse(raw: string): Omit<AgentJudgeResult, 'repaire
   if (!Number.isFinite(score)) throw new Error('El juez devolvió un puntaje inválido.');
   const uncovered = Array.isArray(parsed?.uncovered) ? parsed.uncovered.map((x: unknown) => String(x).trim()).filter(Boolean) : [];
   const issues = Array.isArray(parsed?.issues) ? parsed.issues.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 10) : [];
-  return { score, uncovered, issues };
+  const duplicates = (Array.isArray(parsed?.duplicates) ? parsed.duplicates : [])
+    .map((d: any) => ({ drop: Number(d?.drop), keep: Number(d?.keep) }))
+    .filter((d: { drop: number; keep: number }) => Number.isInteger(d.drop) && Number.isInteger(d.keep) && d.drop !== d.keep && d.drop > 0 && d.keep > 0);
+  return { score, uncovered, issues, duplicates };
+}
+
+/**
+ * Duplicados que se pueden descartar sin perder cobertura: el escenario que sobra solo cubre
+ * criterios que el que se conserva ya cubre. `scenarios` es la lista que vio el juez (misma numeración).
+ */
+export function safeDuplicateIds(
+  duplicates: readonly { drop: number; keep: number }[],
+  scenarios: readonly AgentScenario[],
+): string[] {
+  const dropped = new Set<string>();
+  duplicates.forEach(({ drop, keep }) => {
+    const d = scenarios[drop - 1];
+    const k = scenarios[keep - 1];
+    if (!d || !k || dropped.has(k.id) || dropped.has(d.id)) return;
+    if (d.coveredCriteria.every((id) => k.coveredCriteria.includes(id))) dropped.add(d.id);
+  });
+  return Array.from(dropped);
+}
+
+/** Petición de corrección: solo lo débil, con las fallas del juez, sin inflar la matriz. */
+export function buildRepairFeedback(issues: readonly string[]): string {
+  const feedback = issues.length ? ` Fallas detectadas por el revisor: ${issues.slice(0, 6).join(' | ')}.` : '';
+  return `${feedback} Genera solo lo necesario: como máximo un escenario positivo y uno negativo por criterio faltante, solo si aplica, sin repetir los existentes.`;
 }
 
 // ---------------------------------------------------------------------------

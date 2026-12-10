@@ -25,6 +25,7 @@ import { buildPlanTitle } from '../shared/utils/plan-title';
 import { compactStaticSectionText } from '../shared/utils/static-section-text';
 import {
   AgentHu,
+  AgentJudgeRound,
   AgentRisk,
   AgentRun,
   AgentRunContext,
@@ -43,6 +44,8 @@ import {
   JUDGE_SYSTEM_PROMPT,
   approvedScenarios,
   buildJudgePrompt,
+  buildRepairFeedback,
+  safeDuplicateIds,
   buildPlanDescriptionHtml,
   parseJudgeResponse,
   riskSentence,
@@ -59,6 +62,9 @@ const COPILOT_PROVIDER = 'github-models';
 const AUTO_TECHNIQUE = 'Automática';
 /** Igual que el modo manual: un riesgo por generación. */
 const RISK_COUNT = 1;
+
+/** Vueltas máximas de corrección del juez (cuida el costo de tokens). */
+const MAX_REPAIR_ROUNDS = 2;
 
 const RUN_COLUMNS = 'id, hu_id, azure_plan_id, mode, status, current_step, hu_title, judge_score, context, error, created_at, updated_at, finished_at';
 const STEP_COLUMNS = 'step_key, status, attempt, summary, log, error, started_at, finished_at';
@@ -244,7 +250,7 @@ export class AgentModeService implements AgentGateway {
       case 'criteria': return this.stepCriteria(run, log);
       case 'code': return this.stepCode(run, log);
       case 'scenarios': return this.stepScenarios(run, log);
-      case 'judge': return this.stepJudge(run, log);
+      case 'judge': return this.stepJudge(run, settings, log);
       case 'plan': return this.stepPlan(run, settings, log);
       case 'risks': return this.stepRisks(run, settings, log);
       case 'sections': return this.stepSections(run, log);
@@ -364,41 +370,102 @@ export class AgentModeService implements AgentGateway {
     };
   }
 
-  private async stepJudge(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
+  /**
+   * Bucle de autoevaluación acotado: juez -> (si falta algo) corregir SOLO lo débil -> reevaluar.
+   * Máximo MAX_REPAIR_ROUNDS correcciones; se detiene antes si ya cubre todo, si no hay fallas
+   * concretas que corregir o si el puntaje no mejora. El juez de código (3 votos) no se repite aquí.
+   */
+  private async stepJudge(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
     const hu = this.requireHu(run);
     const codeContext = run.context.codeContext || '';
     const criteria = this.generationCriteria(run);
+    const threshold = settings.autoApproveThreshold || 85;
     let scenarios = run.context.scenarios || [];
     let repaired = 0;
+    const rounds: AgentJudgeRound[] = [];
+    let meterMark = 0;
+    const roundTokens = (): string | undefined => {
+      const calls = this.usageMeter.peek().slice(meterMark);
+      meterMark += calls.length;
+      return calls.length ? formatUsageLine(calls) : undefined;
+    };
 
-    // 1) Revisión determinista: criterios que ningún escenario declara cubrir.
-    const gap = uncoveredCriteria(criteria, scenarios, codeContext);
-    // Igual que "Generar planes": la reparación aplica solo cuando hay código como fuente.
-    if (gap.length && codeContext) {
-      log(`Sin cobertura declarada: ${gap.join(', ')}. Se generan solo los casos faltantes…`);
-      const request = coverageRepairRequest(gap, scenarios.map((s) => s.title));
-      const extra = await this.generateCases(hu, criteria, codeContext, request, log);
-      const added = casesCoveringGap(extra?.testCases, gap)
-        .map((tc: any, i: number) => toAgentScenario(withTechnicalReference(tc, 'criteria-code'), scenarios.length + i));
+    // 0) Revisión determinista previa: criterios que ningún escenario declara cubrir (solo con código, como "Generar planes").
+    const gap0 = uncoveredCriteria(criteria, approvedScenarios(scenarios), codeContext);
+    if (gap0.length && codeContext) {
+      log(`Sin cobertura declarada: ${gap0.join(', ')}. Se generan solo los casos faltantes…`);
+      const added = await this.generateGapScenarios(hu, criteria, codeContext, gap0, [], scenarios, log);
       scenarios = [...scenarios, ...added];
-      repaired = added.length;
+      repaired += added.length;
       log(`Se agregaron ${added.length} escenario(s).`);
     }
 
-    // 2) Revisión de Copilot: cobertura real, duplicados y ambigüedades.
-    log('Copilot evalúa la cobertura criterio por criterio…');
-    const raw = await firstValueFrom(this.copilot.completeText([
-      { role: 'system', content: JUDGE_SYSTEM_PROMPT },
-      { role: 'user', content: buildJudgePrompt(hu, criteria, scenarios) },
-    ], { temperature: 0, max_tokens: 1500, json: true, label: 'judge' }));
-    const verdict = parseJudgeResponse(raw);
-    const stillMissing = uncoveredCriteria(criteria, scenarios, codeContext);
-    const uncovered = Array.from(new Set([...verdict.uncovered, ...stillMissing]));
-    verdict.issues.forEach((issue) => log(`• ${issue}`));
-    return {
-      context: { scenarios, judge: { score: verdict.score, uncovered, issues: verdict.issues, repaired } },
-      summary: `${verdict.score}/100${uncovered.length ? ` · sin cubrir: ${uncovered.join(', ')}` : ' · cobertura completa'}`,
+    const evaluate = async (list: AgentScenario[]) => {
+      const visible = approvedScenarios(list);
+      const raw = await firstValueFrom(this.copilot.completeText([
+        { role: 'system', content: JUDGE_SYSTEM_PROMPT },
+        { role: 'user', content: buildJudgePrompt(hu, criteria, visible) },
+      ], { temperature: 0, max_tokens: 1500, json: true, label: 'judge' }));
+      const verdict = parseJudgeResponse(raw);
+      const stillMissing = uncoveredCriteria(criteria, visible, codeContext);
+      return { ...verdict, uncovered: Array.from(new Set([...verdict.uncovered, ...stillMissing])), visible };
     };
+
+    log('Vuelta 0: Copilot evalúa la cobertura criterio por criterio…');
+    let verdict = await evaluate(scenarios);
+    rounds.push({ round: 0, score: verdict.score, uncovered: verdict.uncovered, added: repaired, removed: 0, tokens: roundTokens() });
+    log(`Vuelta 0: ${verdict.score}/100${verdict.uncovered.length ? ` · sin cubrir: ${verdict.uncovered.join(', ')}` : ''}`);
+    let stopReason = '';
+
+    for (let round = 1; ; round++) {
+      if (verdict.uncovered.length === 0 && verdict.score >= threshold) { stopReason = 'Cobertura completa y puntaje sobre el umbral.'; break; }
+      if (round > MAX_REPAIR_ROUNDS) { stopReason = `Se alcanzó el máximo de ${MAX_REPAIR_ROUNDS} vuelta(s) de corrección.`; break; }
+
+      // Solo la parte débil: criterios sin cubrir (se generan) y duplicados seguros (se descartan).
+      const dropIds = safeDuplicateIds(verdict.duplicates, verdict.visible);
+      const gap = verdict.uncovered;
+      if (!gap.length && !dropIds.length) { stopReason = 'El juez no señaló criterios sin cubrir ni duplicados que corregir.'; break; }
+
+      log(`Vuelta ${round}: se corrige solo lo débil (${gap.length ? `generar ${gap.join(', ')}` : ''}${gap.length && dropIds.length ? '; ' : ''}${dropIds.length ? `descartar ${dropIds.length} duplicado(s)` : ''}).`);
+      let candidate = scenarios.map((s) => dropIds.includes(s.id) ? { ...s, decision: 'rejected' as const } : s);
+      let added: AgentScenario[] = [];
+      if (gap.length) {
+        added = await this.generateGapScenarios(hu, criteria, codeContext, gap, verdict.issues, candidate, log);
+        candidate = [...candidate, ...added];
+      }
+      if (!added.length && !dropIds.length) { stopReason = 'Copilot no aportó escenarios nuevos para lo que faltaba.'; roundTokens(); break; }
+
+      const next = await evaluate(candidate);
+      rounds.push({ round, score: next.score, uncovered: next.uncovered, added: added.length, removed: dropIds.length, tokens: roundTokens() });
+      log(`Vuelta ${round}: ${next.score}/100${next.uncovered.length ? ` · sin cubrir: ${next.uncovered.join(', ')}` : ' · cobertura completa'}`);
+      const improved = next.score > verdict.score || next.uncovered.length < verdict.uncovered.length;
+      if (!improved) {
+        stopReason = `La vuelta ${round} no mejoró el puntaje (${verdict.score} → ${next.score}); se conserva la versión anterior.`;
+        break;
+      }
+      scenarios = candidate;
+      repaired += added.length;
+      verdict = next;
+    }
+    log(stopReason);
+    verdict.issues.forEach((issue) => log(`• ${issue}`));
+    const vueltas = rounds.length - 1;
+    return {
+      context: { scenarios, judge: { score: verdict.score, uncovered: verdict.uncovered, issues: verdict.issues, repaired, rounds, stopReason } },
+      summary: `${verdict.score}/100 · ${vueltas} vuelta(s) de corrección${verdict.uncovered.length ? ` · sin cubrir: ${verdict.uncovered.join(', ')}` : ' · cobertura completa'}`,
+    };
+  }
+
+  /** Genera SOLO escenarios para criterios sin cubrir, con las fallas del juez como guía. */
+  private async generateGapScenarios(
+    hu: AgentHu, criteria: string, codeContext: string, gap: string[], issues: readonly string[],
+    existing: readonly AgentScenario[], log: AgentLogger,
+  ): Promise<AgentScenario[]> {
+    const titles = approvedScenarios(existing).map((s) => s.title);
+    const request = coverageRepairRequest(gap, titles) + buildRepairFeedback(issues);
+    const extra = await this.generateCases(hu, criteria, codeContext, request, log);
+    return casesCoveringGap(extra?.testCases, gap)
+      .map((tc: any, i: number) => toAgentScenario(withTechnicalReference(tc, codeContext ? 'criteria-code' : 'criteria'), existing.length + i));
   }
 
   private async stepPlan(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {

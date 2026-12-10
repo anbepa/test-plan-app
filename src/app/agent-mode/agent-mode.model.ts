@@ -72,11 +72,28 @@ export interface AgentHu {
   acceptanceCriteria: string;
 }
 
+/** Una evaluación del juez dentro del bucle de autoevaluación (vuelta 0 = evaluación inicial). */
+export interface AgentJudgeRound {
+  round: number;
+  score: number;
+  uncovered: string[];
+  /** Escenarios agregados antes de esta evaluación. */
+  added: number;
+  /** Escenarios descartados por duplicados antes de esta evaluación. */
+  removed: number;
+  /** Línea de tokens de las llamadas de esta vuelta. */
+  tokens?: string;
+}
+
 export interface AgentJudgeResult {
   score: number;
   uncovered: string[];
   issues: string[];
   repaired: number;
+  /** Historial de vueltas del bucle (evaluación inicial + correcciones). */
+  rounds?: AgentJudgeRound[];
+  /** Por qué terminó el bucle. */
+  stopReason?: string;
 }
 
 export interface AgentRisk {

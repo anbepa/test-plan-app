@@ -101,6 +101,16 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
             @if (s.key === 'judge' && ctx().judge; as j) {
               <section class="sec"><h3>Cobertura: {{ j.score }}/100</h3>
                 <div class="score" aria-hidden="true"><span [style.width.%]="j.score"></span></div>
+                @if (j.rounds?.length) {
+                  <p class="muted">{{ j.rounds!.length - 1 }} vuelta(s) de corrección{{ j.stopReason ? ' · ' + j.stopReason : '' }}</p>
+                  <ol class="list">@for (r of j.rounds; track r.round) {
+                    <li><strong>{{ r.round === 0 ? 'Evaluación inicial' : 'Vuelta ' + r.round }}:</strong> {{ r.score }}/100
+                      @if (r.added) { · +{{ r.added }} escenario(s) }
+                      @if (r.removed) { · −{{ r.removed }} duplicado(s) }
+                      @if (r.uncovered.length) { · sin cubrir: {{ r.uncovered.join(', ') }} } @else { · cobertura completa }
+                    </li>
+                  }</ol>
+                }
                 @if (j.repaired) { <p class="muted">Se agregaron {{ j.repaired }} escenario(s) para completar cobertura.</p> }
                 @if (j.uncovered.length) { <p class="box box-warn">Sin cubrir: {{ j.uncovered.join(', ') }}</p> }
                 @if (j.issues.length) { <ul class="list">@for (i of j.issues; track $index) { <li>{{ i }}</li> }</ul> }
