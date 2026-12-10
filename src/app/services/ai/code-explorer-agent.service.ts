@@ -163,8 +163,8 @@ export class CodeExplorerAgentService {
   }
 
   /** Consultas SELECT para buscar en QA los datos que piden los casos (stage BD_CONSULTA). */
-  async buildQaDataQueries(context: string): Promise<QaDataQuery[]> {
-    const providerId = this.providersService.getActiveProviderId();
+  async buildQaDataQueries(context: string, forcedProviderId?: string): Promise<QaDataQuery[]> {
+    const providerId = forcedProviderId || this.providersService.getActiveProviderId();
     const { message } = await this.callLlm(providerId, [
       { role: 'system', content: QA_DATA_PROMPTS.SYSTEM },
       { role: 'user', content: QA_DATA_PROMPTS.USER(context) },

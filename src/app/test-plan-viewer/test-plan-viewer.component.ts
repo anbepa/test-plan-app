@@ -1,3 +1,4 @@
+import { buildScenarioOptionsForRisk } from '../shared/utils/risk-scenarios';
 import { compactStaticSectionText, isAiEnhanceableSection } from '../shared/utils/static-section-text';
 import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, HostListener } from '@angular/core';
 
@@ -1646,25 +1647,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
   }
 
   private buildScenarioOptionsForRisk(): string[] {
-    const scenarios = this.huList
-      .flatMap(hu => {
-        const detailed = (hu.detailedTestCases || [])
-          .map(tc => tc.title?.trim())
-          .filter((title): title is string => Boolean(title));
-
-        if (detailed.length > 0) {
-          return detailed.map(title => `${hu.id} - ${title}`);
-        }
-
-        return (hu.generatedTestCaseTitles || '')
-          .split(/\r?\n|\|/)
-          .map(line => line.trim())
-          .filter(Boolean)
-          .map(title => `${hu.id} - ${title}`);
-      })
-      .filter(Boolean);
-
-    return Array.from(new Set(scenarios)).slice(0, 40);
+    return buildScenarioOptionsForRisk(this.huList);
   }
 
   private mapRiskAiResponse(response: any): RiskStrategyData {

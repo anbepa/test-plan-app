@@ -7,6 +7,10 @@ import { AzureDevOpsEvidenceService } from '../services/integrations/azure-devop
 import { CodeExplorerAgentService } from '../services/ai/code-explorer-agent.service';
 import { GitHubModelsService } from '../services/ai/github-models.service';
 import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
+import { TestPlanMapperService } from '../services/database/test-plan-mapper.service';
+import { AzureReposService } from '../services/integrations/azure-repos.service';
+import { formatQaData } from '../shared/utils/qa-data';
+import { buildScenarioOptionsForRisk } from '../shared/utils/risk-scenarios';
 import { GeneralSectionsConfigService } from '../services/core/general-sections-config.service';
 import {
   CRITERIA_NORMALIZATION_SYSTEM,
@@ -52,7 +56,8 @@ import {
 /** El Modo agente usa siempre Copilot (GitHub Models), sin importar el proveedor activo. */
 const COPILOT_PROVIDER = 'github-models';
 const AUTO_TECHNIQUE = 'Automática';
-const RISK_COUNT = 2;
+/** Igual que el modo manual: un riesgo por generación. */
+const RISK_COUNT = 1;
 
 const RUN_COLUMNS = 'id, hu_id, azure_plan_id, mode, status, current_step, hu_title, judge_score, context, error, created_at, updated_at, finished_at';
 const STEP_COLUMNS = 'step_key, status, attempt, summary, log, error, started_at, finished_at';
@@ -74,6 +79,8 @@ export class AgentModeService implements AgentGateway {
     private codeExplorer: CodeExplorerAgentService,
     private copilot: GitHubModelsService,
     private generalSections: GeneralSectionsConfigService,
+    private mapper: TestPlanMapperService,
+    private azureRepos: AzureReposService,
   ) {}
 
   private get db() {
@@ -291,7 +298,38 @@ export class AgentModeService implements AgentGateway {
       });
     });
     if (!context.trim()) throw new Error('El agente de código no devolvió contexto.');
-    return { context: { codeContext: context, codeFiles: files }, summary: `${files.length} archivo(s) revisados` };
+    // Igual que el modo manual: si el interruptor "Datos QA" está activo, se agregan al contexto de código.
+    const qaData = await this.fetchQaData(context, log);
+    const full = [context.trim(), qaData.trim()].filter(Boolean).join('\n\n');
+    return {
+      context: { codeContext: full, codeFiles: files },
+      summary: `${files.length} archivo(s) revisados${qaData ? ' · con datos QA' : ''}`,
+    };
+  }
+
+  /** Datos reales de la BD de QA (mismo interruptor y mismas consultas que "Generar planes"). Un fallo no bloquea. */
+  private async fetchQaData(codeContext: string, log: AgentLogger): Promise<string> {
+    let enabled = false;
+    try { enabled = localStorage.getItem('tcg.qaDataEnabled') === '1'; } catch { /* sin almacenamiento */ }
+    if (!enabled) return '';
+    try {
+      log('Armando consultas de datos QA…');
+      const queries = await this.codeExplorer.buildQaDataQueries(codeContext, COPILOT_PROVIDER);
+      if (!queries.length) { log('El contexto técnico no trae datos a buscar en QA.'); return ''; }
+      log(`Consultando ${queries.length} dato(s) en la BD de QA (Azure, 1–2 min)…`);
+      let status = await firstValueFrom(this.azureRepos.startQaData(queries, false));
+      const deadline = Date.now() + 8 * 60_000;
+      while (status.status !== 'done') {
+        if (status.status === 'error') throw new Error(status.message || 'La consulta en Azure falló.');
+        if (Date.now() > deadline) throw new Error('Azure tardó más de 8 minutos en devolver los datos.');
+        await new Promise((resolve) => setTimeout(resolve, 10_000));
+        status = await firstValueFrom(this.azureRepos.qaDataStatus(status.releaseId!, status.key!));
+      }
+      return status.result ? formatQaData(status.result) : '';
+    } catch (error: any) {
+      log(`Sin datos QA: ${error?.error?.message || error?.message || 'falló la consulta'}. Se continúa sin ellos.`);
+      return '';
+    }
   }
 
   private async stepScenarios(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
@@ -359,7 +397,7 @@ export class AgentModeService implements AgentGateway {
   private async stepSections(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
     const hu = this.requireHu(run);
     const config = await this.generalSections.ready();
-    const summary = this.huSummary(hu, run.context.criteria, approvedScenarios(run.context.scenarios).map((s) => s.title));
+    const summary = this.huSummary(run, approvedScenarios(run.context.scenarios).map((s) => s.title));
     const names: [keyof Pick<NonNullable<AgentRunContext['sections']>, 'outOfScope' | 'strategy' | 'limitations' | 'assumptions'>, string][] = [
       ['outOfScope', 'Fuera del Alcance'],
       ['strategy', 'Estrategia'],
@@ -431,8 +469,9 @@ export class AgentModeService implements AgentGateway {
     let risks = this.pendingRisks.get(run.id) || [];
     if (!risks.length) {
       const hu = this.requireHu(run);
-      const scenarios = approvedScenarios(run.context.scenarios).map((s) => s.title);
-      const summary = this.huSummary(hu, run.context.criteria);
+      const titles = approvedScenarios(run.context.scenarios).map((s) => s.title);
+      const scenarios = buildScenarioOptionsForRisk([{ id: hu.id, detailedTestCases: titles.map((title) => ({ title })) }]);
+      const summary = this.huSummary(run, titles);
       for (let i = 0; i < RISK_COUNT; i++) {
         log(`Copilot genera el riesgo ${i + 1} de ${RISK_COUNT}…`);
         const raw = await firstValueFrom(this.copilot.generateRiskStrategy(summary, scenarios, 1, risks.map(riskSentence)));
@@ -526,13 +565,20 @@ export class AgentModeService implements AgentGateway {
     return run.context.codeContext ? (run.context.criteria || hu.acceptanceCriteria) : hu.acceptanceCriteria;
   }
 
-  private huSummary(hu: AgentHu, criteria?: string, scenarios: string[] = []): string {
-    return [
-      `HU ${hu.id}: ${hu.title}`,
-      hu.description.replace(/\s+/g, ' ').slice(0, 2500),
-      `Criterios:\n${(criteria || hu.acceptanceCriteria).slice(0, 3000)}`,
-      scenarios.length ? `Escenarios:\n${scenarios.map((s) => `- ${s}`).join('\n')}` : '',
-    ].filter(Boolean).join('\n\n');
+  /** Mismo resumen que usa el modo manual para secciones generales y riesgos (getHuSummaryForAI). */
+  private huSummary(run: AgentRun, scenarioTitles: string[] = []): string {
+    const hu = this.requireHu(run);
+    return this.mapper.getHuSummaryForAI([{
+      id: hu.id,
+      title: hu.title,
+      sprint: hu.sprint,
+      originalInput: {
+        description: hu.description,
+        acceptanceCriteria: this.generationCriteria(run),
+        selectedTechnique: AUTO_TECHNIQUE,
+      },
+      detailedTestCases: scenarioTitles.map((title) => ({ title })),
+    } as any]);
   }
 
   private requireHu(run: AgentRun): AgentHu {
