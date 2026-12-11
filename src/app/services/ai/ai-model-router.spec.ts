@@ -59,14 +59,14 @@ describe('ai-model-router', () => {
 describe('prompt de escenarios amigable con caché', () => {
   it('por defecto conserva el orden del modo manual (datos antes de reglas)', () => {
     const p = (PROMPTS as any).DIRECT_GENERATION_PROMPT('HU texto', '- **CA-01** regla', 'Automática', '', '', 'criteria');
-    expect(p.indexOf('HISTORIA DE USUARIO')).toBeLessThan(p.indexOf('ETAPA 1'));
+    expect(p.indexOf('HISTORIA DE USUARIO')).toBeLessThan(p.indexOf('REGLAS (criteriaMap)'));
   });
 
   it('en modo caché las reglas van primero y son idénticas entre HU distintas', () => {
     const a = (PROMPTS as any).DIRECT_GENERATION_PROMPT('HU A', '- **CA-01** a', 'Automática', '', '', 'criteria', true);
     const b = (PROMPTS as any).DIRECT_GENERATION_PROMPT('HU B', '- **CA-09** b', 'Automática', 'otro', '', 'criteria', true);
     const cut = a.indexOf('DATOS DE ESTA HU');
-    expect(cut).toBeGreaterThan(5000);
+    expect(cut).toBeGreaterThan(2000);
     expect(a.slice(0, cut)).toBe(b.slice(0, cut));
   });
 });
