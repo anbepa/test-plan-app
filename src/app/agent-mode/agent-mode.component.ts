@@ -21,7 +21,7 @@ import {
   EMPTY_RISK_MATRIX,
   RiskMatrixConfig,
 } from './agent-mode.model';
-import { AI_STAGES, DEFAULT_STAGE_MODELS, ModelCatalog, sanitizeStageModels } from '../services/ai/ai-model-router';
+import { AI_STAGES, AiStage, DEFAULT_STAGE_MODELS, ModelCatalog, RECOMMENDED_STAGE_MODELS, sanitizeStageModels } from '../services/ai/ai-model-router';
 import { ToastService } from '../services/core/toast.service';
 
 interface FieldRow { label: string; ref: string; value: string; }
@@ -81,6 +81,7 @@ export class AgentModeComponent implements OnInit {
   stageModels: Record<string, string> = { ...DEFAULT_STAGE_MODELS } as Record<string, string>;
   // "Datos QA" no se muestra: solo corre con el interruptor del modo manual y queda en automático.
   readonly aiStages = AI_STAGES.filter((s) => s.key !== 'qa_data');
+  recommendedModel(stage: AiStage): string { return RECOMMENDED_STAGE_MODELS[stage].replace('claude-', ''); }
   readonly availableModels = signal<string[]>([]);
   readonly modelsDiag = signal<{ loading: boolean; failure?: string; catalog?: ModelCatalog; choices?: { stage: string; label: string; model: string; reason: string }[] } | null>(null);
   sourcePlanId = '';

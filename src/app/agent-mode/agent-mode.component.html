@@ -54,7 +54,7 @@
         <div class="risk-matrix-grid">
           @for (stage of aiStages; track stage.key) {
             <label><span class="stage-name">{{ stage.label }} <span class="muted small">({{ stage.tier === 'light' ? 'liviana' : 'fuerte' }})</span></span>
-              <input type="text" list="agent-model-list" [(ngModel)]="stageModels[stage.key]" [attr.aria-label]="'Modelo de ' + stage.label" placeholder="Automático" (focus)="loadModelCatalog()" />
+              <input type="text" list="agent-model-list" [(ngModel)]="stageModels[stage.key]" [attr.aria-label]="'Modelo de ' + stage.label" [placeholder]="'Automático (' + recommendedModel(stage.key) + ')'" (focus)="loadModelCatalog()" />
             </label>
           }
         </div>

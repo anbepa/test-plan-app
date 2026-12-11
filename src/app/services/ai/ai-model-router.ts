@@ -31,8 +31,24 @@ export const AI_STAGES: readonly AiStageDefinition[] = [
  */
 export type StageModels = Partial<Record<AiStage, string>>;
 
-/** Sin modelos fijos en el código: todo sale del catálogo real de la cuenta. */
+/** Lo que se guarda por defecto: vacío = automático (usa la recomendación de abajo). */
 export const DEFAULT_STAGE_MODELS: StageModels = {};
+
+/**
+ * Recomendación cuando la casilla queda en "Automático" (medida con el banco de 12 HU):
+ * Sonnet donde se decide la calidad (código, escenarios, juez y reparación) y Haiku en las
+ * tareas acotadas. Solo se usa si el modelo está en el catálogo real de la cuenta.
+ */
+export const RECOMMENDED_STAGE_MODELS: Readonly<Record<AiStage, string>> = {
+  criteria: 'claude-haiku-5.5',
+  code: 'claude-sonnet-5.5',
+  scenarios: 'claude-sonnet-5.5',
+  judge: 'claude-sonnet-5.5',
+  repair: 'claude-sonnet-5.5',
+  sections: 'claude-haiku-5.5',
+  risks: 'claude-haiku-5.5',
+  qa_data: 'claude-haiku-5.5',
+};
 
 const STAGE_KEYS = new Set<string>(AI_STAGES.map((s) => s.key));
 
@@ -125,6 +141,8 @@ export function chooseStageModel(stage: AiStage | null, configured: StageModels,
       ? { model: found.id, reason: 'elegido en Parámetros' }
       : { model: '', reason: `"${wanted}" no está en tu cuenta: se usa el modelo de la conexión` };
   }
+  const recommended = findModel(catalog, RECOMMENDED_STAGE_MODELS[stage]);
+  if (recommended) return { model: recommended.id, reason: 'recomendado para esta etapa' };
   const def = AI_STAGES.find((s) => s.key === stage);
   if (def?.tier === 'light') {
     const light = pickLightModel(catalog);
