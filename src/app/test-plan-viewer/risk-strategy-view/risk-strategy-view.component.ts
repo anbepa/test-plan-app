@@ -267,8 +267,6 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     this.isValidating = true;
     this.azureError = '';
     try {
-      const settings = await this.planSettings.load();
-      if (settings.protectedPlanIds.includes(planId)) throw new Error(`El plan ${planId} está protegido: no se modifica.`);
       this.validatedPlan = await this.azureEvidence.validateTestPlan(planId);
     } catch (error: any) {
       this.azureError = error?.message || 'No se pudo validar el plan en Azure DevOps.';
@@ -282,11 +280,11 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     this.isSending = true;
     this.azureError = '';
     try {
-      const settings = await this.planSettings.load();
-      const missing = riskMatrixMissing(settings.riskMatrix);
+      const riskMatrix = await this.planSettings.loadRiskMatrix();
+      const missing = riskMatrixMissing(riskMatrix);
       if (missing.length) throw new Error(`Falta configurar la Matriz de Riesgos (${missing.join(', ')}) en Configuración.`);
       const planId = this.validatedPlan.planId;
-      const payloads = buildRiskMatrixPayloads([this.toPlanRisk()], planId, settings.riskMatrix);
+      const payloads = buildRiskMatrixPayloads([this.toPlanRisk()], planId, riskMatrix);
       const result = await this.azureEvidence.createRiskMatrixEntries(planId, payloads);
       this.sendResult = { created: result.created.length, skipped: result.skipped.length };
       this.toastService.success(result.created.length
