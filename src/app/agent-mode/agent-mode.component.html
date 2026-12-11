@@ -162,6 +162,7 @@
               @if (r.context.riskSync) { · {{ r.context.riskSync.created }} creados en el plugin de Riesgos }
             </span>
           </div>
+          <button type="button" class="btn btn-sm" (click)="downloadMatrix(r)">Descargar matriz .docx</button>
           @if (r.context.plan?.url) {
             <a class="btn btn-primary btn-sm" [href]="r.context.plan?.url" target="_blank" rel="noopener">Abrir plan {{ r.azurePlanId }} en Azure</a>
           }

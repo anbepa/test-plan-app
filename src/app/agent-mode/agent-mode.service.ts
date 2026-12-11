@@ -25,6 +25,8 @@ import {
 } from '../services/ai/criteria-normalizer';
 import { buildPlanTitle } from '../shared/utils/plan-title';
 import { compactStaticSectionText } from '../shared/utils/static-section-text';
+import { ExportService } from '../services/export/export.service';
+import { HUData } from '../models/hu-data.model';
 import {
   AgentCriterionDoubt,
   AgentHu,
@@ -112,6 +114,7 @@ export class AgentModeService implements AgentGateway {
     private usageMeter: AiUsageMeter,
     private modelRouter: AiModelRouter,
     private modelsIntegration: GitHubModelsIntegrationService,
+    private exportService: ExportService,
   ) {}
 
   private get db() {
@@ -352,6 +355,7 @@ export class AgentModeService implements AgentGateway {
       case 'risks': return this.stepRisks(run, settings, log);
       case 'sections': return this.stepSections(run, log);
       case 'publish': return this.stepPublish(run, settings, log);
+      case 'matrix': return this.stepMatrix(run, log);
       case 'verify': return this.stepVerify(run, settings, log);
       default: throw new AgentFatalError(`Paso desconocido: ${key}`);
     }
@@ -802,6 +806,27 @@ export class AgentModeService implements AgentGateway {
       context: { risks, riskSync: { created: result.created.length, skipped: result.skipped.length } },
       summary: `${result.created.length} riesgo(s) creados en el plugin${result.skipped.length ? ` · ${result.skipped.length} ya existían` : ''}`,
     };
+  }
+
+  /** Matriz de ejecución .docx: el mismo exportador de «Exportar como .docx» en Ver escenarios. */
+  async downloadMatrix(run: AgentRun): Promise<number> {
+    const cases = approvedScenarios(run.context.scenarios || []);
+    if (!cases.length) throw new Error('No hay escenarios aprobados para la matriz.');
+    const hu = run.context.hu;
+    await this.exportService.exportToDOCX({
+      id: String(hu?.id ?? run.huId),
+      title: hu?.title || `HU ${run.huId}`,
+      sprint: hu?.sprint || '',
+      originalInput: { generationMode: 'text', description: hu?.description || '', acceptanceCriteria: hu?.acceptanceCriteria || '' },
+      detailedTestCases: cases.map((sc) => ({ title: sc.title, preconditions: sc.preconditions, steps: sc.steps, expectedResults: sc.expectedResults, coveredCriteria: sc.coveredCriteria })),
+    } as HUData);
+    return cases.length;
+  }
+
+  private async stepMatrix(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
+    log('Generando la matriz de ejecución (.docx)…');
+    const n = await this.downloadMatrix(run);
+    return { summary: `Matriz .docx descargada con ${n} escenario(s)` };
   }
 
   private async stepVerify(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {

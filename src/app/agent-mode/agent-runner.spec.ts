@@ -33,7 +33,7 @@ describe('AgentRunner', () => {
     const { gateway, calls } = makeGateway();
     const run = await new AgentRunner(gateway, noSleep).run(makeRun(), settings);
     expect(run.status).toBe('completed');
-    expect(calls).toEqual(['hu', 'criteria', 'code', 'scenarios', 'judge', 'sections', 'publish', 'risks', 'verify']);
+    expect(calls).toEqual(['hu', 'criteria', 'code', 'scenarios', 'judge', 'sections', 'publish', 'risks', 'matrix', 'verify']);
     expect(run.steps.find((s) => s.key === 'approval')?.status).toBe('done');
     expect(run.context.scenarios?.[0].decision).toBe('approved');
   });

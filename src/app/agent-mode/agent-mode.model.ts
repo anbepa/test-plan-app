@@ -23,6 +23,7 @@ export type AgentStepKey =
   | 'sections'
   | 'publish'
   | 'risk_sync'
+  | 'matrix'
   | 'verify';
 
 export interface AgentStepDefinition {
@@ -45,6 +46,7 @@ export const AGENT_STEPS: readonly AgentStepDefinition[] = [
   { key: 'publish', label: 'Asociar plan y publicar en Azure', description: 'Valida el plan (que no esté protegido) y actualiza su descripción y parámetros' },
   // Un solo paso de riesgos: se generan y se crean en el plugin de Riesgos del plan (no van en la descripción).
   { key: 'risks', label: 'Generación de riesgos', description: 'Copilot genera los riesgos y los crea en el plugin de Riesgos del plan' },
+  { key: 'matrix', label: 'Generar matriz de ejecución', description: 'Descarga la matriz .docx de los escenarios aprobados para ejecutarlos (la misma de «Exportar como .docx»)', optional: true },
   { key: 'verify', label: 'Verificar', description: 'Relee el plan en Azure y confirma lo publicado' },
 ];
 

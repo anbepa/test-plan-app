@@ -261,6 +261,10 @@ export class AgentModeComponent implements OnInit {
     this.bump();
   }
 
+  async downloadMatrix(run: AgentRun): Promise<void> {
+    try { await this.service.downloadMatrix(run); } catch (error) { this.toast.error(errorMessage(error)); }
+  }
+
   rejectPending(): void {
     this.scenarios().forEach((s) => { if (s.decision === 'pending') s.decision = 'rejected'; });
     this.bump();
