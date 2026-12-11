@@ -144,7 +144,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
 
   async loadRiskMatrix(): Promise<void> {
     try {
-      this.riskMatrix = (await this.planSettings.load()).riskMatrix;
+      this.riskMatrix = await this.planSettings.loadRiskMatrix();
     } catch { /* sin parámetros guardados */ }
   }
 
