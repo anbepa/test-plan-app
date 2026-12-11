@@ -59,6 +59,7 @@ import {
   criterionCoverage,
   overLimitScenarioIds,
   outOfScopeScenarios,
+  isRegressionScenario,
   criteriaCacheKey,
   doubtsOfCriteria,
   applyDoubtsToScenarios,
@@ -82,7 +83,7 @@ const AUTO_TECHNIQUE = 'Automática';
 const RISK_COUNT = 1;
 
 /** Vueltas máximas de corrección del juez (cuida el costo de tokens). */
-const MAX_REPAIR_ROUNDS = 2;
+const MAX_REPAIR_ROUNDS = 1;
 /** Tope de tokens (entrada + salida) del bucle del juez en un paso: si se pasa, no se abre otra vuelta. */
 const JUDGE_TOKEN_BUDGET = 60_000;
 
@@ -540,14 +541,16 @@ export class AgentModeService implements AgentGateway {
     }
 
     const evaluate = async (list: AgentScenario[]) => {
-      const visible = approvedScenarios(list);
+      // El juez ve solo los escenarios de criterios; la regresión (código sin criterio) se revisa aparte.
+      const all = approvedScenarios(list);
+      const visible = all.filter((s) => !isRegressionScenario(s));
       this.modelRouter.use('judge');
       const raw = await firstValueFrom(this.copilot.completeText([
         { role: 'system', content: JUDGE_SYSTEM_PROMPT },
         { role: 'user', content: buildJudgePrompt(hu, criteria, visible) },
       ], { temperature: 0, max_tokens: 2000, json: true, label: 'judge' }));
       const verdict = parseJudgeResponse(raw);
-      const stillMissing = uncoveredCriteria(criteria, visible, codeContext);
+      const stillMissing = uncoveredCriteria(criteria, all, codeContext);
       return { ...verdict, uncovered: Array.from(new Set([...verdict.uncovered, ...stillMissing])), visible };
     };
 

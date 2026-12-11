@@ -119,10 +119,20 @@ export function coverageLine(coverage: readonly AgentCriterionCoverage[]): strin
  * Escenarios aprobados que no declaran ningún criterio de la HU (p. ej. una «Regresión RT-xx» sacada
  * del código). No se borran: impiden la aprobación automática para que una persona decida.
  */
+/**
+ * Escenario de regresión: nace de un comportamiento «CAMBIO HU» del código que ningún criterio pide
+ * (cubre solo ids RT-xx o su título empieza por «Regresión»). No cuenta como cobertura de criterios
+ * y el juez no lo evalúa contra los criterios.
+ */
+export function isRegressionScenario(s: Pick<AgentScenario, 'title' | 'coveredCriteria'>): boolean {
+  if (/^\s*regresi[oó]n/i.test(s.title || '')) return true;
+  return s.coveredCriteria.length > 0 && s.coveredCriteria.every((c) => /^RT-\d+$/i.test(String(c).trim()));
+}
+
 export function outOfScopeScenarios(ids: readonly string[], scenarios: readonly AgentScenario[]): AgentScenario[] {
   if (!ids.length) return [];
   const known = new Set(ids.map((id) => id.toUpperCase()));
-  return approvedScenarios(scenarios).filter((s) => !s.coveredCriteria.some((c) => known.has(String(c).trim().toUpperCase())));
+  return approvedScenarios(scenarios).filter((s) => !isRegressionScenario(s) && !s.coveredCriteria.some((c) => known.has(String(c).trim().toUpperCase())));
 }
 
 /** Clave de la interpretación de criterios: cambia si cambian los criterios en Azure o el prompt. */
@@ -199,6 +209,7 @@ ${list}
 
 Reglas:
 - Un criterio está cubierto solo si algún escenario lo valida de forma explícita (no basta con declararlo).
+- Los escenarios de regresión (los que nacen del código y no de un criterio) se revisan aparte y no aparecen aquí: no pidas retirarlos ni los busques.
 - Los escenarios se muestran completos (pasos y resultado esperado): no los califiques como truncados.
 - Es correcto que un escenario agrupe varias reglas o registros de la misma pantalla o proceso: no lo penalices por eso.
 - Señala escenarios duplicados, ambiguos o que no aporten.

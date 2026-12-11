@@ -25,6 +25,7 @@ import {
   doubtsOfCriteria,
   applyDoubtsToScenarios,
   doubtsBlock,
+  isRegressionScenario,
 } from './agent-plan';
 import { AgentRunContext } from './agent-mode.model';
 
@@ -242,5 +243,17 @@ describe('agent-plan', () => {
     expect(again[1].preconditions).toBe(out[1].preconditions);
     expect(doubtsBlock(doubts, out)).toContain('CA-02: ¿Cuál es el estado final? (afecta: Tb)');
     expect(doubtsBlock([], out)).toBe('');
+  });
+
+  it('isRegressionScenario y outOfScopeScenarios: la regresión no es «fuera de alcance»', () => {
+    const mk = (title: string, covered: string[]): any =>
+      ({ id: title, title, preconditions: '', steps: [], expectedResults: '', coveredCriteria: covered, decision: 'approved' });
+    expect(isRegressionScenario(mk('Regresión – vista DPP', ['RT-06']))).toBe(true);
+    expect(isRegressionScenario(mk('Regresión – algo', []))).toBe(true);
+    expect(isRegressionScenario(mk('Filtro ML', ['RT-01', 'RT-02']))).toBe(true);
+    expect(isRegressionScenario(mk('Filtro ML', ['CA-01', 'RT-02']))).toBe(false);
+    expect(isRegressionScenario(mk('Filtro ML', []))).toBe(false);
+    const list = [mk('Regresión – x', ['RT-06']), mk('Sin criterio', ['XX']), mk('Cubre', ['CA-01'])];
+    expect(outOfScopeScenarios(['CA-01'], list).map((s) => s.title)).toEqual(['Sin criterio']);
   });
 });
