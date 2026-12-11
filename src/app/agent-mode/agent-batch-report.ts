@@ -31,6 +31,8 @@ export interface BatchHuReport {
   uncovered: string[];
   /** Fallas que dejó anotadas el juez (última evaluación). */
   judgeIssues?: string[];
+  /** Escenarios que no cubren ningún criterio de la HU. */
+  outOfScope?: string[];
   /** Escenarios reescritos por el bucle del juez. */
   rewritten?: number;
   /** Positivos/negativos por criterio, contados en código. */
@@ -113,6 +115,7 @@ export function buildHuReport(huId: string, run: AgentRun | null, fallbackError:
     criteriaTotal: new Set((ctx.criteria || '').match(/\bCA-?\d+\b/gi) || []).size,
     uncovered: ctx.judge?.uncovered || [],
     judgeIssues: (ctx.judge?.issues || []).map((i) => scrubText(i, 220)),
+    outOfScope: (ctx.judge?.outOfScope || []).map((i) => scrubText(i, 160)),
     rewritten: (ctx.judge?.rounds || []).reduce((t, r) => t + (r.fixed || 0), 0),
     coverage: ctx.judge?.coverage?.length ? coverageLine(ctx.judge.coverage) : '',
     scenarios: (ctx.scenarios || []).filter((s) => s.decision !== 'rejected').length,
@@ -179,6 +182,7 @@ export function batchReportMarkdown(report: BatchReport): string {
     const errors = [...hu.steps.filter((s) => s.error).map((s) => `${s.label}: ${s.error}`)];
     if (hu.error && !errors.some((e) => e.endsWith(hu.error as string))) errors.push(hu.error);
     if (errors.length) lines.push('', ...errors.map((e) => `⚠️ ${e}`));
+    if (hu.outOfScope?.length) lines.push('', 'Escenarios fuera de los criterios de la HU:', ...hu.outOfScope.map((i) => `- ${i}`));
     if (review && hu.judgeIssues?.length) lines.push('', 'Fallas que dejó el juez:', ...hu.judgeIssues.map((i) => `- ${i}`));
   }
   return lines.join('\n');

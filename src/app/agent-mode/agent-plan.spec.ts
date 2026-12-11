@@ -20,6 +20,8 @@ import {
   overLimitScenarioIds,
   coverageLine,
   toScenarioType,
+  outOfScopeScenarios,
+  criteriaCacheKey,
 } from './agent-plan';
 import { AgentRunContext } from './agent-mode.model';
 
@@ -201,5 +203,20 @@ describe('agent-plan', () => {
     const list = [sc(0, ['CA-01'], 'positivo'), sc(1, ['CA-01'], 'positivo'), sc(2, ['CA-01', 'CA-02'], 'positivo'), sc(3, ['CA-01'], 'negativo')];
     expect(overLimitScenarioIds(['CA-01', 'CA-02'], list)).toEqual(['esc-2']);
     expect(overLimitScenarioIds(['CA-01'], [sc(0, ['CA-01'], 'positivo'), sc(1, ['CA-01'], 'negativo')])).toEqual([]);
+  });
+
+  it('outOfScopeScenarios: aprobados que no cubren ningún CA de la HU', () => {
+    const mk = (id: string, covered: string[], decision: any = 'approved'): any =>
+      ({ id, title: id, preconditions: '', steps: [], expectedResults: '', coveredCriteria: covered, decision });
+    const list = [mk('a', ['CA-01']), mk('b', ['RT-06']), mk('c', []), mk('d', ['RT-07'], 'rejected'), mk('e', ['ca-02', 'RT-01'])];
+    expect(outOfScopeScenarios(['CA-01', 'CA-02'], list).map((s) => s.id)).toEqual(['b', 'c']);
+    expect(outOfScopeScenarios([], list)).toEqual([]);
+  });
+
+  it('criteriaCacheKey: estable con espacios, cambia con el texto o la versión', () => {
+    const k = criteriaCacheKey('1. Mostrar  COP\n2. No USD', 'v2');
+    expect(criteriaCacheKey('1. Mostrar COP 2. No USD', 'v2')).toBe(k);
+    expect(criteriaCacheKey('1. Mostrar COP 2. No EUR', 'v2')).not.toBe(k);
+    expect(criteriaCacheKey('1. Mostrar COP 2. No USD', 'v3')).not.toBe(k);
   });
 });

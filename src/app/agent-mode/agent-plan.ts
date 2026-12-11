@@ -113,6 +113,24 @@ export function coverageLine(coverage: readonly AgentCriterionCoverage[]): strin
   }).join(' · ');
 }
 
+/**
+ * Escenarios aprobados que no declaran ningún criterio de la HU (p. ej. una «Regresión RT-xx» sacada
+ * del código). No se borran: impiden la aprobación automática para que una persona decida.
+ */
+export function outOfScopeScenarios(ids: readonly string[], scenarios: readonly AgentScenario[]): AgentScenario[] {
+  if (!ids.length) return [];
+  const known = new Set(ids.map((id) => id.toUpperCase()));
+  return approvedScenarios(scenarios).filter((s) => !s.coveredCriteria.some((c) => known.has(String(c).trim().toUpperCase())));
+}
+
+/** Clave de la interpretación de criterios: cambia si cambian los criterios en Azure o el prompt. */
+export function criteriaCacheKey(rawCriteria: string, promptVersion: string): string {
+  const text = `${promptVersion}\u0000${rawCriteria.replace(/\s+/g, ' ').trim()}`;
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
+  return `${promptVersion}:${h.toString(36)}:${text.length}`;
+}
+
 /** Escenarios que van al plan (los rechazados se excluyen). */
 export function approvedScenarios(scenarios: readonly AgentScenario[] | undefined): AgentScenario[] {
   return (scenarios || []).filter((s) => s.decision !== 'rejected');

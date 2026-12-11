@@ -112,6 +112,8 @@ export interface AgentJudgeResult {
   stopReason?: string;
   /** Escenarios positivos/negativos por criterio al terminar. */
   coverage?: AgentCriterionCoverage[];
+  /** Escenarios aprobados que no cubren ningún CA de la HU: bloquean la aprobación automática. */
+  outOfScope?: string[];
 }
 
 export interface AgentRisk {
@@ -157,6 +159,8 @@ export interface AgentPublishResult {
 export interface AgentRunContext {
   hu?: AgentHu;
   criteria?: string;
+  /** Clave (criterios de Azure + versión del prompt) con la que se interpretaron los criterios. */
+  criteriaKey?: string;
   codeContext?: string;
   codeFiles?: string[];
   scope?: string;

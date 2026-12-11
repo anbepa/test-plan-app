@@ -119,6 +119,8 @@ describe('reglas del agente', () => {
     expect(decideApproval('unattended', 95, ['CA-02'], 85)).toBe('wait');
     expect(decideApproval('supervised', 100, [], 85)).toBe('wait');
     expect(decideApproval('unattended', null, [], 85)).toBe('wait');
+    expect(decideApproval('unattended', 95, [], 85, ['Regresión – X (RT-06)'])).toBe('wait');
+    expect(decideApproval('unattended', 95, [], 85, [])).toBe('auto');
   });
 
   it('isProtectedPlan', () => {

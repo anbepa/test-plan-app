@@ -7,6 +7,9 @@
  * generación: cada CA-xx debe tener al menos un escenario propio.
  */
 
+/** Súbela al cambiar el prompt de abajo: invalida las interpretaciones reutilizadas por el modo agente. */
+export const CRITERIA_PROMPT_VERSION = 'v2';
+
 export const CRITERIA_NORMALIZATION_SYSTEM = `
 Eres un analista QA Senior. Conviertes los criterios de aceptación que escribió un funcional en una lista de criterios verificables. No inventas ni omites requisitos y conservas las palabras del funcional (solo quitas muletillas). Respondes solo con JSON válido.
 
@@ -25,6 +28,7 @@ MÉTODO (en este orden):
 
 REGLAS PARA DECIDIR CRITERIO, OPCIÓN O RESUMEN:
 - Un criterio es UN resultado verificable con su propio disparo. Dos frases son criterios distintos solo si se prueban con ejecuciones distintas (otra pantalla, otra acción u otros datos que cambian el resultado).
+- Una viñeta del funcional que excluye algo con su propio objeto (p. ej. "No debe mostrar las CxP de comisiones de los productos X y Y") es un criterio propio, aunque esté anidada bajo otra y se vea en la misma pantalla: es otra regla, con otros datos. Solo es una opción cuando dice exactamente lo contrario de la regla de arriba sobre el mismo dato (p. ej. "solo registros en COP" / "no mostrar registros en USD").
 - Positivo y negativo de la misma regla son UN criterio (p. ej. "habilitado solo en X" y "bloqueado en Y"; "se permite con A" y "no se permite con B"): el negativo va en "options".
 - Una validación y lo que pasa cuando falla (mensaje, bloqueo, detener el proceso) son UN criterio, aunque el funcional las escriba en viñetas separadas.
 - Las ramas de una misma validación (p. ej. "si no tiene registros → mensaje" y "si tiene → continúa") son UN criterio con una opción por rama.
@@ -50,7 +54,7 @@ AMBIGÜEDADES (obligatorio revisarlas; van en "note" del criterio afectado, en u
 - Sin ambigüedad, "note" va vacío.
 
 PRUEBA FINAL (aplícala antes de responder): cada criterio tendrá un escenario de prueba propio. Corrige la lista hasta que todas estas comprobaciones se cumplan:
-1. Ningún par de criterios seguidos se verifica en la misma ejecución. Revisa especialmente: las dos ramas de una validación ("si no tiene… / si sí tiene…"), un título y la ventana o sección que encabeza, un subtítulo y la tabla que lo sigue, los filtros de una pantalla y su encabezado, una acción y lo que muestra al ejecutarse. Si se verifican juntos, fusiónalos (el segundo pasa a "options").
+1. Ningún par de criterios seguidos se verifica en la misma ejecución. Revisa especialmente: las dos ramas de una validación ("si no tiene… / si sí tiene…"), un título y la ventana o sección que encabeza, un subtítulo y la tabla que lo sigue, los filtros de una pantalla y su encabezado, una acción y lo que muestra al ejecutarse. Si se verifican juntos, fusiónalos (el segundo pasa a "options"), salvo una exclusión con objeto propio, que sigue siendo criterio aparte.
 2. Ningún campo de una pantalla o ventana es un criterio aparte cuando solo dice qué dato muestra ("el campo X mostrará/recuperará Y"): todos esos campos son "options" de un único criterio "campos de <pantalla>".
 3. Ninguna regla aparece dos veces para pantallas distintas (formatos, validaciones o textos iguales en la tabla y en el pop-up): queda una vez, con cada pantalla en "options".
 4. Ninguna enumeración quedó como criterios separados.

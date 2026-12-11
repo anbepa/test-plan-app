@@ -18,6 +18,7 @@ import { buildScenarioOptionsForRisk } from '../shared/utils/risk-scenarios';
 import { GeneralSectionsConfigService } from '../services/core/general-sections-config.service';
 import {
   CRITERIA_NORMALIZATION_SYSTEM,
+  CRITERIA_PROMPT_VERSION,
   CRITERIA_NORMALIZATION_USER,
   formatNormalizedCriteria,
   isNormalizedCriteria,
@@ -58,6 +59,8 @@ import {
   AGENT_GENERATION_RULES,
   criterionCoverage,
   overLimitScenarioIds,
+  outOfScopeScenarios,
+  criteriaCacheKey,
   coverageLine,
   buildPlanDescriptionHtml,
   parseJudgeResponse,
@@ -375,6 +378,14 @@ export class AgentModeService implements AgentGateway {
       return { context: { criteria: '' }, summary: 'Sin criterios en la HU' };
     }
     if (isNormalizedCriteria(raw)) return { context: { criteria: raw }, summary: 'Criterios ya normalizados' };
+    // Misma HU, mismos criterios en Azure y mismo prompt → misma lista: se reutiliza la última interpretación.
+    const criteriaKey = criteriaCacheKey(raw, CRITERIA_PROMPT_VERSION);
+    const previous = await this.previousCriteria(run, criteriaKey);
+    if (previous) {
+      const count = criteriaIds(previous.criteria).length;
+      log(`Se reutiliza la interpretación de la corrida del ${previous.date} (los criterios en Azure no cambiaron): ${count} criterios.`);
+      return { context: { criteria: previous.criteria, criteriaKey }, summary: `${count} criterios (reutilizados)` };
+    }
     log('Copilot interpreta los criterios…');
     this.modelRouter.use('criteria');
     const text = await this.codeExplorer.complete([
@@ -383,7 +394,29 @@ export class AgentModeService implements AgentGateway {
     ], COPILOT_PROVIDER);
     const criteria = formatNormalizedCriteria(parseNormalizedCriteria(text)) || raw;
     const count = criteriaIds(criteria).length;
-    return { context: { criteria }, summary: count ? `${count} criterios` : 'Criterios originales' };
+    const normalized = criteria !== raw;
+    return { context: { criteria, ...(normalized ? { criteriaKey } : {}) }, summary: count ? `${count} criterios` : 'Criterios originales' };
+  }
+
+  /** Última interpretación guardada para la misma HU con la misma clave (criterios + versión del prompt). */
+  private async previousCriteria(run: AgentRun, key: string): Promise<{ criteria: string; date: string } | null> {
+    try {
+      const { data, error } = await this.db
+        .from('agent_runs')
+        .select('id, created_at, context')
+        .eq('hu_id', run.huId)
+        .neq('id', run.id)
+        .order('created_at', { ascending: false })
+        .limit(10);
+      if (error) return null;
+      const hit = (data || []).find((row: any) => row?.context?.criteriaKey === key && isNormalizedCriteria(String(row?.context?.criteria || '')));
+      if (!hit) return null;
+      const d = new Date(hit.created_at);
+      const date = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      return { criteria: String(hit.context.criteria), date };
+    } catch {
+      return null;
+    }
   }
 
   private async stepCode(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
@@ -572,10 +605,12 @@ export class AgentModeService implements AgentGateway {
     scenarios = this.enforcePerCriterion(ids, scenarios, log).scenarios;
     const coverage = ids.length ? criterionCoverage(ids, scenarios) : undefined;
     if (coverage) log(`Cobertura final por criterio: ${coverageLine(coverage)}`);
+    const outOfScope = outOfScopeScenarios(ids, scenarios).map((s) => `${s.title} (${s.coveredCriteria.join(', ') || 'sin criterio'})`);
+    if (outOfScope.length) log(`Fuera de los criterios de la HU (impide la aprobación automática): ${outOfScope.join(' | ')}`);
     const vueltas = rounds.length - 1;
     return {
-      context: { scenarios, judge: { score: verdict.score, uncovered: verdict.uncovered, issues: verdict.issues, repaired, rounds, stopReason, coverage } },
-      summary: `${verdict.score}/100 · ${vueltas} vuelta(s) de corrección${verdict.uncovered.length ? ` · sin cubrir: ${verdict.uncovered.join(', ')}` : ' · cobertura completa'}`,
+      context: { scenarios, judge: { score: verdict.score, uncovered: verdict.uncovered, issues: verdict.issues, repaired, rounds, stopReason, coverage, outOfScope } },
+      summary: `${verdict.score}/100 · ${vueltas} vuelta(s) de corrección${verdict.uncovered.length ? ` · sin cubrir: ${verdict.uncovered.join(', ')}` : ' · cobertura completa'}${outOfScope.length ? ` · ${outOfScope.length} fuera de los criterios` : ''}`,
     };
   }
 

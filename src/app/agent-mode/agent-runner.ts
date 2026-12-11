@@ -50,10 +50,12 @@ export function decideApproval(
   judgeScore: number | null | undefined,
   uncovered: readonly string[] | null | undefined,
   threshold: number,
+  outOfScope: readonly string[] | null | undefined = [],
 ): 'auto' | 'wait' {
   if (mode !== 'unattended') return 'wait';
   if (judgeScore == null || judgeScore < threshold) return 'wait';
   if ((uncovered || []).length > 0) return 'wait';
+  if ((outOfScope || []).length > 0) return 'wait';
   return 'auto';
 }
 
@@ -156,7 +158,8 @@ export class AgentRunner {
   }
 
   private async handleApproval(run: AgentRun, step: AgentStepState, settings: AgentSettings): Promise<boolean> {
-    const decision = decideApproval(run.mode, run.context.judge?.score, run.context.judge?.uncovered, settings.autoApproveThreshold);
+    const judge = run.context.judge;
+    const decision = decideApproval(run.mode, judge?.score, judge?.uncovered, settings.autoApproveThreshold, judge?.outOfScope);
     if (decision === 'auto') {
       run.context.scenarios = (run.context.scenarios || []).map((s) =>
         s.decision === 'pending' ? { ...s, decision: 'approved' } : s);
@@ -164,7 +167,7 @@ export class AgentRunner {
       step.status = 'done';
       step.summary = `Aprobación automática: juez ${run.context.judge?.score}/100, ${count} escenario(s)`;
       step.finishedAt = new Date().toISOString();
-      step.log = [...step.log, `Puntaje ${run.context.judge?.score} ≥ ${settings.autoApproveThreshold} y sin criterios sin cubrir.`];
+      step.log = [...step.log, `Puntaje ${run.context.judge?.score} ≥ ${settings.autoApproveThreshold}, sin criterios sin cubrir y sin escenarios fuera de los criterios.`];
       await this.gateway.saveStep(run, step);
       await this.persistRun(run);
       return true;
@@ -172,9 +175,15 @@ export class AgentRunner {
 
     step.status = 'waiting';
     step.startedAt = step.startedAt || new Date().toISOString();
+    const outside = judge?.outOfScope || [];
     step.summary = run.mode === 'supervised'
       ? 'Esperando tu revisión de escenarios'
-      : `Juez ${run.context.judge?.score ?? '—'}/100 bajo el umbral (${settings.autoApproveThreshold}) o con criterios sin cubrir: revisa los escenarios`;
+      : (judge?.score ?? 0) >= settings.autoApproveThreshold && !(judge?.uncovered || []).length && outside.length
+        ? `Juez ${judge?.score}/100, pero ${outside.length} escenario(s) no cubren ningún criterio de la HU: apruébalos o recházalos`
+        : `Juez ${judge?.score ?? '—'}/100 bajo el umbral (${settings.autoApproveThreshold}) o con criterios sin cubrir: revisa los escenarios`;
+    if (run.mode !== 'supervised' && outside.length) {
+      step.log = [...step.log, `No se aprueba solo: fuera de los criterios → ${outside.join(' | ')}`];
+    }
     await this.gateway.saveStep(run, step);
     run.status = 'waiting_approval';
     await this.persistRun(run);

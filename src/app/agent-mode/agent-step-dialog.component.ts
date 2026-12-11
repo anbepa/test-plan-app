@@ -119,6 +119,7 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
                 }
                 @if (j.repaired) { <p class="muted">Se agregaron {{ j.repaired }} escenario(s) para completar cobertura.</p> }
                 @if (j.uncovered.length) { <p class="box box-warn">Sin cubrir: {{ j.uncovered.join(', ') }}</p> }
+                @if (j.outOfScope?.length) { <p class="box box-warn">No cubren ningún criterio de la HU (no se aprueban solos): {{ j.outOfScope.join(' · ') }}</p> }
                 @if (j.issues.length) { <ul class="list">@for (i of j.issues; track $index) { <li>{{ i }}</li> }</ul> }
               </section>
             }

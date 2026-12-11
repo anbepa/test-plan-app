@@ -52,7 +52,7 @@ const DONE: readonly ItemStatus[] = ['completed', 'failed', 'review'];
   template: `
     <section class="card batch" aria-labelledby="batch-title">
       <h2 id="batch-title">Evaluación por lote</h2>
-      <p class="muted small">Pega varias HU (una por línea o separadas por coma). El agente corre completo, sin pedir nada, sobre cada una en el plan {{ planId }} (el 8113195 es solo lectura y no se toca). Si el juez queda bajo el puntaje mínimo, esa HU no se publica: queda en «Requiere revisión» y el lote sigue con la siguiente.</p>
+      <p class="muted small">Pega varias HU (una por línea o separadas por coma). El agente corre completo, sin pedir nada, sobre cada una en el plan {{ planId }} (el 8113195 es solo lectura y no se toca). Si el juez queda bajo el puntaje mínimo o hay escenarios que no cubren ningún criterio, esa HU no se publica: queda en «Requiere revisión» y el lote sigue con la siguiente.</p>
 
       @if (!state()) {
         <textarea [(ngModel)]="idsText" aria-label="IDs de HU" inputmode="numeric" placeholder="8106873&#10;8106874&#10;8106875"></textarea>
@@ -247,8 +247,9 @@ export class AgentBatchComponent implements OnInit {
         const judge = run.context.judge;
         const min = this.settings().autoApproveThreshold || 85;
         const missing = judge?.uncovered?.length ? ` · sin cubrir: ${judge.uncovered.join(', ')}` : '';
+        const outside = judge?.outOfScope?.length ? ` · ${judge.outOfScope.length} escenario(s) fuera de los criterios` : '';
         item.status = 'review';
-        item.error = `Requiere revisión: juez ${judge?.score ?? '—'}/100 (mínimo ${min})${missing}. No se publicó.`;
+        item.error = `Requiere revisión: juez ${judge?.score ?? '—'}/100 (mínimo ${min})${missing}${outside}. No se publicó.`;
       }
       else if (run.status === 'completed') item.status = 'completed';
       else if (run.status === 'failed') { item.status = 'failed'; item.error = scrubText(run.error || 'Error', 120); }
