@@ -18,25 +18,14 @@
       <h2 id="agent-settings-title">Parámetros del agente</h2>
       <details class="settings-group" open>
       <summary>Campos del plan en Azure</summary>
-      <div class="field-rows">
-        <div class="field-row field-row-head" aria-hidden="true">
-          <span>Etiqueta</span><span>Campo de Azure</span><span>Valor</span><span></span>
-        </div>
+      <div class="field-rows field-rows-simple">
+        <div class="field-row field-row-head" aria-hidden="true"><span>Etiqueta</span><span>Valor</span></div>
         @for (row of fieldRows; track $index) {
           <div class="field-row">
-            <input type="text" [(ngModel)]="row.label" placeholder="Código de Aplicación" aria-label="Etiqueta" />
-            <input type="text" [(ngModel)]="row.ref" placeholder="Custom.xxxx" aria-label="Campo de Azure" />
-            <input type="text" [(ngModel)]="row.value" placeholder="Valor" aria-label="Valor" />
-            <button type="button" class="btn btn-ghost btn-sm" (click)="removeFieldRow($index)" aria-label="Quitar campo">✕</button>
+            <span class="field-label">{{ row.label || row.ref }}</span>
+            <input type="text" [(ngModel)]="row.value" placeholder="Valor" [attr.aria-label]="'Valor de ' + (row.label || row.ref)" />
           </div>
         }
-        <button type="button" class="btn btn-ghost btn-sm" (click)="addFieldRow()">+ Agregar campo</button>
-      </div>
-      <div class="inline-form">
-        <label>Traer valores desde un plan (solo lectura)
-          <input type="text" inputmode="numeric" [(ngModel)]="sourcePlanId" placeholder="ID del plan" />
-        </label>
-        <button type="button" class="btn btn-ghost" (click)="loadValuesFromPlan()">Leer valores</button>
       </div>
       </details>
       <div class="inline-form">

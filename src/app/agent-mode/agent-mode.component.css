@@ -135,3 +135,5 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .segmented button.active { background: #2563eb; color: #fff; }
 .segmented button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -2px; }
 .card > .mode-group { margin-bottom: 12px; width: fit-content; max-width: 100%; flex-wrap: wrap; }
+.field-rows-simple .field-row { grid-template-columns: minmax(140px, 1fr) 2fr; align-items: center; }
+.field-rows-simple .field-label { font-weight: 500; overflow-wrap: anywhere; }
