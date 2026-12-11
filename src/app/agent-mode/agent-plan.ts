@@ -175,6 +175,45 @@ Reglas:
 Devuelve exclusivamente: {"scenarios": [{"n": 2, "title": "…", "preconditions": "…", "steps": ["…"], "expectedResults": "Paso 1 → …\nPaso 2 → …", "coveredCriteria": ["CA-01"]}]}`;
 }
 
+/** Tope de salida para reescribir N escenarios (cada uno con pasos y resultado por paso). */
+export function rewriteMaxTokens(count: number): number {
+  return Math.min(8000, 900 * Math.max(1, count) + 600);
+}
+
+/**
+ * Lista de escenarios de la respuesta de reescritura. Si el JSON llegó cortado (tope de tokens),
+ * rescata los objetos que sí llegaron completos.
+ */
+export function parseRewriteList(raw: string): any[] {
+  const text = String(raw || '').trim();
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = JSON.parse(text.slice(start, end + 1));
+      if (Array.isArray(parsed?.scenarios)) return parsed.scenarios;
+    } catch { /* cortado: se rescata abajo */ }
+  }
+  const arr = text.indexOf('[', text.indexOf('"scenarios"') >= 0 ? text.indexOf('"scenarios"') : 0);
+  if (arr < 0) return [];
+  const found: any[] = [];
+  let depth = 0; let from = -1; let inStr = false; let esc = false;
+  for (let i = arr + 1; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') { inStr = true; continue; }
+    if (c === '{') { if (depth === 0) from = i; depth++; }
+    else if (c === '}') {
+      depth--;
+      if (depth === 0 && from >= 0) {
+        try { found.push(JSON.parse(text.slice(from, i + 1))); } catch { /* objeto inválido */ }
+        from = -1;
+      }
+    } else if (c === ']' && depth === 0) break;
+  }
+  return found;
+}
+
 /**
  * Aplica la reescritura: reemplaza en su lugar solo los escenarios señalados (mismo id y decisión).
  * Si la IA no devuelve criterio, se conserva el original. Devuelve la lista nueva y cuántos cambió.
@@ -182,13 +221,7 @@ Devuelve exclusivamente: {"scenarios": [{"n": 2, "title": "…", "preconditions"
 export function applyRewrites(
   raw: string, targets: readonly { id: string; n: number }[], scenarios: readonly AgentScenario[],
 ): { scenarios: AgentScenario[]; fixed: number } {
-  const text = String(raw || '').trim();
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) return { scenarios: [...scenarios], fixed: 0 };
-  let parsed: any;
-  try { parsed = JSON.parse(text.slice(start, end + 1)); } catch { return { scenarios: [...scenarios], fixed: 0 }; }
-  const list: any[] = Array.isArray(parsed?.scenarios) ? parsed.scenarios : [];
+  const list = parseRewriteList(raw);
   const byId = new Map<string, any>();
   targets.forEach((t) => {
     const hit = list.find((x) => Number(x?.n) === t.n);

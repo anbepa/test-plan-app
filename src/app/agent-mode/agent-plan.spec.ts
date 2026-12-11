@@ -14,6 +14,8 @@ import {
   weakScenarioTargets,
   applyRewrites,
   buildRewritePrompt,
+  parseRewriteList,
+  rewriteMaxTokens,
 } from './agent-plan';
 import { AgentRunContext } from './agent-mode.model';
 
@@ -156,5 +158,18 @@ describe('agent-plan', () => {
     expect(prompt).toContain('Problema señalado por el revisor: contradictorio');
     expect(prompt).toContain('no agregues ni quites escenarios');
     expect(prompt).toContain('mismo tipo');
+  });
+
+  it('parseRewriteList rescata los escenarios completos de una respuesta cortada', () => {
+    const cut = '{"scenarios": [{"n": 1, "title": "A {x}", "steps": ["a"], "expectedResults": "dice \\"ok\\""}, {"n": 2, "title": "B", "steps": ["b"], "expectedResults": "y"}, {"n": 3, "title": "C cort';
+    expect(parseRewriteList(cut).map((x) => x.n)).toEqual([1, 2]);
+    expect(parseRewriteList('{"scenarios": [{"n": 4}]}')).toEqual([{ n: 4 }]);
+    expect(parseRewriteList('nada')).toEqual([]);
+  });
+
+  it('rewriteMaxTokens crece con la cantidad de escenarios y tiene tope', () => {
+    expect(rewriteMaxTokens(1)).toBe(1500);
+    expect(rewriteMaxTokens(6)).toBe(6000);
+    expect(rewriteMaxTokens(20)).toBe(8000);
   });
 });

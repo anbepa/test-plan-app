@@ -53,6 +53,7 @@ import {
   buildRewritePrompt,
   applyRewrites,
   REWRITE_SYSTEM_PROMPT,
+  rewriteMaxTokens,
   buildPlanDescriptionHtml,
   parseJudgeResponse,
   riskSentence,
@@ -576,7 +577,7 @@ export class AgentModeService implements AgentGateway {
     const raw = await firstValueFrom(this.copilot.completeText([
       { role: 'system', content: REWRITE_SYSTEM_PROMPT },
       { role: 'user', content: buildRewritePrompt(hu, criteria, targets, visible) },
-    ], { temperature: 0.2, max_tokens: 3000, json: true, label: 'rewrite' }));
+    ], { temperature: 0.2, max_tokens: rewriteMaxTokens(targets.length), json: true, label: 'rewrite' }));
     return applyRewrites(raw, targets, all);
   }
 
