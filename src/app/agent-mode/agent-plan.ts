@@ -1,5 +1,7 @@
+import { NormalizedGroup } from '../services/ai/criteria-normalizer';
 import {
   AgentCriterionCoverage,
+  AgentCriterionDoubt,
   AgentHu,
   AgentJudgeResult,
   AgentScenarioType,
@@ -129,6 +131,41 @@ export function criteriaCacheKey(rawCriteria: string, promptVersion: string): st
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
   return `${promptVersion}:${h.toString(36)}:${text.length}`;
+}
+
+/** Dudas de la interpretación: la nota de cada criterio (una frase que termina en pregunta). */
+export function doubtsOfCriteria(groups: readonly NormalizedGroup[]): AgentCriterionDoubt[] {
+  return groups.flatMap((g) => g.criteria)
+    .filter((c) => c.note.trim())
+    .map((c) => ({ id: c.id, question: c.note.trim() }));
+}
+
+const DOUBT_MARK = '⚠ Duda sin resolver:';
+
+/**
+ * Marca en las precondiciones de cada escenario la duda del criterio que cubre
+ * («⚠ Duda sin resolver: …; confirmar con el funcional.»). Se hace en código: es determinista y no
+ * añade reglas al prompt de generación. Idempotente.
+ */
+export function applyDoubtsToScenarios(doubts: readonly AgentCriterionDoubt[], scenarios: readonly AgentScenario[]): AgentScenario[] {
+  if (!doubts.length) return [...scenarios];
+  return scenarios.map((s) => {
+    const bare = (q: string) => q.replace(/[?]+\s*$/, '').trim();
+    const own = doubts.filter((d) => s.coveredCriteria.includes(d.id) && !s.preconditions.includes(bare(d.question)));
+    if (!own.length) return s;
+    const marks = own.map((d) => `${DOUBT_MARK} ${bare(d.question)}; confirmar con el funcional.`).join(' ');
+    return { ...s, preconditions: `${marks} ${s.preconditions}`.trim() };
+  });
+}
+
+/** Bloque para la sección «Supuestos»: las dudas abiertas con los escenarios que afectan. */
+export function doubtsBlock(doubts: readonly AgentCriterionDoubt[], scenarios: readonly AgentScenario[]): string {
+  if (!doubts.length) return '';
+  const lines = doubts.map((d) => {
+    const titles = approvedScenarios(scenarios).filter((s) => s.coveredCriteria.includes(d.id)).map((s) => s.title);
+    return `- ${d.id}: ${d.question}${titles.length ? ` (afecta: ${titles.join('; ')})` : ''}`;
+  });
+  return `\nDUDAS ABIERTAS PARA EL FUNCIONAL (inclúyelas en Supuestos como supuestos a confirmar):\n${lines.join('\n')}`;
 }
 
 /** Escenarios que van al plan (los rechazados se excluyen). */

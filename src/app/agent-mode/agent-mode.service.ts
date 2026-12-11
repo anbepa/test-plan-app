@@ -17,9 +17,6 @@ import { formatQaData } from '../shared/utils/qa-data';
 import { buildScenarioOptionsForRisk } from '../shared/utils/risk-scenarios';
 import { GeneralSectionsConfigService } from '../services/core/general-sections-config.service';
 import {
-  CRITERIA_NORMALIZATION_SYSTEM,
-  CRITERIA_PROMPT_VERSION,
-  CRITERIA_NORMALIZATION_USER,
   formatNormalizedCriteria,
   isNormalizedCriteria,
   parseNormalizedCriteria,
@@ -29,6 +26,7 @@ import {
 import { buildPlanTitle } from '../shared/utils/plan-title';
 import { compactStaticSectionText } from '../shared/utils/static-section-text';
 import {
+  AgentCriterionDoubt,
   AgentHu,
   AgentJudgeRound,
   AgentRisk,
@@ -44,6 +42,7 @@ import {
   RiskMatrixConfig,
   createInitialSteps,
 } from './agent-mode.model';
+import { AGENT_CRITERIA_PROMPT_VERSION, AGENT_CRITERIA_SYSTEM, AGENT_CRITERIA_USER } from './agent-criteria-prompt';
 import { AgentFatalError, AgentGateway, AgentLogger, AgentRunner, AgentStepResult, isProtectedPlan } from './agent-runner';
 import {
   JUDGE_SYSTEM_PROMPT,
@@ -61,6 +60,9 @@ import {
   overLimitScenarioIds,
   outOfScopeScenarios,
   criteriaCacheKey,
+  doubtsOfCriteria,
+  applyDoubtsToScenarios,
+  doubtsBlock,
   coverageLine,
   buildPlanDescriptionHtml,
   parseJudgeResponse,
@@ -379,27 +381,33 @@ export class AgentModeService implements AgentGateway {
     }
     if (isNormalizedCriteria(raw)) return { context: { criteria: raw }, summary: 'Criterios ya normalizados' };
     // Misma HU, mismos criterios en Azure y mismo prompt → misma lista: se reutiliza la última interpretación.
-    const criteriaKey = criteriaCacheKey(raw, CRITERIA_PROMPT_VERSION);
+    const criteriaKey = criteriaCacheKey(raw, AGENT_CRITERIA_PROMPT_VERSION);
     const previous = await this.previousCriteria(run, criteriaKey);
     if (previous) {
       const count = criteriaIds(previous.criteria).length;
       log(`Se reutiliza la interpretación de la corrida del ${previous.date} (los criterios en Azure no cambiaron): ${count} criterios.`);
-      return { context: { criteria: previous.criteria, criteriaKey }, summary: `${count} criterios (reutilizados)` };
+      return { context: { criteria: previous.criteria, criteriaKey, criteriaDoubts: previous.doubts }, summary: `${count} criterios (reutilizados)${previous.doubts.length ? ` · ${previous.doubts.length} duda(s)` : ''}` };
     }
     log('Copilot interpreta los criterios…');
     this.modelRouter.use('criteria');
     const text = await this.codeExplorer.complete([
-      { role: 'system', content: CRITERIA_NORMALIZATION_SYSTEM },
-      { role: 'user', content: CRITERIA_NORMALIZATION_USER(hu.description, raw) },
+      { role: 'system', content: AGENT_CRITERIA_SYSTEM },
+      { role: 'user', content: AGENT_CRITERIA_USER(hu.description, raw) },
     ], COPILOT_PROVIDER);
-    const criteria = formatNormalizedCriteria(parseNormalizedCriteria(text)) || raw;
+    const groups = parseNormalizedCriteria(text);
+    const criteria = formatNormalizedCriteria(groups) || raw;
+    const doubts = doubtsOfCriteria(groups);
     const count = criteriaIds(criteria).length;
     const normalized = criteria !== raw;
-    return { context: { criteria, ...(normalized ? { criteriaKey } : {}) }, summary: count ? `${count} criterios` : 'Criterios originales' };
+    doubts.forEach((d) => log(`❓ Duda para el funcional (${d.id}): ${d.question}`));
+    return {
+      context: { criteria, criteriaDoubts: doubts, ...(normalized ? { criteriaKey } : {}) },
+      summary: count ? `${count} criterios${doubts.length ? ` · ${doubts.length} duda(s)` : ''}` : 'Criterios originales',
+    };
   }
 
   /** Última interpretación guardada para la misma HU con la misma clave (criterios + versión del prompt). */
-  private async previousCriteria(run: AgentRun, key: string): Promise<{ criteria: string; date: string } | null> {
+  private async previousCriteria(run: AgentRun, key: string): Promise<{ criteria: string; date: string; doubts: AgentCriterionDoubt[] } | null> {
     try {
       const { data, error } = await this.db
         .from('agent_runs')
@@ -413,7 +421,7 @@ export class AgentModeService implements AgentGateway {
       if (!hit) return null;
       const d = new Date(hit.created_at);
       const date = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      return { criteria: String(hit.context.criteria), date };
+      return { criteria: String(hit.context.criteria), date, doubts: Array.isArray(hit.context.criteriaDoubts) ? hit.context.criteriaDoubts : [] };
     } catch {
       return null;
     }
@@ -603,6 +611,7 @@ export class AgentModeService implements AgentGateway {
     log(stopReason);
     verdict.issues.forEach((issue) => log(`• ${issue}`));
     scenarios = this.enforcePerCriterion(ids, scenarios, log).scenarios;
+    scenarios = applyDoubtsToScenarios(run.context.criteriaDoubts || [], scenarios);
     const coverage = ids.length ? criterionCoverage(ids, scenarios) : undefined;
     if (coverage) log(`Cobertura final por criterio: ${coverageLine(coverage)}`);
     const outOfScope = outOfScopeScenarios(ids, scenarios).map((s) => `${s.title} (${s.coveredCriteria.join(', ') || 'sin criterio'})`);
@@ -664,7 +673,8 @@ export class AgentModeService implements AgentGateway {
     this.modelRouter.use('sections');
     for (const [key, name] of names) {
       log(`Copilot redacta "${name}"…`);
-      const text = await firstValueFrom(this.copilot.generateEnhancedStaticSectionContent(name, '', summary, 1));
+      const input = key === 'assumptions' ? summary + doubtsBlock(run.context.criteriaDoubts || [], run.context.scenarios || []) : summary;
+      const text = await firstValueFrom(this.copilot.generateEnhancedStaticSectionContent(name, '', input, 1));
       generated[key] = compactStaticSectionText(text, 1);
     }
     const sections = {

@@ -78,6 +78,13 @@ export interface AgentCriterionCoverage {
   sinTipo: number;
 }
 
+/** Duda del funcional detectada al interpretar los criterios (antes se perdía). */
+export interface AgentCriterionDoubt {
+  /** Criterio afectado (CA-xx). */
+  id: string;
+  question: string;
+}
+
 export interface AgentHu {
   id: string;
   title: string;
@@ -161,6 +168,8 @@ export interface AgentRunContext {
   criteria?: string;
   /** Clave (criterios de Azure + versión del prompt) con la que se interpretaron los criterios. */
   criteriaKey?: string;
+  /** Dudas para el funcional detectadas al interpretar los criterios. */
+  criteriaDoubts?: AgentCriterionDoubt[];
   codeContext?: string;
   codeFiles?: string[];
   scope?: string;

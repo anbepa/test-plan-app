@@ -22,6 +22,9 @@ import {
   toScenarioType,
   outOfScopeScenarios,
   criteriaCacheKey,
+  doubtsOfCriteria,
+  applyDoubtsToScenarios,
+  doubtsBlock,
 } from './agent-plan';
 import { AgentRunContext } from './agent-mode.model';
 
@@ -218,5 +221,26 @@ describe('agent-plan', () => {
     expect(criteriaCacheKey('1. Mostrar COP 2. No USD', 'v2')).toBe(k);
     expect(criteriaCacheKey('1. Mostrar COP 2. No EUR', 'v2')).not.toBe(k);
     expect(criteriaCacheKey('1. Mostrar COP 2. No USD', 'v3')).not.toBe(k);
+  });
+
+  it('doubtsOfCriteria + applyDoubtsToScenarios + doubtsBlock: la duda llega al escenario y a Supuestos', () => {
+    const groups: any = [{ title: '', criteria: [
+      { id: 'CA-01', text: 'a', options: [], note: '' },
+      { id: 'CA-02', text: 'b', options: [], note: '¿Cuál es el estado final?' },
+    ], summaries: [] }];
+    const doubts = doubtsOfCriteria(groups);
+    expect(doubts).toEqual([{ id: 'CA-02', question: '¿Cuál es el estado final?' }]);
+    const mk = (id: string, covered: string[]): any =>
+      ({ id, title: 'T' + id, preconditions: 'Usuario con acceso.', steps: [], expectedResults: '', coveredCriteria: covered, decision: 'approved' });
+    const out = applyDoubtsToScenarios(doubts, [mk('a', ['CA-01']), mk('b', ['CA-02'])]);
+    expect(out[0].preconditions).toBe('Usuario con acceso.');
+    expect(out[1].preconditions).toContain('⚠ Duda sin resolver: ¿Cuál es el estado final');
+    expect(out[1].preconditions).toContain('confirmar con el funcional.');
+    expect(out[1].preconditions).toContain('Usuario con acceso.');
+    // idempotente
+    const again = applyDoubtsToScenarios(doubts, out);
+    expect(again[1].preconditions).toBe(out[1].preconditions);
+    expect(doubtsBlock(doubts, out)).toContain('CA-02: ¿Cuál es el estado final? (afecta: Tb)');
+    expect(doubtsBlock([], out)).toBe('');
   });
 });

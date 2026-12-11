@@ -60,6 +60,12 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
               }
               @case ('criteria') {
                 @if (ctx().criteria) { <section class="sec"><h3>Criterios interpretados</h3><pre class="text">{{ ctx().criteria }}</pre></section> }
+                @if (ctx().criteriaDoubts?.length) {
+                  <section class="sec"><h3>Dudas para el funcional</h3>
+                    <ul class="list">@for (d of ctx().criteriaDoubts; track $index) { <li><strong>{{ d.id }}</strong> · {{ d.question }}</li> }</ul>
+                    <p class="muted small">Si el código no las resuelve, quedan en las precondiciones del escenario afectado y en «Supuestos» del plan.</p>
+                  </section>
+                }
               }
               @case ('code') {
                 @if (ctx().codeFiles?.length) {
