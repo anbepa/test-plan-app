@@ -627,7 +627,8 @@ Reconstruye las reglas observables desde el código.
                 </div>
               </div>
 }
-              <!-- Resumen técnico: plegado cuando hay tabla de cobertura, que es lo que se revisa -->
+              <!-- Resumen técnico oculto cuando hay tabla de cobertura: solo se muestra la tabla (el contexto se sigue enviando a la generación). -->
+              @if (!codeCoverageRows.length) {
               <div class="code-context-head">
                 @if (codeCoverageRows.length && !codeContextEditing) {
 <button type="button" class="criteria-original-toggle"
@@ -654,6 +655,7 @@ Reconstruye las reglas observables desde el código.
               <textarea [hidden]="!codeContextEditing" id="tcCodeContext" name="codeContextText" [(ngModel)]="codeContextText" rows="8"
                 class="form-control auto-grow code-context-textarea" (input)="autoGrowTextarea($event.target)"
                 [disabled]="codeExploring"></textarea>
+              }
             
 }
           </div>
