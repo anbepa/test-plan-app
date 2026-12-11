@@ -1,3 +1,4 @@
+import { CASE_FIELD_RULES } from '../config/prompts.config';
 import { NormalizedGroup } from '../services/ai/criteria-normalizer';
 import {
   AgentCriterionCoverage,
@@ -222,7 +223,7 @@ Reglas:
 - uncovered: IDs de criterios sin cobertura real (por ejemplo "CA-03").
 - issues: fallas concretas y accionables (qué criterio o escenario falla y por qué), no impresiones generales.
 - duplicates: pares de escenarios que validan lo mismo; "drop" es el número del que sobra y "keep" el que se conserva (números de la lista de arriba). Vacío si no hay.
-- weak: escenarios que hay que reescribir (número de la lista de arriba y motivo): resultado esperado contradictorio con el escenario, ambiguo o no determinista (por ejemplo "A o B"), que no verifica lo que exige su criterio, o que cubre solo parte de las opciones que el criterio enumera, o con algún "Paso n →" genérico que no dice qué se ve (pantalla, mensaje exacto, valor o registro), como "se ejecuta la acción" o "se muestra correctamente". No incluyas aquí duplicados ni criterios sin cubrir. Vacío si no hay.
+- weak: escenarios que hay que reescribir (número de la lista de arriba y motivo): resultado esperado contradictorio con el escenario, ambiguo o no determinista (por ejemplo "A o B"), que no verifica lo que exige su criterio, o que cubre solo parte de las opciones que el criterio enumera, con un resultado esperado no observable ("se ejecuta la acción", "se muestra correctamente"), o con acciones dentro de las precondiciones. No incluyas aquí duplicados ni criterios sin cubrir. Vacío si no hay.
 
 Devuelve exclusivamente: {"score": 0, "uncovered": ["CA-01"], "issues": ["texto breve"], "duplicates": [{"drop": 3, "keep": 1}], "weak": [{"n": 2, "reason": "texto breve"}]}`;
 }
@@ -301,10 +302,11 @@ Reglas:
 - Conserva el mismo criterio que cubre y el mismo tipo (si era positivo sigue positivo; si era negativo sigue negativo).
 - El resultado esperado debe ser concreto, determinista y coherente con el escenario (por ejemplo, un archivo rechazado muestra el mensaje exacto del criterio y no genera el cambio).
 - Si el criterio enumera opciones (pantallas, tipos, productos), el escenario las recorre todas.
-- Usa datos de prueba explícitos (registros A, B, C…) y un resultado por paso: "Paso N → …".
+- Usa datos de prueba explícitos (registros A, B, C… en preconditions) y respeta estas definiciones:
+${CASE_FIELD_RULES}
 - No repitas lo que ya valida otro escenario de la matriz.
 
-Devuelve exclusivamente: {"scenarios": [{"n": 2, "title": "…", "preconditions": "…", "steps": ["…"], "expectedResults": "Paso 1 → …\nPaso 2 → …", "coveredCriteria": ["CA-01"]}]}`;
+Devuelve exclusivamente: {"scenarios": [{"n": 2, "title": "…", "preconditions": "…", "steps": ["…"], "expectedResults": "resultado observable breve", "coveredCriteria": ["CA-01"]}]}`;
 }
 
 /** Tope de salida para reescribir N escenarios (cada uno con pasos y resultado por paso). */

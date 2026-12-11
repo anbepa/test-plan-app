@@ -1271,6 +1271,7 @@ export function buildCriteriaContext(agentContext: string, judgeOutput: string):
     `## Cobertura de criterios en el código\n${coverage.join('\n')}`,
     `## Comportamientos del código no cubiertos por los criterios\n${uncovered.length ? uncovered.join('\n') : 'Ninguno relevante'}`,
     keep(/datos de prueba/i, 'Datos de prueba sugeridos'),
+    keep(/hallazgos para el diseño/i, 'Hallazgos para el diseño de pruebas'),
     keep(/archivos revisados/i, 'Archivos revisados'),
   ].filter(Boolean).join('\n\n');
 }

@@ -56,6 +56,15 @@ Si un valor visible en la salida se calcula en varias etapas (p. ej. la consulta
 ## Datos de prueba sugeridos
 - Valores válidos, inválidos y de borde extraídos del código (rangos, regex, enums, longitudes, mensajes exactos)
 
+## Hallazgos para el diseño de pruebas
+(El código no se usa para pruebas de caja blanca: dice qué entradas probar y qué salidas esperar desde la pantalla. Solo lo que leíste en los diffs o el código, una línea por hallazgo; omite la viñeta que no aplique:)
+- Orden de validaciones: en qué orden se evalúan las validaciones de la HU y cuál corta el proceso primero (así se sabe qué mensaje sale con dos errores a la vez).
+- Valores límite y equivalencias: cómo compara o acepta el código (p. ej. compara el porcentaje como número: 2,5 = 2,50; longitud máxima; montos; formatos de archivo).
+- Datos que exige para llegar a una validación: condiciones previas del código que, si faltan, disparan otra validación antes (p. ej. el archivo debe traer todas las facturas del radicado).
+- Posibles defectos: condiciones que el código no controla o hace distinto al criterio (p. ej. un dato vacío que se ignora en lugar de rechazarse; mensaje sin el prefijo que pide la HU), con el fragmento literal.
+- Riesgo de rendimiento: si la HU pide volumen o tiempo, lo que puede impedirlo (p. ej. guarda los registros uno por uno, consulta dentro de un ciclo).
+- Lógica existente reescrita: comportamiento anterior que la HU reemplazó o tocó sin que los criterios lo mencionen (foco de regresión).
+
 ## Archivos revisados
 - ruta/archivo — propósito en una línea
 `;
