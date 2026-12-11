@@ -15,13 +15,13 @@ export interface AiStageDefinition {
 }
 
 export const AI_STAGES: readonly AiStageDefinition[] = [
-  { key: 'criteria', label: 'Normalizar criterios', hint: 'Reformatea la lista CA-xx; tarea simple.', tier: 'light' },
-  { key: 'code', label: 'Exploración de código', hint: 'Ciclo con herramientas, muchas vueltas: pesa en tokens.', tier: 'strong' },
+  { key: 'criteria', label: 'Interpretar criterios', hint: 'Reformatea la lista CA-xx; tarea simple.', tier: 'light' },
+  { key: 'code', label: 'Contexto de código', hint: 'Ciclo con herramientas, muchas vueltas: pesa en tokens.', tier: 'strong' },
   { key: 'scenarios', label: 'Generar escenarios', hint: 'Define la calidad de la matriz.', tier: 'strong' },
   { key: 'judge', label: 'Juez de cobertura', hint: 'Debe ser tan bueno como el generador (o mejor).', tier: 'strong' },
-  { key: 'repair', label: 'Reparar escenarios débiles', hint: 'Genera solo los casos que faltan.', tier: 'strong' },
-  { key: 'sections', label: 'Secciones generales', hint: 'Fuera de alcance, estrategia, limitaciones, supuestos.', tier: 'light' },
-  { key: 'risks', label: 'Riesgos', hint: 'Un riesgo sustentado por corrida.', tier: 'light' },
+  { key: 'repair', label: 'Juez: reparar escenarios', hint: 'Genera solo los casos que faltan.', tier: 'strong' },
+  { key: 'sections', label: 'Generar secciones generales del plan', hint: 'Fuera de alcance, estrategia, limitaciones, supuestos.', tier: 'light' },
+  { key: 'risks', label: 'Generación de riesgos', hint: 'Un riesgo sustentado por corrida.', tier: 'light' },
   { key: 'qa_data', label: 'Consultas de datos QA', hint: 'Arma consultas SQL cortas.', tier: 'light' },
 ];
 

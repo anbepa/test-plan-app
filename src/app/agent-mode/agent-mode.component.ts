@@ -79,7 +79,8 @@ export class AgentModeComponent implements OnInit {
   threshold = 85;
   riskMatrix: RiskMatrixConfig = { ...EMPTY_RISK_MATRIX };
   stageModels: Record<string, string> = { ...DEFAULT_STAGE_MODELS } as Record<string, string>;
-  readonly aiStages = AI_STAGES;
+  // "Datos QA" no se muestra: solo corre con el interruptor del modo manual y queda en automático.
+  readonly aiStages = AI_STAGES.filter((s) => s.key !== 'qa_data');
   readonly availableModels = signal<string[]>([]);
   readonly modelsDiag = signal<{ loading: boolean; failure?: string; catalog?: ModelCatalog; choices?: { stage: string; label: string; model: string; reason: string }[] } | null>(null);
   sourcePlanId = '';
