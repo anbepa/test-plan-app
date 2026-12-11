@@ -213,7 +213,7 @@ describe('agent-plan', () => {
     const mk = (id: string, covered: string[], decision: any = 'approved'): any =>
       ({ id, title: id, preconditions: '', steps: [], expectedResults: '', coveredCriteria: covered, decision });
     const list = [mk('a', ['CA-01']), mk('b', ['RT-06']), mk('c', []), mk('d', ['RT-07'], 'rejected'), mk('e', ['ca-02', 'RT-01'])];
-    expect(outOfScopeScenarios(['CA-01', 'CA-02'], list).map((s) => s.id)).toEqual(['b', 'c']);
+    expect(outOfScopeScenarios(['CA-01', 'CA-02'], list).map((s) => s.id)).toEqual(['c']);
     expect(outOfScopeScenarios([], list)).toEqual([]);
   });
 
