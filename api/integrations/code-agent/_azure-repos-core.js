@@ -1312,8 +1312,31 @@ async function handleCodeAgentRoute({ route, method, query, body, organization, 
   throw new CodeAgentError(404, 'Recurso del agente de código no encontrado.');
 }
 
+/**
+ * Enlaces de desarrollo de la HU en Azure Boards con el NOMBRE de cada repositorio (aunque el repo
+ * esté deshabilitado porque se migró a GitHub): sirven para leer los mismos commits en GitHub por su SHA.
+ */
+async function getWorkItemDevelopmentLinks(organization, pat, workItemId) {
+  const id = Number(workItemId);
+  if (!Number.isInteger(id) || id <= 0) return { commits: [], branches: [], prs: 0 };
+  const base = buildBaseUrl(organization);
+  const workItem = await azureRepoGet(`${base}/_apis/wit/workitems/${id}?$expand=relations&api-version=${API_VERSION}`, pat);
+  const links = parseDevelopmentLinks(workItem.relations);
+  if (!links.commits.length && !links.branches.length && !links.prs.length) return { commits: [], branches: [], prs: 0 };
+  const repos = await azureRepoGet(`${base}/_apis/git/repositories?includeHidden=true&api-version=${API_VERSION}`, pat)
+    .then((data) => data.value || []).catch(() => []);
+  const names = new Map(repos.map((repo) => [String(repo.id).toLowerCase(), repo.name]));
+  const nameOf = (ref) => names.get(String(ref.repositoryId).toLowerCase()) || null;
+  return {
+    commits: links.commits.map((c) => ({ repositoryName: nameOf(c), sha: c.sha })).filter((c) => c.repositoryName),
+    branches: links.branches.map((b) => ({ repositoryName: nameOf(b), branch: b.branch })).filter((b) => b.repositoryName),
+    prs: links.prs.length,
+  };
+}
+
 module.exports = {
   CodeAgentError,
+  getWorkItemDevelopmentLinks,
   LIMITS,
   handleCodeAgentRoute,
   // Reutilizados por el núcleo de GitHub (_github-repos-core.js)

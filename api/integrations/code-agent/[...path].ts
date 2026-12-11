@@ -61,6 +61,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       query: req.query,
       body: req.body,
       headers: req.headers,
+      loadAzureLinks: async (workItemId: unknown) => {
+        const azure = await getAzureConnectionWithSecret(user.id, null);
+        if (!azure || azure.status === 'disconnected') return null;
+        return core.getWorkItemDevelopmentLinks(azure.organization, azure.personal_access_token, workItemId);
+      },
     });
     if (githubResult.handled) {
       res.status(200).json(githubResult.result);

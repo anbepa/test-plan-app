@@ -357,7 +357,7 @@ async function findHuPullRequests(token, owner, id, prefixes, onError = () => un
   return Array.from(found.values()).slice(0, MAX_HU_PRS);
 }
 
-async function getWorkItemChanges(token, owner, repoFilter, workItemId) {
+async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLinks = null) {
   const id = Number(workItemId);
   if (!Number.isInteger(id) || id <= 0) throw new CodeAgentError(400, 'ID de HU inválido.');
   const prefixes = parseFilter(repoFilter);
@@ -445,6 +445,29 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId) {
     } catch (error) {
       noteLimit(error);
       console.warn('[CODE_AGENT][GITHUB][WORK_ITEM_CHANGES] PR omitido:', ref.repo, ref.number, error && error.message);
+    }
+  });
+
+  // 3b) Commits enlazados a la HU en Azure Boards (el código se migró a GitHub y conserva los SHA):
+  //     se leen en el repo de GitHub con el mismo nombre. Es la evidencia más precisa cuando el PR
+  //     se hizo en Azure Repos y no existe en GitHub.
+  const linkedCommits = ((azureLinks && azureLinks.commits) || [])
+    .filter((c) => matchesFilter(c.repositoryName, prefixes) || !prefixes.length)
+    .filter((c) => !segments.some((sg) => sg.targetCommit === c.sha));
+  await mapLimit(linkedCommits.slice(0, MAX_HU_PRS * 2), 6, async (ref) => {
+    try {
+      const commit = await githubRequest(token, `${repoPath(owner, ref.repositoryName)}/commits/${ref.sha}`);
+      const parent = ((commit && commit.parents) || [])[0];
+      if (!commit || !parent) return;
+      segments.push({
+        projectId: owner, repositoryId: ref.repositoryName, repositoryName: ref.repositoryName, pr: null, kind: 'commits',
+        targetBranch: '(commits vinculados en Azure Boards)', date: commit.commit && commit.commit.committer && commit.commit.committer.date,
+        baseCommit: parent.sha, targetCommit: ref.sha, comment: String((commit.commit && commit.commit.message) || '').split('\n')[0].slice(0, 160),
+        files: fileChangesOf(commit.files),
+      });
+    } catch (error) {
+      noteLimit(error);
+      emptyBranches.push({ repositoryName: ref.repositoryName, branch: ref.sha.slice(0, 10), reason: 'commit de Azure Boards no encontrado en GitHub' });
     }
   });
 
@@ -549,7 +572,7 @@ async function getWorkItemLinkedBranches(token, owner, repoFilter, workItemId) {
 // Router (mismas rutas que Azure)
 // ---------------------------------------------------------------------------
 
-async function handleGithubRoute({ route, method, query, body, owner, repoFilter, token, db }) {
+async function handleGithubRoute({ route, method, query, body, owner, repoFilter, token, db, azureLinks }) {
   const q = query || {};
   const b = body || {};
   const source = githubSource(token);
@@ -568,7 +591,7 @@ async function handleGithubRoute({ route, method, query, body, owner, repoFilter
       case 'work-item-links':
         return getWorkItemLinkedBranches(token, owner, repoFilter, q.workItemId);
       case 'work-item-changes':
-        return getWorkItemChanges(token, owner, repoFilter, q.workItemId);
+        return getWorkItemChanges(token, owner, repoFilter, q.workItemId, azureLinks);
       default:
         break;
     }

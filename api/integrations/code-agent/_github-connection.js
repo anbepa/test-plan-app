@@ -96,7 +96,7 @@ async function handleConnectionRoute(adminClient, userId, method, body) {
  * Atiende la petición si le corresponde a GitHub. Devuelve { handled: false }
  * para que el llamador siga con Azure.
  */
-async function maybeHandleGithub({ adminClient, userId, route, method, query, body, headers }) {
+async function maybeHandleGithub({ adminClient, userId, route, method, query, body, headers, loadAzureLinks }) {
   if (route === 'github/connection') {
     return { handled: true, result: await handleConnectionRoute(adminClient, userId, method, body) };
   }
@@ -109,8 +109,12 @@ async function maybeHandleGithub({ adminClient, userId, route, method, query, bo
     throw new CodeAgentError(404, 'GitHub no está configurado: agrega la conexión en Configuración → GitHub (código).');
   }
   try {
+    // Enlaces de la HU en Azure Boards (commits migrados a GitHub); si Azure falla, se sigue sin ellos.
+    const azureLinks = route === 'work-item-changes' && typeof loadAzureLinks === 'function'
+      ? await loadAzureLinks(query && query.workItemId).catch(() => null)
+      : null;
     const result = await github.handleGithubRoute({
-      route, method, query, body, owner: connection.owner, repoFilter: connection.repo_filter, token: connection.token, db: adminClient,
+      route, method, query, body, owner: connection.owner, repoFilter: connection.repo_filter, token: connection.token, db: adminClient, azureLinks,
     });
     return { handled: true, result };
   } catch (error) {
