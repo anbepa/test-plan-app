@@ -10,6 +10,7 @@ import {
   getAzureConnectionWithSecret,
   respondAzureAuthFailure,
 } from './_shared';
+import { handleRiskMatrix } from './_risk-matrix';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
@@ -29,6 +30,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     if (req.method === 'POST' && action === 'attachments') {
       await handleUploadAttachment(req, res, workItemId);
+      return;
+    }
+
+    if (req.method === 'POST' && action === 'risk-matrix') {
+      await handleRiskMatrix(req, res, workItemId);
       return;
     }
 
@@ -530,6 +536,17 @@ async function handleUpdateFields(
       });
     }
 
+    // Campos adicionales (p. ej. Código de Aplicación, EVC/CDE): solo campos
+    // personalizados o de proceso; los System.* no se tocan por esta vía.
+    const extraFields = sanitizeExtraFields(req.body?.fields);
+    if (extraFields === null) {
+      res.status(400).json({ error: 'Campos adicionales inválidos' });
+      return;
+    }
+    Object.entries(extraFields).forEach(([ref, value]) => {
+      patchBody.push({ op: 'add', path: `/fields/${ref}`, value });
+    });
+
     if (patchBody.length === 0) {
       res.status(400).json({ error: 'No se proporcionaron campos para actualizar' });
       return;
@@ -634,6 +651,26 @@ async function fetchWorkItemProjects(
       const project = item?.fields?.['System.TeamProject'];
       if (id && project) result.set(String(id), String(project));
     }
+  }
+  return result;
+}
+
+/** Campos que se pueden escribir además de título y descripción. */
+const EXTRA_FIELD_REF = /^(Custom|Microsoft\.VSTS|Bancolombia_Agile)\.[A-Za-z0-9_.-]{1,80}$/;
+
+/** Devuelve los campos válidos, {} si no hay, o null si alguno es inválido. */
+export function sanitizeExtraFields(raw: unknown): Record<string, string> | null {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const entries = Object.entries(raw as Record<string, unknown>);
+  if (entries.length > 20) return null;
+  const result: Record<string, string> = {};
+  for (const [ref, value] of entries) {
+    if (!EXTRA_FIELD_REF.test(ref)) return null;
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return null;
+    const text = String(value);
+    if (text.length > 20000) return null;
+    result[ref] = text;
   }
   return result;
 }

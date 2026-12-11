@@ -22,10 +22,21 @@ export interface GitHubModel {
   id: string;
   displayName: string;
   publisher?: string;
+  family?: string;
+  category?: string;
+  multiplier?: number;
+  preview?: boolean;
+  streaming?: boolean;
+  tools?: boolean;
+  maxOutputTokens?: number;
 }
 
 export interface GitHubModelsListResponse {
   models: GitHubModel[];
+  /** copilot = catálogo real de la cuenta; fallback = lista genérica sin verificar. */
+  source?: 'copilot' | 'catalog' | 'fallback';
+  error?: string;
+  selectedModel?: string | null;
 }
 
 export interface GitHubModelsApiError {

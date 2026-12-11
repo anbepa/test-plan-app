@@ -113,10 +113,36 @@ export class AzureDevOpsEvidenceService {
     }
   }
 
+  /** Lee los campos actuales de un work item (para respaldo y verificación). */
+  async getWorkItemFields(workItemId: string): Promise<Record<string, unknown>> {
+    const validationError = this.validatePlanIdFormat(workItemId);
+    if (validationError) throw validationError;
+    const headers = await this.buildAuthHeaders();
+    const workItem = await firstValueFrom(
+      this.http.get<any>(`${this.baseUrl}/work-items?workItemId=${encodeURIComponent(workItemId)}`, { headers })
+    );
+    return (workItem?.fields || {}) as Record<string, unknown>;
+  }
+
+  /**
+   * Crea riesgos en la pestaña Riesgos del plan (Matriz de Riesgos) a través del backend,
+   * que es quien tiene la clave del servicio. Devuelve los IDs creados y los que ya existían.
+   */
+  async createRiskMatrixEntries(planId: string, risks: unknown[]): Promise<{ created: string[]; skipped: string[] }> {
+    const headers = await this.buildAuthHeaders();
+    return firstValueFrom(
+      this.http.post<{ created: string[]; skipped: string[] }>(
+        `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(planId)}&action=risk-matrix`,
+        { risks },
+        { headers }
+      )
+    );
+  }
+
   /**
    * Actualiza los campos System.Title y System.Description de un Work Item en Azure DevOps
    */
-  async updateTestPlanFields(planId: string, title: string, description: string): Promise<any> {
+  async updateTestPlanFields(planId: string, title: string, description: string, fields?: Record<string, string>): Promise<any> {
     const validationError = this.validatePlanIdFormat(planId);
     if (validationError) {
       throw validationError;
@@ -124,7 +150,7 @@ export class AzureDevOpsEvidenceService {
 
     try {
       const headers = await this.buildAuthHeaders();
-      const payload = { title, description };
+      const payload = fields && Object.keys(fields).length ? { title, description, fields } : { title, description };
 
       const response = await firstValueFrom(
         this.http.patch<any>(

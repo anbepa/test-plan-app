@@ -1,6 +1,7 @@
+import { buildScenarioOptionsForRisk } from '../shared/utils/risk-scenarios';
 import { compactStaticSectionText, isAiEnhanceableSection } from '../shared/utils/static-section-text';
 import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, HostListener } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterLink, NavigationEnd } from '@angular/router';
 import { DatabaseService, DbTestPlanWithRelations, DbTestPlan, DbUserStoryWithRelations } from '../services/database/database.service';
@@ -20,7 +21,7 @@ import { StaticSectionName, RiskStrategyData } from './components/general-sectio
 @Component({
   selector: 'app-test-plan-viewer',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ExcelMatrixExporterComponent, ConfirmationModalComponent],
+  imports: [FormsModule, RouterLink, ExcelMatrixExporterComponent, ConfirmationModalComponent],
   templateUrl: './test-plan-viewer.component.html',
   styleUrls: ['./test-plan-viewer.component.css']
 })
@@ -175,9 +176,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     this.errorMessage = '';
 
     try {
-      console.log('🔍 Cargando test plans desde Supabase...');
       this.testPlans = await this.databaseService.getTestPlanHeaders();
-      console.log('✅ Test plans cargados:', this.testPlans.length);
 
       if (this.testPlans.length === 0) {
         this.errorMessage = 'No hay test plans guardados en la base de datos.';
@@ -565,13 +564,11 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     }
 
     try {
-      console.log('🔄 Recargando plan de pruebas:', this.selectedTestPlan.id);
       const fullTestPlan = await this.databaseService.getTestPlanById(this.selectedTestPlan.id);
       if (fullTestPlan) {
         this.selectedTestPlan = fullTestPlan;
         this.convertDbTestPlanToHUList(fullTestPlan);
         this.cdr.detectChanges();
-        console.log('✅ Plan recargado correctamente. HUs:', this.huList.length);
       }
     } catch (error) {
       console.error('❌ Error al recargar el plan:', error);
@@ -1319,7 +1316,6 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       };
 
       await this.databaseService.updateTestPlan(this.selectedTestPlan.id, updates);
-      console.log('✅ Metadatos actualizados (Optimizado)');
 
       this.metadataChanged = false;
       return;
@@ -1367,7 +1363,6 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     }));
 
     await this.databaseService.smartUpdateTestPlan(this.selectedTestPlan.id, testPlanData, userStories);
-    console.log('✅ Auto-guardado exitoso en BD con custom_ids:', userStories.map(us => us.custom_id));
 
     this.metadataChanged = false;
     this.structureChanged = false;
@@ -1652,25 +1647,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
   }
 
   private buildScenarioOptionsForRisk(): string[] {
-    const scenarios = this.huList
-      .flatMap(hu => {
-        const detailed = (hu.detailedTestCases || [])
-          .map(tc => tc.title?.trim())
-          .filter((title): title is string => Boolean(title));
-
-        if (detailed.length > 0) {
-          return detailed.map(title => `${hu.id} - ${title}`);
-        }
-
-        return (hu.generatedTestCaseTitles || '')
-          .split(/\r?\n|\|/)
-          .map(line => line.trim())
-          .filter(Boolean)
-          .map(title => `${hu.id} - ${title}`);
-      })
-      .filter(Boolean);
-
-    return Array.from(new Set(scenarios)).slice(0, 40);
+    return buildScenarioOptionsForRisk(this.huList);
   }
 
   private mapRiskAiResponse(response: any): RiskStrategyData {

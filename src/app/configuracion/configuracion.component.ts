@@ -20,6 +20,8 @@ import { CellsConfigService } from '../services/core/cells-config.service';
 import { AzureReposService } from '../services/integrations/azure-repos.service';
 import { CodeIndexPlan, GithubCodeConnection } from '../models/code-agent.model';
 import { firstValueFrom } from 'rxjs';
+import { PlanSettingsService } from '../services/plan/plan-settings.service';
+import { EMPTY_RISK_MATRIX, RiskMatrixConfig } from '../services/plan/risk-matrix';
 
 @Component({
   selector: 'app-configuracion',
@@ -85,8 +87,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
   disconnectConfirmTitle = 'Confirmar desconexión';
   disconnectConfirmMessage = '¿Estás seguro de que deseas desconectar esta integración?';
 
-  accordionOpen: Record<'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells', boolean> = {
+  accordionOpen: Record<'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk', boolean> = {
     azure: true,
+    risk: false,
     githubCode: false,
     github: false,
     global: false,
@@ -129,8 +132,46 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     private toastService: ToastService,
     private generalSectionsConfigService: GeneralSectionsConfigService,
     private cellsConfigService: CellsConfigService,
-    private codeReposService: AzureReposService
+    private codeReposService: AzureReposService,
+    private planSettings: PlanSettingsService
   ) {}
+
+  // Matriz de riesgos (pestaña Riesgos del plan en Azure)
+  riskMatrix: RiskMatrixConfig = { ...EMPTY_RISK_MATRIX };
+  savingRisk = false;
+  riskInfoMessage: string | null = null;
+  riskErrorMessage: string | null = null;
+
+  async loadRiskMatrix(): Promise<void> {
+    try {
+      this.riskMatrix = (await this.planSettings.load()).riskMatrix;
+    } catch { /* sin parámetros guardados */ }
+  }
+
+  async saveRiskMatrix(): Promise<void> {
+    this.riskInfoMessage = null;
+    this.riskErrorMessage = null;
+    const config: RiskMatrixConfig = {
+      appCode: this.riskMatrix.appCode.trim(),
+      repositoryName: this.riskMatrix.repositoryName.trim(),
+      repositoryTable: this.riskMatrix.repositoryTable.trim(),
+      responsible: this.riskMatrix.responsible.trim(),
+    };
+    if (!config.appCode || !config.responsible) {
+      this.riskErrorMessage = 'El código de aplicación y el responsable son obligatorios.';
+      return;
+    }
+    this.savingRisk = true;
+    try {
+      await this.planSettings.saveRiskMatrix(config);
+      this.riskMatrix = config;
+      this.riskInfoMessage = 'Datos de la matriz de riesgos guardados.';
+    } catch (error: any) {
+      this.riskErrorMessage = error?.message || 'No se pudieron guardar los datos.';
+    } finally {
+      this.savingRisk = false;
+    }
+  }
 
   ngOnInit(): void {
     this.fetchConnection();
@@ -138,6 +179,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     this.fetchGithubCode();
     this.loadGeneralSectionsConfig();
     this.loadCellsConfig();
+    this.loadRiskMatrix();
   }
 
   ngOnDestroy(): void {
@@ -145,10 +187,10 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     this.generalSubs.forEach((sub) => sub.unsubscribe());
   }
 
-  toggleSection(section: 'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells'): void {
+  toggleSection(section: 'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk'): void {
     const shouldOpen = !this.accordionOpen[section];
 
-    (Object.keys(this.accordionOpen) as Array<'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells'>)
+    (Object.keys(this.accordionOpen) as Array<'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk'>)
       .forEach((key) => this.accordionOpen[key] = false);
 
     this.accordionOpen[section] = shouldOpen;
@@ -186,7 +228,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
   }
 
   /** Resumen corto que se muestra en la cabecera de cada sección. */
-  sectionSummary(section: 'azure' | 'githubCode' | 'github' | 'global' | 'cells'): string {
+  sectionSummary(section: 'azure' | 'githubCode' | 'github' | 'global' | 'cells' | 'risk'): string {
     switch (section) {
       case 'azure':
         return this.connection ? this.connection.organization : 'Sin configurar';
@@ -202,6 +244,8 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         return `${this.teamRows.length} integrante${this.teamRows.length === 1 ? '' : 's'}`;
       case 'cells':
         return `${this.cellRows.length} célula${this.cellRows.length === 1 ? '' : 's'}`;
+      case 'risk':
+        return this.riskMatrix.appCode.trim() ? this.riskMatrix.appCode.trim() : 'Sin configurar';
       default:
         return '';
     }
@@ -895,12 +939,13 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     const cells = this.cellsConfigService.getCurrent();
     this.cellRows = cells.length ? [...cells] : this.cellsConfigService.getDefaults();
     // Refrescar cuando el servicio actualice (login / carga desde BD).
-    this.cellsConfigService.cells$.subscribe((list) => {
+    // Se guarda en generalSubs para cancelarla en ngOnDestroy (cells$ nunca completa).
+    this.generalSubs.push(this.cellsConfigService.cells$.subscribe((list) => {
       // Solo reflejamos cambios externos si el usuario no está editando manualmente.
       if (!this.savingCells) {
         this.cellRows = list.length ? [...list] : this.cellsConfigService.getDefaults();
       }
-    });
+    }));
   }
 
   addCellRow(): void {

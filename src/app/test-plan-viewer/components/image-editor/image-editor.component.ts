@@ -1,6 +1,8 @@
 import { Component, EventEmitter, Input, Output, ViewChild, ElementRef, AfterViewInit, HostListener, DoCheck, OnDestroy } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
+import { FABRIC_CDN_URL, loadScript } from '../../../shared/utils/load-script';
+
 declare const fabric: any;
 
 type ToolName = 'pen' | 'circle' | 'line' | 'rectangle' | 'arrow' | 'text' | 'eraser' | 'highlighter';
@@ -13,7 +15,7 @@ interface DrawingTool {
 @Component({
   selector: 'app-image-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule],
   templateUrl: './image-editor.component.html',
   styleUrls: ['./image-editor.component.css']
 })
@@ -56,7 +58,13 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
     this.onColorChange();
   }
 
-  ngAfterViewInit(): void {
+  private destroyed = false;
+
+  async ngAfterViewInit(): Promise<void> {
+    // fabric.js solo se descarga cuando se abre el editor.
+    await loadScript(FABRIC_CDN_URL);
+    if (this.destroyed) return;
+
     this.canvas = new fabric.Canvas('fabricCanvas', {
       selection: false,
       preserveObjectStacking: true
@@ -76,6 +84,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     if (this.canvas) {
       this.canvas.dispose();
     }
@@ -179,6 +188,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   setZoom(zoomLevel: number): void {
+    if (!this.canvas) return;
     const bgImage = this.canvas.backgroundImage as any;
     if (!bgImage) return;
 
@@ -193,7 +203,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
 
   selectTool(tool: ToolName): void {
     this.selectedTool = tool;
-    this.setupTool();
+    if (this.canvas) this.setupTool();
   }
 
   private setupTool() {
@@ -351,6 +361,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   handleKeyboardEvent(event: KeyboardEvent) {
+    if (!this.canvas) return;
     // Si estás escribiendo en una caja de texto, no borres el objeto.
     const activeObj = this.canvas.getActiveObject();
     if (activeObj && activeObj.type === 'i-text' && (activeObj as any).isEditing) {
@@ -369,6 +380,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   clearCanvas(): void {
+    if (!this.canvas) return;
     this.canvas.clear();
     const baseToClear = this.clearBase64 || this.imageBase64;
     if (baseToClear) {
@@ -378,15 +390,46 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
     }
   }
 
-  saveCanvas(): void {
+  async saveCanvas(): Promise<void> {
+    if (!this.canvas) return;
     this.canvas.discardActiveObject();
     this.canvas.renderAll();
     const base64 = this.canvas.toDataURL({ format: 'png', quality: 1, multiplier: 1 / this.currentZoom });
-    const stateJson = JSON.stringify(this.canvas.toJSON());
+    const state = this.canvas.toJSON();
+    // El estado guarda la imagen original de fondo para poder seguir editando.
+    // Se recomprime a WebP: en PNG/base64 el .meta.json pesaba más que la imagen.
+    const bg = state?.backgroundImage;
+    if (bg?.src) bg.src = await this.compressDataUrl(bg.src);
+    const stateJson = JSON.stringify(state);
     this.imageSaved.emit({ base64, stateJson });
   }
 
+  /** Recomprime una data URL a WebP; si no reduce tamaño, devuelve la original. */
+  private compressDataUrl(src: string): Promise<string> {
+    if (!src.startsWith('data:image/') || src.startsWith('data:image/webp')) {
+      return Promise.resolve(src);
+    }
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth;
+          c.height = img.naturalHeight;
+          c.getContext('2d')!.drawImage(img, 0, 0);
+          const webp = c.toDataURL('image/webp', 0.9);
+          resolve(webp.startsWith('data:image/webp') && webp.length < src.length ? webp : src);
+        } catch {
+          resolve(src);
+        }
+      };
+      img.onerror = () => resolve(src);
+      img.src = src;
+    });
+  }
+
   downloadImage(): void {
+    if (!this.canvas) return;
     this.canvas.discardActiveObject();
     this.canvas.renderAll();
     const link = document.createElement('a');

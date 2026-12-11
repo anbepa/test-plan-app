@@ -357,7 +357,7 @@ async function findHuPullRequests(token, owner, id, prefixes, onError = () => un
   return Array.from(found.values()).slice(0, MAX_HU_PRS);
 }
 
-async function getWorkItemChanges(token, owner, repoFilter, workItemId) {
+async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLinks = null) {
   const id = Number(workItemId);
   if (!Number.isInteger(id) || id <= 0) throw new CodeAgentError(400, 'ID de HU inválido.');
   const prefixes = parseFilter(repoFilter);
@@ -368,7 +368,11 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId) {
   const emptyBranches = [];
   // Un límite de GitHub no es "la HU no tiene código": se recuerda para avisarlo.
   const limits = [];
-  const noteLimit = (error) => { if (error instanceof CodeAgentError && error.status === 429) limits.push(error.resetAt || 0); };
+  let authFailed = false;
+  const noteLimit = (error) => {
+    if (error instanceof CodeAgentError && error.status === 429) limits.push(error.resetAt || 0);
+    if (error instanceof CodeAgentError && (error.status === 401 || error.status === 403)) authFailed = true;
+  };
 
   // 1) PRs que mencionan la HU (búsqueda) y ramas con el ID de la HU en los repos del aplicativo.
   const prRefs = new Map((await findHuPullRequests(token, owner, id, prefixes, noteLimit)).map((ref) => [`${ref.repo}#${ref.number}`, ref]));
@@ -448,6 +452,29 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId) {
     }
   });
 
+  // 3b) Commits enlazados a la HU en Azure Boards (el código se migró a GitHub y conserva los SHA):
+  //     se leen en el repo de GitHub con el mismo nombre. Es la evidencia más precisa cuando el PR
+  //     se hizo en Azure Repos y no existe en GitHub.
+  const linkedCommits = ((azureLinks && azureLinks.commits) || [])
+    .filter((c) => matchesFilter(c.repositoryName, prefixes) || !prefixes.length)
+    .filter((c) => !segments.some((sg) => sg.targetCommit === c.sha));
+  await mapLimit(linkedCommits.slice(0, MAX_HU_PRS * 2), 6, async (ref) => {
+    try {
+      const commit = await githubRequest(token, `${repoPath(owner, ref.repositoryName)}/commits/${ref.sha}`);
+      const parent = ((commit && commit.parents) || [])[0];
+      if (!commit || !parent) return;
+      segments.push({
+        projectId: owner, repositoryId: ref.repositoryName, repositoryName: ref.repositoryName, pr: null, kind: 'commits',
+        targetBranch: '(commits vinculados en Azure Boards)', date: commit.commit && commit.commit.committer && commit.commit.committer.date,
+        baseCommit: parent.sha, targetCommit: ref.sha, comment: String((commit.commit && commit.commit.message) || '').split('\n')[0].slice(0, 160),
+        files: fileChangesOf(commit.files),
+      });
+    } catch (error) {
+      noteLimit(error);
+      emptyBranches.push({ repositoryName: ref.repositoryName, branch: ref.sha.slice(0, 10), reason: `commit de Azure Boards no leído en GitHub (${owner}/${ref.repositoryName}): ${String((error && error.message) || 'error').slice(0, 120)}` });
+    }
+  });
+
   // 4) Ramas de la HU con commits que no llegaron por un PR.
   await mapLimit(branches, 6, async (branch) => {
     try {
@@ -463,6 +490,8 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId) {
     }
   });
 
+  // Un token rechazado no es "la HU no tiene código": se informa para que lo actualicen.
+  if (authFailed && !segments.length) throw new CodeAgentError(401, 'Token de GitHub inválido, vencido o revocado.');
   const result = await core.finalizeWorkItemChanges(source, id, segments, omitted, emptyBranches);
   if (limits.length) {
     const resetAt = Math.max(...limits) || null;
@@ -549,7 +578,7 @@ async function getWorkItemLinkedBranches(token, owner, repoFilter, workItemId) {
 // Router (mismas rutas que Azure)
 // ---------------------------------------------------------------------------
 
-async function handleGithubRoute({ route, method, query, body, owner, repoFilter, token, db }) {
+async function handleGithubRoute({ route, method, query, body, owner, repoFilter, token, db, azureLinks }) {
   const q = query || {};
   const b = body || {};
   const source = githubSource(token);
@@ -568,7 +597,7 @@ async function handleGithubRoute({ route, method, query, body, owner, repoFilter
       case 'work-item-links':
         return getWorkItemLinkedBranches(token, owner, repoFilter, q.workItemId);
       case 'work-item-changes':
-        return getWorkItemChanges(token, owner, repoFilter, q.workItemId);
+        return getWorkItemChanges(token, owner, repoFilter, q.workItemId, azureLinks);
       default:
         break;
     }

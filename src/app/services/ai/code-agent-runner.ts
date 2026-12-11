@@ -22,6 +22,8 @@ import type {
  * así ambos ejecutan exactamente la misma lógica.
  */
 
+const CODE_AGENT_PROMPTS_NO_RULES = `Aún no terminas: tu contexto técnico no trae ninguna regla en "## Reglas del código" y la HU sí tiene cambios de código (los DIFFS precargados). Revisa los diffs (usa diff_file en los archivos de casos de uso, validaciones, mensajes y consultas) y extrae para cada criterio la regla con su fragmento literal y su ruta:línea ([RT-01], [RT-02]…). Luego llama a finish con el contexto completo, con todas las secciones.`;
+
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string | null;
@@ -102,7 +104,8 @@ export const CODE_AGENT_BUDGET = {
   searchBatchSize: 30,
   maxSearchMatches: 80,
   /** Jueces en paralelo (criterios ↔ código): el estado de cada criterio se decide por mayoría. */
-  judgeVotes: 3,
+  // 2 votos (antes 3): la llamada va a temperatura 0, así que el tercer voto casi siempre repetía el veredicto.
+  judgeVotes: 2,
   /** Receta de datos: pasos del sub-agente que busca cómo se crea cada dato (corre junto al juez). */
   recipeSteps: 5,
   /** search_app del agente principal: lo que no aparece en 4 búsquedas rara vez aparece en la 9.ª (cada paso reenvía todo el historial). */
@@ -307,7 +310,7 @@ export class CodeAgentRunner {
       }
 
       emit({ type: 'progress', message: overBudget ? 'Sintetizando contexto técnico…' : `Paso ${step}: analizando…` });
-      const { message: reply, usage } = await this.gateway.llm(messages, { tools: CODE_AGENT_TOOLS, forceFinish: overBudget });
+      const { message: reply, usage } = await this.gateway.llm(compactOldToolResults(messages), { tools: CODE_AGENT_TOOLS, forceFinish: overBudget });
       stats.llmCalls++;
       stats.promptTokens += usage?.prompt_tokens || 0;
       stats.completionTokens += usage?.completion_tokens || 0;
@@ -319,6 +322,11 @@ export class CodeAgentRunner {
       if (toolCalls.length === 0) {
         const text = (reply.content || '').trim();
         if (!text) throw new Error('El agente no devolvió contexto técnico. Intenta de nuevo.');
+        if (!overBudget && this.needsRulesReminder(text)) {
+          messages.push({ role: 'assistant', content: text });
+          messages.push({ role: 'user', content: CODE_AGENT_PROMPTS_NO_RULES });
+          continue;
+        }
         return this.finalize(text, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
       }
 
@@ -343,6 +351,11 @@ export class CodeAgentRunner {
               pendingScreens.map((path) => (this.frontScreenRepo.get(path) ? `${path} (repo ${this.frontScreenRepo.get(path)})` : path))) });
             continue;
           }
+          if (context && !overBudget && this.needsRulesReminder(context)) {
+            emit({ type: 'tool', message: '🔁 El contexto no trae reglas del código: se pide revisar los diffs antes de terminar…' });
+            messages.push({ role: 'tool', tool_call_id: call.id, content: CODE_AGENT_PROMPTS_NO_RULES });
+            continue;
+          }
           if (context) return this.finalize(context, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
         }
 
@@ -359,6 +372,18 @@ export class CodeAgentRunner {
     }
 
     throw new Error('El agente no logró completar la exploración dentro del presupuesto.');
+  }
+
+  /**
+   * Una sola vez por corrida: el agente quiso terminar sin ninguna regla RT (p. ej. un modelo liviano
+   * que cierra en el primer paso) habiendo diffs de la HU. Sin reglas, el contraste da todo "SIN EVIDENCIA".
+   */
+  private rulesReminderSent = false;
+  private needsRulesReminder(context: string): boolean {
+    if (this.rulesReminderSent || !this.seenDiffs.size) return false;
+    if (/\[RT-\d+\]/.test(context)) return false;
+    this.rulesReminderSent = true;
+    return true;
   }
 
   /** Archivos de pantalla de la HU que el agente no ha visto (ni precargados ni leídos con diff_file/read_files). */
@@ -406,8 +431,29 @@ export class CodeAgentRunner {
         outputs.push(verdict.message.content || '');
       }
       if (isCancelled()) return null;
-      if (!outputs.length) throw new Error('No fue posible contrastar los criterios con el código. Intenta de nuevo.');
-      context = buildCriteriaContext(replaceSection(context, 'Receta de datos', await recipeTask), mergeJudgeVotes(outputs));
+      if (!outputs.length) {
+        // Con muchos criterios la respuesta completa (Análisis + Cobertura) no alcanza a llegar antes del
+        // límite de tiempo: un intento compacto, solo con la cobertura.
+        emit({ type: 'progress', message: 'El contraste no respondió a tiempo: se repite en formato compacto…' });
+        const compact = await this.gateway.llm([
+          judgeMessages[0],
+          { role: 'user', content: `${judgeMessages[1].content}\n\nRESPONDE EN FORMATO COMPACTO: omite la sección "## Análisis" y escribe solo "## Cobertura de criterios en el código", con Detalle de máximo 1 línea por criterio.` },
+        ], { tools: [], forceFinish: false }).catch(() => null);
+        if (compact?.message?.content) {
+          stats.llmCalls++;
+          stats.promptTokens += compact.usage?.prompt_tokens || 0;
+          stats.completionTokens += compact.usage?.completion_tokens || 0;
+          outputs.push(compact.message.content);
+        }
+      }
+      if (isCancelled()) return null;
+      if (!outputs.length) {
+        // Lo leído del código sigue siendo útil para generar: se conserva sin la matriz de cobertura.
+        emit({ type: 'tool', message: '⚠️ No fue posible contrastar los criterios con el código: se usa el contexto técnico sin la matriz de cobertura.' });
+        context = replaceSection(context, 'Receta de datos', await recipeTask);
+      } else {
+        context = buildCriteriaContext(replaceSection(context, 'Receta de datos', await recipeTask), mergeJudgeVotes(outputs));
+      }
     } else {
       context = replaceSection(context, 'Receta de datos', await recipeTask);
     }
@@ -455,7 +501,12 @@ export class CodeAgentRunner {
       }
       return workspaces;
     } catch (error: any) {
-      emit({ type: 'tool', message: `⚠️ No se pudieron leer los PRs de la HU: ${error?.error?.message || error?.message || 'error'}.` });
+      const message = error?.error?.message || error?.message || 'error';
+      // Token vencido o revocado (424) o sin conexión (404): no es "la HU no tiene PRs"; se detiene con el motivo real.
+      if (error?.status === 424 || error?.status === 404 || /token|configurad/i.test(message)) {
+        throw new Error(`${message} La HU puede tener código: no se pudo leer.`);
+      }
+      emit({ type: 'tool', message: `⚠️ No se pudieron leer los PRs de la HU: ${message}.` });
       return [];
     }
   }
@@ -490,6 +541,7 @@ export class CodeAgentRunner {
     this.frontScreenPaths = frontScreens.map((entry) => entry.file.path);
     this.frontScreenRepo = new Map(frontScreens.map((entry) => [entry.file.path, entry.ws.name]));
     this.frontReminderSent = false;
+    this.rulesReminderSent = false;
 
     emit({ type: 'tool', message: `🧬 Precargando diffs de ${entries.filter((entry) => priority(entry.file.path) < 2).length} archivo(s) de la HU…` });
     const diffs = await this.mapLimit(entries, CODE_AGENT_BUDGET.diffConcurrency, async ({ ws, file }) => {
@@ -1219,6 +1271,7 @@ export function buildCriteriaContext(agentContext: string, judgeOutput: string):
     `## Cobertura de criterios en el código\n${coverage.join('\n')}`,
     `## Comportamientos del código no cubiertos por los criterios\n${uncovered.length ? uncovered.join('\n') : 'Ninguno relevante'}`,
     keep(/datos de prueba/i, 'Datos de prueba sugeridos'),
+    keep(/hallazgos para el diseño/i, 'Hallazgos para el diseño de pruebas'),
     keep(/archivos revisados/i, 'Archivos revisados'),
   ].filter(Boolean).join('\n\n');
 }
@@ -1231,6 +1284,25 @@ const CA_STATUS = /^(\s*[-*]\s*\[(CA-\d+)\][^\n]*?→\s*)(IMPLEMENTADO|PARCIAL|D
  * (empate → el más prudente: un ⚠ de más cuesta menos que un defecto sin
  * detectar) y el texto sale del veredicto que más coincide con la mayoría.
  */
+/**
+ * Vista compacta del historial para cada vuelta: los resultados de herramientas de vueltas
+ * anteriores a las últimas KEEP_RECENT_TOOL_RESULTS se recortan (el modelo ya sacó sus conclusiones
+ * de ahí y los archivos se pueden volver a pedir). No modifica `messages`: la exploración y los
+ * archivos revisados no cambian; solo se reenvía menos texto viejo en cada llamada.
+ */
+export const KEEP_RECENT_TOOL_RESULTS = 6;
+export const OLD_TOOL_RESULT_CHARS = 2500;
+export function compactOldToolResults(messages: ChatMessage[]): ChatMessage[] {
+  const toolIndexes = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter((i) => i >= 0);
+  const old = new Set(toolIndexes.slice(0, Math.max(0, toolIndexes.length - KEEP_RECENT_TOOL_RESULTS)));
+  if (!old.size) return messages;
+  return messages.map((m, i) => {
+    const content = typeof m.content === 'string' ? m.content : '';
+    if (!old.has(i) || content.length <= OLD_TOOL_RESULT_CHARS) return m;
+    return { ...m, content: `${content.slice(0, OLD_TOOL_RESULT_CHARS)}\n…[resultado anterior recortado; vuelve a pedirlo si lo necesitas]` };
+  });
+}
+
 export function mergeJudgeVotes(outputs: string[]): string {
   const parsed = outputs.map((output) => {
     const lines = output.split('\n').filter((line) => CA_STATUS.test(line));

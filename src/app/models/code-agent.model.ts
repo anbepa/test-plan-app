@@ -235,6 +235,8 @@ export interface CodeExplorationInput {
   description: string;
   acceptanceCriteria: string;
   userRequest: string;
+  /** Fuerza un proveedor de IA (p. ej. siempre Copilot). */
+  providerId?: string;
 }
 
 export type CodeAgentEventType = 'progress' | 'tool' | 'done';
@@ -248,4 +250,19 @@ export interface CodeAgentEvent {
   /** Solo en done: contexto técnico final en texto. */
   context?: string;
   filesReviewed?: string[];
+}
+
+// ── Datos reales de QA (stage BD_CONSULTA de Azure DevOps, solo lectura) ──
+
+export interface QaDataQuery { id: string; label?: string; sql: string; }
+export interface QaDataResultItem { id: string; label?: string; columns?: string[]; rows?: (string | null)[][]; error?: string; }
+export interface QaDataResult { fetchedAt: string | null; results: QaDataResultItem[]; }
+export interface QaDataResponse {
+  status: 'running' | 'done' | 'error';
+  key?: string;
+  releaseId?: number;
+  cached?: boolean;
+  stage?: string;
+  message?: string;
+  result?: QaDataResult;
 }

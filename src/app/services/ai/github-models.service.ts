@@ -2,12 +2,14 @@ import type { ContextSource } from '../../models/code-agent.model';
 import { Injectable, NgZone } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { from, Observable, of } from 'rxjs';
-import { map, switchMap } from 'rxjs/operators';
+import { map, switchMap, tap } from 'rxjs/operators';
 import { PROMPTS } from '../../config/prompts.config';
 import { DetailedTestCase, HUData } from '../../models/hu-data.model';
 import { GeminiParserService, PartialParseResult } from './gemini-parser.service';
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { StreamEvent } from './deepseek-client.service';
+import { AiUsageMeter } from './ai-usage-meter.service';
+import { AiModelRouter } from './ai-model-router.service';
 
 /**
  * Servicio de generación/refinamiento de casos usando GitHub Models (Copilot).
@@ -37,7 +39,9 @@ export class GitHubModelsService {
         private http: HttpClient,
         private parserService: GeminiParserService,
         private supabaseClient: SupabaseClientService,
-        private ngZone: NgZone
+        private ngZone: NgZone,
+        private usageMeter: AiUsageMeter,
+        private modelRouter: AiModelRouter
     ) { }
 
     // ---- Infra HTTP -------------------------------------------------------
@@ -51,9 +55,15 @@ export class GitHubModelsService {
         temperature?: number;
         max_tokens?: number;
         response_format?: { type: 'json_object' | 'text' };
-    }): Observable<any> {
+    }, label: string = 'chat'): Observable<any> {
+        const model = this.modelRouter.current();
+        const body = model ? { ...payload, model } : payload;
         return from(this.buildAuthHeaders()).pipe(
-            switchMap((headers) => this.http.post<any>(this.chatUrl, payload, { headers }))
+            switchMap((headers) => this.http.post<any>(this.chatUrl, body, { headers })),
+            tap((response) => this.usageMeter.recordResponse(label, response?.model, response?.usage, {
+                promptText: payload.messages.map(m => m.content).join('\n'),
+                completionText: this.getContentFromResponse(response)
+            }))
         );
     }
 
@@ -101,9 +111,13 @@ export class GitHubModelsService {
         temperature?: number;
         max_tokens?: number;
         response_format?: { type: 'json_object' | 'text' };
-    }): Observable<StreamEvent> {
+    }, label: string = 'chat-stream'): Observable<StreamEvent> {
+        // El modelo de la etapa se fija al armar la llamada (no al suscribirse).
+        const model = this.modelRouter.current();
         return new Observable<StreamEvent>(observer => {
             let accContent = '';
+            let streamUsage: any = null;
+            let streamModel: string | undefined;
             let pendingEmit = false;
             const scheduleEmit = (done: boolean) => {
                 if (done) {
@@ -141,7 +155,7 @@ export class GitHubModelsService {
                             'Content-Type': 'application/json',
                             Authorization: `Bearer ${token}`
                         },
-                        body: JSON.stringify({ ...payload, stream: true })
+                        body: JSON.stringify({ ...payload, ...(model ? { model } : {}), stream: true })
                     });
                 } catch (err) {
                     this.ngZone.run(() => observer.error(err));
@@ -173,6 +187,8 @@ export class GitHubModelsService {
                             streamError = parsed?.message || parsed?.error?.message || 'Error del proveedor durante el stream';
                             return;
                         }
+                        if (parsed?.usage) streamUsage = parsed.usage;
+                        if (parsed?.model) streamModel = parsed.model;
                         const delta = parsed?.choices?.[0]?.delta;
                         const contentToken: string = (delta?.content != null && delta.content !== '') ? delta.content : '';
                         if (contentToken) {
@@ -218,6 +234,10 @@ export class GitHubModelsService {
                     return;
                 }
 
+                this.usageMeter.recordResponse(label, streamModel, streamUsage, {
+                    promptText: payload.messages.map(m => m.content).join('\n'),
+                    completionText: accContent
+                });
                 scheduleEmit(true);
             })();
         });
@@ -230,15 +250,16 @@ export class GitHubModelsService {
         technique: string,
         userRequest: string = '',
         codeContext: string = '',
-        contextSource: ContextSource = 'criteria'
+        contextSource: ContextSource = 'criteria',
+        cacheFriendly: boolean = false
     ): Observable<StreamEvent> {
-        const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique, userRequest, codeContext, contextSource);
+        const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique, userRequest, codeContext, contextSource, cacheFriendly);
         return this.callChatStream({
             messages: [{ role: 'user', content: promptText }],
             // Con contexto de código la matriz debe ser estable entre corridas.
             temperature: codeContext.trim() ? 0.2 : 0.5,
             max_tokens: this.MAX_GEN_TOKENS
-        });
+        }, 'generateTestCasesSmartStream');
     }
 
     /** Refinamiento de casos en modo STREAM (SSE). */
@@ -255,7 +276,20 @@ export class GitHubModelsService {
             messages: [{ role: 'user', content: promptText }],
             temperature: 0.3,
             max_tokens: this.MAX_GEN_TOKENS
-        });
+        }, 'refineTestCasesDirectStream');
+    }
+
+    /** Llamada de texto libre con Copilot . */
+    public completeText(
+        messages: { role: 'user' | 'system' | 'assistant'; content: string }[],
+        options: { temperature?: number; max_tokens?: number; json?: boolean; label?: string } = {}
+    ): Observable<string> {
+        return this.callChat({
+            messages,
+            temperature: options.temperature ?? 0,
+            max_tokens: options.max_tokens ?? 2000,
+            ...(options.json ? { response_format: { type: 'json_object' as const } } : {})
+        }, options.label || 'completeText').pipe(map(response => this.getContentFromResponse(response).trim()));
     }
 
     // ---- API pública (igual que DeepSeekService) --------------------------
@@ -266,7 +300,7 @@ export class GitHubModelsService {
             messages: [{ role: 'user', content: promptText }],
             temperature: 0.3,
             max_tokens: 250
-        }).pipe(
+        }, 'generateTestPlanSections').pipe(
             map(response => {
                 const textContent = this.getContentFromResponse(response).trim();
                 return textContent.split('\n').slice(0, 4).join('\n');
@@ -285,7 +319,7 @@ export class GitHubModelsService {
             messages: [{ role: 'user', content: promptText }],
             temperature: 0.2,
             max_tokens: 2500
-        }).pipe(
+        }, 'generateEnhancedStaticSectionContent').pipe(
             map(response => {
                 const content = this.getContentFromResponse(response).trim();
                 if (!content) {
@@ -307,7 +341,7 @@ export class GitHubModelsService {
             temperature: 0.35,
             max_tokens: 4000,
             response_format: { type: 'json_object' }
-        }).pipe(
+        }, 'generateRiskStrategy').pipe(
             map(response => {
                 const textContent = this.getContentFromResponse(response).trim();
                 if (!textContent) {
@@ -329,7 +363,7 @@ export class GitHubModelsService {
             messages: [{ role: 'user', content: promptText }],
             temperature: 0.5,
             max_tokens: this.MAX_GEN_TOKENS
-        }).pipe(
+        }, 'generateTestCasesDirect').pipe(
             map(response => {
                 const textContent = this.getContentFromResponse(response).trim();
                 const finalJSON = this.parserService.cleanAndParseJSON(textContent);
@@ -357,7 +391,7 @@ export class GitHubModelsService {
             messages: [{ role: 'user', content: promptText }],
             temperature: 0.5,
             max_tokens: this.MAX_GEN_TOKENS
-        }).pipe(
+        }, 'generateTestCasesSmart').pipe(
             switchMap(response => {
                 const textContent = this.getContentFromResponse(response).trim();
                 const result: PartialParseResult = this.parserService.cleanAndParseJSONWithMeta(textContent);
@@ -403,7 +437,7 @@ export class GitHubModelsService {
             messages: [{ role: 'user', content: promptText }],
             temperature: 0.3,
             max_tokens: this.MAX_GEN_TOKENS
-        }).pipe(
+        }, 'generateTestCasesSmart').pipe(
             switchMap(response => {
                 const textContent = this.getContentFromResponse(response).trim();
                 const continuationResult = this.parserService.cleanAndParseJSONWithMeta(textContent);
@@ -444,7 +478,7 @@ export class GitHubModelsService {
             messages: [{ role: 'user', content: promptText }],
             temperature: 0.3,
             max_tokens: this.MAX_GEN_TOKENS
-        }).pipe(
+        }, 'refineTestCasesDirect').pipe(
             map(response => {
                 const textContent = this.getContentFromResponse(response).trim();
                 return this.parserService.cleanAndParseJSON(textContent);

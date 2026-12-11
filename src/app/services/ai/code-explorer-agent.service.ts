@@ -2,10 +2,14 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, firstValueFrom } from 'rxjs';
 import { AiProvidersService } from './ai-providers.service';
+import { AiModelRouter } from './ai-model-router.service';
 import { AzureReposService } from '../integrations/azure-repos.service';
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { TRANSIENT_RETRY_DELAYS_MS, isTransientError } from '../core/transient-retry';
-import { CodeAgentEvent, CodeExplorationInput, ExtraCodeTarget, WorkItemChangeGroup, WorkItemChanges, changeGroupKey } from '../../models/code-agent.model';
+import { CodeAgentEvent, CodeExplorationInput, ExtraCodeTarget, WorkItemChangeGroup, WorkItemChanges, changeGroupKey, QaDataQuery } from '../../models/code-agent.model';
+import { QA_DATA_PROMPTS } from '../../config/code-agent-prompts.config';
+import { parseQaDataQueries } from '../../shared/utils/qa-data';
+import { AiUsageMeter } from './ai-usage-meter.service';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';
 
 /**
@@ -26,7 +30,9 @@ export class CodeExplorerAgentService {
     private http: HttpClient,
     private providersService: AiProvidersService,
     private azureRepos: AzureReposService,
-    private supabaseClient: SupabaseClientService
+    private supabaseClient: SupabaseClientService,
+    private usageMeter: AiUsageMeter,
+    private modelRouter: AiModelRouter
   ) {}
 
   explore(input: CodeExplorationInput): Observable<CodeAgentEvent> {
@@ -48,7 +54,7 @@ export class CodeExplorerAgentService {
     emit: (event: CodeAgentEvent) => void,
     isCancelled: () => boolean
   ): Promise<void> {
-    const providerId = this.providersService.getActiveProviderId();
+    const providerId = input.providerId || this.providersService.getActiveProviderId();
     if (providerId === 'gemini') {
       throw new Error('El agente de código requiere DeepSeek o GitHub Models como proveedor activo.');
     }
@@ -153,11 +159,21 @@ export class CodeExplorerAgentService {
   // ---------------------------------------------------------------------------
 
   /** Llamada de texto sin herramientas con el proveedor activo (p. ej. normalizar criterios). */
-  async complete(messages: ChatMessage[]): Promise<string> {
-    const providerId = this.providersService.getActiveProviderId();
+  async complete(messages: ChatMessage[], forcedProviderId?: string): Promise<string> {
+    const providerId = forcedProviderId || this.providersService.getActiveProviderId();
     if (providerId === 'gemini') throw new Error('Se requiere DeepSeek o GitHub Models como proveedor activo.');
     const { message } = await this.callLlm(providerId, messages, [], false);
     return message.content || '';
+  }
+
+  /** Consultas SELECT para buscar en QA los datos que piden los casos (stage BD_CONSULTA). */
+  async buildQaDataQueries(context: string, forcedProviderId?: string): Promise<QaDataQuery[]> {
+    const providerId = forcedProviderId || this.providersService.getActiveProviderId();
+    const { message } = await this.callLlm(providerId, [
+      { role: 'system', content: QA_DATA_PROMPTS.SYSTEM },
+      { role: 'user', content: QA_DATA_PROMPTS.USER(context) },
+    ] as ChatMessage[], [], false);
+    return parseQaDataQueries(String(message?.content || ''));
   }
 
   private async callLlm(
@@ -187,7 +203,12 @@ export class CodeExplorerAgentService {
         let response: any;
         if (providerId === 'github-models') {
           const headers = await this.buildAuthHeaders();
-          response = await firstValueFrom(this.http.post<any>('/api/integrations/github-models/chat', common, { headers }));
+          const stageModel = this.modelRouter.current();
+          response = await firstValueFrom(this.http.post<any>('/api/integrations/github-models/chat', stageModel ? { ...common, model: stageModel } : common, { headers }));
+          this.usageMeter.recordResponse(tools.length ? 'code-agent' : 'complete', response?.model, response?.usage, {
+            promptText: messages.map((m) => String(m.content || '')).join('\n'),
+            completionText: String(response?.choices?.[0]?.message?.content || ''),
+          });
         } else {
           response = await firstValueFrom(this.http.post<any>('/api/deepseek-proxy', {
             action: 'codeAgent',

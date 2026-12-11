@@ -29,6 +29,24 @@ export interface GithubModelInfo {
   id: string;
   displayName: string;
   publisher: string;
+  /** Metadatos que informa el catálogo de Copilot (todos opcionales). */
+  family?: string;
+  /** lightweight | versatile | powerful (model_picker_category). */
+  category?: string;
+  /** Multiplicador de solicitudes premium (0 = incluido, mayor = más caro). */
+  multiplier?: number;
+  preview?: boolean;
+  streaming?: boolean;
+  tools?: boolean;
+  maxOutputTokens?: number;
+}
+
+export interface GithubModelsListing {
+  models: GithubModelInfo[];
+  /** copilot = catálogo real de la cuenta; fallback = lista genérica sin verificar. */
+  source: 'copilot' | 'catalog' | 'fallback';
+  /** Por qué se usó el respaldo (diagnóstico visible en Parámetros del agente). */
+  error?: string;
 }
 
 export interface AuthenticatedUser {
@@ -308,20 +326,25 @@ export async function validateGithubToken(token: string): Promise<void> {
   }
 }
 
-export async function listGithubModels(token: string): Promise<GithubModelInfo[]> {
+export async function listGithubModels(token: string): Promise<GithubModelsListing> {
   // Si hay un catálogo custom configurado, respétalo.
   const catalogUrl = process.env['GITHUB_MODELS_CATALOG_URL'];
   if (catalogUrl) {
     const { ok, data } = await ghFetchJson(catalogUrl, { headers: { Authorization: `Bearer ${token}` } });
     const raw = data?.data || data?.models;
     if (ok && Array.isArray(raw)) {
-      return raw.map((m: any) => ({
-        id: m.id || m.name,
-        displayName: m.display_name || m.name || m.id,
-        publisher: m.publisher || m.vendor || 'GitHub',
-      }));
+      return {
+        source: 'catalog',
+        models: raw.map((m: any) => ({
+          id: m.id || m.name,
+          displayName: m.display_name || m.name || m.id,
+          publisher: m.publisher || m.vendor || 'GitHub',
+        })),
+      };
     }
   }
+
+  let listError = '';
 
   // Por defecto, listar los modelos REALMENTE soportados por el endpoint de
   // chat de Copilot (api.githubcopilot.com/models). Los ids de este catálogo
@@ -331,7 +354,7 @@ export async function listGithubModels(token: string): Promise<GithubModelInfo[]
     const copilotToken = await exchangeCopilotToken(token);
     const modelsUrl =
       process.env['GITHUB_COPILOT_MODELS_URL'] || 'https://api.githubcopilot.com/models';
-    const { ok, data } = await ghFetchJson(modelsUrl, {
+    const { ok, status: modelsStatus, data } = await ghFetchJson(modelsUrl, {
       headers: {
         Authorization: `Bearer ${copilotToken}`,
         'Copilot-Integration-Id': GH_INTEGRATION_ID,
@@ -350,32 +373,48 @@ export async function listGithubModels(token: string): Promise<GithubModelInfo[]
           const capChat = !m?.capabilities?.type || m.capabilities.type === 'chat';
           return enabled && capChat;
         })
-        .map((m: any) => ({
+        .map((m: any): GithubModelInfo => ({
           id: m.id || m.name,
           displayName: m.name || m.id,
           publisher: m.vendor || m.publisher || 'GitHub',
+          family: m?.capabilities?.family || undefined,
+          category: m?.model_picker_category || undefined,
+          multiplier: typeof m?.billing?.multiplier === 'number' ? m.billing.multiplier : undefined,
+          preview: typeof m?.preview === 'boolean' ? m.preview : undefined,
+          streaming: typeof m?.capabilities?.supports?.streaming === 'boolean' ? m.capabilities.supports.streaming : undefined,
+          tools: typeof m?.capabilities?.supports?.tool_calls === 'boolean' ? m.capabilities.supports.tool_calls : undefined,
+          maxOutputTokens: typeof m?.capabilities?.limits?.max_output_tokens === 'number' ? m.capabilities.limits.max_output_tokens : undefined,
         }))
         .filter((m: GithubModelInfo) => {
           if (!m.id || seen.has(m.id)) return false;
           seen.add(m.id);
           return true;
         });
-      if (models.length > 0) return models;
+      if (models.length > 0) return { models, source: 'copilot' };
+      listError = 'El catálogo de Copilot respondió sin modelos de chat habilitados.';
+    } else {
+      listError = `El catálogo de Copilot respondió HTTP ${modelsStatus}${ok ? ' sin lista de modelos' : ''}.`;
     }
   } catch (error) {
+    listError = (error as Error)?.message || 'No se pudo consultar el catálogo de Copilot.';
     console.error('[GITHUB_MODELS][LIST_MODELS][COPILOT_ERROR]', {
       message: (error as Error)?.message,
     });
   }
 
-  // Fallback conservador con ids válidos en el endpoint de Copilot.
-  return [
-    { id: 'gpt-4o', displayName: 'GPT-4o', publisher: 'OpenAI' },
-    { id: 'gpt-4o-mini', displayName: 'GPT-4o mini', publisher: 'OpenAI' },
-    { id: 'o1', displayName: 'o1', publisher: 'OpenAI' },
-    { id: 'o1-mini', displayName: 'o1-mini', publisher: 'OpenAI' },
-    { id: 'claude-3.5-sonnet', displayName: 'Claude 3.5 Sonnet', publisher: 'Anthropic' },
-  ];
+  // Lista genérica SIN verificar (solo para el selector de Configuración). El Modo agente
+  // no la usa: con source 'fallback' no pide ningún modelo y usa el de la conexión.
+  return {
+    source: 'fallback',
+    error: listError || undefined,
+    models: [
+      { id: 'gpt-4o', displayName: 'GPT-4o', publisher: 'OpenAI' },
+      { id: 'gpt-4o-mini', displayName: 'GPT-4o mini', publisher: 'OpenAI' },
+      { id: 'o1', displayName: 'o1', publisher: 'OpenAI' },
+      { id: 'o1-mini', displayName: 'o1-mini', publisher: 'OpenAI' },
+      { id: 'claude-3.5-sonnet', displayName: 'Claude 3.5 Sonnet', publisher: 'Anthropic' },
+    ],
+  };
 }
 
 export function toConnectionView(row: GithubConnectionRecord | null, fallbackHint?: string) {
@@ -624,4 +663,23 @@ export async function githubModelsChatCompletionStream(
   }
 
   return response;
+}
+
+/** Cadena de modelos: el pedido por la etapa y el de la conexión. Solo si no hay ninguno se usa el histórico gpt-4o. */
+export function buildModelChain(requested: unknown, selected: string | null | undefined): string[] {
+  const chain: string[] = [];
+  for (const id of [requested, selected]) {
+    const value = String(id || '').trim();
+    if (value && !chain.some((c) => c.toLowerCase() === value.toLowerCase())) chain.push(value);
+  }
+  return chain.length ? chain : ['gpt-4o'];
+}
+
+/** ¿El error del proveedor significa "este modelo no sirve para tu cuenta"? (se prueba el siguiente). */
+export function isModelUnavailableError(status: number, message: string): boolean {
+  if (status === 404) return true;
+  if (status === 400 || status === 403 || status === 502) {
+    return /model|not supported|not available|no disponible|unsupported/i.test(message || '');
+  }
+  return false;
 }

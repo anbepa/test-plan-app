@@ -1,5 +1,10 @@
+import { PlanSettingsService } from '../services/plan/plan-settings.service';
+import { CriterionDoubt as AgentCriterionDoubt, applyDoubtsToScenarios } from '../services/ai/criteria-doubts';
+import { AiModelRouter } from '../services/ai/ai-model-router.service';
+import { AiStage } from '../services/ai/ai-model-router';
+import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
 import { RouterLink } from '@angular/router';
-import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, Inject, PLATFORM_ID, Output, EventEmitter, Input, ChangeDetectorRef } from '@angular/core';
+import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, Inject, Optional, PLATFORM_ID, Output, EventEmitter, Input, ChangeDetectorRef } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { DetailedTestCase as OriginalDetailedTestCase, TestCaseStep, HUData as OriginalHUData, GenerationMode } from '../models/hu-data.model';
@@ -17,7 +22,8 @@ import { AzureReposService } from '../services/integrations/azure-repos.service'
 import { CodeExplorerAgentService } from '../services/ai/code-explorer-agent.service';
 import { CriteriaNormalizerService } from '../services/ai/criteria-normalizer.service';
 import { criteriaIds, uncoveredCriteria } from '../services/ai/criteria-normalizer';
-import { AzureRepoBranch, AzureRepoProject, AzureRepository, ContextSource, GithubCodeConnection, ExtraCodeTarget, CriterionCodeStatus, WorkItemChangeGroup, WorkItemChanges, changeGroupKey } from '../models/code-agent.model';
+import { AzureRepoBranch, AzureRepoProject, AzureRepository, ContextSource, GithubCodeConnection, ExtraCodeTarget, CriterionCodeStatus, WorkItemChangeGroup, WorkItemChanges, changeGroupKey, QaDataResult } from '../models/code-agent.model';
+import { formatQaData, qaDataSummary } from '../shared/utils/qa-data';
 
 interface CoverageRow {
   id: string;
@@ -124,6 +130,29 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   codeHuLimitedUntil: string | null = null;
   /** Exploración automática: se arma al cambiar la HU o el código a analizar (no se repite tras cancelar o fallar). */
   private autoExploreArmed = true;
+
+  // ── Datos reales de QA (stage BD_CONSULTA de Azure DevOps, solo lectura) ──
+  // Búsqueda de datos en la BD de QA retirada de la pantalla: siempre apagada.
+  qaDataEnabled = false;
+  /** Dudas para el área funcional de la interpretación de criterios (van al final de las precondiciones). */
+  private criteriaDoubts: AgentCriterionDoubt[] = [];
+  private stageModelsReady: Promise<void> | null = null;
+
+  /** Modelo por etapa (parámetros de la cuenta). */
+  private async useStageModel(stage: AiStage): Promise<void> {
+    this.stageModelsReady ??= this.planSettings?.prepareStageModels() ?? null;
+    await this.stageModelsReady;
+    this.modelRouter?.use(stage);
+  }
+  qaDataState: 'idle' | 'building' | 'running' | 'done' | 'error' = 'idle';
+  qaDataText = '';
+  qaDataInfo = '';
+  qaDataError: string | null = null;
+  qaDataResult: QaDataResult | null = null;
+  showQaData = false;
+  private qaDataRun = 0;
+  private qaDataTimer: ReturnType<typeof setTimeout> | null = null;
+  private qaDataThen: (() => void) | null = null;
   private autoExploreTimer: ReturnType<typeof setTimeout> | null = null;
   /** Grupos de cambios de la HU que el usuario desmarcó (changeGroupKey). */
   codeExcludedGroups = new Set<string>();
@@ -236,6 +265,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   get generateButtonLabel(): string {
     if (this.normalizingCriteria) return 'Interpretando criterios…';
     if (this.codeExploring) return 'Explorando código…';
+    if (this.qaDataPending) return 'Buscando datos de QA…';
     if (this.loadingScope || this.loadingScenarios) return 'Generando…';
     if (this.usesCodeContext && !this.codeContextText.trim()) return 'Explorar código y generar casos';
     return 'Generar casos de prueba';
@@ -446,7 +476,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
     let text = '';
     try {
+      await this.useStageModel('criteria');
       text = await this.criteriaNormalizer.normalize(this.currentDescription, raw);
+      this.criteriaDoubts = this.criteriaNormalizer.doubts(this.currentDescription, raw);
     } catch (error) {
       console.warn('[CRITERIA] No se pudieron interpretar los criterios; se usan tal cual.', error);
     }
@@ -799,10 +831,13 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     private azureReposService: AzureReposService,
     private codeExplorerAgent: CodeExplorerAgentService,
     private criteriaNormalizer: CriteriaNormalizerService,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    @Optional() private planSettings?: PlanSettingsService,
+    @Optional() private modelRouter?: AiModelRouter
   ) { }
 
   ngOnInit(): void {
+    if (isPlatformBrowser(this.platformId)) this.stageModelsReady = this.planSettings?.prepareStageModels() ?? null;
     this.bindPointerTracking();
     this.loadCodeProvider();
     this.currentGenerationMode = this.initialGenerationMode;
@@ -823,6 +858,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.autoExploreTimer) clearTimeout(this.autoExploreTimer);
+    this.resetQaData();
     this.unbindPointerTracking();
     this.stopAiProgress();
     this.aiStreamSub?.unsubscribe();
@@ -1454,6 +1490,94 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     }, 800);
   }
 
+  get qaDataPending(): boolean {
+    return this.qaDataState === 'building' || this.qaDataState === 'running';
+  }
+
+  onQaDataToggle(enabled: boolean): void {
+    this.qaDataEnabled = enabled;
+    try { localStorage.setItem('tcg.qaDataEnabled', enabled ? '1' : '0'); } catch { /* sin almacenamiento */ }
+    if (enabled && this.codeContextText.trim() && !this.codeExploring && this.qaDataState === 'idle') this.runQaData();
+    if (!enabled) this.resetQaData();
+  }
+
+  /**
+   * Busca en la BD de QA (stage BD_CONSULTA de Azure, solo lectura) registros que cumplan
+   * los datos que piden los casos. Las consultas salen del contexto técnico; el mismo
+   * conjunto de consultas se reutiliza 6 h sin crear otro release.
+   */
+  async runQaData(force = false): Promise<void> {
+    if (!this.codeContextText.trim()) return;
+    const run = ++this.qaDataRun;
+    this.clearQaDataTimer();
+    this.qaDataState = 'building'; this.qaDataError = null; this.qaDataInfo = 'Armando consultas a partir del contexto técnico…';
+    this.cdr.detectChanges();
+    try {
+      const queries = await this.codeExplorerAgent.buildQaDataQueries(this.codeContextText);
+      if (run !== this.qaDataRun) return;
+      if (!queries.length) throw new Error('El contexto técnico no trae tablas de "Datos a preparar" para buscar datos.');
+      this.qaDataInfo = `Consultando ${queries.length} dato(s) en la BD de QA (Azure, 1–2 min)…`;
+      this.qaDataState = 'running';
+      this.cdr.detectChanges();
+      const started = await firstValueFrom(this.azureReposService.startQaData(queries, force));
+      if (run !== this.qaDataRun) return;
+      if (started.status === 'done' && started.result) return this.applyQaData(started.result, !!started.cached);
+      const deadline = Date.now() + 8 * 60_000;
+      const poll = async (): Promise<void> => {
+        if (run !== this.qaDataRun) return;
+        try {
+          const status = await firstValueFrom(this.azureReposService.qaDataStatus(started.releaseId!, started.key!));
+          if (run !== this.qaDataRun) return;
+          if (status.status === 'done' && status.result) return this.applyQaData(status.result, false);
+          if (status.status === 'error') throw new Error(status.message || 'La consulta en Azure falló.');
+          if (Date.now() > deadline) throw new Error('Azure tardó más de 8 minutos en devolver los datos.');
+          this.qaDataTimer = setTimeout(poll, 10_000);
+        } catch (error) {
+          this.failQaData(run, error);
+        }
+      };
+      this.qaDataTimer = setTimeout(poll, 15_000);
+    } catch (error) {
+      this.failQaData(run, error);
+    }
+  }
+
+  private applyQaData(result: QaDataResult, cached: boolean): void {
+    this.qaDataResult = result;
+    this.qaDataText = formatQaData(result);
+    this.qaDataInfo = qaDataSummary(result) + (cached ? ' · reutilizado (menos de 6 h)' : '');
+    this.qaDataState = 'done';
+    this.finishQaData();
+  }
+
+  private failQaData(run: number, error: any): void {
+    if (run !== this.qaDataRun) return;
+    this.qaDataState = 'error';
+    this.qaDataError = error?.error?.message || error?.message || 'No se pudieron consultar los datos de QA.';
+    this.qaDataInfo = '';
+    this.finishQaData();
+  }
+
+  /** La generación que esperaba los datos sigue (con o sin ellos: un fallo no la bloquea). */
+  private finishQaData(): void {
+    this.cdr.detectChanges();
+    const then = this.qaDataThen;
+    this.qaDataThen = null;
+    if (then) then();
+  }
+
+  private clearQaDataTimer(): void {
+    if (this.qaDataTimer) clearTimeout(this.qaDataTimer);
+    this.qaDataTimer = null;
+  }
+
+  resetQaData(): void {
+    this.qaDataRun++;
+    this.clearQaDataTimer();
+    this.qaDataState = 'idle'; this.qaDataText = ''; this.qaDataInfo = ''; this.qaDataError = null; this.qaDataResult = null;
+    this.qaDataThen = null;
+  }
+
   exploreCode(onDone?: () => void): void {
     if (!this.isCodeTargetReady || this.codeExploring) return;
     if (!this.currentDescription.trim()) {
@@ -1482,6 +1606,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     // Con ramas agregadas se analiza el conjunto; una sola rama manual sin vínculos sigue el flujo clásico.
     const combined = validHuId && (this.codeExtraTargets.length > 0 || (this.usesHuChangeset && extraTargets.length > 0));
     const useHuChanges = this.hasHuChangeset && !this.codeManualOverride;
+    this.modelRouter?.use('code');
     this.codeAgentSub = this.codeExplorerAgent.explore({
       workItemId: (this.usesHuChangeset || combined) && validHuId ? workItemId : undefined,
       excludedGroups: useHuChanges && (this.usesHuChangeset || combined) ? Array.from(this.codeExcludedGroups) : undefined,
@@ -1521,6 +1646,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         this.codeExploring = false;
         this.cdr.detectChanges();
         setTimeout(() => this.autoGrowFormTextareas(), 0);
+        if (this.codeContextText.trim() && this.qaDataEnabled) this.runQaData();
         if (this.codeContextText.trim() && onDone) onDone();
       }
     });
@@ -1540,6 +1666,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   /** reason: por qué se descarta, para explicarlo en el paso "Contexto técnico". */
   clearCodeContext(reason?: string): void {
     this.autoExploreArmed = true;
+    this.resetQaData();
     this.scheduleAutoExplore();
     if (reason && this.codeContextText.trim()) {
       this.setFlowNotice('context', `Se descartó el contexto técnico porque ${reason}. Se vuelve a explorar automáticamente.`);
@@ -1583,6 +1710,11 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   }
 
   generateInitialHuAndCases(): void {
+    // Si los datos reales de QA siguen llegando, la generación continúa al terminar (como con el código).
+    if (this.qaDataPending) {
+      this.qaDataThen = () => this.generateInitialHuAndCases();
+      return;
+    }
     this.formError = null; this.errorScope = null; this.errorScenarios = null;
     if (this.isFormInvalidForGeneration()) {
       this.formError = "Por favor, completa todos los campos requeridos.";
@@ -1599,7 +1731,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       return;
     }
     this.criteriaCoverageGap = [];
-    const codeContext = this.usesCodeContext ? this.codeContextText.trim() : '';
+    const codeContext = this.usesCodeContext
+      ? [this.codeContextText.trim(), this.qaDataText.trim()].filter(Boolean).join('\n\n')
+      : '';
     const huData: UIHUData = {
       originalInput: {
         generationMode: this.currentGenerationMode,
@@ -1632,9 +1766,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       this.streamingContent = '';
       this.startAiProgress();
 
-      console.log('[GENERATION] Iniciando generación con STREAMING...');
 
       let coverageRepair: Promise<void> | null = null;
+      this.modelRouter?.use('scenarios');
       this.aiStreamSub = this.aiService.generateTestCasesSmartStream(
         huData.originalInput.description!,
         huData.originalInput.acceptanceCriteria!,
@@ -1650,13 +1784,12 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
           if (event.done) {
             // Parsear el JSON completo una vez terminado el stream
-            const result = this.parseStreamResult(event.content);
+            const result = parseStreamResult(event.content);
             if (result && result.testCases && this.generatedHUData) {
-              console.log('[GENERATION] Stream completado. Casos generados:', result.testCases.length);
               this.generatedHUData.generatedScope = result.scope || 'Scope no generado';
 
               const rawTestCases = result.testCases || [];
-              this.generatedHUData.detailedTestCases = rawTestCases.map((tc: any, index: number) => this.toUiTestCase(tc, index === 0));
+              this.generatedHUData.detailedTestCases = applyDoubtsToScenarios(this.criteriaDoubts, rawTestCases.map((tc: any, index: number) => this.toUiTestCase(tc, index === 0)));
 
               this.generatedHUData.generatedTestCaseTitles = this.formatSimpleScenarioTitles(
                 rawTestCases.map((tc: any) => tc.title)
@@ -1716,16 +1849,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
    * campos aparte (executionLayer/technicalReference) y solo se agrega a precondiciones si es de back.
    */
   private toUiTestCase(tc: any, isExpanded = false): UIDetailedTestCase {
-    const { executionLayer, technicalReference, ...rest } = tc || {};
-    const reference = String(technicalReference || '').trim();
-    let preconditions = String(rest.preconditions || '').trim();
-    if (this.contextSource !== 'criteria' && String(executionLayer || '').toLowerCase() === 'back' && reference
-      && !/referencia técnica/i.test(preconditions)) {
-      preconditions = `${preconditions}${preconditions && !/[.]$/.test(preconditions) ? '.' : ''} Referencia técnica: ${reference}`.trim();
-    }
+    const rest = withTechnicalReference(tc, this.contextSource);
     return {
       ...rest,
-      preconditions,
       steps: this.normalizeSteps(rest.steps ?? rest.stepByStep ?? rest.step_by_step ?? rest.pasoAPaso ?? rest.pasos ?? rest.procedure),
       isExpanded
     };
@@ -1739,120 +1865,21 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     const gap = [...this.criteriaCoverageGap];
     const current = this.generatedHUData?.detailedTestCases || [];
     if (!gap.length || !this.generatedHUData) return;
-    console.log('[GENERATION] Completando cobertura de:', gap.join(', '));
-    const request = `Completa la cobertura de la matriz: genera SOLO casos nuevos que cubran ${gap.join(', ')}. `
-      + `Ya existen estos casos (no los repitas): ${current.map((tc) => tc.title).join(' | ')}.`;
+    const request = coverageRepairRequest(gap, current.map((tc) => tc.title));
     try {
       const event: any = await firstValueFrom(this.aiService.generateTestCasesSmartStream(
         huData.originalInput.description!, huData.originalInput.acceptanceCriteria!,
         this.currentSelectedTechnique || this.AUTO_TECHNIQUE, request, codeContext, this.contextSource
       ).pipe(filter((e: any) => !!e?.done)));
-      const result = this.parseStreamResult(event?.content || '');
-      const added = (result?.testCases || []).filter((tc: any) =>
-        (tc.coveredCriteria || []).some((id: string) => gap.includes(id)));
+      const result = parseStreamResult(event?.content || '');
+      const added = casesCoveringGap(result?.testCases, gap);
       if (!added.length || !this.generatedHUData) return;
-      this.generatedHUData.detailedTestCases = [...current, ...added.map((tc: any) => this.toUiTestCase(tc))];
+      this.generatedHUData.detailedTestCases = [...current, ...applyDoubtsToScenarios(this.criteriaDoubts, added.map((tc: any) => this.toUiTestCase(tc)))];
       this.criteriaCoverageGap = uncoveredCriteria(huData.originalInput.acceptanceCriteria || '', this.generatedHUData.detailedTestCases, codeContext);
-      console.log(`[GENERATION] Cobertura completada con ${added.length} caso(s). Pendientes:`, this.criteriaCoverageGap);
     } catch (error) {
       console.warn('[GENERATION] No se pudo completar la cobertura automáticamente:', error);
     }
   }
-
-  /** Parsea el contenido JSON del stream final */
-  private parseStreamResult(content: string): any {
-    if (!content) return null;
-    const clean = content.trim()
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/```\s*$/, '')
-      .trim();
-
-    try {
-      return JSON.parse(clean);
-    } catch { /* continuar con estrategias de recuperación */ }
-
-    // Extraer el bloque JSON más externo
-    const start = clean.indexOf('{');
-    if (start === -1) {
-      console.warn('[GENERATION] No se encontró JSON en el stream');
-      return null;
-    }
-    const candidate = clean.slice(start);
-    try {
-      return JSON.parse(candidate);
-    } catch { /* posible JSON truncado */ }
-
-    const repaired = this.repairTruncatedJson(candidate);
-    if (repaired) {
-      try {
-        const parsed = JSON.parse(repaired);
-        console.warn('[GENERATION] JSON truncado recuperado parcialmente');
-        return parsed;
-      } catch { /* no recuperable */ }
-    }
-
-    console.warn('[GENERATION] No se pudo parsear JSON del stream');
-    return null;
-  }
-
-  /**
-   * Intenta cerrar un JSON truncado (stream cortado) descartando el último
-   * fragmento incompleto y balanceando llaves/corchetes.
-   */
-  private repairTruncatedJson(text: string): string | null {
-    let inString = false;
-    let escaped = false;
-    const stack: string[] = [];
-    let lastSafeIndex = -1;
-
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-
-      if (inString) {
-        if (escaped) { escaped = false; continue; }
-        if (ch === '\\') { escaped = true; continue; }
-        if (ch === '"') inString = false;
-        continue;
-      }
-
-      if (ch === '"') { inString = true; continue; }
-      if (ch === '{' || ch === '[') { stack.push(ch === '{' ? '}' : ']'); continue; }
-      if (ch === '}' || ch === ']') {
-        stack.pop();
-        lastSafeIndex = i;
-        continue;
-      }
-    }
-
-    if (stack.length === 0) return null;
-    if (lastSafeIndex === -1) return null;
-
-    // Cortar después del último elemento completo y cerrar lo que falte
-    const truncated = text.slice(0, lastSafeIndex + 1);
-
-    // Recalcular el stack sobre el texto recortado
-    const closers: string[] = [];
-    inString = false;
-    escaped = false;
-    for (let i = 0; i < truncated.length; i++) {
-      const ch = truncated[i];
-      if (inString) {
-        if (escaped) { escaped = false; continue; }
-        if (ch === '\\') { escaped = true; continue; }
-        if (ch === '"') inString = false;
-        continue;
-      }
-      if (ch === '"') { inString = true; continue; }
-      if (ch === '{') { closers.push('}'); continue; }
-      if (ch === '[') { closers.push(']'); continue; }
-      if (ch === '}' || ch === ']') { closers.pop(); continue; }
-    }
-
-    return truncated + closers.reverse().join('');
-  }
-
-
 
   startRefinementMode(): void {
     if (this.generatedHUData && this.generatedHUData.detailedTestCases) {
@@ -1908,6 +1935,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       return originalTc as OriginalDetailedTestCase;
     });
 
+    this.modelRouter?.use('repair');
     this.aiService.refineTestCasesDirectStream(
       this.generatedHUData.originalInput,
       casesToRefine,
@@ -1920,7 +1948,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
 
         if (event.done) {
-          const result = this.parseStreamResult(event.content);
+          const result = parseStreamResult(event.content);
           if (result && result.testCases && this.generatedHUData) {
             const existingExpansionStates = new Map<string, boolean>();
             this.generatedHUData.detailedTestCases.forEach(existingTc => {
@@ -2142,13 +2170,10 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       // Preparar datos usando el mismo método que confirmAndEmitHUDataToPlan
       const dataToEmit: OriginalHUData = this.prepareHUDataForEmit();
 
-      console.log('💾 GUARDANDO HU INDIVIDUAL (sin crear plan):', dataToEmit.title);
-      console.log('📊 HUs acumuladas antes:', this.accumulatedHUsCount);
 
       // Emitir al padre para que acumule en memoria
       this.huSaved.emit(dataToEmit);
 
-      console.log('📊 HUs acumuladas después:', this.accumulatedHUsCount + 1);
 
       // Nota: El toast de confirmación se muestra en el componente padre (test-plan-generator)
       // para evitar duplicados
@@ -2182,8 +2207,6 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       // Preparar datos de la HU actual
       const dataToEmit: OriginalHUData = this.prepareHUDataForEmit();
 
-      console.log('📤 CONFIRMANDO Y AÑADIENDO AL PLAN - HU actual:', dataToEmit.title);
-      console.log('📊 Contador de HUs acumuladas antes:', this.accumulatedHUsCount);
 
       // Emitir al padre - esto guardará la HU y creará el plan con toasts
       this.huGenerated.emit(dataToEmit);
@@ -2196,11 +2219,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     } else {
       // Si no hay HU actual, mostrar mensaje
       console.warn('[WARNING] No hay HU generada para añadir al plan');
-      console.log('[INFO] HUs acumuladas disponibles:', this.accumulatedHUsCount);
 
       // Si hay HUs guardadas previamente, el plan se puede crear igual
       if (this.accumulatedHUsCount > 0) {
-        console.log('[PLAN] Creando plan con HUs guardadas previamente');
 
         // Emitir evento vacío para indicar que se debe crear el plan con las HUs existentes
         this.huGenerated.emit({} as any);

@@ -28,6 +28,11 @@ export const routes: Routes = [
     canActivate: [authGuard]
   },
   {
+    // El modo agente se retiró: los enlaces viejos van al generador.
+    path: 'agent',
+    redirectTo: 'generator'
+  },
+  {
     path: 'viewer',
     loadComponent: () => import('./test-plan-viewer/test-plan-viewer.component').then(m => m.TestPlanViewerComponent),
     title: 'Gestor de planes de prueba',

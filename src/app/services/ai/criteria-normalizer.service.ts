@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
+import { AGENT_CRITERIA_SYSTEM, AGENT_CRITERIA_USER } from '../../config/criteria-prompt';
+import { CriterionDoubt as AgentCriterionDoubt, doubtsOfCriteria } from './criteria-doubts';
 import {
-  CRITERIA_NORMALIZATION_SYSTEM,
-  CRITERIA_NORMALIZATION_USER,
   formatNormalizedCriteria,
   isNormalizedCriteria,
   parseNormalizedCriteria,
@@ -17,6 +17,12 @@ import {
 })
 export class CriteriaNormalizerService {
   private readonly cache = new Map<string, Promise<string>>();
+  private readonly doubtsByKey = new Map<string, AgentCriterionDoubt[]>();
+
+  /** Dudas para el área funcional de la última interpretación de estos criterios . */
+  doubts(description: string, acceptanceCriteria: string): AgentCriterionDoubt[] {
+    return this.doubtsByKey.get(`${description}\u0000${(acceptanceCriteria || '').trim()}`) || [];
+  }
 
   constructor(private llm: CodeExplorerAgentService) {}
 
@@ -29,9 +35,13 @@ export class CriteriaNormalizerService {
     const key = `${description}\u0000${criteria}`;
     if (!this.cache.has(key)) {
       const request = this.llm.complete([
-        { role: 'system', content: CRITERIA_NORMALIZATION_SYSTEM },
-        { role: 'user', content: CRITERIA_NORMALIZATION_USER(description, criteria) },
-      ]).then((raw) => formatNormalizedCriteria(parseNormalizedCriteria(raw)));
+        { role: 'system', content: AGENT_CRITERIA_SYSTEM },
+        { role: 'user', content: AGENT_CRITERIA_USER(description, criteria) },
+      ]).then((raw) => {
+        const groups = parseNormalizedCriteria(raw);
+        this.doubtsByKey.set(key, doubtsOfCriteria(groups));
+        return formatNormalizedCriteria(groups);
+      });
       request.catch(() => this.cache.delete(key));
       this.cache.set(key, request);
     }

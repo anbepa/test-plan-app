@@ -634,3 +634,16 @@
   right: 24px !important;
   margin-right: 12px;
 }
+
+.btn-azure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: color-mix(in srgb, #0078d4 30%, #ffffff);
+  color: #0078d4;
+}
+
+.btn-azure:hover:not(:disabled) {
+  background: color-mix(in srgb, #0078d4 9%, #ffffff);
+  border-color: #0078d4;
+}
