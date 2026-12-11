@@ -18,6 +18,11 @@
 }
         {{ loadingAI ? 'Generando...' : 'Generar con IA' }}
       </button>
+      <button class="btn-action btn-azure" type="button" [disabled]="uiLocked || isLoading" (click)="openAzureModal()"
+        title="Crear este riesgo en la pestaña Riesgos del plan de Azure DevOps">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><polyline points="9 14 12 11 15 14"/></svg>
+        Enviar a Azure
+      </button>
       <button class="btn-action btn-primary" [disabled]="uiLocked" (click)="save()">
         @if (isSaving) {
 <span class="spinner-inline"></span>
@@ -291,3 +296,79 @@
   </div>
 }
 </div>
+
+<!-- Modal: Enviar riesgo a Azure DevOps (mismo patrón que Enviar plan a Azure) -->
+@if (showAzureModal) {
+<div class="upload-modal-backdrop" (click)="closeAzureModal()">
+  <div class="upload-modal" role="dialog" aria-modal="true" aria-labelledby="risk-azure-title" (click)="$event.stopPropagation()" (keydown.escape)="closeAzureModal()">
+    <div class="upload-modal-header">
+      <span class="format-icon azure" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><polyline points="9 14 12 11 15 14"/></svg>
+      </span>
+      <h4 id="risk-azure-title">Enviar riesgo a Azure DevOps</h4>
+      <button class="close-btn" type="button" (click)="closeAzureModal()" [disabled]="isValidating || isSending" aria-label="Cerrar">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <form class="upload-modal-body" id="risk-azure-form" (ngSubmit)="azurePrimaryAction()">
+      @if (sendResult) {
+      <div class="sent-box" role="status" aria-live="polite">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+        <div>
+          <strong>{{ sendResult.created ? 'Riesgo creado' : 'El riesgo ya existía' }}</strong>
+          <p>Plan <strong>{{ validatedPlan?.planId }}</strong> · {{ validatedPlan?.planTitle }}, pestaña Riesgos.</p>
+        </div>
+      </div>
+      } @else {
+      <div class="form-field">
+        <label for="risk-azure-plan-id" class="plan-id-label">ID del Plan de Pruebas</label>
+        <div class="plan-id-inputs">
+          <input id="risk-azure-plan-id" name="plan-id" class="plan-id-input" type="text" inputmode="numeric" autocomplete="off"
+            placeholder="Ej: 7695070" [(ngModel)]="inputPlanId" [class.has-error]="!!azureError && !validatedPlan"
+            [disabled]="isValidating || isSending || !!validatedPlan" />
+          @if (validatedPlan) {
+          <button type="button" class="plan-id-change" (click)="resetAzurePlan()" [disabled]="isSending">Cambiar</button>
+          }
+        </div>
+        @if (validatedPlan) {
+        <p class="plan-id-hint">Plan validado: <strong>{{ validatedPlan.planTitle }}</strong></p>
+        } @else {
+        <p class="plan-id-hint muted">Lo encuentras en la URL de Azure DevOps <span class="mono">…?planId=<strong>7695070</strong></span></p>
+        }
+      </div>
+
+      @if (validatedPlan) {
+      <div class="form-field">
+        <span class="plan-id-label">Se enviará</span>
+        <dl class="send-summary">
+          <div><dt>Riesgo</dt><dd>{{ riskPreview }}</dd></div>
+          <div><dt>Positivos</dt><dd>{{ joinScenarios(riskData.positiveScenarios) }}</dd></div>
+          <div><dt>Alternos</dt><dd>{{ joinScenarios(riskData.alternateScenarios) }}</dd></div>
+        </dl>
+        @if (riskMissing.length) {
+        <p class="error-note" role="alert">Completa antes de enviar: {{ riskMissing.join(', ') }}.</p>
+        } @else {
+        <p class="warn-note" role="note">Se creará en la pestaña Riesgos del plan {{ validatedPlan.planId }}. Si ya existe, no se duplica.</p>
+        }
+      </div>
+      }
+
+      @if (azureError) {
+      <p class="error-note" role="alert">{{ azureError }}</p>
+      }
+      }
+    </form>
+
+    <div class="upload-modal-footer">
+      @if (!sendResult) {
+      <button type="button" class="opt-btn" (click)="closeAzureModal()" [disabled]="isValidating || isSending">Cancelar</button>
+      }
+      <button type="submit" form="risk-azure-form" class="opt-btn primary" [disabled]="azurePrimaryDisabled">
+        @if (isValidating || isSending) { <span class="opt-spinner light" aria-hidden="true"></span> }
+        {{ azurePrimaryLabel }}
+      </button>
+    </div>
+  </div>
+</div>
+}

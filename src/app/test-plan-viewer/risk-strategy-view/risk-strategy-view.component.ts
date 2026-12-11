@@ -10,13 +10,18 @@ import { DatabaseService } from '../../services/database/database.service';
 import { TestPlanMapperService } from '../../services/database/test-plan-mapper.service';
 import { HUData } from '../../models/hu-data.model';
 import { RiskStrategyData } from '../components/general-sections/general-sections.component';
+import { AzureDevOpsEvidenceService } from '../../services/integrations/azure-devops-evidence.service';
+import { ValidatedPlanInfo } from '../../models/azure-devops-evidence.model';
+import { AgentModeService } from '../../agent-mode/agent-mode.service';
+import { buildRiskMatrixPayloads, riskMatrixMissing, riskSentence } from '../../agent-mode/agent-plan';
+import { AgentRisk } from '../../agent-mode/agent-mode.model';
 
 @Component({
   selector: 'app-risk-strategy-view',
   standalone: true,
   imports: [FormsModule],
   templateUrl: './risk-strategy-view.component.html',
-  styleUrls: ['./risk-strategy-view.component.css']
+  styleUrls: ['./risk-strategy-view.component.css', '../../shared/components/plan-export-modal/plan-export-modal.component.css']
 })
 export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, AfterViewInit {
   testPlanId: string = '';
@@ -43,8 +48,17 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     '100% - Ocurrido (Issue)'
   ];
 
+  // Enviar a Azure (pestaña Riesgos del plan, igual que hacía el modo agente)
+  showAzureModal = false;
+  inputPlanId = '';
+  isValidating = false;
+  isSending = false;
+  validatedPlan: ValidatedPlanInfo | null = null;
+  azureError = '';
+  sendResult: { created: number; skipped: number } | null = null;
+
   get uiLocked(): boolean {
-    return this.loadingAI || this.isSaving;
+    return this.loadingAI || this.isSaving || this.isValidating || this.isSending;
   }
 
   constructor(
@@ -54,6 +68,8 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     private mapper: TestPlanMapperService,
     private aiService: AiUnifiedService,
     private toastService: ToastService,
+    private azureEvidence: AzureDevOpsEvidenceService,
+    private agentSettings: AgentModeService,
     private host: ElementRef<HTMLElement>
   ) { }
 
@@ -184,6 +200,120 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
         finalize(() => { this.loadingAI = false; })
       )
       .subscribe();
+  }
+
+  // ── Enviar a Azure ──────────────────────────────────────────────────────────
+
+  /** Faltantes del riesgo antes de enviarlo (vacío = listo). */
+  get riskMissing(): string[] {
+    const r = this.riskData;
+    const missing: string[] = [];
+    if (!r.probabilidadDe.trim() || !r.puedeOcurrir.trim() || !r.loQuePodriaOcasionar.trim()) missing.push('descripción del riesgo');
+    if (!r.impacto || !r.probabilidad) missing.push('impacto y probabilidad');
+    if (r.positiveScenarios.filter((x) => x.trim()).length < 2) missing.push('2 escenarios positivos');
+    if (!r.alternateScenarios.some((x) => x.trim())) missing.push('1 escenario alterno');
+    return missing;
+  }
+
+  get riskPreview(): string {
+    return riskSentence(this.toAgentRisk());
+  }
+
+  joinScenarios(list: string[]): string {
+    return list.map((x) => x.trim()).filter(Boolean).join(' // ') || '—';
+  }
+
+  openAzureModal(): void {
+    if (this.uiLocked) return;
+    this.azureError = '';
+    this.sendResult = null;
+    this.showAzureModal = true;
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLInputElement>('#risk-azure-plan-id')?.focus());
+  }
+
+  closeAzureModal(): void {
+    if (this.isValidating || this.isSending) return;
+    this.showAzureModal = false;
+  }
+
+  resetAzurePlan(): void {
+    this.validatedPlan = null;
+    this.azureError = '';
+    this.sendResult = null;
+  }
+
+  get azurePrimaryLabel(): string {
+    if (this.sendResult) return 'Cerrar';
+    if (this.isValidating) return 'Validando...';
+    if (this.isSending) return 'Enviando...';
+    return this.validatedPlan ? 'Enviar a Azure' : 'Validar plan';
+  }
+
+  get azurePrimaryDisabled(): boolean {
+    if (this.isValidating || this.isSending) return true;
+    if (this.sendResult) return false;
+    if (this.validatedPlan) return this.riskMissing.length > 0;
+    return !this.inputPlanId.trim();
+  }
+
+  async azurePrimaryAction(): Promise<void> {
+    if (this.sendResult) { this.closeAzureModal(); return; }
+    if (!this.validatedPlan) { await this.validateAzurePlan(); return; }
+    await this.sendRiskToAzure();
+  }
+
+  private async validateAzurePlan(): Promise<void> {
+    const planId = this.inputPlanId.trim();
+    if (!planId) return;
+    this.isValidating = true;
+    this.azureError = '';
+    try {
+      const settings = await this.agentSettings.loadSettings();
+      if (settings.protectedPlanIds.includes(planId)) throw new Error(`El plan ${planId} está protegido: no se modifica.`);
+      this.validatedPlan = await this.azureEvidence.validateTestPlan(planId);
+    } catch (error: any) {
+      this.azureError = error?.message || 'No se pudo validar el plan en Azure DevOps.';
+    } finally {
+      this.isValidating = false;
+    }
+  }
+
+  private async sendRiskToAzure(): Promise<void> {
+    if (!this.validatedPlan || this.riskMissing.length) return;
+    this.isSending = true;
+    this.azureError = '';
+    try {
+      const settings = await this.agentSettings.loadSettings();
+      const missing = riskMatrixMissing(settings.riskMatrix);
+      if (missing.length) throw new Error(`Falta configurar la Matriz de Riesgos (${missing.join(', ')}) en Parámetros.`);
+      const planId = this.validatedPlan.planId;
+      const payloads = buildRiskMatrixPayloads([this.toAgentRisk()], planId, settings.riskMatrix);
+      const result = await this.azureEvidence.createRiskMatrixEntries(planId, payloads);
+      this.sendResult = { created: result.created.length, skipped: result.skipped.length };
+      this.toastService.success(result.created.length
+        ? `Riesgo creado en el plan ${planId}`
+        : `El riesgo ya existía en el plan ${planId}: no se duplicó`);
+    } catch (error: any) {
+      this.azureError = error?.error?.message || error?.message || 'No se pudo crear el riesgo en Azure DevOps.';
+      this.toastService.error(this.azureError);
+    } finally {
+      this.isSending = false;
+    }
+  }
+
+  /** Convierte el formulario al formato del agente; los escenarios llevan el id de su HU ("8104789 - título"). */
+  private toAgentRisk(): AgentRisk {
+    const r = this.riskData;
+    const clean = (list: string[]) => list.map((x) => x.trim()).filter(Boolean);
+    return {
+      probabilidadDe: r.probabilidadDe.trim(),
+      puedeOcurrir: r.puedeOcurrir.trim(),
+      loQuePodriaOcasionar: r.loQuePodriaOcasionar.trim(),
+      impactLevel: parseInt(r.impacto, 10) || 0,
+      probabilityLevel: parseInt(r.probabilidad, 10) || 0,
+      positiveScenarios: clean(r.positiveScenarios),
+      alternateScenarios: clean(r.alternateScenarios),
+    };
   }
 
   // ── Escenarios ──────────────────────────────────────────────────────────────
