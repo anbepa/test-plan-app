@@ -128,16 +128,16 @@ export class AgentRunner {
   }
 
   /** El usuario terminó de revisar los escenarios: marca la aprobación y deja seguir. */
-  async approve(run: AgentRun): Promise<AgentRun> {
+  async approve(run: AgentRun, note?: string): Promise<AgentRun> {
     const step = this.stepOf(run, 'approval');
     const approved = (run.context.scenarios || []).filter((s) => s.decision !== 'rejected');
     if (!approved.length) throw new AgentFatalError('Debes aprobar al menos un escenario.');
     run.context.scenarios = (run.context.scenarios || []).map((s) =>
       s.decision === 'pending' ? { ...s, decision: 'approved' } : s);
     step.status = 'done';
-    step.summary = `${approved.length} escenario(s) aprobados por el usuario`;
+    step.summary = note ? `${approved.length} escenario(s) aprobados (${note})` : `${approved.length} escenario(s) aprobados por el usuario`;
     step.finishedAt = new Date().toISOString();
-    step.log = [...step.log, 'Aprobado manualmente.'];
+    step.log = [...step.log, note || 'Aprobado manualmente.'];
     await this.gateway.saveStep(run, step);
     run.status = 'running';
     await this.persistRun(run);

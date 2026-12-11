@@ -4,6 +4,7 @@ import { DatePipe } from '@angular/common';
 import { AgentStepDialogComponent } from './agent-step-dialog.component';
 import { AgentApprovalTableComponent } from './agent-approval-table.component';
 import { AgentFlowBoardComponent } from './agent-flow-board.component';
+import { AgentBatchComponent } from './agent-batch.component';
 import { AgentModeService } from './agent-mode.service';
 import { AgentRunner } from './agent-runner';
 import { errorMessage } from './agent-runner';
@@ -41,7 +42,7 @@ const RUN_STATUS_LABEL: Record<AgentRunStatus, string> = {
 @Component({
   selector: 'app-agent-mode',
   standalone: true,
-  imports: [FormsModule, DatePipe, AgentFlowBoardComponent, AgentStepDialogComponent, AgentApprovalTableComponent],
+  imports: [FormsModule, DatePipe, AgentFlowBoardComponent, AgentStepDialogComponent, AgentApprovalTableComponent, AgentBatchComponent],
   templateUrl: './agent-mode.component.html',
   styleUrls: ['./agent-mode.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,

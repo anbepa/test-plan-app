@@ -107,6 +107,8 @@
     </section>
   }
 
+  <app-agent-batch [settings]="settings()" />
+
   <section class="card" aria-labelledby="agent-start-title">
     <h2 id="agent-start-title">Nueva corrida</h2>
     <form class="start-form" (ngSubmit)="start()">
