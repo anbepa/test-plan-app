@@ -107,6 +107,7 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
                     <li><strong>{{ r.round === 0 ? 'Evaluación inicial' : 'Vuelta ' + r.round }}:</strong> {{ r.score }}/100
                       @if (r.added) { · +{{ r.added }} escenario(s) }
                       @if (r.removed) { · −{{ r.removed }} duplicado(s) }
+                      @if (r.fixed) { · {{ r.fixed }} escenario(s) reescrito(s) }
                       @if (r.uncovered.length) { · sin cubrir: {{ r.uncovered.join(', ') }} } @else { · cobertura completa }
                     </li>
                   }</ol>

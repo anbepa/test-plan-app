@@ -49,6 +49,10 @@ import {
   buildJudgePrompt,
   buildRepairFeedback,
   safeDuplicateIds,
+  weakScenarioTargets,
+  buildRewritePrompt,
+  applyRewrites,
+  REWRITE_SYSTEM_PROMPT,
   buildPlanDescriptionHtml,
   parseJudgeResponse,
   riskSentence,
@@ -491,7 +495,7 @@ export class AgentModeService implements AgentGateway {
       const raw = await firstValueFrom(this.copilot.completeText([
         { role: 'system', content: JUDGE_SYSTEM_PROMPT },
         { role: 'user', content: buildJudgePrompt(hu, criteria, visible) },
-      ], { temperature: 0, max_tokens: 1500, json: true, label: 'judge' }));
+      ], { temperature: 0, max_tokens: 2000, json: true, label: 'judge' }));
       const verdict = parseJudgeResponse(raw);
       const stillMissing = uncoveredCriteria(criteria, visible, codeContext);
       return { ...verdict, uncovered: Array.from(new Set([...verdict.uncovered, ...stillMissing])), visible };
@@ -509,22 +513,41 @@ export class AgentModeService implements AgentGateway {
       const spent = AiUsageMeter.totalsOf(this.usageMeter.peek());
       if (spent.promptTokens + spent.completionTokens > JUDGE_TOKEN_BUDGET) { stopReason = `Se alcanzó el tope de ${JUDGE_TOKEN_BUDGET} tokens del bucle del juez.`; break; }
 
-      // Solo la parte débil: criterios sin cubrir (se generan) y duplicados seguros (se descartan).
+      // Solo la parte débil: criterios sin cubrir (se generan), duplicados seguros (se descartan)
+      // y escenarios débiles señalados por el juez (se reescriben en su lugar, solo bajo el umbral).
       const dropIds = safeDuplicateIds(verdict.duplicates, verdict.visible);
       const gap = verdict.uncovered;
-      if (!gap.length && !dropIds.length) { stopReason = 'El juez no señaló criterios sin cubrir ni duplicados que corregir.'; break; }
+      const weak = verdict.score < threshold ? weakScenarioTargets(verdict.weak, verdict.visible, dropIds) : [];
+      if (!gap.length && !dropIds.length && !weak.length) {
+        stopReason = verdict.score < threshold
+          ? `Puntaje bajo el umbral (${verdict.score} < ${threshold}), pero el juez no señaló escenarios concretos que corregir.`
+          : 'El juez no señaló criterios sin cubrir ni duplicados que corregir.';
+        break;
+      }
 
-      log(`Vuelta ${round}: se corrige solo lo débil (${gap.length ? `generar ${gap.join(', ')}` : ''}${gap.length && dropIds.length ? '; ' : ''}${dropIds.length ? `descartar ${dropIds.length} duplicado(s)` : ''}).`);
+      const parts = [
+        gap.length ? `generar ${gap.join(', ')}` : '',
+        weak.length ? `reescribir ${weak.length} escenario(s) débil(es): ${weak.map((w) => w.n).join(', ')}` : '',
+        dropIds.length ? `descartar ${dropIds.length} duplicado(s)` : '',
+      ].filter(Boolean);
+      log(`Vuelta ${round}: se corrige solo lo débil (${parts.join('; ')}).`);
+      weak.forEach((w) => log(`  · Escenario ${w.n}: ${w.reason}`));
       let candidate = scenarios.map((s) => dropIds.includes(s.id) ? { ...s, decision: 'rejected' as const } : s);
+      let fixed = 0;
+      if (weak.length) {
+        const rewritten = await this.rewriteWeakScenarios(hu, criteria, weak, verdict.visible, candidate);
+        candidate = rewritten.scenarios;
+        fixed = rewritten.fixed;
+      }
       let added: AgentScenario[] = [];
       if (gap.length) {
         added = await this.generateGapScenarios(hu, criteria, codeContext, gap, verdict.issues, candidate, log);
         candidate = [...candidate, ...added];
       }
-      if (!added.length && !dropIds.length) { stopReason = 'Copilot no aportó escenarios nuevos para lo que faltaba.'; roundTokens(); break; }
+      if (!added.length && !dropIds.length && !fixed) { stopReason = 'Copilot no aportó correcciones para lo señalado.'; roundTokens(); break; }
 
       const next = await evaluate(candidate);
-      rounds.push({ round, score: next.score, uncovered: next.uncovered, added: added.length, removed: dropIds.length, tokens: roundTokens() });
+      rounds.push({ round, score: next.score, uncovered: next.uncovered, added: added.length, removed: dropIds.length, fixed, tokens: roundTokens() });
       log(`Vuelta ${round}: ${next.score}/100${next.uncovered.length ? ` · sin cubrir: ${next.uncovered.join(', ')}` : ' · cobertura completa'}`);
       const improved = next.score > verdict.score || next.uncovered.length < verdict.uncovered.length;
       if (!improved) {
@@ -542,6 +565,19 @@ export class AgentModeService implements AgentGateway {
       context: { scenarios, judge: { score: verdict.score, uncovered: verdict.uncovered, issues: verdict.issues, repaired, rounds, stopReason } },
       summary: `${verdict.score}/100 · ${vueltas} vuelta(s) de corrección${verdict.uncovered.length ? ` · sin cubrir: ${verdict.uncovered.join(', ')}` : ' · cobertura completa'}`,
     };
+  }
+
+  /** Reescribe en su lugar SOLO los escenarios que el juez marcó como débiles (mismo id, criterio y tipo). */
+  private async rewriteWeakScenarios(
+    hu: AgentHu, criteria: string, targets: { id: string; n: number; reason: string }[],
+    visible: readonly AgentScenario[], all: AgentScenario[],
+  ): Promise<{ scenarios: AgentScenario[]; fixed: number }> {
+    this.modelRouter.use('repair');
+    const raw = await firstValueFrom(this.copilot.completeText([
+      { role: 'system', content: REWRITE_SYSTEM_PROMPT },
+      { role: 'user', content: buildRewritePrompt(hu, criteria, targets, visible) },
+    ], { temperature: 0.2, max_tokens: 3000, json: true, label: 'rewrite' }));
+    return applyRewrites(raw, targets, all);
   }
 
   /** Genera SOLO escenarios para criterios sin cubrir, con las fallas del juez como guía. */

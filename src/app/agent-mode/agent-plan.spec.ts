@@ -11,6 +11,9 @@ import {
   toAgentRisk,
   toAgentScenario,
   verifyPublishedPlan,
+  weakScenarioTargets,
+  applyRewrites,
+  buildRewritePrompt,
 } from './agent-plan';
 import { AgentRunContext } from './agent-mode.model';
 
@@ -49,7 +52,7 @@ describe('agent-plan', () => {
 
   it('parseJudgeResponse acepta texto alrededor del JSON y acota el puntaje', () => {
     expect(parseJudgeResponse('ok {"score": 140, "uncovered": ["CA-02"], "issues": []} fin'))
-      .toEqual({ score: 100, uncovered: ['CA-02'], issues: [], duplicates: [] });
+      .toEqual({ score: 100, uncovered: ['CA-02'], issues: [], duplicates: [], weak: [] });
     expect(() => parseJudgeResponse('sin json')).toThrowError(/JSON/);
   });
 
@@ -111,5 +114,47 @@ describe('agent-plan', () => {
   it('riskMatrixMissing pide código y responsable', () => {
     expect(riskMatrixMissing({ enabled: true, appCode: '', repositoryName: '', repositoryTable: '', responsible: ' ' }))
       .toEqual(['código de aplicación', 'responsable']);
+  });
+
+  it('parseJudgeResponse lee los escenarios débiles sin repetir ni aceptar números inválidos', () => {
+    const v = parseJudgeResponse('{"score": 78, "weak": [{"n": 2, "reason": "contradictorio"}, {"n": 2, "reason": "otra"}, {"n": 0}, {"numero": 3, "motivo": "ambiguo"}]}');
+    expect(v.weak).toEqual([{ n: 2, reason: 'contradictorio' }, { n: 3, reason: 'ambiguo' }]);
+  });
+
+  it('weakScenarioTargets ignora números fuera de la lista y los duplicados que se descartan', () => {
+    const list = [0, 1, 2].map((i) => toAgentScenario({ title: `E${i + 1}`, steps: ['a'], coveredCriteria: ['CA-01'] }, i));
+    const targets = weakScenarioTargets([{ n: 1, reason: 'r1' }, { n: 2, reason: '' }, { n: 9, reason: 'x' }], list, ['esc-1']);
+    expect(targets).toEqual([{ id: 'esc-2', n: 2, reason: 'Reescribir para que sea verificable.' }]);
+  });
+
+  it('applyRewrites reemplaza en su lugar solo lo señalado y conserva id, decisión y criterio', () => {
+    const list = [
+      toAgentScenario({ title: 'Positivo', steps: ['a'], expectedResults: 'ok', coveredCriteria: ['CA-01'] }, 0),
+      { ...toAgentScenario({ title: 'Negativo débil', steps: ['b'], expectedResults: 'A o B', coveredCriteria: ['CA-01'] }, 1), decision: 'approved' as const },
+    ];
+    const raw = 'x {"scenarios": [{"n": 2, "title": "Negativo claro", "steps": ["Cargar", "Ver"], "expectedResults": "Paso 1 → rechaza\\nPaso 2 → mensaje exacto"}, {"n": 7, "title": "intruso", "steps": ["z"], "expectedResults": "z"}]}';
+    const { scenarios, fixed } = applyRewrites(raw, [{ id: 'esc-2', n: 2 }], list);
+    expect(fixed).toBe(1);
+    expect(scenarios.length).toBe(2);
+    expect(scenarios[0]).toBe(list[0]);
+    expect(scenarios[1].id).toBe('esc-2');
+    expect(scenarios[1].decision).toBe('approved');
+    expect(scenarios[1].title).toBe('Negativo claro');
+    expect(scenarios[1].coveredCriteria).toEqual(['CA-01']);
+    expect(scenarios[1].steps.length).toBe(2);
+  });
+
+  it('applyRewrites no cambia nada si la respuesta no sirve', () => {
+    const list = [toAgentScenario({ title: 'E1', steps: ['a'], expectedResults: 'ok' }, 0)];
+    expect(applyRewrites('sin json', [{ id: 'esc-1', n: 1 }], list)).toEqual({ scenarios: list, fixed: 0 });
+    expect(applyRewrites('{"scenarios": [{"n": 1, "title": "vacío"}]}', [{ id: 'esc-1', n: 1 }], list).fixed).toBe(0);
+  });
+
+  it('buildRewritePrompt pide conservar criterio y tipo sin agregar escenarios', () => {
+    const list = [toAgentScenario({ title: 'E1', steps: ['a'], expectedResults: 'ok', coveredCriteria: ['CA-03'] }, 0)];
+    const prompt = buildRewritePrompt(context.hu!, 'CA-03 algo', [{ n: 1, reason: 'contradictorio' }], list);
+    expect(prompt).toContain('Problema señalado por el revisor: contradictorio');
+    expect(prompt).toContain('no agregues ni quites escenarios');
+    expect(prompt).toContain('mismo tipo');
   });
 });

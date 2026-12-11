@@ -90,11 +90,14 @@ Reglas:
 - uncovered: IDs de criterios sin cobertura real (por ejemplo "CA-03").
 - issues: fallas concretas y accionables (qué criterio o escenario falla y por qué), no impresiones generales.
 - duplicates: pares de escenarios que validan lo mismo; "drop" es el número del que sobra y "keep" el que se conserva (números de la lista de arriba). Vacío si no hay.
+- weak: escenarios que hay que reescribir (número de la lista de arriba y motivo): resultado esperado contradictorio con el escenario, ambiguo o no determinista (por ejemplo "A o B"), que no verifica lo que exige su criterio, o que cubre solo parte de las opciones que el criterio enumera. No incluyas aquí duplicados ni criterios sin cubrir. Vacío si no hay.
 
-Devuelve exclusivamente: {"score": 0, "uncovered": ["CA-01"], "issues": ["texto breve"], "duplicates": [{"drop": 3, "keep": 1}]}`;
+Devuelve exclusivamente: {"score": 0, "uncovered": ["CA-01"], "issues": ["texto breve"], "duplicates": [{"drop": 3, "keep": 1}], "weak": [{"n": 2, "reason": "texto breve"}]}`;
 }
 
-export function parseJudgeResponse(raw: string): Omit<AgentJudgeResult, 'repaired'> & { duplicates: { drop: number; keep: number }[] } {
+export interface JudgeWeakScenario { n: number; reason: string; }
+
+export function parseJudgeResponse(raw: string): Omit<AgentJudgeResult, 'repaired'> & { duplicates: { drop: number; keep: number }[]; weak: JudgeWeakScenario[] } {
   const text = String(raw || '').trim();
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
@@ -107,7 +110,107 @@ export function parseJudgeResponse(raw: string): Omit<AgentJudgeResult, 'repaire
   const duplicates = (Array.isArray(parsed?.duplicates) ? parsed.duplicates : [])
     .map((d: any) => ({ drop: Number(d?.drop), keep: Number(d?.keep) }))
     .filter((d: { drop: number; keep: number }) => Number.isInteger(d.drop) && Number.isInteger(d.keep) && d.drop !== d.keep && d.drop > 0 && d.keep > 0);
-  return { score, uncovered, issues, duplicates };
+  const seen = new Set<number>();
+  const weak = (Array.isArray(parsed?.weak) ? parsed.weak : [])
+    .map((w: any) => ({ n: Number(w?.n ?? w?.numero ?? w?.id), reason: String(w?.reason ?? w?.motivo ?? '').trim() }))
+    .filter((w: JudgeWeakScenario) => Number.isInteger(w.n) && w.n > 0 && !seen.has(w.n) && !!seen.add(w.n));
+  return { score, uncovered, issues, duplicates, weak };
+}
+
+/**
+ * Escenarios débiles que se pueden reescribir: existen en la lista que vio el juez y no se van a
+ * descartar como duplicados. Devuelve el id del escenario y el motivo del juez.
+ */
+export function weakScenarioTargets(
+  weak: readonly JudgeWeakScenario[],
+  scenarios: readonly AgentScenario[],
+  dropIds: readonly string[] = [],
+): { id: string; n: number; reason: string }[] {
+  return weak
+    .map((w) => ({ w, s: scenarios[w.n - 1] }))
+    .filter(({ s }) => !!s && !dropIds.includes(s.id))
+    .map(({ w, s }) => ({ id: s!.id, n: w.n, reason: w.reason || 'Reescribir para que sea verificable.' }));
+}
+
+export const REWRITE_SYSTEM_PROMPT = `Eres un QA Lead que corrige escenarios de prueba. Respondes solo JSON válido en español.`;
+
+/** Pide reescribir SOLO los escenarios débiles, en su lugar, sin agregar ni quitar escenarios. */
+export function buildRewritePrompt(
+  hu: AgentHu, criteria: string, targets: readonly { n: number; reason: string }[], scenarios: readonly AgentScenario[],
+): string {
+  const others = scenarios.map((s, i) => `${i + 1}. ${s.title} [cubre: ${s.coveredCriteria.join(', ') || 'sin declarar'}]`).join('\n');
+  const toFix = targets.map((t) => {
+    const s = scenarios[t.n - 1];
+    return `Escenario ${t.n} [cubre: ${s.coveredCriteria.join(', ') || 'sin declarar'}]
+Título: ${s.title}
+Precondiciones: ${s.preconditions}
+Pasos:
+${s.steps.map((st) => `  ${st.numero_paso}. ${st.accion}`).join('\n')}
+Resultado esperado:
+${s.expectedResults}
+Problema señalado por el revisor: ${t.reason}`;
+  }).join('\n\n');
+  return `Corrige solo los escenarios señalados de esta matriz de pruebas.
+
+HU ${hu.id}: ${hu.title}
+${hu.description.slice(0, 3000)}
+
+CRITERIOS DE ACEPTACIÓN:
+${criteria.slice(0, 5000)}
+
+MATRIZ ACTUAL (referencia, no la repitas):
+${others}
+
+ESCENARIOS A CORREGIR:
+${toFix}
+
+Reglas:
+- Reescribe cada escenario señalado para resolver el problema indicado; no agregues ni quites escenarios.
+- Conserva el mismo criterio que cubre y el mismo tipo (si era positivo sigue positivo; si era negativo sigue negativo).
+- El resultado esperado debe ser concreto, determinista y coherente con el escenario (por ejemplo, un archivo rechazado muestra el mensaje exacto del criterio y no genera el cambio).
+- Si el criterio enumera opciones (pantallas, tipos, productos), el escenario las recorre todas.
+- Usa datos de prueba explícitos (registros A, B, C…) y un resultado por paso: "Paso N → …".
+- No repitas lo que ya valida otro escenario de la matriz.
+
+Devuelve exclusivamente: {"scenarios": [{"n": 2, "title": "…", "preconditions": "…", "steps": ["…"], "expectedResults": "Paso 1 → …\nPaso 2 → …", "coveredCriteria": ["CA-01"]}]}`;
+}
+
+/**
+ * Aplica la reescritura: reemplaza en su lugar solo los escenarios señalados (mismo id y decisión).
+ * Si la IA no devuelve criterio, se conserva el original. Devuelve la lista nueva y cuántos cambió.
+ */
+export function applyRewrites(
+  raw: string, targets: readonly { id: string; n: number }[], scenarios: readonly AgentScenario[],
+): { scenarios: AgentScenario[]; fixed: number } {
+  const text = String(raw || '').trim();
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) return { scenarios: [...scenarios], fixed: 0 };
+  let parsed: any;
+  try { parsed = JSON.parse(text.slice(start, end + 1)); } catch { return { scenarios: [...scenarios], fixed: 0 }; }
+  const list: any[] = Array.isArray(parsed?.scenarios) ? parsed.scenarios : [];
+  const byId = new Map<string, any>();
+  targets.forEach((t) => {
+    const hit = list.find((x) => Number(x?.n) === t.n);
+    if (hit) byId.set(t.id, hit);
+  });
+  let fixed = 0;
+  const next = scenarios.map((s, i) => {
+    const hit = byId.get(s.id);
+    if (!hit) return s;
+    const fresh = toAgentScenario(hit, i);
+    if (!fresh.steps.length || !fresh.expectedResults) return s;
+    fixed++;
+    return {
+      ...s,
+      title: fresh.title || s.title,
+      preconditions: fresh.preconditions || s.preconditions,
+      steps: fresh.steps,
+      expectedResults: fresh.expectedResults,
+      coveredCriteria: fresh.coveredCriteria.length ? fresh.coveredCriteria : s.coveredCriteria,
+    };
+  });
+  return { scenarios: next, fixed };
 }
 
 /**

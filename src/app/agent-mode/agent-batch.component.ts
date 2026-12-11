@@ -11,7 +11,7 @@ export const BATCH_PLAN_ID = '7695070';
 const MAX_BATCH = 15;
 const STORAGE_KEY = 'agent-batch-v1';
 
-type ItemStatus = 'pending' | 'running' | 'completed' | 'failed';
+type ItemStatus = 'pending' | 'running' | 'completed' | 'failed' | 'review';
 interface BatchItem { huId: string; runId: string | null; status: ItemStatus; error: string | null; }
 interface BatchState { planId: string; startedAt: string; finishedAt: string | null; items: BatchItem[]; }
 
@@ -19,7 +19,10 @@ export function parseHuIds(text: string): string[] {
   return Array.from(new Set(String(text || '').split(/[\s,;]+/).map((s) => s.trim()).filter((s) => /^\d{3,12}$/.test(s))));
 }
 
-const ICON: Record<ItemStatus, string> = { pending: '○', running: '⏳', completed: '✅', failed: '❌' };
+const ICON: Record<ItemStatus, string> = { pending: '○', running: '⏳', completed: '✅', failed: '❌', review: '⚠️' };
+
+/** Estados finales del lote: no se vuelven a correr al reanudar. */
+const DONE: readonly ItemStatus[] = ['completed', 'failed', 'review'];
 
 /**
  * Evaluación por lote: corre el agente completo, desatendido y en secuencia, sobre varias HU
@@ -49,7 +52,7 @@ const ICON: Record<ItemStatus, string> = { pending: '○', running: '⏳', compl
   template: `
     <section class="card batch" aria-labelledby="batch-title">
       <h2 id="batch-title">Evaluación por lote</h2>
-      <p class="muted small">Pega varias HU (una por línea o separadas por coma). El agente corre completo, sin pedir nada, sobre cada una en el plan {{ planId }} (el 8113195 es solo lectura y no se toca). Si apruebas con el juez bajo el umbral, igual continúa y lo deja anotado.</p>
+      <p class="muted small">Pega varias HU (una por línea o separadas por coma). El agente corre completo, sin pedir nada, sobre cada una en el plan {{ planId }} (el 8113195 es solo lectura y no se toca). Si el juez queda bajo el puntaje mínimo, esa HU no se publica: queda en «Requiere revisión» y el lote sigue con la siguiente.</p>
 
       @if (!state()) {
         <textarea [(ngModel)]="idsText" aria-label="IDs de HU" inputmode="numeric" placeholder="8106873&#10;8106874&#10;8106875"></textarea>
@@ -107,7 +110,7 @@ export class AgentBatchComponent implements OnInit {
   readonly stepNow = signal('');
   readonly report = signal('');
   readonly currentHu = computed(() => this.state()?.items.find((i) => i.status === 'running')?.huId || '');
-  readonly doneCount = computed(() => this.state()?.items.filter((i) => i.status === 'completed' || i.status === 'failed').length || 0);
+  readonly doneCount = computed(() => this.state()?.items.filter((i) => DONE.includes(i.status)).length || 0);
   readonly percent = computed(() => {
     const total = this.state()?.items.length || 1;
     return Math.round((this.doneCount() / total) * 100);
@@ -159,7 +162,7 @@ export class AgentBatchComponent implements OnInit {
     await this.acquireWakeLock();
     try {
       for (const item of state.items) {
-        if (item.status === 'completed' || item.status === 'failed') continue;
+        if (DONE.includes(item.status)) continue;
         if (this.cancelled) break;
         await this.runItem(item);
         this.save();
@@ -219,7 +222,7 @@ export class AgentBatchComponent implements OnInit {
 
   // ---------------------------------------------------------------------------
 
-  /** Una HU: crea o retoma su corrida y la empuja hasta terminar (aprobando sola si hace falta). */
+  /** Una HU: crea o retoma su corrida y la empuja hasta terminar o hasta que requiera revisión. */
   private async runItem(item: BatchItem): Promise<void> {
     item.status = 'running';
     item.error = null;
@@ -237,13 +240,17 @@ export class AgentBatchComponent implements OnInit {
         onChange: (r) => this.stepNow.set(this.stepText(r)),
         isCancelled: () => this.cancelled,
       });
-      for (let guard = 0; guard < 3; guard++) {
-        await runner.run(run, this.settings());
-        if (run.status !== 'waiting_approval') break;
-        const score = run.context.judge?.score ?? '—';
-        await runner.approve(run, `aprobación automática del lote, juez ${score}/100`);
+      await runner.run(run, this.settings());
+      if (run.status === 'waiting_approval') {
+        // En desatendido el runner solo se detiene aquí si el juez quedó bajo el mínimo o falta un criterio:
+        // el lote no aprueba ni publica eso; lo deja para revisión manual y sigue con la siguiente HU.
+        const judge = run.context.judge;
+        const min = this.settings().autoApproveThreshold || 85;
+        const missing = judge?.uncovered?.length ? ` · sin cubrir: ${judge.uncovered.join(', ')}` : '';
+        item.status = 'review';
+        item.error = `Requiere revisión: juez ${judge?.score ?? '—'}/100 (mínimo ${min})${missing}. No se publicó.`;
       }
-      if (run.status === 'completed') item.status = 'completed';
+      else if (run.status === 'completed') item.status = 'completed';
       else if (run.status === 'failed') { item.status = 'failed'; item.error = scrubText(run.error || 'Error', 120); }
       else item.status = 'pending'; // pausada: se retoma
     } catch (error) {

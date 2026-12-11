@@ -28,6 +28,10 @@ export interface BatchHuReport {
   judgeRounds: number[];
   criteriaTotal: number;
   uncovered: string[];
+  /** Fallas que dejó anotadas el juez (última evaluación). */
+  judgeIssues?: string[];
+  /** Escenarios reescritos por el bucle del juez. */
+  rewritten?: number;
   scenarios: number;
   risks: number;
   risksCreated: number;
@@ -105,6 +109,8 @@ export function buildHuReport(huId: string, run: AgentRun | null, fallbackError:
     judgeRounds: (ctx.judge?.rounds || []).map((r) => r.score),
     criteriaTotal: new Set((ctx.criteria || '').match(/\bCA-?\d+\b/gi) || []).size,
     uncovered: ctx.judge?.uncovered || [],
+    judgeIssues: (ctx.judge?.issues || []).map((i) => scrubText(i, 220)),
+    rewritten: (ctx.judge?.rounds || []).reduce((t, r) => t + (r.fixed || 0), 0),
     scenarios: (ctx.scenarios || []).filter((s) => s.decision !== 'rejected').length,
     risks: ctx.risks?.length || 0,
     risksCreated: ctx.riskSync?.created || 0,
@@ -127,10 +133,11 @@ function k(n: number): string {
 }
 
 export function batchTotals(items: BatchHuReport[]) {
-  const t = { hus: items.length, completed: 0, failed: 0, durationMs: 0, calls: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, scenarios: 0, risks: 0 };
+  const t = { hus: items.length, completed: 0, failed: 0, review: 0, durationMs: 0, calls: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, scenarios: 0, risks: 0 };
   for (const i of items) {
     if (i.status === 'completed') t.completed++;
     if (i.status === 'failed') t.failed++;
+    if (i.status === 'waiting_approval') t.review++;
     t.durationMs += i.durationMs; t.calls += i.calls; t.promptTokens += i.promptTokens;
     t.completionTokens += i.completionTokens; t.cachedTokens += i.cachedTokens; t.scenarios += i.scenarios; t.risks += i.risks;
   }
@@ -142,12 +149,15 @@ export function batchReportMarkdown(report: BatchReport): string {
   const t = batchTotals(report.items);
   const lines: string[] = [
     `# Evaluación del agente · ${t.hus} HU · plan ${report.planId}`,
-    `${report.startedAt.slice(0, 16).replace('T', ' ')} UTC · ✅ ${t.completed} completadas · ❌ ${t.failed} con error · ${t.hus - t.completed - t.failed} sin terminar`,
+    `${report.startedAt.slice(0, 16).replace('T', ' ')} UTC · ✅ ${t.completed} completadas · ⚠️ ${t.review} requieren revisión · ❌ ${t.failed} con error · ${t.hus - t.completed - t.failed - t.review} sin terminar`,
     `**Totales:** ${formatDuration(t.durationMs)} · ${t.calls} llamadas · entrada ${k(t.promptTokens)} (caché ${k(t.cachedTokens)}) · salida ${k(t.completionTokens)} · ${t.scenarios} escenarios · ${t.risks} riesgos`,
   ];
   for (const hu of report.items) {
-    lines.push('', `## HU ${hu.huId}${hu.title ? ' · ' + hu.title : ''} — ${hu.status}`);
-    const judge = hu.judgeRounds.length ? `juez ${hu.judgeRounds.join('→')} (${Math.max(hu.judgeRounds.length - 1, 0)} vuelta(s))` : 'juez —';
+    const review = hu.status === 'waiting_approval';
+    lines.push('', `## HU ${hu.huId}${hu.title ? ' · ' + hu.title : ''} — ${review ? '⚠️ requiere revisión (no publicado)' : hu.status}`);
+    const judge = hu.judgeRounds.length
+      ? `juez ${hu.judgeRounds.join('→')} (${Math.max(hu.judgeRounds.length - 1, 0)} vuelta(s)${hu.rewritten ? `, ${hu.rewritten} escenario(s) reescrito(s)` : ''})`
+      : 'juez —';
     const cov = hu.criteriaTotal ? `${hu.criteriaTotal - hu.uncovered.length}/${hu.criteriaTotal} criterios cubiertos` : 'criterios —';
     lines.push(`${judge} · ${cov}${hu.uncovered.length ? ' · SIN CUBRIR: ' + hu.uncovered.join(', ') : ''}`);
     lines.push(`${hu.scenarios} escenarios · ${hu.risks} riesgos (${hu.risksCreated} creados en plugin) · ${formatDuration(hu.durationMs)} · ${hu.calls} llamadas · in ${k(hu.promptTokens)} / out ${k(hu.completionTokens)} / caché ${k(hu.cachedTokens)}`);
@@ -164,6 +174,7 @@ export function batchReportMarkdown(report: BatchReport): string {
     const errors = [...hu.steps.filter((s) => s.error).map((s) => `${s.label}: ${s.error}`)];
     if (hu.error && !errors.some((e) => e.endsWith(hu.error as string))) errors.push(hu.error);
     if (errors.length) lines.push('', ...errors.map((e) => `⚠️ ${e}`));
+    if (review && hu.judgeIssues?.length) lines.push('', 'Fallas que dejó el juez:', ...hu.judgeIssues.map((i) => `- ${i}`));
   }
   return lines.join('\n');
 }

@@ -83,6 +83,8 @@ export interface AgentJudgeRound {
   added: number;
   /** Escenarios descartados por duplicados antes de esta evaluación. */
   removed: number;
+  /** Escenarios débiles reescritos antes de esta evaluación. */
+  fixed?: number;
   /** Línea de tokens de las llamadas de esta vuelta. */
   tokens?: string;
 }
