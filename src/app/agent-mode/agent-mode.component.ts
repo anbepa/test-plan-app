@@ -11,7 +11,7 @@ import { errorMessage } from './agent-runner';
 import { approvedScenarios, buildPlanDescriptionHtml, impactLabel, probabilityLabel, riskSentence, risksClipboardText } from './agent-plan';
 import {
   AGENT_STEPS,
-  AgentMode,
+  AgentMode, AgentSource,
   AgentRun,
   AgentRunStatus,
   AgentScenario,
@@ -58,6 +58,8 @@ export class AgentModeComponent implements OnInit {
   huId = '';
   planId = '';
   mode: AgentMode = 'unattended';
+  source: AgentSource = 'code';
+  startKind: 'one' | 'batch' = 'one';
 
   readonly settings = signal<AgentSettings>({ ...EMPTY_AGENT_SETTINGS });
   readonly runs = signal<AgentRun[]>([]);
@@ -153,7 +155,7 @@ export class AgentModeComponent implements OnInit {
     }
     this.busy.set(true);
     try {
-      const run = await this.service.createRun({ huId: this.huId, azurePlanId: this.planId, mode: this.mode });
+      const run = await this.service.createRun({ huId: this.huId, azurePlanId: this.planId, mode: this.mode, source: this.source });
       this.run.set(run);
       this.selectedStep.set('hu');
       await this.reloadRuns();

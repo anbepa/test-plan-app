@@ -235,8 +235,8 @@ describe('agent-plan', () => {
       ({ id, title: 'T' + id, preconditions: 'Usuario con acceso.', steps: [], expectedResults: '', coveredCriteria: covered, decision: 'approved' });
     const out = applyDoubtsToScenarios(doubts, [mk('a', ['CA-01']), mk('b', ['CA-02'])]);
     expect(out[0].preconditions).toBe('Usuario con acceso.');
-    expect(out[1].preconditions).toContain('⚠ Duda sin resolver: ¿Cuál es el estado final');
-    expect(out[1].preconditions).toContain('confirmar con el funcional.');
+    expect(out[1].preconditions).toBe('Usuario con acceso. Pendiente de confirmar con el área funcional: cuál es el estado final.');
+    expect(out[1].preconditions).not.toContain('?');
     expect(out[1].preconditions).toContain('Usuario con acceso.');
     // idempotente
     const again = applyDoubtsToScenarios(doubts, out);

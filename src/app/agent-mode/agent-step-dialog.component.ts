@@ -74,15 +74,6 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
                 }
                 @if (ctx().codeContext) { <section class="sec"><h3>Contexto de código</h3><pre class="text">{{ ctx().codeContext }}</pre></section> }
               }
-              @case ('plan') {
-                @if (ctx().plan; as p) {
-                  <section class="sec"><h3>Plan de Azure</h3>
-                    <dl class="meta"><div><dt>ID</dt><dd>{{ p.planId }}</dd></div><div><dt>Título</dt><dd>{{ p.title }}</dd></div>
-                      <div><dt>Estado</dt><dd>{{ p.state }}</dd></div><div><dt>Área</dt><dd>{{ p.areaPath }}</dd></div></dl>
-                    @if (p.url) { <a class="btn btn-ghost" [href]="p.url" target="_blank" rel="noopener">Abrir plan en Azure ↗</a> }
-                  </section>
-                }
-              }
               @case ('sections') {
                 @if (ctx().sections; as sec) {
                   <section class="sec"><h3>Secciones generales</h3>
@@ -93,6 +84,13 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
                 }
               }
               @case ('publish') {
+                @if (ctx().plan; as p) {
+                  <section class="sec"><h3>Plan de Azure</h3>
+                    <dl class="meta"><div><dt>ID</dt><dd>{{ p.planId }}</dd></div><div><dt>Título</dt><dd>{{ p.title }}</dd></div>
+                      <div><dt>Estado</dt><dd>{{ p.state }}</dd></div><div><dt>Área</dt><dd>{{ p.areaPath }}</dd></div></dl>
+                    @if (p.url) { <a class="btn btn-ghost" [href]="p.url" target="_blank" rel="noopener">Abrir plan en Azure ↗</a> }
+                  </section>
+                }
                 @if (ctx().publish; as pub) {
                   <section class="sec"><h3>Publicado</h3>
                     <p><strong>{{ pub.title }}</strong>{{ pub.rev ? ' · rev ' + pub.rev : '' }}</p>

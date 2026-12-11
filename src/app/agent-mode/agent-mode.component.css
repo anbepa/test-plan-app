@@ -120,3 +120,18 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .models-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
 .models-table th, .models-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
 .models-choices { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+
+/* Parámetros en grupos plegables y selector Una HU / Varias HU */
+.settings-group { border: 1px solid #e2e8f0; border-radius: 10px; padding: 0 12px; margin: 0 0 10px; }
+.settings-group > summary { cursor: pointer; font-weight: 600; font-size: .92rem; padding: 10px 0; min-height: 24px; }
+.settings-group[open] > summary { border-bottom: 1px solid #f1f5f9; margin-bottom: 10px; }
+.settings-group > :last-child { margin-bottom: 12px; }
+.settings-group .risk-matrix { border: 0; padding: 0; }
+.stage-models { display: grid; gap: 10px; }
+.start-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.start-head h2 { margin: 0; }
+.segmented { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 999px; overflow: hidden; }
+.segmented button { border: 0; background: #fff; padding: 8px 14px; min-height: 40px; font-size: .9rem; cursor: pointer; color: #334155; }
+.segmented button.active { background: #2563eb; color: #fff; }
+.segmented button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -2px; }
+.card > .mode-group { margin-bottom: 12px; width: fit-content; max-width: 100%; flex-wrap: wrap; }

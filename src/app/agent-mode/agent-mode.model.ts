@@ -37,15 +37,14 @@ export interface AgentStepDefinition {
 export const AGENT_STEPS: readonly AgentStepDefinition[] = [
   { key: 'hu', label: 'Importar HU', description: 'Trae título, descripción y criterios de Azure DevOps' },
   { key: 'criteria', label: 'Interpretar criterios', description: 'Normaliza los criterios en una lista CA-xx verificable' },
-  { key: 'code', label: 'Contexto de código', description: 'El agente de código lee los cambios vinculados a la HU', optional: true },
+  { key: 'code', label: 'Contexto de código', description: 'Solo si elegiste "Criterios y código": el agente de código lee los cambios de la HU', optional: true },
   { key: 'scenarios', label: 'Generar escenarios', description: 'Copilot crea los escenarios con pasos y resultado esperado' },
   { key: 'judge', label: 'Juez de cobertura', description: 'Revisa criterio por criterio y completa lo que falte' },
   { key: 'approval', label: 'Aprobación', description: 'Aprobar, rechazar o editar escenarios' },
-  { key: 'plan', label: 'Asociar plan', description: 'Valida el plan de Azure y que no esté protegido' },
-  { key: 'sections', label: 'Secciones generales', description: 'Fuera de alcance, estrategia, limitaciones y supuestos' },
-  { key: 'publish', label: 'Publicar en Azure', description: 'Actualiza el plan (descripción y parámetros)' },
+  { key: 'sections', label: 'Generar secciones generales del plan', description: 'Fuera de alcance, estrategia, limitaciones y supuestos' },
+  { key: 'publish', label: 'Asociar plan y publicar en Azure', description: 'Valida el plan (que no esté protegido) y actualiza su descripción y parámetros' },
   // Un solo paso de riesgos: se generan y se crean en el plugin de Riesgos del plan (no van en la descripción).
-  { key: 'risks', label: 'Riesgos', description: 'Copilot genera los riesgos y los crea en el plugin de Riesgos del plan' },
+  { key: 'risks', label: 'Generación de riesgos', description: 'Copilot genera los riesgos y los crea en el plugin de Riesgos del plan' },
   { key: 'verify', label: 'Verificar', description: 'Relee el plan en Azure y confirma lo publicado' },
 ];
 
@@ -164,6 +163,8 @@ export interface AgentPublishResult {
 
 /** Estado compartido entre pasos; se guarda en agent_runs.context. */
 export interface AgentRunContext {
+  /** Fuente elegida al iniciar: 'criteria' omite el paso de código. */
+  source?: AgentSource;
   hu?: AgentHu;
   criteria?: string;
   /** Clave (criterios de Azure + versión del prompt) con la que se interpretaron los criterios. */
@@ -256,10 +257,15 @@ export const EMPTY_AGENT_SETTINGS: AgentSettings = {
   stageModels: { ...DEFAULT_STAGE_MODELS },
 };
 
+/** Fuente de los escenarios: solo los criterios de la HU, o criterios y el código vinculado. */
+export type AgentSource = 'criteria' | 'code';
+
 export interface AgentStartInput {
   huId: string;
   azurePlanId: string;
   mode: AgentMode;
+  /** Por omisión, criterios y código (el paso de código se omite solo si la HU no tiene PRs). */
+  source?: AgentSource;
 }
 
 export function createInitialSteps(): AgentStepState[] {

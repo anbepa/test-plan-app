@@ -139,7 +139,7 @@ export class AgentModeService implements AgentGateway {
 
     const { data, error } = await this.db
       .from('agent_runs')
-      .insert({ hu_id: huId, azure_plan_id: planId, mode: input.mode, status: 'running', context: {} })
+      .insert({ hu_id: huId, azure_plan_id: planId, mode: input.mode, status: 'running', context: { source: input.source === 'criteria' ? 'criteria' : 'code' } })
       .select(RUN_COLUMNS)
       .single();
     if (error || !data) throw new Error(error?.message || 'No se pudo crear la corrida.');
@@ -430,6 +430,10 @@ export class AgentModeService implements AgentGateway {
 
   private async stepCode(run: AgentRun, log: AgentLogger): Promise<AgentStepResult> {
     const hu = this.requireHu(run);
+    if (run.context.source === 'criteria') {
+      log('Elegiste generar solo con los criterios de aceptación: no se lee el código.');
+      return { summary: 'Omitido: escenarios solo con criterios', skipped: true };
+    }
     this.modelRouter.use('code');
     const events = this.codeExplorer.explore({
       target: null,
@@ -704,10 +708,14 @@ export class AgentModeService implements AgentGateway {
     return { context: { sections }, summary: sections.planTitle };
   }
 
+  /** Asociar plan y publicar: valida el plan (y que no esté protegido) y luego lo actualiza. */
   private async stepPublish(run: AgentRun, settings: AgentSettings, log: AgentLogger): Promise<AgentStepResult> {
-    this.assertNotProtected(run.azurePlanId, settings);
     const sections = run.context.sections;
     if (!sections) throw new AgentFatalError('Faltan las secciones generales.');
+    const planStep = await this.stepPlan(run, settings, log);
+    const plan = planStep.context!.plan!;
+    run.context.plan = plan;
+    log(`Plan asociado: ${planStep.summary}`);
 
     // Respaldo de lo que había, para poder revertir a mano si hace falta.
     const backupRefs = ['System.Title', 'System.Description', ...Object.keys(settings.fieldValues)];
@@ -721,6 +729,7 @@ export class AgentModeService implements AgentGateway {
     const response = await this.azureEvidence.updateTestPlanFields(run.azurePlanId, sections.planTitle, html, fields);
     return {
       context: {
+        plan,
         publish: {
           previousTitle: String(current['System.Title'] || ''),
           previousDescription: String(current['System.Description'] || ''),

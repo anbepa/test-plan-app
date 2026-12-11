@@ -33,7 +33,7 @@ describe('AgentRunner', () => {
     const { gateway, calls } = makeGateway();
     const run = await new AgentRunner(gateway, noSleep).run(makeRun(), settings);
     expect(run.status).toBe('completed');
-    expect(calls).toEqual(['hu', 'criteria', 'code', 'scenarios', 'judge', 'plan', 'sections', 'publish', 'risks', 'verify']);
+    expect(calls).toEqual(['hu', 'criteria', 'code', 'scenarios', 'judge', 'sections', 'publish', 'risks', 'verify']);
     expect(run.steps.find((s) => s.key === 'approval')?.status).toBe('done');
     expect(run.context.scenarios?.[0].decision).toBe('approved');
   });
@@ -43,7 +43,7 @@ describe('AgentRunner', () => {
     const runner = new AgentRunner(gateway, noSleep);
     const run = await runner.run(makeRun('supervised'), settings);
     expect(run.status).toBe('waiting_approval');
-    expect(calls).not.toContain('plan');
+    expect(calls).not.toContain('sections');
 
     await runner.approve(run);
     const finished = await runner.run(run, settings);
@@ -84,12 +84,12 @@ describe('AgentRunner', () => {
   it('un error fatal detiene la corrida sin reintentar', async () => {
     let attempts = 0;
     const { gateway, calls } = makeGateway({
-      plan: async () => { attempts++; throw new AgentFatalError('plan protegido'); },
+      publish: async () => { attempts++; throw new AgentFatalError('plan protegido'); },
     });
     const run = await new AgentRunner(gateway, noSleep).run(makeRun(), settings);
     expect(run.status).toBe('failed');
     expect(attempts).toBe(1);
-    expect(calls).not.toContain('publish');
+    expect(calls).not.toContain('risks');
     expect(run.error).toContain('plan protegido');
   });
 
@@ -106,7 +106,7 @@ describe('AgentRunner', () => {
     const runner = new AgentRunner(gateway, noSleep);
     const run = await runner.run(makeRun(), settings);
     runner.resetFrom(run, 'risks');
-    expect(run.steps.find((s) => s.key === 'plan')?.status).toBe('done');
+    expect(run.steps.find((s) => s.key === 'publish')?.status).toBe('done');
     expect(run.steps.find((s) => s.key === 'risks')?.status).toBe('pending');
     expect(run.steps.find((s) => s.key === 'verify')?.status).toBe('pending');
   });

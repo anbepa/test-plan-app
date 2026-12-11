@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, HostListener, OnInit, computed, inj
 import { FormsModule } from '@angular/forms';
 import { AgentModeService } from './agent-mode.service';
 import { errorMessage } from './agent-runner';
-import { AGENT_STEPS, AgentRun, AgentSettings } from './agent-mode.model';
+import { AGENT_STEPS, AgentRun, AgentSettings, AgentSource } from './agent-mode.model';
 import { BatchHuReport, batchReportMarkdown, buildHuReport, scrubText } from './agent-batch-report';
 import { ToastService } from '../services/core/toast.service';
 
@@ -50,12 +50,11 @@ const DONE: readonly ItemStatus[] = ['completed', 'failed', 'review'];
     .warn { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 8px; padding: 8px 12px; margin: 0; }
   `],
   template: `
-    <section class="card batch" aria-labelledby="batch-title">
-      <h2 id="batch-title">Evaluación por lote</h2>
-      <p class="muted small">Pega varias HU (una por línea o separadas por coma). El agente corre completo, sin pedir nada, sobre cada una en el plan {{ planId }} (el 8113195 es solo lectura y no se toca). Si el juez queda bajo el puntaje mínimo o hay escenarios que no cubren ningún criterio, esa HU no se publica: queda en «Requiere revisión» y el lote sigue con la siguiente.</p>
+    <div class="batch">
+      <p class="muted small">Corre desatendido en el plan {{ planId }}. La HU que no alcance el puntaje queda en «Requiere revisión» y el lote sigue.</p>
 
       @if (!state()) {
-        <textarea [(ngModel)]="idsText" aria-label="IDs de HU" inputmode="numeric" placeholder="8106873&#10;8106874&#10;8106875"></textarea>
+        <textarea [(ngModel)]="idsText" aria-label="IDs de HU, una por línea o separadas por coma" inputmode="numeric" placeholder="8106873&#10;8106874&#10;8106875"></textarea>
         <p class="muted small">{{ parsed().length }} HU válidas (máx. {{ max }}).</p>
         <button type="button" class="btn btn-primary big" (click)="start()" [disabled]="!parsed().length || parsed().length > max || running()">Evaluar lote</button>
       } @else {
@@ -94,11 +93,12 @@ const DONE: readonly ItemStatus[] = ['completed', 'failed', 'review'];
           <pre class="report" tabindex="0">{{ report() }}</pre>
         }
       }
-    </section>
+    </div>
   `,
 })
 export class AgentBatchComponent implements OnInit {
   readonly settings = input.required<AgentSettings>();
+  readonly source = input<AgentSource>('code');
   private readonly service = inject(AgentModeService);
   private readonly toast = inject(ToastService);
 
@@ -232,7 +232,7 @@ export class AgentBatchComponent implements OnInit {
       if (item.runId) {
         run = await this.service.getRun(item.runId);
       } else {
-        run = await this.service.createRun({ huId: item.huId, azurePlanId: BATCH_PLAN_ID, mode: 'unattended' });
+        run = await this.service.createRun({ huId: item.huId, azurePlanId: BATCH_PLAN_ID, mode: 'unattended', source: this.source() });
         item.runId = run.id;
         this.save();
       }

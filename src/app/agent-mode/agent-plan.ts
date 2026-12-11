@@ -150,21 +150,26 @@ export function doubtsOfCriteria(groups: readonly NormalizedGroup[]): AgentCrite
     .map((c) => ({ id: c.id, question: c.note.trim() }));
 }
 
-const DOUBT_MARK = '⚠ Duda sin resolver:';
+const DOUBT_MARK = 'Pendiente de confirmar con el área funcional:';
+
+/** La duda en lenguaje funcional: sin signos de interrogación ni marcas, como afirmación pendiente. */
+export function doubtAsStatement(question: string): string {
+  const t = String(question || '').replace(/[¿?]/g, '').replace(/\s+/g, ' ').trim().replace(/[.;:]+$/, '');
+  return t ? t.charAt(0).toLowerCase() + t.slice(1) : '';
+}
 
 /**
- * Marca en las precondiciones de cada escenario la duda del criterio que cubre
- * («⚠ Duda sin resolver: …; confirmar con el funcional.»). Se hace en código: es determinista y no
- * añade reglas al prompt de generación. Idempotente.
+ * Agrega al final de las precondiciones de cada escenario la duda del criterio que cubre, en
+ * lenguaje funcional («Pendiente de confirmar con el área funcional: …»). Se hace en código: es
+ * determinista y no añade reglas al prompt de generación. Idempotente.
  */
 export function applyDoubtsToScenarios(doubts: readonly AgentCriterionDoubt[], scenarios: readonly AgentScenario[]): AgentScenario[] {
   if (!doubts.length) return [...scenarios];
   return scenarios.map((s) => {
-    const bare = (q: string) => q.replace(/[?]+\s*$/, '').trim();
-    const own = doubts.filter((d) => s.coveredCriteria.includes(d.id) && !s.preconditions.includes(bare(d.question)));
+    const own = doubts.filter((d) => s.coveredCriteria.includes(d.id) && doubtAsStatement(d.question) && !s.preconditions.includes(doubtAsStatement(d.question)));
     if (!own.length) return s;
-    const marks = own.map((d) => `${DOUBT_MARK} ${bare(d.question)}; confirmar con el funcional.`).join(' ');
-    return { ...s, preconditions: `${marks} ${s.preconditions}`.trim() };
+    const marks = own.map((d) => `${DOUBT_MARK} ${doubtAsStatement(d.question)}.`).join(' ');
+    return { ...s, preconditions: `${s.preconditions.trim()} ${marks}`.trim() };
   });
 }
 
