@@ -23,6 +23,7 @@ import {
   isNormalizedCriteria,
   parseNormalizedCriteria,
   uncoveredCriteria,
+  criteriaIds,
 } from '../services/ai/criteria-normalizer';
 import { buildPlanTitle } from '../shared/utils/plan-title';
 import { compactStaticSectionText } from '../shared/utils/static-section-text';
@@ -54,6 +55,10 @@ import {
   applyRewrites,
   REWRITE_SYSTEM_PROMPT,
   rewriteMaxTokens,
+  AGENT_GENERATION_RULES,
+  criterionCoverage,
+  overLimitScenarioIds,
+  coverageLine,
   buildPlanDescriptionHtml,
   parseJudgeResponse,
   riskSentence,
@@ -377,7 +382,7 @@ export class AgentModeService implements AgentGateway {
       { role: 'user', content: CRITERIA_NORMALIZATION_USER(hu.description, raw) },
     ], COPILOT_PROVIDER);
     const criteria = formatNormalizedCriteria(parseNormalizedCriteria(text)) || raw;
-    const count = (criteria.match(/\bCA-\d+/g) || []).length;
+    const count = criteriaIds(criteria).length;
     return { context: { criteria }, summary: count ? `${count} criterios` : 'Criterios originales' };
   }
 
@@ -450,7 +455,7 @@ export class AgentModeService implements AgentGateway {
     const criteria = this.generationCriteria(run);
     log(codeContext ? 'Generando escenarios con criterios + código…' : 'Generando escenarios con criterios…');
     this.modelRouter.use('scenarios');
-    const result = await this.generateCases(hu, criteria, codeContext, '', log);
+    const result = await this.generateCases(hu, criteria, codeContext, this.agentRules(criteria), log);
     const source = codeContext ? 'criteria-code' : 'criteria';
     const scenarios = (result?.testCases || []).map((tc: any, i: number) => toAgentScenario(withTechnicalReference(tc, source), i));
     if (!scenarios.length) throw Object.assign(new Error('Copilot no devolvió escenarios.'), { retryable: true });
@@ -481,6 +486,9 @@ export class AgentModeService implements AgentGateway {
     };
 
     // 0) Revisión determinista previa: criterios que ningún escenario declara cubrir (solo con código, como "Generar planes").
+    const ids = criteriaIds(criteria);
+    scenarios = this.enforcePerCriterion(ids, scenarios, log).scenarios;
+    if (ids.length) log(`Cobertura por criterio (contada en código): ${coverageLine(criterionCoverage(ids, scenarios))}`);
     const gap0 = uncoveredCriteria(criteria, approvedScenarios(scenarios), codeContext);
     if (gap0.length && codeContext) {
       log(`Sin cobertura declarada: ${gap0.join(', ')}. Se generan solo los casos faltantes…`);
@@ -561,9 +569,12 @@ export class AgentModeService implements AgentGateway {
     }
     log(stopReason);
     verdict.issues.forEach((issue) => log(`• ${issue}`));
+    scenarios = this.enforcePerCriterion(ids, scenarios, log).scenarios;
+    const coverage = ids.length ? criterionCoverage(ids, scenarios) : undefined;
+    if (coverage) log(`Cobertura final por criterio: ${coverageLine(coverage)}`);
     const vueltas = rounds.length - 1;
     return {
-      context: { scenarios, judge: { score: verdict.score, uncovered: verdict.uncovered, issues: verdict.issues, repaired, rounds, stopReason } },
+      context: { scenarios, judge: { score: verdict.score, uncovered: verdict.uncovered, issues: verdict.issues, repaired, rounds, stopReason, coverage } },
       summary: `${verdict.score}/100 · ${vueltas} vuelta(s) de corrección${verdict.uncovered.length ? ` · sin cubrir: ${verdict.uncovered.join(', ')}` : ' · cobertura completa'}`,
     };
   }
@@ -588,7 +599,7 @@ export class AgentModeService implements AgentGateway {
   ): Promise<AgentScenario[]> {
     this.modelRouter.use('repair');
     const titles = approvedScenarios(existing).map((s) => s.title);
-    const request = coverageRepairRequest(gap, titles) + buildRepairFeedback(issues);
+    const request = `${this.agentRules(criteria)} ${coverageRepairRequest(gap, titles)}${buildRepairFeedback(issues)}`.trim();
     const extra = await this.generateCases(hu, criteria, codeContext, request, log);
     return casesCoveringGap(extra?.testCases, gap)
       .map((tc: any, i: number) => toAgentScenario(withTechnicalReference(tc, codeContext ? 'criteria-code' : 'criteria'), existing.length + i));
@@ -768,13 +779,27 @@ export class AgentModeService implements AgentGateway {
   }
 
   /**
-   * Criterios que se envían al generador, igual que "Generar planes de prueba":
-   * en "Solo criterios" (sin código) van tal cual los escribió el funcional; la lista
-   * interpretada CA-xx solo se usa cuando hay contexto de código ("Criterios + código").
+   * Criterios que se envían al generador y al juez: la lista interpretada CA-xx siempre que exista
+   * (como el MCPSAF: desde la fase 0 esos son los criterios de todas las fases), para que el
+   * generador, el juez y el conteo por criterio usen los mismos ids.
    */
+  /** Reglas del agente para el generador, solo si los criterios vienen numerados. */
+  private agentRules(criteria: string): string {
+    return criteriaIds(criteria).length ? AGENT_GENERATION_RULES : '';
+  }
+
+  /** Aplica en código «máximo un positivo y un negativo por criterio» (sin IA). */
+  private enforcePerCriterion(ids: string[], scenarios: AgentScenario[], log: AgentLogger): { scenarios: AgentScenario[]; removed: number } {
+    if (!ids.length) return { scenarios, removed: 0 };
+    const over = overLimitScenarioIds(ids, scenarios);
+    if (!over.length) return { scenarios, removed: 0 };
+    log(`Regla por criterio: se descartan ${over.length} escenario(s) que repiten positivo o negativo de un mismo criterio.`);
+    return { scenarios: scenarios.map((s) => over.includes(s.id) ? { ...s, decision: 'rejected' as const } : s), removed: over.length };
+  }
+
   private generationCriteria(run: AgentRun): string {
     const hu = this.requireHu(run);
-    return run.context.codeContext ? (run.context.criteria || hu.acceptanceCriteria) : hu.acceptanceCriteria;
+    return run.context.criteria || hu.acceptanceCriteria;
   }
 
   /** Mismo resumen que usa el modo manual para secciones generales y riesgos (getHuSummaryForAI). */

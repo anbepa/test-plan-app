@@ -1,3 +1,4 @@
+import { coverageLine } from './agent-plan';
 import { AGENT_STEPS, AgentRun, AgentStepKey, AgentStepState, AgentStepStatus } from './agent-mode.model';
 
 /**
@@ -32,6 +33,8 @@ export interface BatchHuReport {
   judgeIssues?: string[];
   /** Escenarios reescritos por el bucle del juez. */
   rewritten?: number;
+  /** Positivos/negativos por criterio, contados en código. */
+  coverage?: string;
   scenarios: number;
   risks: number;
   risksCreated: number;
@@ -111,6 +114,7 @@ export function buildHuReport(huId: string, run: AgentRun | null, fallbackError:
     uncovered: ctx.judge?.uncovered || [],
     judgeIssues: (ctx.judge?.issues || []).map((i) => scrubText(i, 220)),
     rewritten: (ctx.judge?.rounds || []).reduce((t, r) => t + (r.fixed || 0), 0),
+    coverage: ctx.judge?.coverage?.length ? coverageLine(ctx.judge.coverage) : '',
     scenarios: (ctx.scenarios || []).filter((s) => s.decision !== 'rejected').length,
     risks: ctx.risks?.length || 0,
     risksCreated: ctx.riskSync?.created || 0,
@@ -160,6 +164,7 @@ export function batchReportMarkdown(report: BatchReport): string {
       : 'juez —';
     const cov = hu.criteriaTotal ? `${hu.criteriaTotal - hu.uncovered.length}/${hu.criteriaTotal} criterios cubiertos` : 'criterios —';
     lines.push(`${judge} · ${cov}${hu.uncovered.length ? ' · SIN CUBRIR: ' + hu.uncovered.join(', ') : ''}`);
+    if (hu.coverage) lines.push(`Por criterio (+positivos/−negativos): ${hu.coverage}`);
     lines.push(`${hu.scenarios} escenarios · ${hu.risks} riesgos (${hu.risksCreated} creados en plugin) · ${formatDuration(hu.durationMs)} · ${hu.calls} llamadas · in ${k(hu.promptTokens)} / out ${k(hu.completionTokens)} / caché ${k(hu.cachedTokens)}`);
     // Compacto: la tabla lleva solo los pasos con IA o con problemas; el resto va en una línea.
     const shown = hu.steps.filter((s) => s.calls > 0 || s.status !== 'done');

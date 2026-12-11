@@ -63,7 +63,19 @@ export interface AgentScenario {
   steps: AgentScenarioStep[];
   expectedResults: string;
   coveredCriteria: string[];
+  /** Positivo (flujo esperado), negativo (rechazo, error o bloqueo) o ambos (recorre los dos). */
+  tipo?: AgentScenarioType;
   decision: AgentScenarioDecision;
+}
+
+export type AgentScenarioType = 'positivo' | 'negativo' | 'ambos';
+
+/** Cobertura por criterio contada en código (como «coberturaHU» del MCPSAF). */
+export interface AgentCriterionCoverage {
+  id: string;
+  positivos: number;
+  negativos: number;
+  sinTipo: number;
 }
 
 export interface AgentHu {
@@ -98,6 +110,8 @@ export interface AgentJudgeResult {
   rounds?: AgentJudgeRound[];
   /** Por qué terminó el bucle. */
   stopReason?: string;
+  /** Escenarios positivos/negativos por criterio al terminar. */
+  coverage?: AgentCriterionCoverage[];
 }
 
 export interface AgentRisk {

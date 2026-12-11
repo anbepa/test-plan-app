@@ -1,6 +1,8 @@
 import {
+  AgentCriterionCoverage,
   AgentHu,
   AgentJudgeResult,
+  AgentScenarioType,
   AgentRisk,
   AgentRunContext,
   AgentScenario,
@@ -48,8 +50,67 @@ export function toAgentScenario(raw: any, index: number): AgentScenario {
     steps: toSteps(raw?.steps ?? raw?.stepByStep ?? raw?.pasos),
     expectedResults: toText(raw?.expectedResults ?? raw?.expectedResult ?? raw?.resultadoEsperado),
     coveredCriteria: covered.map((id: unknown) => String(id).trim()).filter(Boolean),
+    ...(toScenarioType(raw?.tipo ?? raw?.type) ? { tipo: toScenarioType(raw?.tipo ?? raw?.type) } : {}),
     decision: 'pending',
   };
+}
+
+export function toScenarioType(value: unknown): AgentScenarioType | undefined {
+  const t = String(value ?? '').toLowerCase();
+  if (/ambos|both/.test(t)) return 'ambos';
+  if (/neg|alterno|rechazo|error/.test(t)) return 'negativo';
+  if (/pos/.test(t)) return 'positivo';
+  return undefined;
+}
+
+/**
+ * Reglas del agente para el generador (se envían como instrucción del analista, así no cambia
+ * el prompt de "Generar planes"): criterios numerados como base y tipo de cada escenario.
+ */
+export const AGENT_GENERATION_RULES = `Los criterios vienen numerados (CA-xx): esa es la normalización; usa esos ids y textos tal cual en "criteriaMap" y "coveredCriteria", sin renumerar, dividir ni fusionar (las líneas "Opciones" son particiones del criterio de arriba; "Resumen" y "Definiciones" no son criterios). Cada caso lleva "tipo": "positivo" | "negativo" | "ambos" (negativo = espera un rechazo, error o bloqueo; ambos = recorre los dos en registros distintos). Por criterio, como máximo un caso positivo y uno negativo.`;
+
+/**
+ * Cuenta en código los escenarios positivos/negativos por criterio (sin IA). «ambos» suma en las
+ * dos columnas; sin tipo se cuenta aparte.
+ */
+export function criterionCoverage(ids: readonly string[], scenarios: readonly AgentScenario[]): AgentCriterionCoverage[] {
+  const visible = approvedScenarios(scenarios);
+  return ids.map((id) => {
+    const own = visible.filter((s) => s.coveredCriteria.includes(id));
+    return {
+      id,
+      positivos: own.filter((s) => s.tipo === 'positivo' || s.tipo === 'ambos').length,
+      negativos: own.filter((s) => s.tipo === 'negativo' || s.tipo === 'ambos').length,
+      sinTipo: own.filter((s) => !s.tipo).length,
+    };
+  });
+}
+
+/**
+ * Escenarios que sobran por la regla «máximo un positivo y un negativo por criterio»: de cada
+ * criterio con más de uno del mismo tipo se descartan los siguientes, solo si cubren únicamente
+ * ese criterio (si cubren otro, descartarlos dejaría ese otro sin su caso).
+ */
+export function overLimitScenarioIds(ids: readonly string[], scenarios: readonly AgentScenario[]): string[] {
+  const visible = approvedScenarios(scenarios);
+  const drop = new Set<string>();
+  for (const id of ids) {
+    for (const side of ['positivo', 'negativo'] as const) {
+      const same = visible.filter((s) => s.coveredCriteria.includes(id) && !drop.has(s.id) && (s.tipo === side || s.tipo === 'ambos'));
+      same.slice(1).forEach((s) => {
+        if (s.tipo === side && s.coveredCriteria.every((c) => c === id)) drop.add(s.id);
+      });
+    }
+  }
+  return Array.from(drop);
+}
+
+/** Línea compacta de cobertura: "CA-01 +1/−1 · CA-02 +1/−0 · CA-03 sin escenario". */
+export function coverageLine(coverage: readonly AgentCriterionCoverage[]): string {
+  return coverage.map((c) => {
+    if (!c.positivos && !c.negativos && !c.sinTipo) return `${c.id} sin escenario`;
+    return `${c.id} +${c.positivos}/−${c.negativos}${c.sinTipo ? ` (${c.sinTipo} sin tipo)` : ''}`;
+  }).join(' · ');
 }
 
 /** Escenarios que van al plan (los rechazados se excluyen). */
@@ -65,7 +126,7 @@ export const JUDGE_SYSTEM_PROMPT = `Eres un QA Lead que audita matrices de prueb
 
 export function buildJudgePrompt(hu: AgentHu, criteria: string, scenarios: readonly AgentScenario[]): string {
   const list = scenarios.map((s, i) =>
-    `${i + 1}. ${s.title} [cubre: ${s.coveredCriteria.join(', ') || 'sin declarar'}]`
+    `${i + 1}. ${s.title} [cubre: ${s.coveredCriteria.join(', ') || 'sin declarar'}${s.tipo ? ` · ${s.tipo}` : ''}]`
     + (s.preconditions ? `\n   Precondiciones: ${s.preconditions}` : '')
     + `\n   Pasos:\n${s.steps.map((st) => `     ${st.numero_paso}. ${st.accion}`).join('\n')}`
     + `\n   Resultado esperado (completo):\n${s.expectedResults}`
@@ -141,7 +202,7 @@ export function buildRewritePrompt(
   const others = scenarios.map((s, i) => `${i + 1}. ${s.title} [cubre: ${s.coveredCriteria.join(', ') || 'sin declarar'}]`).join('\n');
   const toFix = targets.map((t) => {
     const s = scenarios[t.n - 1];
-    return `Escenario ${t.n} [cubre: ${s.coveredCriteria.join(', ') || 'sin declarar'}]
+    return `Escenario ${t.n} [cubre: ${s.coveredCriteria.join(', ') || 'sin declarar'}${s.tipo ? ` · ${s.tipo}` : ''}]
 Título: ${s.title}
 Precondiciones: ${s.preconditions}
 Pasos:
@@ -241,6 +302,7 @@ export function applyRewrites(
       steps: fresh.steps,
       expectedResults: fresh.expectedResults,
       coveredCriteria: fresh.coveredCriteria.length ? fresh.coveredCriteria : s.coveredCriteria,
+      ...(s.tipo || fresh.tipo ? { tipo: s.tipo || fresh.tipo } : {}),
     };
   });
   return { scenarios: next, fixed };

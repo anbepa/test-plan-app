@@ -112,6 +112,11 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
                     </li>
                   }</ol>
                 }
+                @if (j.coverage?.length) {
+                  <p class="muted"><strong>Por criterio (contado en código):</strong>
+                    @for (c of j.coverage; track c.id) { <span style="white-space:nowrap">{{ c.id }} +{{ c.positivos }}/−{{ c.negativos }}@if (c.sinTipo) { ({{ c.sinTipo }} sin tipo) }@if (!c.positivos && !c.negativos && !c.sinTipo) { sin escenario }</span>@if (!$last) { · } }
+                  </p>
+                }
                 @if (j.repaired) { <p class="muted">Se agregaron {{ j.repaired }} escenario(s) para completar cobertura.</p> }
                 @if (j.uncovered.length) { <p class="box box-warn">Sin cubrir: {{ j.uncovered.join(', ') }}</p> }
                 @if (j.issues.length) { <ul class="list">@for (i of j.issues; track $index) { <li>{{ i }}</li> }</ul> }

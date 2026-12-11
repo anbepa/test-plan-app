@@ -16,6 +16,10 @@ import {
   buildRewritePrompt,
   parseRewriteList,
   rewriteMaxTokens,
+  criterionCoverage,
+  overLimitScenarioIds,
+  coverageLine,
+  toScenarioType,
 } from './agent-plan';
 import { AgentRunContext } from './agent-mode.model';
 
@@ -171,5 +175,31 @@ describe('agent-plan', () => {
     expect(rewriteMaxTokens(1)).toBe(1500);
     expect(rewriteMaxTokens(6)).toBe(6000);
     expect(rewriteMaxTokens(20)).toBe(8000);
+  });
+
+  it('toAgentScenario lee el tipo positivo/negativo/ambos', () => {
+    expect(toAgentScenario({ title: 'a', tipo: 'Negativo' }, 0).tipo).toBe('negativo');
+    expect(toAgentScenario({ title: 'b', tipo: 'positivo y negativo (ambos)' }, 0).tipo).toBe('ambos');
+    expect(toAgentScenario({ title: 'c' }, 0).tipo).toBeUndefined();
+    expect(toScenarioType('alterno')).toBe('negativo');
+  });
+
+  it('criterionCoverage cuenta por criterio, «ambos» en las dos columnas y sin contar rechazados', () => {
+    const sc = (i: number, cov: string[], tipo?: string, rejected = false) => ({ ...toAgentScenario({ title: `E${i}`, coveredCriteria: cov, tipo }, i), ...(rejected ? { decision: 'rejected' as const } : {}) });
+    const list = [sc(0, ['CA-01'], 'positivo'), sc(1, ['CA-01'], 'negativo'), sc(2, ['CA-02'], 'ambos'), sc(3, ['CA-02'], 'positivo', true), sc(4, ['CA-02'])];
+    const cov = criterionCoverage(['CA-01', 'CA-02', 'CA-03'], list);
+    expect(cov).toEqual([
+      { id: 'CA-01', positivos: 1, negativos: 1, sinTipo: 0 },
+      { id: 'CA-02', positivos: 1, negativos: 1, sinTipo: 1 },
+      { id: 'CA-03', positivos: 0, negativos: 0, sinTipo: 0 },
+    ]);
+    expect(coverageLine(cov)).toBe('CA-01 +1/−1 · CA-02 +1/−1 (1 sin tipo) · CA-03 sin escenario');
+  });
+
+  it('overLimitScenarioIds descarta el segundo positivo de un criterio solo si no cubre otro criterio', () => {
+    const sc = (i: number, cov: string[], tipo: string) => toAgentScenario({ title: `E${i}`, coveredCriteria: cov, tipo }, i);
+    const list = [sc(0, ['CA-01'], 'positivo'), sc(1, ['CA-01'], 'positivo'), sc(2, ['CA-01', 'CA-02'], 'positivo'), sc(3, ['CA-01'], 'negativo')];
+    expect(overLimitScenarioIds(['CA-01', 'CA-02'], list)).toEqual(['esc-2']);
+    expect(overLimitScenarioIds(['CA-01'], [sc(0, ['CA-01'], 'positivo'), sc(1, ['CA-01'], 'negativo')])).toEqual([]);
   });
 });
