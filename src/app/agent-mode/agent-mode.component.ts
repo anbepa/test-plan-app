@@ -63,6 +63,12 @@ export class AgentModeComponent implements OnInit {
 
   readonly settings = signal<AgentSettings>({ ...EMPTY_AGENT_SETTINGS });
   readonly runs = signal<AgentRun[]>([]);
+  readonly historyPage = signal(0);
+  readonly historyPages = computed(() => Math.max(1, Math.ceil(this.runs().length / 3)));
+  readonly pagedRuns = computed(() => {
+    const page = Math.min(this.historyPage(), this.historyPages() - 1);
+    return this.runs().slice(page * 3, page * 3 + 3);
+  });
   readonly run = signal<AgentRun | null>(null);
   readonly selectedStep = signal<AgentStepKey | null>(null);
   readonly dialogStep = signal<AgentStepKey | null>(null);

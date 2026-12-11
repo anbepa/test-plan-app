@@ -231,9 +231,9 @@
     } @else {
       <div class="table-scroll">
       <table class="history">
-        <thead><tr><th>Fecha</th><th>HU</th><th>Plan</th><th>Estado</th><th>Juez</th><th></th></tr></thead>
+        <thead><tr><th>Fecha</th><th>HU</th><th>Plan</th><th>Estado</th><th></th></tr></thead>
         <tbody>
-          @for (item of runs(); track item.id) {
+          @for (item of pagedRuns(); track item.id) {
             <tr [class.is-current]="current()?.id === item.id">
               <td class="nowrap">{{ item.createdAt | date:'dd/MM HH:mm' }}</td>
               <td class="history-hu"><strong>{{ item.huId }}</strong> <span class="truncate" [title]="item.huTitle || ''">{{ item.huTitle }}</span></td>
@@ -244,7 +244,6 @@
                   <span class="muted small step-hint">{{ stepLabel(item.currentStep) }}</span>
                 }
               </td>
-              <td>{{ item.judgeScore ?? '—' }}</td>
               <td>
                 <div class="history-actions">
                   <button type="button" class="btn btn-ghost btn-sm" (click)="openRun(item.id)" [disabled]="executing()">Abrir</button>
@@ -256,6 +255,13 @@
         </tbody>
       </table>
       </div>
+      @if (historyPages() > 1) {
+        <nav class="history-pager" aria-label="Páginas de corridas">
+          <button type="button" class="btn btn-ghost btn-sm" (click)="historyPage.set(historyPage() - 1)" [disabled]="historyPage() === 0">← Anterior</button>
+          <span class="muted small">Página {{ historyPage() + 1 }} de {{ historyPages() }}</span>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="historyPage.set(historyPage() + 1)" [disabled]="historyPage() >= historyPages() - 1">Siguiente →</button>
+        </nav>
+      }
     }
   </section>
 </section>
