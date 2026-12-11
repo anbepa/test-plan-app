@@ -467,7 +467,7 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLin
       });
     } catch (error) {
       noteLimit(error);
-      emptyBranches.push({ repositoryName: ref.repositoryName, branch: ref.sha.slice(0, 10), reason: 'commit de Azure Boards no encontrado en GitHub' });
+      emptyBranches.push({ repositoryName: ref.repositoryName, branch: ref.sha.slice(0, 10), reason: `commit de Azure Boards no leído en GitHub (${owner}/${ref.repositoryName}): ${String((error && error.message) || 'error').slice(0, 120)}` });
     }
   });
 
