@@ -80,9 +80,7 @@ export const CASE_FIELD_RULES = `FORMATO DE CADA CASO (fórmulas obligatorias; b
   · No funcional: "Verificar que [acción] con [volumen] responde en máximo [tiempo] (No funcional)"
   · Regresión: "Verificar que [funcionalidad afectada] sigue funcionando después de [cambio] (Regresión)"
   · Posible bug: "Verificar [regla del criterio] cuando [condición donde el código difiere] (Posible bug)"
-- preconditions: dos líneas separadas por "\n":
-  1) "Usuario con [rol/permiso] en [sistema] + existen [datos/estado requerido]" — estado del sistema antes del primer paso; sin acciones (si no se cumple, la prueba queda bloqueada, no fallida).
-  2) "Datos de prueba: [tipo de entrada] con [cantidad] [registros/valores] donde [característica que activa la clase válida o inválida]" — si hay varios registros, etiquétalos A, B, C… en esta línea.
+- preconditions: una sola línea: "Usuario con [rol/permiso] en [sistema] + existen [datos/estado requerido]". Incluye ahí los registros que el caso necesita (A, B, C… con la característica que activa la clase válida o inválida). Es el estado antes del primer paso, sin acciones (si no se cumple, la prueba queda bloqueada, no fallida). Nunca escribas una línea "Datos de prueba:".
 - steps: 3 o 4 acciones, en este orden: 1) "Ingresar a [menú / ruta]"; 2) "Seleccionar [opciones de configuración]"; 3) "[Cargar / Diligenciar] [entrada]"; 4) "[Confirmar / Medir] …" solo cuando aplique. Preparar datos no es un paso.
 - expectedResults: una sola oración según el tipo (sin "Paso n →", sin repetir los pasos):
   · Positivo: "El sistema [acepta / procesa] [entrada] y [aplica / guarda] [dato] en [lugar donde se ve]"
@@ -259,7 +257,7 @@ CÓMO USAR EL CÓDIGO:
 6. Usa del código solo los nombres de pantallas, menús, botones y mensajes que aparezcan en él; los límites y mensajes exactos que el código define sí se pueden usar como valores.
 7. Pasos: entre 3 y 6 siempre. Si un flujo necesita más, divídelo en dos casos por la acción que verifica.
 8. Los "Datos de prueba sugeridos" y recetas del contexto son orientación para elegir registros: no copies sus columnas, códigos ni valores internos, y no repitas pasos por cada variante (p. ej. mes de 30 y de 31 días).
-9. "Hallazgos para el diseño de pruebas" (si existe): úsalo para los datos y resultados — el orden de validaciones define qué mensaje se espera cuando un registro tiene dos errores; los valores límite y equivalencias del código van como registros en "Datos de prueba"; los datos que el código exige para llegar a una validación van en la primera línea de preconditions.
+9. "Hallazgos para el diseño de pruebas" (si existe): úsalo para los datos y resultados — el orden de validaciones define qué mensaje se espera cuando un registro tiene dos errores; los valores límite, equivalencias y datos que el código exige para llegar a una validación van en preconditions.
 `;
 }
 
@@ -287,7 +285,7 @@ ${codeBlock}
 6. QUÉ ES Y QUÉ NO ES UN CRITERIO: es criterio solo lo que el sistema debe hacer, mostrar, validar, calcular o impedir en esta HU y se puede comprobar con una ejecución. NO es criterio (no le crees regla ni caso): encabezados o títulos de sección, texto de contexto o antecedentes ("actualmente…"), notas y aclaraciones, definiciones de términos, referencias a otras HU, documentos o imágenes, resúmenes que repiten otros criterios, ni frases sobre cómo certificar. Si una frase no produce un resultado verificable, úsala solo como contexto de las reglas que sí lo tienen.
 
 ETAPA 2 — CASOS (reglas para la matriz):
-1. CANTIDAD DE ESCENARIOS: 1 positivo que combina todas las clases válidas (cada clase como registro A, B, C… en "Datos de prueba") + 1 negativo por cada regla de rechazo que define la HU + 1 por cada requisito no funcional + los escenarios de código (Regresión / Posible bug) cuando hay contexto técnico. Nada más.
+1. CANTIDAD DE ESCENARIOS: 1 positivo que combina todas las clases válidas (cada clase como registro A, B, C… en preconditions) + 1 negativo por cada regla de rechazo que define la HU + 1 por cada requisito no funcional + los escenarios de código (Regresión / Posible bug) cuando hay contexto técnico. Nada más.
 2. Por criterio, máximo dos escenarios: uno positivo y uno negativo. Un criterio de solo rechazo lleva solo su negativo; las clases válidas de todos los criterios van en el único positivo.
 3. Cada regla CA-xx aparece en "coveredCriteria" de algún escenario; lista solo las que el escenario ejecuta y verifica.
 4. Negativo solo si la HU define ese rechazo, error o límite, con su mensaje literal. Requisito no funcional (volumen, tiempo): un escenario por requisito con el volumen y el tiempo exactos de la HU; no inventes rechazos por encima ni valores vecinos.
@@ -305,7 +303,7 @@ ETAPA 4 — AUTOCHEQUEO ANTES DE RESPONDER (corrige si falla):
 - Cada título, precondición y resultado sigue su fórmula y termina el título con el tipo entre paréntesis.
 - Nada de contexto, notas, encabezados o definiciones quedó como regla en "criteriaMap".
 - No hay resultados opuestos para el mismo tipo de registro.
-- Cada caso tiene una sola oración de resultado esperado, precondiciones con la línea "Datos de prueba:" y ningún dato inventado.
+- Cada caso tiene una sola oración de resultado esperado, precondiciones en una sola línea (sin "Datos de prueba:") y ningún dato inventado.
 - Si el espacio no alcanza, acorta la redacción; nunca dejes un criterio sin cubrir ni un caso a medias.
 ${codeBlock ? `- Ningún paso ni resultado nombra tablas, columnas, endpoints o SQL; preconditions no tiene advertencias ⚠ ni referencias técnicas; cada caso trae \"executionLayer\" y \"technicalReference\"; ningún caso supera 6 pasos; cada escenario de código es "(Regresión)" o "(Posible bug)" según las reglas del contexto.\n` : ''}
 SALIDA: solo JSON válido, sin markdown; el primer carácter es "{" y el último "}".
