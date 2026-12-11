@@ -1,5 +1,5 @@
 /**
- * Modelo por etapa del Modo agente (criterio calidad/costo, como recomienda la guía de
+ * Modelo por etapa del generador (criterio calidad/costo, como recomienda la guía de
  * eficiencia de tokens de Copilot: modelos livianos para tareas simples y el fuerte
  * solo donde se decide la calidad). Lógica pura, sin Angular.
  */

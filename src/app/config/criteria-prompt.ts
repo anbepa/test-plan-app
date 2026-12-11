@@ -1,5 +1,5 @@
 /**
- * Etapa 1 del modo agente: pivote de criterios (qué es criterio y qué no).
+ * Interpretación de criterios: pivote de criterios (qué es criterio y qué no).
  *
  * Prompt corto, pensado para un modelo básico: definiciones claras + pocas reglas + dos ejemplos
  * inventados (no de las HU reales, para no contaminar la medición del banco de pruebas).
@@ -8,7 +8,7 @@
  * Las guías «para probar / para la certificación» van en definitions con term «Guía de prueba».
  */
 
-/** Súbela al cambiar el prompt: invalida las interpretaciones reutilizadas por el modo agente. */
+/** Súbela al cambiar el prompt: invalida las interpretaciones reutilizadas. */
 export const AGENT_CRITERIA_PROMPT_VERSION = 'a1';
 
 export const AGENT_CRITERIA_SYSTEM = `Eres un analista QA. Ordenas los criterios de aceptación que escribió un funcional en una lista de criterios verificables. No inventas ni omites nada. Respondes solo JSON válido.

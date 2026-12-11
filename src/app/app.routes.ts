@@ -28,7 +28,7 @@ export const routes: Routes = [
     canActivate: [authGuard]
   },
   {
-    // Modo agente deshabilitado por ahora: se usa solo el generador manual.
+    // El modo agente se retiró: los enlaces viejos van al generador.
     path: 'agent',
     redirectTo: 'generator'
   },

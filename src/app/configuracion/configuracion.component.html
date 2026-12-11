@@ -616,6 +616,52 @@
 }
   </div>
 
+  <!-- SECCIÓN: Matriz de riesgos -->
+  <div class="config-section">
+    <button class="section-toggle" type="button" (click)="toggleSection('risk')"
+            [attr.aria-expanded]="accordionOpen.risk" aria-controls="panel-risk" id="toggle-risk">
+      <span class="section-label">Matriz de riesgos
+        <span class="section-summary">{{ sectionSummary('risk') }}</span>
+      </span>
+      <span class="section-arrow" [class.open]="accordionOpen.risk" aria-hidden="true">▾</span>
+    </button>
+    @if (accordionOpen.risk) {
+<div class="config-card" id="panel-risk" role="region" aria-labelledby="toggle-risk" [attr.aria-busy]="savingRisk">
+      <h3 class="card-title">Matriz de riesgos</h3>
+      <p class="card-description">Datos que usa <strong>Enviar a Azure</strong> en Riesgos del plan para crear el riesgo en la pestaña Riesgos del plan de pruebas.</p>
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="riskAppCode">Código de aplicación *</label>
+          <input id="riskAppCode" class="form-control" type="text" name="riskAppCode" [(ngModel)]="riskMatrix.appCode" placeholder="Ej: NU0139001">
+        </div>
+        <div class="form-group">
+          <label for="riskResponsible">Responsable *</label>
+          <input id="riskResponsible" class="form-control" type="text" name="riskResponsible" [(ngModel)]="riskMatrix.responsible" placeholder="Nombre del responsable">
+        </div>
+        <div class="form-group">
+          <label for="riskRepoName">Nombre del repositorio</label>
+          <input id="riskRepoName" class="form-control" type="text" name="riskRepoName" [(ngModel)]="riskMatrix.repositoryName" placeholder="Vacío = código de aplicación">
+        </div>
+        <div class="form-group">
+          <label for="riskRepoTable">Tabla del repositorio</label>
+          <input id="riskRepoTable" class="form-control" type="text" name="riskRepoTable" [(ngModel)]="riskMatrix.repositoryTable" placeholder="Ej: NU0139001_SAF_ms_income">
+        </div>
+      </div>
+      <div class="actions-row">
+        <button class="btn-primary" type="button" (click)="saveRiskMatrix()" [disabled]="savingRisk">
+          {{ savingRisk ? 'Guardando...' : 'Guardar' }}
+        </button>
+      </div>
+      @if (riskInfoMessage) {
+<p class="message success" role="status" aria-live="polite">{{ riskInfoMessage }}</p>
+}
+      @if (riskErrorMessage) {
+<p class="message error" role="alert">{{ riskErrorMessage }}</p>
+}
+    </div>
+}
+  </div>
+
   <app-confirmation-modal
     [isOpen]="isResetCellsConfirmOpen"
     title="Restaurar células por defecto"

@@ -27,7 +27,7 @@ export function estimateTokens(text: string): number {
 }
 
 /**
- * Medidor ligero de tokens. El Modo agente ejecuta un paso a la vez: abre una medición
+ * Medidor ligero de tokens: abre una medición
  * con `begin()` al empezar el paso y la cierra con `end()`. Las llamadas a Copilot
  * (servicios de IA) se registran con `record()`; fuera de una medición no hacen nada.
  */

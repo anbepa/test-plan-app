@@ -279,7 +279,7 @@ export class GitHubModelsService {
         }, 'refineTestCasesDirectStream');
     }
 
-    /** Llamada de texto libre con Copilot (la usa el juez del Modo agente). */
+    /** Llamada de texto libre con Copilot . */
     public completeText(
         messages: { role: 'user' | 'system' | 'assistant'; content: string }[],
         options: { temperature?: number; max_tokens?: number; json?: boolean; label?: string } = {}

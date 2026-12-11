@@ -7,7 +7,7 @@
  * generación: cada CA-xx debe tener al menos un escenario propio.
  */
 
-/** Súbela al cambiar el prompt de abajo: invalida las interpretaciones reutilizadas por el modo agente. */
+/** Súbela al cambiar el prompt de abajo: invalida las interpretaciones reutilizadas. */
 export const CRITERIA_PROMPT_VERSION = 'v2';
 
 export const CRITERIA_NORMALIZATION_SYSTEM = `

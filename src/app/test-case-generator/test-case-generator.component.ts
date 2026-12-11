@@ -1,6 +1,5 @@
-import { AgentModeService } from '../agent-mode/agent-mode.service';
-import { AgentCriterionDoubt } from '../agent-mode/agent-mode.model';
-import { applyDoubtsToScenarios } from '../agent-mode/agent-plan';
+import { PlanSettingsService } from '../services/plan/plan-settings.service';
+import { CriterionDoubt as AgentCriterionDoubt, applyDoubtsToScenarios } from '../services/ai/criteria-doubts';
 import { AiModelRouter } from '../services/ai/ai-model-router.service';
 import { AiStage } from '../services/ai/ai-model-router';
 import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
@@ -139,9 +138,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   private criteriaDoubts: AgentCriterionDoubt[] = [];
   private stageModelsReady: Promise<void> | null = null;
 
-  /** Mismos modelos por etapa que el Modo agente (Parámetros del agente). */
+  /** Modelo por etapa (parámetros de la cuenta). */
   private async useStageModel(stage: AiStage): Promise<void> {
-    this.stageModelsReady ??= this.agentModels?.prepareManualModels() ?? null;
+    this.stageModelsReady ??= this.planSettings?.prepareStageModels() ?? null;
     await this.stageModelsReady;
     this.modelRouter?.use(stage);
   }
@@ -833,12 +832,12 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     private codeExplorerAgent: CodeExplorerAgentService,
     private criteriaNormalizer: CriteriaNormalizerService,
     private ngZone: NgZone,
-    @Optional() private agentModels?: AgentModeService,
+    @Optional() private planSettings?: PlanSettingsService,
     @Optional() private modelRouter?: AiModelRouter
   ) { }
 
   ngOnInit(): void {
-    if (isPlatformBrowser(this.platformId)) this.stageModelsReady = this.agentModels?.prepareManualModels() ?? null;
+    if (isPlatformBrowser(this.platformId)) this.stageModelsReady = this.planSettings?.prepareStageModels() ?? null;
     this.bindPointerTracking();
     this.loadCodeProvider();
     this.currentGenerationMode = this.initialGenerationMode;

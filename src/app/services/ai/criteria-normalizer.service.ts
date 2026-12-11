@@ -1,8 +1,7 @@
 import { Injectable } from '@angular/core';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
-import { AGENT_CRITERIA_SYSTEM, AGENT_CRITERIA_USER } from '../../agent-mode/agent-criteria-prompt';
-import { AgentCriterionDoubt } from '../../agent-mode/agent-mode.model';
-import { doubtsOfCriteria } from '../../agent-mode/agent-plan';
+import { AGENT_CRITERIA_SYSTEM, AGENT_CRITERIA_USER } from '../../config/criteria-prompt';
+import { CriterionDoubt as AgentCriterionDoubt, doubtsOfCriteria } from './criteria-doubts';
 import {
   formatNormalizedCriteria,
   isNormalizedCriteria,
@@ -20,7 +19,7 @@ export class CriteriaNormalizerService {
   private readonly cache = new Map<string, Promise<string>>();
   private readonly doubtsByKey = new Map<string, AgentCriterionDoubt[]>();
 
-  /** Dudas para el área funcional de la última interpretación de estos criterios (mismo prompt que el Modo agente). */
+  /** Dudas para el área funcional de la última interpretación de estos criterios . */
   doubts(description: string, acceptanceCriteria: string): AgentCriterionDoubt[] {
     return this.doubtsByKey.get(`${description}\u0000${(acceptanceCriteria || '').trim()}`) || [];
   }

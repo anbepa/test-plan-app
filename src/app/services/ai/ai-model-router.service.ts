@@ -3,7 +3,7 @@ import { AiStage, ModelCatalog, StageChoice, StageModels, chooseStageModel } fro
 
 /**
  * Elige el modelo de cada llamada a Copilot según la etapa activa y el catálogo real de la
- * cuenta. Solo el Modo agente activa una etapa (`use`); fuera de él `current()` es ''
+ * cuenta. El generador activa una etapa (`use`); sin etapa `current()` es ''
  * y las llamadas no cambian.
  */
 @Injectable({ providedIn: 'root' })

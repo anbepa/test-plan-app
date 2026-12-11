@@ -314,7 +314,6 @@ export class AppComponent {
       label: 'Generar planes de prueba',
       route: '/generator'
     },
-    // Modo agente deshabilitado por ahora (se usa solo el generador manual).
     {
       icon: '',
       label: 'Ver planes de prueba',

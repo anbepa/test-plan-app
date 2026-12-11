@@ -12,9 +12,8 @@ import { HUData } from '../../models/hu-data.model';
 import { RiskStrategyData } from '../components/general-sections/general-sections.component';
 import { AzureDevOpsEvidenceService } from '../../services/integrations/azure-devops-evidence.service';
 import { ValidatedPlanInfo } from '../../models/azure-devops-evidence.model';
-import { AgentModeService } from '../../agent-mode/agent-mode.service';
-import { buildRiskMatrixPayloads, riskMatrixMissing, riskSentence } from '../../agent-mode/agent-plan';
-import { AgentRisk } from '../../agent-mode/agent-mode.model';
+import { PlanSettingsService } from '../../services/plan/plan-settings.service';
+import { PlanRisk, buildRiskMatrixPayloads, riskMatrixMissing, riskSentence } from '../../services/plan/risk-matrix';
 
 @Component({
   selector: 'app-risk-strategy-view',
@@ -48,7 +47,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     '100% - Ocurrido (Issue)'
   ];
 
-  // Enviar a Azure (pestaña Riesgos del plan, igual que hacía el modo agente)
+  // Enviar a Azure (pestaña Riesgos del plan)
   showAzureModal = false;
   inputPlanId = '';
   isValidating = false;
@@ -69,7 +68,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     private aiService: AiUnifiedService,
     private toastService: ToastService,
     private azureEvidence: AzureDevOpsEvidenceService,
-    private agentSettings: AgentModeService,
+    private planSettings: PlanSettingsService,
     private host: ElementRef<HTMLElement>
   ) { }
 
@@ -216,7 +215,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   }
 
   get riskPreview(): string {
-    return riskSentence(this.toAgentRisk());
+    return riskSentence(this.toPlanRisk());
   }
 
   joinScenarios(list: string[]): string {
@@ -268,7 +267,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     this.isValidating = true;
     this.azureError = '';
     try {
-      const settings = await this.agentSettings.loadSettings();
+      const settings = await this.planSettings.load();
       if (settings.protectedPlanIds.includes(planId)) throw new Error(`El plan ${planId} está protegido: no se modifica.`);
       this.validatedPlan = await this.azureEvidence.validateTestPlan(planId);
     } catch (error: any) {
@@ -283,11 +282,11 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     this.isSending = true;
     this.azureError = '';
     try {
-      const settings = await this.agentSettings.loadSettings();
+      const settings = await this.planSettings.load();
       const missing = riskMatrixMissing(settings.riskMatrix);
-      if (missing.length) throw new Error(`Falta configurar la Matriz de Riesgos (${missing.join(', ')}) en Parámetros.`);
+      if (missing.length) throw new Error(`Falta configurar la Matriz de Riesgos (${missing.join(', ')}) en Configuración.`);
       const planId = this.validatedPlan.planId;
-      const payloads = buildRiskMatrixPayloads([this.toAgentRisk()], planId, settings.riskMatrix);
+      const payloads = buildRiskMatrixPayloads([this.toPlanRisk()], planId, settings.riskMatrix);
       const result = await this.azureEvidence.createRiskMatrixEntries(planId, payloads);
       this.sendResult = { created: result.created.length, skipped: result.skipped.length };
       this.toastService.success(result.created.length
@@ -301,8 +300,8 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     }
   }
 
-  /** Convierte el formulario al formato del agente; los escenarios llevan el id de su HU ("8104789 - título"). */
-  private toAgentRisk(): AgentRisk {
+  /** Convierte el formulario al riesgo de la matriz; los escenarios llevan el id de su HU ("8104789 - título"). */
+  private toPlanRisk(): PlanRisk {
     const r = this.riskData;
     const clean = (list: string[]) => list.map((x) => x.trim()).filter(Boolean);
     return {

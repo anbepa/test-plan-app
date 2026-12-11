@@ -235,7 +235,7 @@ export interface CodeExplorationInput {
   description: string;
   acceptanceCriteria: string;
   userRequest: string;
-  /** Fuerza un proveedor de IA (p. ej. el Modo agente usa siempre Copilot). */
+  /** Fuerza un proveedor de IA (p. ej. siempre Copilot). */
   providerId?: string;
 }
 

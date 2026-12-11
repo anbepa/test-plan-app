@@ -1,4 +1,4 @@
-// Lógica de generación de escenarios compartida por "Generar planes de prueba" y el Modo agente.
+// Lógica de generación de escenarios de "Generar planes de prueba".
 
 /** Parsea el contenido JSON del stream final (con recuperación de JSON truncado). */
 export function parseStreamResult(content: string): any {
