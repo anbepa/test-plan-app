@@ -1,6 +1,11 @@
+import { AgentModeService } from '../agent-mode/agent-mode.service';
+import { AgentCriterionDoubt } from '../agent-mode/agent-mode.model';
+import { applyDoubtsToScenarios } from '../agent-mode/agent-plan';
+import { AiModelRouter } from '../services/ai/ai-model-router.service';
+import { AiStage } from '../services/ai/ai-model-router';
 import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
 import { RouterLink } from '@angular/router';
-import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, Inject, PLATFORM_ID, Output, EventEmitter, Input, ChangeDetectorRef } from '@angular/core';
+import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, Inject, Optional, PLATFORM_ID, Output, EventEmitter, Input, ChangeDetectorRef } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { DetailedTestCase as OriginalDetailedTestCase, TestCaseStep, HUData as OriginalHUData, GenerationMode } from '../models/hu-data.model';
@@ -128,7 +133,18 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   private autoExploreArmed = true;
 
   // ── Datos reales de QA (stage BD_CONSULTA de Azure DevOps, solo lectura) ──
-  qaDataEnabled = (() => { try { return localStorage.getItem('tcg.qaDataEnabled') === '1'; } catch { return false; } })();
+  // Búsqueda de datos en la BD de QA retirada de la pantalla: siempre apagada.
+  qaDataEnabled = false;
+  /** Dudas para el área funcional de la interpretación de criterios (van al final de las precondiciones). */
+  private criteriaDoubts: AgentCriterionDoubt[] = [];
+  private stageModelsReady: Promise<void> | null = null;
+
+  /** Mismos modelos por etapa que el Modo agente (Parámetros del agente). */
+  private async useStageModel(stage: AiStage): Promise<void> {
+    this.stageModelsReady ??= this.agentModels?.prepareManualModels() ?? null;
+    await this.stageModelsReady;
+    this.modelRouter?.use(stage);
+  }
   qaDataState: 'idle' | 'building' | 'running' | 'done' | 'error' = 'idle';
   qaDataText = '';
   qaDataInfo = '';
@@ -461,7 +477,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
     let text = '';
     try {
+      await this.useStageModel('criteria');
       text = await this.criteriaNormalizer.normalize(this.currentDescription, raw);
+      this.criteriaDoubts = this.criteriaNormalizer.doubts(this.currentDescription, raw);
     } catch (error) {
       console.warn('[CRITERIA] No se pudieron interpretar los criterios; se usan tal cual.', error);
     }
@@ -814,10 +832,13 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     private azureReposService: AzureReposService,
     private codeExplorerAgent: CodeExplorerAgentService,
     private criteriaNormalizer: CriteriaNormalizerService,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    @Optional() private agentModels?: AgentModeService,
+    @Optional() private modelRouter?: AiModelRouter
   ) { }
 
   ngOnInit(): void {
+    if (isPlatformBrowser(this.platformId)) this.stageModelsReady = this.agentModels?.prepareManualModels() ?? null;
     this.bindPointerTracking();
     this.loadCodeProvider();
     this.currentGenerationMode = this.initialGenerationMode;
@@ -1586,6 +1607,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     // Con ramas agregadas se analiza el conjunto; una sola rama manual sin vínculos sigue el flujo clásico.
     const combined = validHuId && (this.codeExtraTargets.length > 0 || (this.usesHuChangeset && extraTargets.length > 0));
     const useHuChanges = this.hasHuChangeset && !this.codeManualOverride;
+    this.modelRouter?.use('code');
     this.codeAgentSub = this.codeExplorerAgent.explore({
       workItemId: (this.usesHuChangeset || combined) && validHuId ? workItemId : undefined,
       excludedGroups: useHuChanges && (this.usesHuChangeset || combined) ? Array.from(this.codeExcludedGroups) : undefined,
@@ -1747,6 +1769,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
 
       let coverageRepair: Promise<void> | null = null;
+      this.modelRouter?.use('scenarios');
       this.aiStreamSub = this.aiService.generateTestCasesSmartStream(
         huData.originalInput.description!,
         huData.originalInput.acceptanceCriteria!,
@@ -1767,7 +1790,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
               this.generatedHUData.generatedScope = result.scope || 'Scope no generado';
 
               const rawTestCases = result.testCases || [];
-              this.generatedHUData.detailedTestCases = rawTestCases.map((tc: any, index: number) => this.toUiTestCase(tc, index === 0));
+              this.generatedHUData.detailedTestCases = applyDoubtsToScenarios(this.criteriaDoubts, rawTestCases.map((tc: any, index: number) => this.toUiTestCase(tc, index === 0)));
 
               this.generatedHUData.generatedTestCaseTitles = this.formatSimpleScenarioTitles(
                 rawTestCases.map((tc: any) => tc.title)
@@ -1852,7 +1875,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       const result = parseStreamResult(event?.content || '');
       const added = casesCoveringGap(result?.testCases, gap);
       if (!added.length || !this.generatedHUData) return;
-      this.generatedHUData.detailedTestCases = [...current, ...added.map((tc: any) => this.toUiTestCase(tc))];
+      this.generatedHUData.detailedTestCases = [...current, ...applyDoubtsToScenarios(this.criteriaDoubts, added.map((tc: any) => this.toUiTestCase(tc)))];
       this.criteriaCoverageGap = uncoveredCriteria(huData.originalInput.acceptanceCriteria || '', this.generatedHUData.detailedTestCases, codeContext);
     } catch (error) {
       console.warn('[GENERATION] No se pudo completar la cobertura automáticamente:', error);
@@ -1913,6 +1936,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       return originalTc as OriginalDetailedTestCase;
     });
 
+    this.modelRouter?.use('repair');
     this.aiService.refineTestCasesDirectStream(
       this.generatedHUData.originalInput,
       casesToRefine,

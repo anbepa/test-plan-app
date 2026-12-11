@@ -163,13 +163,13 @@ export function doubtAsStatement(question: string): string {
  * lenguaje funcional («Pendiente de confirmar con el área funcional: …»). Se hace en código: es
  * determinista y no añade reglas al prompt de generación. Idempotente.
  */
-export function applyDoubtsToScenarios(doubts: readonly AgentCriterionDoubt[], scenarios: readonly AgentScenario[]): AgentScenario[] {
+export function applyDoubtsToScenarios<T extends { coveredCriteria?: string[]; preconditions: string }>(doubts: readonly AgentCriterionDoubt[], scenarios: readonly T[]): T[] {
   if (!doubts.length) return [...scenarios];
   return scenarios.map((s) => {
-    const own = doubts.filter((d) => s.coveredCriteria.includes(d.id) && doubtAsStatement(d.question) && !s.preconditions.includes(doubtAsStatement(d.question)));
+    const own = doubts.filter((d) => (s.coveredCriteria || []).includes(d.id) && doubtAsStatement(d.question) && !(s.preconditions || '').includes(doubtAsStatement(d.question)));
     if (!own.length) return s;
     const marks = own.map((d) => `${DOUBT_MARK} ${doubtAsStatement(d.question)}.`).join(' ');
-    return { ...s, preconditions: `${s.preconditions.trim()} ${marks}`.trim() };
+    return { ...s, preconditions: `${(s.preconditions || '').trim()} ${marks}`.trim() };
   });
 }
 

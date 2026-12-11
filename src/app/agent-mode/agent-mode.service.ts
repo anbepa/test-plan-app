@@ -334,6 +334,14 @@ export class AgentModeService implements AgentGateway {
     }
   }
 
+  /** Modo manual: mismos modelos por etapa que el agente (Parámetros del agente) y el catálogo de la cuenta. */
+  async prepareManualModels(): Promise<void> {
+    try {
+      const [settings, catalog] = await Promise.all([this.loadSettings(), this.fetchCatalog()]);
+      this.modelRouter.configure(settings.stageModels, catalog);
+    } catch { /* sin parámetros: se usa el modelo de la conexión */ }
+  }
+
   /** Para el diagnóstico de Parámetros: catálogo de la cuenta y modelo que se usaría en cada etapa. */
   async diagnoseModels(settings: AgentSettings): Promise<{ catalog: ModelCatalog; choices: { stage: AiStage; label: string; model: string; reason: string }[] }> {
     const catalog = await this.fetchCatalog(true);
@@ -476,7 +484,7 @@ export class AgentModeService implements AgentGateway {
   /** Datos reales de la BD de QA (mismo interruptor y mismas consultas que "Generar planes"). Un fallo no bloquea. */
   private async fetchQaData(codeContext: string, log: AgentLogger): Promise<string> {
     let enabled = false;
-    try { enabled = localStorage.getItem('tcg.qaDataEnabled') === '1'; } catch { /* sin almacenamiento */ }
+    // Búsqueda de datos en la BD de QA retirada: siempre apagada.
     if (!enabled) return '';
     try {
       log('Armando consultas de datos QA…');
