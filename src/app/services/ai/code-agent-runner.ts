@@ -22,6 +22,8 @@ import type {
  * así ambos ejecutan exactamente la misma lógica.
  */
 
+const CODE_AGENT_PROMPTS_NO_RULES = `Aún no terminas: tu contexto técnico no trae ninguna regla en "## Reglas del código" y la HU sí tiene cambios de código (los DIFFS precargados). Revisa los diffs (usa diff_file en los archivos de casos de uso, validaciones, mensajes y consultas) y extrae para cada criterio la regla con su fragmento literal y su ruta:línea ([RT-01], [RT-02]…). Luego llama a finish con el contexto completo, con todas las secciones.`;
+
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string | null;
@@ -320,6 +322,11 @@ export class CodeAgentRunner {
       if (toolCalls.length === 0) {
         const text = (reply.content || '').trim();
         if (!text) throw new Error('El agente no devolvió contexto técnico. Intenta de nuevo.');
+        if (!overBudget && this.needsRulesReminder(text)) {
+          messages.push({ role: 'assistant', content: text });
+          messages.push({ role: 'user', content: CODE_AGENT_PROMPTS_NO_RULES });
+          continue;
+        }
         return this.finalize(text, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
       }
 
@@ -344,6 +351,11 @@ export class CodeAgentRunner {
               pendingScreens.map((path) => (this.frontScreenRepo.get(path) ? `${path} (repo ${this.frontScreenRepo.get(path)})` : path))) });
             continue;
           }
+          if (context && !overBudget && this.needsRulesReminder(context)) {
+            emit({ type: 'tool', message: '🔁 El contexto no trae reglas del código: se pide revisar los diffs antes de terminar…' });
+            messages.push({ role: 'tool', tool_call_id: call.id, content: CODE_AGENT_PROMPTS_NO_RULES });
+            continue;
+          }
           if (context) return this.finalize(context, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
         }
 
@@ -360,6 +372,18 @@ export class CodeAgentRunner {
     }
 
     throw new Error('El agente no logró completar la exploración dentro del presupuesto.');
+  }
+
+  /**
+   * Una sola vez por corrida: el agente quiso terminar sin ninguna regla RT (p. ej. un modelo liviano
+   * que cierra en el primer paso) habiendo diffs de la HU. Sin reglas, el contraste da todo "SIN EVIDENCIA".
+   */
+  private rulesReminderSent = false;
+  private needsRulesReminder(context: string): boolean {
+    if (this.rulesReminderSent || !this.seenDiffs.size) return false;
+    if (/\[RT-\d+\]/.test(context)) return false;
+    this.rulesReminderSent = true;
+    return true;
   }
 
   /** Archivos de pantalla de la HU que el agente no ha visto (ni precargados ni leídos con diff_file/read_files). */
@@ -517,6 +541,7 @@ export class CodeAgentRunner {
     this.frontScreenPaths = frontScreens.map((entry) => entry.file.path);
     this.frontScreenRepo = new Map(frontScreens.map((entry) => [entry.file.path, entry.ws.name]));
     this.frontReminderSent = false;
+    this.rulesReminderSent = false;
 
     emit({ type: 'tool', message: `🧬 Precargando diffs de ${entries.filter((entry) => priority(entry.file.path) < 2).length} archivo(s) de la HU…` });
     const diffs = await this.mapLimit(entries, CODE_AGENT_BUDGET.diffConcurrency, async ({ ws, file }) => {
