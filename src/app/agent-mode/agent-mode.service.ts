@@ -545,11 +545,23 @@ export class AgentModeService implements AgentGateway {
       const all = approvedScenarios(list);
       const visible = all.filter((s) => !isRegressionScenario(s));
       this.modelRouter.use('judge');
-      const raw = await firstValueFrom(this.copilot.completeText([
-        { role: 'system', content: JUDGE_SYSTEM_PROMPT },
-        { role: 'user', content: buildJudgePrompt(hu, criteria, visible) },
-      ], { temperature: 0, max_tokens: 2000, json: true, label: 'judge' }));
-      const verdict = parseJudgeResponse(raw);
+      // El juez a veces devuelve JSON roto o cortado: se reintenta una vez y, si persiste, se sigue con
+      // la revisión en código y se deja la decisión al usuario (puntaje bajo el umbral) en vez de fallar el paso.
+      let verdict: ReturnType<typeof parseJudgeResponse> | null = null;
+      for (let attempt = 1; attempt <= 2 && !verdict; attempt++) {
+        try {
+          const raw = await firstValueFrom(this.copilot.completeText([
+            { role: 'system', content: JUDGE_SYSTEM_PROMPT },
+            { role: 'user', content: buildJudgePrompt(hu, criteria, visible) },
+          ], { temperature: 0, max_tokens: 3000, json: true, label: 'judge' }));
+          verdict = parseJudgeResponse(raw);
+        } catch (e: any) {
+          log(`El juez no devolvió una respuesta válida (intento ${attempt}/2): ${e?.message || e}`);
+        }
+      }
+      if (!verdict) {
+        verdict = { score: 70, uncovered: [], issues: ['El juez de IA no respondió con un formato válido; revisa los escenarios manualmente.'], duplicates: [], weak: [] };
+      }
       const stillMissing = uncoveredCriteria(criteria, all, codeContext);
       return { ...verdict, uncovered: Array.from(new Set([...verdict.uncovered, ...stillMissing])), visible };
     };
