@@ -28,10 +28,9 @@ export const routes: Routes = [
     canActivate: [authGuard]
   },
   {
+    // Modo agente deshabilitado por ahora: se usa solo el generador manual.
     path: 'agent',
-    loadComponent: () => import('./agent-mode/agent-mode.component').then(m => m.AgentModeComponent),
-    title: 'Modo agente',
-    canActivate: [authGuard]
+    redirectTo: 'generator'
   },
   {
     path: 'viewer',
