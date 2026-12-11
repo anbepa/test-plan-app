@@ -188,22 +188,30 @@
         @if (r.status === 'waiting_approval') {
           <section class="approval" aria-labelledby="approval-title">
             <div class="approval-head">
-              <h3 id="approval-title">Revisa los escenarios ({{ approvedCount() }} de {{ scenarios().length }} irán al plan)</h3>
+              <h3 id="approval-title">Revisa los escenarios</h3>
               @if (r.context.judge; as judge) {
-                <p class="muted small">Juez: {{ judge.score }}/100 (mínimo para aprobar solo: {{ settings().autoApproveThreshold }}){{ judge.repaired ? ' · se agregaron ' + judge.repaired + ' escenario(s) para completar cobertura' : '' }}</p>
+                <p class="judge-line" [class.judge-low]="judge.score < settings().autoApproveThreshold">
+                  Juez <strong>{{ judge.score }}/100</strong> · mínimo para aprobar solo: {{ settings().autoApproveThreshold }}{{ judge.repaired ? ' · se agregaron ' + judge.repaired + ' escenario(s) para completar cobertura' : '' }}
+                </p>
                 @if (judge.uncovered.length) {
                   <p class="agent-alert agent-alert-warn small">Criterios sin cubrir: <strong>{{ judge.uncovered.join(', ') }}</strong>. Edita un escenario o agrega el criterio antes de continuar.</p>
                 }
                 @if (judge.issues.length) {
-                  <ul class="judge-issues small">
-                    @for (issue of judge.issues; track $index) { <li>{{ issue }}</li> }
-                  </ul>
+                  <details class="judge-details">
+                    <summary>Ver {{ judge.issues.length }} observación(es) del juez <span class="muted">· también aparecen dentro de cada caso</span></summary>
+                    <ul class="judge-issues small">
+                      @for (issue of judge.issues; track $index) { <li>{{ issue }}</li> }
+                    </ul>
+                  </details>
                 }
               }
             </div>
-            <app-agent-approval-table [scenarios]="scenarios()" (scenariosChange)="setScenarios($event)" (changed)="bumpScenarios()" />
-            <p class="muted small">Los escenarios sin decisión se aprueban al continuar.</p>
-            <button type="button" class="btn btn-primary" (click)="approveAndContinue()" [disabled]="executing() || approvedCount() === 0">Aprobar y continuar</button>
+            <app-agent-approval-table [scenarios]="scenarios()" [notes]="r.context.judge?.issues ?? []" (scenariosChange)="setScenarios($event)" (changed)="bumpScenarios()" />
+            <div class="approval-bar">
+              <span class="approval-count"><strong>{{ approvedCount() }} de {{ scenarios().length }}</strong> irán al plan · los casos sin decisión se aprueban al continuar</span>
+              <button type="button" class="btn" (click)="rejectPending()" [disabled]="executing()">Rechazar pendientes</button>
+              <button type="button" class="btn btn-primary" (click)="approveAndContinue()" [disabled]="executing() || approvedCount() === 0">Aprobar y continuar</button>
+            </div>
           </section>
         } @else if (scenarios().length) {
           <section class="approval" aria-label="Escenarios del plan">

@@ -261,6 +261,11 @@ export class AgentModeComponent implements OnInit {
     this.bump();
   }
 
+  rejectPending(): void {
+    this.scenarios().forEach((s) => { if (s.decision === 'pending') s.decision = 'rejected'; });
+    this.bump();
+  }
+
   async approveAndContinue(): Promise<void> {
     const run = this.run();
     if (!run || this.executing()) return;

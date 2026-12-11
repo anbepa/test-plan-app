@@ -17,113 +17,123 @@ import { AgentScenario } from './agent-mode.model';
   template: `
     @if (!readonly()) {
     <div class="bar">
-      <div class="bar-left">
-        <button type="button" class="btn" (click)="approveAll()">Aprobar pendientes</button>
-        <button type="button" class="btn" (click)="rejectAll()">Rechazar pendientes</button>
-      </div>
-      <button type="button" class="btn btn-add" (click)="add()">+ Agregar caso</button>
+      <span class="muted">{{ scenarios().length }} caso(s) · revisa y decide cada uno</span>
+      <button type="button" class="btn" (click)="add()">+ Agregar caso</button>
     </div>
     }
 
-    <div class="scroll" role="region" aria-label="Escenarios a aprobar" tabindex="0">
-      <table>
-        <thead>
-          <tr>
-            <th class="c-id">ID Caso</th><th class="c-title">Escenario de Prueba</th><th class="c-pre">Precondiciones</th>
-            <th class="c-steps">Paso a Paso</th><th class="c-exp">Resultado Esperado</th><th class="c-act">Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (sc of scenarios(); track sc.id; let i = $index) {
-            <tr [attr.id]="'scn-' + sc.id" [class.is-rejected]="sc.decision === 'rejected'" [class.is-approved]="sc.decision === 'approved'" [class.is-editing]="editing() === sc.id">
-              <td class="c-id" data-label="ID Caso">
-                <span class="cid">CP{{ i + 1 }}</span>
-                <span [class]="'pill pill-' + sc.decision">{{ label(sc) }}</span>
-              </td>
-              @if (editing() === sc.id && !readonly()) {
-                <td data-label="Escenario"><textarea rows="3" [(ngModel)]="sc.title" aria-label="Título del escenario" (ngModelChange)="changed.emit()"></textarea></td>
-                <td data-label="Precondiciones"><textarea rows="3" [(ngModel)]="sc.preconditions" aria-label="Precondiciones" (ngModelChange)="changed.emit()"></textarea></td>
-                <td data-label="Paso a paso"><textarea rows="6" [ngModel]="stepsText(sc)" (ngModelChange)="setSteps(sc, $event)" aria-label="Pasos, uno por línea" placeholder="Un paso por línea"></textarea></td>
-                <td data-label="Resultado esperado"><textarea rows="6" [(ngModel)]="sc.expectedResults" aria-label="Resultado esperado" (ngModelChange)="changed.emit()"></textarea></td>
-                <td class="c-act" data-label="Acciones">
-                  <button type="button" class="ic ic-ok" (click)="editing.set(null)" title="Listo" aria-label="Terminar edición">✓</button>
-                </td>
-              } @else {
-                <td data-label="Escenario"><strong class="t">{{ sc.title || 'Sin título' }}</strong>
-                  @if (!sc.coveredCriteria.length) { <span class="tag-warn" title="No declara qué criterio cubre">Sin criterio</span> }
-                </td>
-                <td data-label="Precondiciones">{{ sc.preconditions }}</td>
-                <td data-label="Paso a paso"><ol>@for (st of sc.steps; track $index) { <li>{{ st.accion }}</li> }</ol></td>
-                <td data-label="Resultado esperado" class="exp">{{ sc.expectedResults }}</td>
-                <td class="c-act" data-label="Acciones">
-                  @if (readonly()) {
-                    <span class="ro">—</span>
-                  } @else if (confirmDelete() === sc.id) {
-                    <span class="confirm">¿Eliminar?</span>
-                    <button type="button" class="ic ic-no" (click)="remove(sc)" title="Sí, eliminar" aria-label="Confirmar eliminación">✓</button>
-                    <button type="button" class="ic" (click)="confirmDelete.set(null)" title="Cancelar" aria-label="Cancelar eliminación">✕</button>
-                  } @else {
-                    <button type="button" class="ic ic-ok" [class.on]="sc.decision === 'approved'" (click)="decide(sc, 'approved')" [attr.aria-pressed]="sc.decision === 'approved'" title="Aprobar" aria-label="Aprobar escenario">✓</button>
-                    <button type="button" class="ic ic-no" [class.on]="sc.decision === 'rejected'" (click)="decide(sc, 'rejected')" [attr.aria-pressed]="sc.decision === 'rejected'" title="Rechazar" aria-label="Rechazar escenario">✕</button>
-                    <button type="button" class="ic" (click)="editing.set(sc.id)" title="Editar" aria-label="Editar escenario">✎</button>
-                    <button type="button" class="ic" (click)="confirmDelete.set(sc.id)" title="Eliminar" aria-label="Eliminar escenario">🗑</button>
-                  }
-                </td>
-              }
-            </tr>
-          } @empty {
-            <tr class="empty"><td colspan="6">No hay escenarios. Agrega un caso para continuar.</td></tr>
+    <div class="cards" role="list" aria-label="Escenarios a aprobar">
+      @for (sc of scenarios(); track sc.id; let i = $index) {
+        <article role="listitem" class="card" [attr.id]="'scn-' + sc.id" [class.is-rejected]="sc.decision === 'rejected'"
+                 [class.is-approved]="sc.decision === 'approved'" [class.is-editing]="editing() === sc.id">
+          <header class="card-head">
+            <span class="cid">CP{{ i + 1 }}</span>
+            <span [class]="'pill pill-' + pillOf(sc)">{{ label(sc) }}</span>
+            @if (editing() === sc.id && !readonly()) {
+              <textarea class="title-edit" rows="2" [(ngModel)]="sc.title" aria-label="Título del escenario" (ngModelChange)="changed.emit()"></textarea>
+            } @else {
+              <h4 class="t">{{ sc.title || 'Sin título' }}</h4>
+            }
+            <span class="crit">
+              @for (c of sc.coveredCriteria; track c) { <span class="tag">{{ c }}</span> }
+              @if (!sc.coveredCriteria.length) { <span class="tag tag-warn" title="No declara qué criterio cubre">Sin criterio</span> }
+            </span>
+          </header>
+
+          @if (notesFor(i + 1); as ns) {
+            @if (ns.length) {
+              <ul class="notes" aria-label="Observaciones del juez para este caso">
+                @for (n of ns; track $index) { <li>{{ n }}</li> }
+              </ul>
+            }
           }
-        </tbody>
-      </table>
+
+          <div class="cols">
+            <section><h5>Precondiciones</h5>
+              @if (editing() === sc.id && !readonly()) {
+                <textarea rows="5" [(ngModel)]="sc.preconditions" aria-label="Precondiciones" (ngModelChange)="changed.emit()"></textarea>
+              } @else { <p>{{ sc.preconditions || '—' }}</p> }
+            </section>
+            <section><h5>Paso a paso</h5>
+              @if (editing() === sc.id && !readonly()) {
+                <textarea rows="8" [ngModel]="stepsText(sc)" (ngModelChange)="setSteps(sc, $event)" aria-label="Pasos, uno por línea" placeholder="Un paso por línea"></textarea>
+              } @else { <ol>@for (st of sc.steps; track $index) { <li>{{ st.accion }}</li> }</ol> }
+            </section>
+            <section><h5>Resultado esperado</h5>
+              @if (editing() === sc.id && !readonly()) {
+                <textarea rows="8" [(ngModel)]="sc.expectedResults" aria-label="Resultado esperado" (ngModelChange)="changed.emit()"></textarea>
+              } @else { <p class="exp">{{ sc.expectedResults }}</p> }
+            </section>
+          </div>
+
+          @if (!readonly()) {
+            <footer class="card-actions">
+              @if (editing() === sc.id) {
+                <button type="button" class="btn btn-solid" (click)="editing.set(null)">Listo</button>
+              } @else if (confirmDelete() === sc.id) {
+                <span class="confirm">¿Eliminar este caso?</span>
+                <button type="button" class="btn btn-danger" (click)="remove(sc)">Sí, eliminar</button>
+                <button type="button" class="btn" (click)="confirmDelete.set(null)">Cancelar</button>
+              } @else {
+                <button type="button" class="btn btn-ok" [class.on]="sc.decision === 'approved'" (click)="decide(sc, 'approved')" [attr.aria-pressed]="sc.decision === 'approved'">✓ Aprobar</button>
+                <button type="button" class="btn btn-no" [class.on]="sc.decision === 'rejected'" (click)="decide(sc, 'rejected')" [attr.aria-pressed]="sc.decision === 'rejected'">✕ Rechazar</button>
+                <button type="button" class="btn" (click)="editing.set(sc.id)">✎ Editar</button>
+                <button type="button" class="link-del" (click)="confirmDelete.set(sc.id)">Eliminar</button>
+              }
+            </footer>
+          }
+        </article>
+      } @empty {
+        <p class="empty">No hay escenarios. Agrega un caso para continuar.</p>
+      }
     </div>
   `,
   styles: [`
     :host { display: block; min-width: 0; }
-    .bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-    .bar-left { display: flex; flex-wrap: wrap; gap: 8px; }
-    .btn { border: 1px solid #cbd5e1; background: #fff; color: #1d4ed8; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
-    .btn:hover { background: #eff6ff; }
-    .scroll { max-height: 52vh; overflow: auto; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
-    .scroll:focus-visible, .btn:focus-visible, .ic:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
-    table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .82rem; line-height: 1.4; }
-    th { overflow-wrap: normal; position: sticky; top: 0; z-index: 1; background: #f1f5f9; text-align: left; padding: 8px 8px; font-weight: 700; color: #334155; border-bottom: 1px solid #e2e8f0; white-space: normal; }
-    td { padding: 8px 8px; vertical-align: top; border-bottom: 1px solid #e2e8f0; overflow-wrap: break-word; }
-    tr:last-child td { border-bottom: 0; }
-    .c-id { width: 88px; } .c-act { width: 88px; text-align: right; }
-    .c-title { width: 17%; } .c-pre { width: 17%; } .c-steps { width: 26%; } .c-exp { width: 23%; }
-    .c-act .ic { margin: 0 0 4px 4px; width: 32px; height: 32px; }
-    ol { margin: 0; padding-left: 18px; } .exp { white-space: pre-line; }
-    .cid { display: block; font-weight: 700; margin-bottom: 4px; }
-    .pill { display: inline-block; white-space: nowrap; font-size: .68rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #e2e8f0; color: #475569; }
+    .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .muted { color: #64748b; font-size: .85rem; }
+    .btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 8px; padding: 6px 12px; min-height: 34px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+    .btn:hover { background: #f1f5f9; }
+    .btn:focus-visible, .link-del:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+    .btn-ok.on { background: #16a34a; border-color: #16a34a; color: #fff; }
+    .btn-no.on { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .btn-solid { background: #2563eb; border-color: #2563eb; color: #fff; }
+    .btn-danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .link-del { all: unset; cursor: pointer; margin-left: auto; font-size: .82rem; color: #b91c1c; text-decoration: underline; }
+    .cards { display: grid; gap: 12px; }
+    .card { border: 1px solid #e2e8f0; border-left: 4px solid #cbd5e1; border-radius: 10px; background: #fff; padding: 12px 14px; display: grid; gap: 10px; }
+    .card.is-approved { border-left-color: #16a34a; }
+    .card.is-rejected { border-left-color: #dc2626; }
+    .card.is-rejected .cols, .card.is-rejected .t { opacity: .5; }
+    .card.is-editing { background: #f8fafc; }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .cid { font-weight: 700; color: #334155; }
+    .t { margin: 0; font-size: .98rem; flex: 1 1 320px; min-width: 0; }
+    .title-edit { flex: 1 1 320px; }
+    .crit { display: flex; flex-wrap: wrap; gap: 4px; }
+    .tag { font-size: .7rem; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: #eef2ff; color: #3730a3; }
+    .tag-warn { background: #fef3c7; color: #92400e; }
+    .pill { white-space: nowrap; font-size: .7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e2e8f0; color: #475569; }
     .pill-approved { background: #dcfce7; color: #166534; } .pill-rejected { background: #fee2e2; color: #991b1b; }
-    tr.is-rejected td:not(.c-act):not(.c-id) { opacity: .5; }
-    tr.is-editing { background: #f8fafc; }
-    .tag-warn { display: inline-block; margin-left: 6px; font-size: .68rem; padding: 1px 6px; border-radius: 6px; background: #fef3c7; color: #92400e; }
-    textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: .82rem; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; resize: vertical; min-height: 60px; }
-    .ic { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #cbd5e1; background: #fff; color: #475569; cursor: pointer; font-size: .9rem; line-height: 1; margin-left: 3px; }
-    .ic:hover { background: #f1f5f9; }
-    .ic-ok.on { background: #16a34a; border-color: #16a34a; color: #fff; } .ic-no.on { background: #dc2626; border-color: #dc2626; color: #fff; }
-    .confirm { font-size: .75rem; font-weight: 600; color: #991b1b; margin-right: 4px; }
-    .ro { font-size: .75rem; color: #64748b; }
-    .empty td { text-align: center; color: #64748b; padding: 18px; }
-    @media (max-width: 720px) {
-      .scroll { max-height: 58vh; border: 0; background: transparent; }
-      table, tbody, tr, td { display: block; width: auto; }
-      thead { position: absolute; left: -9999px; }
-      tr { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 8px; padding: 4px 0; }
-      td { border: 0; padding: 5px 12px; }
-      td[data-label]::before { content: attr(data-label); display: block; font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; font-weight: 700; color: #64748b; }
-      .c-id { display: flex; align-items: center; gap: 8px; width: auto; } .c-id::before { display: none !important; } .cid { margin: 0; }
-      .c-act { text-align: left; width: auto; padding-bottom: 8px; } .c-act::before { display: none !important; }
-      .ic { width: 38px; height: 38px; margin: 0 6px 0 0; }
-    }
+    .notes { margin: 0; padding: 8px 12px 8px 28px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; font-size: .82rem; color: #78350f; }
+    .cols { display: grid; grid-template-columns: 1fr 1.4fr 1.4fr; gap: 16px; font-size: .86rem; line-height: 1.45; }
+    .cols h5 { margin: 0 0 4px; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; }
+    .cols p { margin: 0; overflow-wrap: anywhere; }
+    ol { margin: 0; padding-left: 18px; } li + li { margin-top: 3px; }
+    .exp { white-space: pre-line; }
+    .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid #f1f5f9; padding-top: 10px; }
+    .confirm { font-size: .82rem; font-weight: 600; color: #991b1b; }
+    textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: .85rem; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; resize: vertical; }
+    .empty { text-align: center; color: #64748b; padding: 18px; }
+    @media (max-width: 860px) { .cols { grid-template-columns: 1fr; gap: 10px; } }
   `],
 })
 export class AgentApprovalTableComponent {
   readonly scenarios = input.required<AgentScenario[]>();
   /** Solo lectura (corrida ya aprobada o completada): sin botones de edición. */
   readonly readonly = input(false);
+  /** Observaciones del juez; las que nombran "escenario N" se muestran dentro de ese caso. */
+  readonly notes = input<readonly string[]>([]);
   /** Se emite con la lista nueva al agregar o eliminar. */
   readonly scenariosChange = output<AgentScenario[]>();
   /** Se emite tras cualquier cambio in situ (decisión, edición). */
@@ -135,6 +145,14 @@ export class AgentApprovalTableComponent {
 
   label(sc: AgentScenario): string {
     return sc.decision === 'approved' || (this.readonly() && sc.decision === 'pending') ? 'Aprobado' : sc.decision === 'rejected' ? 'Rechazado' : 'Pendiente';
+  }
+
+  pillOf(sc: AgentScenario): string {
+    return sc.decision === 'pending' && this.readonly() ? 'approved' : sc.decision;
+  }
+
+  notesFor(n: number): string[] {
+    return this.notes().filter((note) => scenarioNumbersIn(note).includes(n));
   }
 
   stepsText(sc: AgentScenario): string {
@@ -181,4 +199,13 @@ export class AgentApprovalTableComponent {
     if (this.editing() === sc.id) this.editing.set(null);
     this.scenariosChange.emit(this.scenarios().filter((s) => s.id !== sc.id));
   }
+}
+
+/** Números de escenario que menciona una observación ("Escenario 6", "escenarios 2, 3, 4 y 7", "(escenario 1)"). */
+export function scenarioNumbersIn(note: string): number[] {
+  const out: number[] = [];
+  for (const m of note.matchAll(/escenarios?\s+((?:\d+\s*(?:,|y|e)?\s*)+)/gi)) {
+    for (const d of m[1].match(/\d+/g) ?? []) out.push(Number(d));
+  }
+  return [...new Set(out)];
 }

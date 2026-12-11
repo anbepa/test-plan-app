@@ -137,3 +137,10 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .card > .mode-group { margin-bottom: 12px; width: fit-content; max-width: 100%; flex-wrap: wrap; }
 .field-rows-simple .field-row { grid-template-columns: minmax(140px, 1fr) 2fr; align-items: center; }
 .field-rows-simple .field-label { font-weight: 500; overflow-wrap: anywhere; }
+
+.judge-line { margin: 4px 0 0; font-size: .9rem; color: #334155; }
+.judge-line.judge-low strong { color: #b45309; }
+.judge-details summary { cursor: pointer; font-size: .88rem; font-weight: 600; color: #1d4ed8; }
+.judge-details[open] summary { margin-bottom: 6px; }
+.approval-bar { position: sticky; bottom: -16px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 0; margin-bottom: -16px; background: #fff; border-top: 1px solid #e2e8f0; box-shadow: 0 -6px 12px -10px rgba(15,23,42,.25); }
+.approval-count { flex: 1 1 260px; font-size: .88rem; color: #334155; }

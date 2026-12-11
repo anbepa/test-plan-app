@@ -21,7 +21,7 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
   imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <dialog #dlg class="dlg" aria-labelledby="step-dlg-title" aria-describedby="step-dlg-desc"
+    <dialog #dlg class="dlg" [class.dlg-wide]="stepKey() === 'approval'" aria-labelledby="step-dlg-title" aria-describedby="step-dlg-desc"
             (cancel)="onCancel($event)" (click)="onBackdrop($event)" (keydown)="onKey($event)">
       @if (stepKey() && step(); as s) {
         <div class="dlg-body">
@@ -36,6 +36,7 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
           </header>
 
           <div class="dlg-content">
+            @if (s.key !== 'approval') {
             <dl class="meta">
               <div><dt>Paso</dt><dd>{{ index() + 1 }} de {{ total }}</dd></div>
               @if (s.startedAt) { <div><dt>Inicio</dt><dd>{{ s.startedAt | date:'dd/MM HH:mm:ss' }}</dd></div> }
@@ -43,9 +44,10 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
               @if (duration()) { <div><dt>Duración</dt><dd>{{ duration() }}</dd></div> }
               @if (s.attempt > 1) { <div><dt>Intento</dt><dd>{{ s.attempt }}</dd></div> }
             </dl>
+            }
 
             @if (s.error) { <div class="box box-error" role="alert"><strong>Error:</strong> {{ s.error }}</div> }
-            @if (s.summary) { <div class="box"><strong>Resultado:</strong> {{ s.summary }}</div> }
+            @if (s.summary && s.key !== 'approval') { <div class="box"><strong>Resultado:</strong> {{ s.summary }}</div> }
             @if (s.status === 'pending') { <p class="muted">Este paso todavía no se ha ejecutado.</p> }
 
             @switch (s.key) {
@@ -195,12 +197,12 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
           </div>
 
           <footer class="dlg-foot">
-            <button type="button" class="btn btn-ghost" (click)="go(-1)" [disabled]="index() === 0" aria-label="Paso anterior">← Anterior</button>
-            <span class="muted hint">Usa ← → para cambiar de paso</span>
+            <button type="button" class="btn btn-ghost" (click)="go(-1)" [disabled]="index() === 0" aria-label="Paso anterior del agente">← Paso anterior</button>
+            <span class="muted hint">Pasos del agente (← →)</span>
             @if (canRetry()) {
               <button type="button" class="btn btn-ghost" (click)="retry.emit(s.key); close()">Repetir desde aquí</button>
             }
-            <button type="button" class="btn btn-ghost" (click)="go(1)" [disabled]="index() === total - 1" aria-label="Paso siguiente">Siguiente →</button>
+            <button type="button" class="btn btn-ghost" (click)="go(1)" [disabled]="index() === total - 1" aria-label="Paso siguiente del agente">Paso siguiente →</button>
           </footer>
         </div>
       }
@@ -209,6 +211,7 @@ const STATUS_LABEL: Record<AgentStepStatus, string> = {
   styles: [`
     .dlg { margin: auto; inset: 0; padding: 0; border: none; border-radius: 14px; width: min(760px, calc(100vw - 32px)); max-height: min(86vh, 900px);
       box-shadow: 0 20px 50px rgba(15,23,42,.35); color: #0f172a; font: 14px/1.45 system-ui, sans-serif; overflow: hidden; }
+    .dlg.dlg-wide { width: min(1320px, calc(100vw - 32px)); max-height: 94vh; }
     .dlg::backdrop { background: rgba(15,23,42,.55); }
     .dlg[open] { display: flex; animation: pop .16s ease-out; }
     @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
