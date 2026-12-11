@@ -407,8 +407,29 @@ export class CodeAgentRunner {
         outputs.push(verdict.message.content || '');
       }
       if (isCancelled()) return null;
-      if (!outputs.length) throw new Error('No fue posible contrastar los criterios con el código. Intenta de nuevo.');
-      context = buildCriteriaContext(replaceSection(context, 'Receta de datos', await recipeTask), mergeJudgeVotes(outputs));
+      if (!outputs.length) {
+        // Con muchos criterios la respuesta completa (Análisis + Cobertura) no alcanza a llegar antes del
+        // límite de tiempo: un intento compacto, solo con la cobertura.
+        emit({ type: 'progress', message: 'El contraste no respondió a tiempo: se repite en formato compacto…' });
+        const compact = await this.gateway.llm([
+          judgeMessages[0],
+          { role: 'user', content: `${judgeMessages[1].content}\n\nRESPONDE EN FORMATO COMPACTO: omite la sección "## Análisis" y escribe solo "## Cobertura de criterios en el código", con Detalle de máximo 1 línea por criterio.` },
+        ], { tools: [], forceFinish: false }).catch(() => null);
+        if (compact?.message?.content) {
+          stats.llmCalls++;
+          stats.promptTokens += compact.usage?.prompt_tokens || 0;
+          stats.completionTokens += compact.usage?.completion_tokens || 0;
+          outputs.push(compact.message.content);
+        }
+      }
+      if (isCancelled()) return null;
+      if (!outputs.length) {
+        // Lo leído del código sigue siendo útil para generar: se conserva sin la matriz de cobertura.
+        emit({ type: 'tool', message: '⚠️ No fue posible contrastar los criterios con el código: se usa el contexto técnico sin la matriz de cobertura.' });
+        context = replaceSection(context, 'Receta de datos', await recipeTask);
+      } else {
+        context = buildCriteriaContext(replaceSection(context, 'Receta de datos', await recipeTask), mergeJudgeVotes(outputs));
+      }
     } else {
       context = replaceSection(context, 'Receta de datos', await recipeTask);
     }
