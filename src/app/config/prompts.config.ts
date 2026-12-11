@@ -131,7 +131,7 @@ CRITERIOS NUMERADOS (${ids[0]} a ${ids[ids.length - 1]}, exactamente ${ids.lengt
 2. Solo si las Opciones de un CA dicen literalmente que algo "no aplica", el flujo prepara un registro que aplica y otro que no, con resultado "no se aplica / no se bloquea". Opciones que solo enumeran vistas o tipos se recorren todas como registros del mismo flujo.
 3. Una línea "Interpretación" es una duda del criterio y se cubre dentro del flujo, nunca en un escenario aparte:
    - Si el contexto técnico la resolvió ("Duda resuelta por el código: …"), el flujo usa ese comportamiento y preconditions inicia con "⚠ Duda del criterio resuelta con el código: <respuesta>; confirmar con el funcional."
-   - Si no, preconditions inicia con "⚠ Duda sin resolver: <duda>; confirmar con el funcional." y solo la parte dudosa se registra como "comportamiento observado"; lo que los criterios sí definen conserva su resultado esperado concreto.
+   - Si no, preconditions termina con "Pendiente de confirmar con el área funcional: <duda>." y solo la parte dudosa se registra como "comportamiento observado"; lo que los criterios sí definen conserva su resultado esperado concreto.
 ${FUNCTIONAL_FLOW_RULES}${behaviors.length ? `
 - Comportamientos (CAMBIO HU) de esta HU sin criterio: ${behaviors.join(', ')}. Cada uno queda en algún escenario "Regresión – …".` : ''}
 `;
@@ -276,6 +276,7 @@ ETAPA 3 — REDACCIÓN DE CADA CASO:
 - steps: entre 3 y 6. El paso 1 prepara los registros (A, B, C…) describiendo la condición que los hace relevantes (tipo, producto, estado, momento relativo como "creada el día 1 del mes siguiente"). Luego un paso = una acción. El paso de verificación nombra cada registro y qué debe verse; no agregues un paso final que repita lo ya verificado.
 - No inventes NIT, nombres, montos, fechas exactas, usuarios, pantallas, menús ni mensajes que no estén en la HU.
 - expectedResults: una línea por paso, en orden, "Paso 1 → …", "Paso 2 → …". La preparación da como resultado que los registros quedan creados; lo que aparece, se excluye o se calcula va en el paso que lo muestra, por registro (p. ej. "A aparece; B no aparece; C sin descontar el pago").
+- Cada "Paso n →" es observable: dice qué ve el usuario (pantalla o sección, mensaje exacto entre comillas, valor, estado o registro por etiqueta). Prohibido: "se ejecuta la acción", "se muestra correctamente", "con sus datos", "funciona", "correctamente".
 - technique: la técnica realmente aplicada.
 
 ETAPA 4 — AUTOCHEQUEO ANTES DE RESPONDER (corrige si falla):
@@ -365,6 +366,7 @@ REGLAS DE LOS CASOS (las mismas de la generación):
 - Negativos o alternos solo si la HU o el analista los piden; no inventes límites ni rechazos.
 - steps: entre 3 y 6. El paso 1 prepara los registros describiendo su condición, sin inventar NIT, montos, fechas exactas, usuarios, pantallas ni mensajes. El paso de verificación nombra cada registro y qué debe verse.
 - expectedResults: una línea por paso, "Paso 1 → …", "Paso 2 → …"; lo que aparece o se excluye va en el paso que lo muestra.
+- Cada "Paso n →" es observable: dice qué ve el usuario (pantalla o sección, mensaje exacto entre comillas, valor, estado o registro por etiqueta). Prohibido: "se ejecuta la acción", "se muestra correctamente", "con sus datos", "funciona", "correctamente".
 - title claro y funcional (<= 90 caracteres); preconditions con entorno y permisos (<= 180 caracteres).
 
 AUTOCHEQUEO ANTES DE RESPONDER:

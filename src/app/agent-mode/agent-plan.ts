@@ -222,7 +222,7 @@ Reglas:
 - uncovered: IDs de criterios sin cobertura real (por ejemplo "CA-03").
 - issues: fallas concretas y accionables (qué criterio o escenario falla y por qué), no impresiones generales.
 - duplicates: pares de escenarios que validan lo mismo; "drop" es el número del que sobra y "keep" el que se conserva (números de la lista de arriba). Vacío si no hay.
-- weak: escenarios que hay que reescribir (número de la lista de arriba y motivo): resultado esperado contradictorio con el escenario, ambiguo o no determinista (por ejemplo "A o B"), que no verifica lo que exige su criterio, o que cubre solo parte de las opciones que el criterio enumera. No incluyas aquí duplicados ni criterios sin cubrir. Vacío si no hay.
+- weak: escenarios que hay que reescribir (número de la lista de arriba y motivo): resultado esperado contradictorio con el escenario, ambiguo o no determinista (por ejemplo "A o B"), que no verifica lo que exige su criterio, o que cubre solo parte de las opciones que el criterio enumera, o con algún "Paso n →" genérico que no dice qué se ve (pantalla, mensaje exacto, valor o registro), como "se ejecuta la acción" o "se muestra correctamente". No incluyas aquí duplicados ni criterios sin cubrir. Vacío si no hay.
 
 Devuelve exclusivamente: {"score": 0, "uncovered": ["CA-01"], "issues": ["texto breve"], "duplicates": [{"drop": 3, "keep": 1}], "weak": [{"n": 2, "reason": "texto breve"}]}`;
 }
