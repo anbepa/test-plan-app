@@ -456,7 +456,12 @@ export class CodeAgentRunner {
       }
       return workspaces;
     } catch (error: any) {
-      emit({ type: 'tool', message: `⚠️ No se pudieron leer los PRs de la HU: ${error?.error?.message || error?.message || 'error'}.` });
+      const message = error?.error?.message || error?.message || 'error';
+      // Token vencido o revocado (424) o sin conexión (404): no es "la HU no tiene PRs"; se detiene con el motivo real.
+      if (error?.status === 424 || error?.status === 404 || /token|configurad/i.test(message)) {
+        throw new Error(`${message} La HU puede tener código: no se pudo leer.`);
+      }
+      emit({ type: 'tool', message: `⚠️ No se pudieron leer los PRs de la HU: ${message}.` });
       return [];
     }
   }

@@ -368,7 +368,11 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLin
   const emptyBranches = [];
   // Un límite de GitHub no es "la HU no tiene código": se recuerda para avisarlo.
   const limits = [];
-  const noteLimit = (error) => { if (error instanceof CodeAgentError && error.status === 429) limits.push(error.resetAt || 0); };
+  let authFailed = false;
+  const noteLimit = (error) => {
+    if (error instanceof CodeAgentError && error.status === 429) limits.push(error.resetAt || 0);
+    if (error instanceof CodeAgentError && (error.status === 401 || error.status === 403)) authFailed = true;
+  };
 
   // 1) PRs que mencionan la HU (búsqueda) y ramas con el ID de la HU en los repos del aplicativo.
   const prRefs = new Map((await findHuPullRequests(token, owner, id, prefixes, noteLimit)).map((ref) => [`${ref.repo}#${ref.number}`, ref]));
@@ -486,6 +490,8 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLin
     }
   });
 
+  // Un token rechazado no es "la HU no tiene código": se informa para que lo actualicen.
+  if (authFailed && !segments.length) throw new CodeAgentError(401, 'Token de GitHub inválido, vencido o revocado.');
   const result = await core.finalizeWorkItemChanges(source, id, segments, omitted, emptyBranches);
   if (limits.length) {
     const resetAt = Math.max(...limits) || null;
