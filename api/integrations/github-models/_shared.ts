@@ -402,8 +402,7 @@ export async function listGithubModels(token: string): Promise<GithubModelsListi
     });
   }
 
-  // Lista genérica SIN verificar (solo para el selector de Configuración). El Modo agente
-  // no la usa: con source 'fallback' no pide ningún modelo y usa el de la conexión.
+  // Lista genérica SIN verificar (solo para el selector de Configuración).
   return {
     source: 'fallback',
     error: listError || undefined,
