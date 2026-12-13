@@ -9,6 +9,8 @@ import { ToastComponent } from './toast/toast.component';
 import { AuthUiComponent } from './auth/auth-ui.component';
 import { AuthService } from './services/auth/auth.service';
 import { SupabaseClientService } from './services/database/supabase-client.service';
+import { GitHubModelsIntegrationService } from './services/integrations/github-models-integration.service';
+import { AiProvidersService } from './services/ai/ai-providers.service';
 
 interface MenuItem {
   icon: string;
@@ -277,7 +279,8 @@ export class AppComponent {
     return this.isMobile || this.sidebarExpanded || this.temporaryExpanded;
   }
 
-  constructor(public authService: AuthService, public router: Router, private supabaseClient: SupabaseClientService) {
+  constructor(public authService: AuthService, public router: Router, private supabaseClient: SupabaseClientService,
+              private githubModels: GitHubModelsIntegrationService, private aiProviders: AiProvidersService) {
     this.isAuthenticated$ = this.authService.user$.pipe(map((user) => !!user));
 
     this.authService.user$
@@ -288,12 +291,33 @@ export class AppComponent {
           return;
         }
 
+        this.syncAiProvider();
+
         // Solo navegar a /welcome si estás en la raíz o sin navegar específicamente
         const currentUrl = this.router.url;
         if (currentUrl === '/' || currentUrl === '') {
           this.router.navigateByUrl('/welcome');
         }
       });
+  }
+
+  /**
+   * El proveedor activo vive en localStorage y solo se actualizaba al tocar el
+   * interruptor en Configuración: en otro navegador (o con otro usuario en el
+   * mismo) el generador usaba DeepSeek aunque GitHub Models estuviera activo.
+   * Se sincroniza con la conexión guardada en la BD al iniciar sesión.
+   */
+  private syncAiProvider(): void {
+    this.githubModels.getConnection().subscribe({
+      next: (connection) => {
+        if (connection?.enabled && connection.status === 'connected') {
+          this.aiProviders.setActiveProvider('github-models');
+        } else if (this.aiProviders.getActiveProviderId() === 'github-models') {
+          this.aiProviders.setActiveProvider('deepseek');
+        }
+      },
+      error: () => { /* sin conexión: se mantiene el proveedor actual */ }
+    });
   }
 
   private async loadRecentPlans(userId: string): Promise<void> {
