@@ -479,6 +479,8 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (connection) => {
           this.applyGithubConnection(connection);
+          // Lo que muestra la pantalla ("Activo como proveedor") es lo que usa el generador.
+          this.syncGithubProviderState();
           if (connection?.status === 'connected') {
             this.loadGithubModels();
           }
