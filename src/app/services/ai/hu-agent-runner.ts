@@ -1,5 +1,5 @@
 import { HU_AGENT_BUDGET, HU_AGENT_CODE_TOOLS, HU_AGENT_CODE_TOOL_NAMES, HU_AGENT_OWN_TOOLS, HU_AGENT_PROMPTS } from '../../config/hu-agent-prompts.config';
-import { ChatMessage, LlmUsage, compactOldToolResults } from './code-agent-runner';
+import { ChatMessage, LlmUsage } from './code-agent-runner';
 import { DetailedTestCase } from '../../models/hu-data.model';
 import { ScenarioChange, applyScenarioOps, describeScenarios, scenariosSignature } from './hu-scenario-ops';
 
@@ -43,6 +43,8 @@ export interface HuChatTurn {
 /** Memoria persistente de la HU (tabla hu_agent_memory). */
 export interface HuAgentMemory {
   technicalContext: string;
+  /** Cuándo el generador guardó el contexto técnico: los hechos anteriores se marcan para verificar. */
+  contextUpdatedAt?: string | null;
   notes: string[];
   history: HuChatTurn[];
 }
@@ -54,7 +56,8 @@ export interface HuCodeAccess {
 }
 
 export interface HuAgentGateway {
-  llm(messages: ChatMessage[], options: { tools: unknown[]; forceTool?: string }): Promise<{ message: ChatMessage; usage?: LlmUsage }>;
+  /** onText: texto de la respuesta mientras se escribe (si el proveedor permite streaming). */
+  llm(messages: ChatMessage[], options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void }): Promise<{ message: ChatMessage; usage?: LlmUsage }>;
   /** null si la HU no tiene origen de código. */
   openCode: (() => Promise<HuCodeAccess>) | null;
 }
@@ -64,7 +67,9 @@ export type HuAgentEvent =
   | { type: 'tool'; message: string }
   | { type: 'progress'; message: string }
   | { type: 'note'; note: string }
-  | { type: 'proposal'; changes: ScenarioChange[] };
+  | { type: 'proposal'; changes: ScenarioChange[] }
+  /** Borrador de la respuesta mientras el modelo la escribe ('' = se reinicia en un nuevo paso). */
+  | { type: 'draft'; text: string };
 
 export interface HuAgentAnswer {
   answer: string;
@@ -75,7 +80,7 @@ export interface HuAgentAnswer {
   stats: HuAgentStats;
 }
 
-export interface HuAgentStats { llmCalls: number; toolCalls: number; promptTokens: number; completionTokens: number; durationMs: number; deep?: boolean }
+export interface HuAgentStats { llmCalls: number; toolCalls: number; promptTokens: number; completionTokens: number; durationMs: number; deep?: boolean; cachedTokens?: number }
 
 export class HuAgentRunner {
   constructor(private gateway: HuAgentGateway) {}
@@ -91,11 +96,13 @@ export class HuAgentRunner {
   ): Promise<HuAgentAnswer | null> {
     const deep = !!options.deep;
     const startedAt = Date.now();
-    const stats: HuAgentStats = { llmCalls: 0, toolCalls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0 };
+    const stats: HuAgentStats = { llmCalls: 0, toolCalls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0, cachedTokens: 0 };
     const hasCode = !!this.gateway.openCode;
     const tools = [...HU_AGENT_OWN_TOOLS, ...(hasCode ? HU_AGENT_CODE_TOOLS : [])];
     const newNotes: string[] = [];
-    const knownNotes = new Set(memory.notes.map(normalizeNote));
+    // Un hecho ⚠ que se vuelve a confirmar se guarda de nuevo (renueva su fecha); uno vigente no se repite.
+    const annotated = annotateNotes(memory.notes, memory.contextUpdatedAt);
+    const knownNotes = new Set(memory.notes.filter((_, i) => !annotated[i].includes('⚠ verificar')).map(normalizeNote));
     let plan: string[] = [];
     let code: Promise<HuCodeAccess> | null = null;
     let toolOutputChars = 0;
@@ -106,7 +113,7 @@ export class HuAgentRunner {
 
     const messages: ChatMessage[] = [
       { role: 'system', content: HU_AGENT_PROMPTS.SYSTEM(hasCode, HU_AGENT_BUDGET.maxSteps, deep) },
-      { role: 'user', content: HU_AGENT_PROMPTS.CONTEXT(hu, clip(memory.technicalContext, HU_AGENT_BUDGET.maxContextChars), memory.notes,
+      { role: 'user', content: HU_AGENT_PROMPTS.CONTEXT(hu, clip(memory.technicalContext, HU_AGENT_BUDGET.maxContextChars), annotateNotes(memory.notes, memory.contextUpdatedAt),
         hasCode ? 'disponible para leer en vivo con las herramientas' : 'no disponible') },
       { role: 'assistant', content: 'Entendido. Tengo la HU, sus escenarios y la memoria. ¿Cuál es la pregunta?' },
       ...recentHistory(memory.history, HU_AGENT_BUDGET.historyTurns),
@@ -134,11 +141,17 @@ export class HuAgentRunner {
       // Pensar a fondo: el primer paso es el plan. Modo rápido: el modelo decide si responde directo o investiga.
       const forceTool = overBudget ? 'answer' : deep && step === 1 ? 'plan' : undefined;
       emit({ type: 'progress', message: step === 1 ? (deep ? 'Planificando…' : 'Pensando…') : overBudget ? 'Redactando la respuesta…' : `Paso ${step}: razonando…` });
-      const { message: reply, usage } = await this.gateway.llm(compactOldToolResults(messages), { tools, forceTool });
+      emit({ type: 'draft', text: '' });
+      const { message: reply, usage } = await this.gateway.llm(compactToolResults(messages), {
+        tools,
+        forceTool,
+        onText: (text) => { if (!isCancelled()) emit({ type: 'draft', text }); },
+      });
       if (isCancelled()) return null;
       stats.llmCalls++;
       stats.promptTokens += usage?.prompt_tokens || 0;
       stats.completionTokens += usage?.completion_tokens || 0;
+      stats.cachedTokens = (stats.cachedTokens || 0) + (usage?.prompt_cache_hit_tokens ?? usage?.prompt_tokens_details?.cached_tokens ?? 0);
 
       const calls = (reply.tool_calls || []).filter((call) => call?.function?.name);
       if (!calls.length) {
@@ -181,7 +194,7 @@ export class HuAgentRunner {
           const fact = String(args.fact || '').trim().slice(0, 400);
           if (fact && !knownNotes.has(normalizeNote(fact))) {
             knownNotes.add(normalizeNote(fact));
-            newNotes.push(fact);
+            newNotes.push(`[${new Date().toISOString().slice(0, 10)}] ${fact}`);
             emit({ type: 'note', note: fact });
           }
           result = 'Guardado en la memoria de la HU.';
@@ -245,7 +258,22 @@ export function recentHistory(history: HuChatTurn[], turns: number): ChatMessage
   return history
     .filter((turn) => turn.content?.trim())
     .slice(-turns * 2)
-    .map((turn) => ({ role: turn.role, content: clip(turn.content, 4000) + proposalNote(turn.proposal) }));
+    .map((turn) => ({
+      role: turn.role,
+      content: clip(turn.content, turn.role === 'assistant' ? HU_AGENT_BUDGET.historyAnswerChars : HU_AGENT_BUDGET.historyQuestionChars) + proposalNote(turn.proposal),
+    }));
+}
+
+/** Cada paso reenvía la conversación: solo los últimos resultados de herramientas viajan completos. */
+export function compactToolResults(messages: ChatMessage[]): ChatMessage[] {
+  const toolIndexes = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter((i) => i >= 0);
+  const old = new Set(toolIndexes.slice(0, Math.max(0, toolIndexes.length - HU_AGENT_BUDGET.keepRecentToolResults)));
+  if (!old.size) return messages;
+  return messages.map((m, i) => {
+    const content = typeof m.content === 'string' ? m.content : '';
+    if (!old.has(i) || content.length <= HU_AGENT_BUDGET.oldToolResultChars) return m;
+    return { ...m, content: `${content.slice(0, HU_AGENT_BUDGET.oldToolResultChars)}\n…[resultado anterior recortado; si lo necesitas, vuelve a pedirlo o guarda lo útil con remember]` };
+  });
 }
 
 const PROPOSAL_STATUS: Record<HuScenarioProposal['status'], string> = {
@@ -303,8 +331,26 @@ function errorText(error: any): string {
   return error?.error?.message || error?.message || 'error';
 }
 
+/** Fecha con la que se guardó un hecho ("[2026-12-15] …"); null en hechos antiguos sin fecha. */
+export function noteDate(note: string): string | null {
+  return String(note || '').match(/^\[(\d{4}-\d{2}-\d{2})\]/)?.[1] || null;
+}
+
+const STALE_NOTE_DAYS = 30;
+
+/** Marca ⚠ los hechos sin fecha, anteriores al último contexto técnico o de más de 30 días. */
+export function annotateNotes(notes: string[], contextUpdatedAt?: string | null, now = new Date()): string[] {
+  const contextDay = contextUpdatedAt ? String(contextUpdatedAt).slice(0, 10) : null;
+  const limit = new Date(now.getTime() - STALE_NOTE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  return notes.map((note) => {
+    const day = noteDate(note);
+    const stale = !day || (contextDay && day < contextDay) || day < limit;
+    return stale ? `${note} ⚠ verificar (${!day ? 'sin fecha' : contextDay && day < contextDay ? 'anterior al último contexto técnico' : `más de ${STALE_NOTE_DAYS} días`})` : note;
+  });
+}
+
 function normalizeNote(note: string): string {
-  return String(note || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return String(note || '').replace(/^\[\d{4}-\d{2}-\d{2}\]\s*/, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 function clip(text: string, max: number): string {

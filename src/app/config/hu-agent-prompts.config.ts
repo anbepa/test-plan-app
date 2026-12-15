@@ -9,10 +9,16 @@ export const HU_AGENT_BUDGET = {
   /** Pasos del ciclo (plan + herramientas + respuesta). */
   maxSteps: 8,
   maxDurationMs: 180_000,
-  maxToolResultChars: 16_000,
-  maxToolOutputChars: 60_000,
+  maxToolResultChars: 12_000,
+  maxToolOutputChars: 50_000,
+  /** Resultados de herramientas que viajan completos; los anteriores se recortan (cada paso reenvía todo). */
+  keepRecentToolResults: 3,
+  oldToolResultChars: 800,
   /** Turnos anteriores de la conversación que viajan en el prompt (pregunta + respuesta). */
-  historyTurns: 6,
+  historyTurns: 4,
+  /** Recorte de cada turno anterior: la respuesta completa ya se mostró; el modelo solo necesita el hilo. */
+  historyAnswerChars: 1_500,
+  historyQuestionChars: 800,
   /** Hechos verificados que se guardan por HU. */
   maxNotes: 25,
   /** Contexto técnico del generador: se recorta si es enorme. */
@@ -36,7 +42,7 @@ CÓMO INVESTIGAS:
     ? 'Empieza por lo que la memoria ya señala (archivo, clase, tabla) en vez de explorar desde cero: search_code con los nombres exactos y luego read_files en el rango de líneas que interesa. search_app sirve para lo que está fuera de los repos de la HU (otro microservicio, el front, el proceso que genera un dato).'
     : 'Esta HU no tiene acceso al código (no hay repos vinculados): responde con la memoria y dilo si falta evidencia.'}
 3. RAZONA sobre lo encontrado: sigue el dato desde la pantalla o el endpoint hasta la consulta o tabla, y al revés si te preguntan de dónde sale.
-4. Cuando confirmes un hecho útil para próximas preguntas (dónde está una consulta, qué tabla alimenta un campo, qué valida un servicio), guárdalo con "remember" (una línea con archivo/línea).
+4. Antes de answer, si confirmaste en el código un hecho útil para próximas preguntas (dónde está una consulta, qué tabla alimenta un campo, qué valida un servicio), guárdalo con "remember" (una línea con archivo/línea). Si un hecho de la memoria resultó falso, guarda el correcto.
 5. TERMINA con "answer".
 
 MODIFICAR LA MATRIZ (CRUD de escenarios):
@@ -73,7 +79,7 @@ CÓDIGO DE LA HU: ${codeLabel}
 MEMORIA — CONTEXTO TÉCNICO (lo generó el agente de código del generador; úsalo como punto de partida, verifica en el código lo que vayas a afirmar con detalle):
 ${technicalContext || '(no hay contexto técnico guardado para esta HU)'}
 
-MEMORIA — HECHOS VERIFICADOS EN PREGUNTAS ANTERIORES:
+MEMORIA — HECHOS VERIFICADOS EN PREGUNTAS ANTERIORES (con su fecha; los marcados ⚠ pueden estar desactualizados: verifícalos en el código antes de afirmarlos):
 ${notes.length ? notes.map((note) => `- ${note}`).join('\n') : '(ninguno)'}`,
 
   PLAN_RESULT: (needsCode: boolean, hasCode: boolean) => needsCode && hasCode

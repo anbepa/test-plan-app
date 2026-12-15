@@ -43,6 +43,8 @@ export interface LlmUsage {
   prompt_tokens?: number;
   completion_tokens?: number;
   prompt_cache_hit_tokens?: number;
+  /** OpenAI / GitHub Models: tokens del prompt leídos de la caché. */
+  prompt_tokens_details?: { cached_tokens?: number };
 }
 
 /** Versión a leer: rama o commit exacto. */
@@ -223,6 +225,13 @@ export class CodeAgentRunner {
   private frontScreenRepo = new Map<string, string>();
   private appScope: AppScope | null = null;
   private appSearches = 0;
+
+  /**
+   * Búsqueda ampliada (agente de la HU): si los archivos más afines no tienen coincidencias, sigue con los
+   * siguientes en tandas hasta maxFiles y, si aun así no hay nada, consulta el índice del aplicativo.
+   * El generador no la usa (conserva su presupuesto y tiempos).
+   */
+  searchOptions: { thorough: boolean; maxFiles: number; fallbackToApp: boolean } = { thorough: false, maxFiles: 900, fallbackToApp: false };
 
   constructor(private gateway: CodeAgentGateway) {}
 
@@ -861,23 +870,64 @@ export class CodeAgentRunner {
           emit({ type: 'tool', message: `🔎 Buscando “${terms.join(', ')}” en ${candidateCount} archivos${plan.length > 1 ? ` de ${plan.length} repos` : ''}` });
           if (candidateCount === 0) return 'No hay archivos candidatos para buscar.';
           // El backend lee hasta 30 archivos por llamada: se reparte en lotes paralelos.
-          const batches: { ref: RepoRef; name: string; files: string[] }[] = [];
-          for (const { repoTree, files } of plan) {
-            for (let i = 0; i < files.length; i += limits.batchSize) {
-              batches.push({ ref: repoTree.ref, name: repoTree.name, files: files.slice(i, i + limits.batchSize) });
+          const runBatches = async (tiers: { repoTree: RepoTree; files: string[] }[]) => {
+            const batches: { ref: RepoRef; name: string; files: string[] }[] = [];
+            for (const { repoTree, files } of tiers) {
+              for (let i = 0; i < files.length; i += limits.batchSize) {
+                batches.push({ ref: repoTree.ref, name: repoTree.name, files: files.slice(i, i + limits.batchSize) });
+              }
+            }
+            const results = await Promise.all(batches.map((batch) => this.gateway.search(batch.ref, terms, batch.files)
+              .then((result) => ({ ...result, matches: result.matches.map((match) => ({ ...match, path: multi ? `${batch.name}:${match.path}` : match.path })) }))
+              .catch(() => ({ searchedFiles: 0, matches: [] as AzureRepoSearchResult['matches'] }))));
+            return {
+              searched: results.reduce((sum, result) => sum + result.searchedFiles, 0),
+              matches: results.flatMap((result) => result.matches),
+            };
+          };
+          let { searched, matches } = await runBatches(plan);
+
+          // Búsqueda ampliada: los siguientes archivos por afinidad, en tandas, hasta encontrar algo o llegar al tope.
+          if (!matches.length && this.searchOptions.thorough) {
+            const ranked = pools.map(({ repoTree, pool }) => ({ repoTree, files: this.rankFiles(pool, normalizedTerms) }));
+            const step = Math.max(perRepo, 1);
+            let offset = perRepo;
+            while (!matches.length && searched < Math.min(poolSize, this.searchOptions.maxFiles)) {
+              const tier = ranked.map(({ repoTree, files }) => ({ repoTree, files: files.slice(offset, offset + step) })).filter((item) => item.files.length);
+              if (!tier.length) break;
+              const count = tier.reduce((sum, item) => sum + item.files.length, 0);
+              emit({ type: 'tool', message: `🔎 Ampliando la búsqueda a ${count} archivos más (ya van ${searched})` });
+              const next = await runBatches(tier);
+              searched += next.searched;
+              matches = next.matches;
+              offset += step;
             }
           }
-          const results = await Promise.all(batches.map((batch) => this.gateway.search(batch.ref, terms, batch.files)
-            .then((result) => ({ ...result, matches: result.matches.map((match) => ({ ...match, path: multi ? `${batch.name}:${match.path}` : match.path })) }))
-            .catch(() => ({ searchedFiles: 0, matches: [] as AzureRepoSearchResult['matches'] }))));
-          const searched = results.reduce((sum, result) => sum + result.searchedFiles, 0);
-          const matches = results.flatMap((result) => result.matches).slice(0, CODE_AGENT_BUDGET.maxSearchMatches);
+          matches = matches.slice(0, CODE_AGENT_BUDGET.maxSearchMatches);
           const coverage = searched < poolSize
             ? `Búsqueda PARCIAL: ${searched} de ${poolSize} archivos (los más afines por nombre); que no aparezca no prueba que no exista.`
             : `Búsqueda completa: ${searched} archivos.`;
+
+          // Sin nada en la rama de la HU: índice de texto completo del aplicativo (rama principal de cada repo).
+          let appBlock = '';
+          if (!matches.length && this.searchOptions.fallbackToApp && ctx.appScope && this.gateway.searchApp) {
+            const appTerms = terms.filter((term) => term.trim().length >= 3).slice(0, 4);
+            if (appTerms.length) {
+              emit({ type: 'tool', message: `🌐 Sin resultados en la rama: buscando “${appTerms.join(', ')}” en todo el aplicativo` });
+              try {
+                const app = await this.searchAppCached(ctx.appScope.projectId, ctx.appScope.repoPrefixes, appTerms);
+                appBlock = app.matches.length
+                  ? `\nEn el índice del aplicativo (rama principal de cada repo; puede diferir de la rama de la HU), ${app.matches.length} coincidencia(s):\n`
+                    + app.matches.map((match) => `${match.repositoryName}:${match.path}:${match.line}: ${match.text}`).join('\n')
+                  : '\nTampoco hay coincidencias en el índice del aplicativo.';
+              } catch {
+                appBlock = '';
+              }
+            }
+          }
           return matches.length
             ? `${coverage}\n${matches.map((match) => `${match.path}:${match.line}: ${match.text}`).join('\n')}`
-            : `Sin coincidencias. ${coverage}`;
+            : `Sin coincidencias. ${coverage}${appBlock}`;
         }
 
         case 'read_files': {

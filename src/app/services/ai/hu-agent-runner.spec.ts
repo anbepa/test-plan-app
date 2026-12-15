@@ -1,4 +1,4 @@
-import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, compactScenarios, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
+import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, annotateNotes, compactScenarios, compactToolResults, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
 import { ChatMessage } from './code-agent-runner';
 import { HU_AGENT_BUDGET } from '../../config/hu-agent-prompts.config';
 import { renderAgentMarkdown } from '../../shared/utils/agent-markdown';
@@ -92,7 +92,7 @@ describe('HuAgentRunner · razonamiento', () => {
     const afterSearch = received[2].messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n');
     expect(afterSearch).toContain('CommissionRepository.java:45');
     expect(result!.answer).toContain('SELECT pct FROM tbl_commission_fci');
-    expect(result!.newNotes).toEqual(['La consulta de comisión está en CommissionRepository.java:45']);
+    expect(result!.newNotes).toEqual([`[${new Date().toISOString().slice(0, 10)}] La consulta de comisión está en CommissionRepository.java:45`]);
     expect(result!.sources).toContain('/src/CommissionRepository.java:40-60');
     expect(result!.stats.toolCalls).toBe(2);
     expect(received[1].toolNames).toContain('read_files');
@@ -244,6 +244,35 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(result!.answer).toContain('tbl_commission_fci');
   });
 
+  it('transmite el borrador de la respuesta y suma los tokens leídos de caché', async () => {
+    const llm: Llm = async (_messages, options) => {
+      options.onText?.('Sale de');
+      options.onText?.('Sale de `tbl_x`.');
+      return { message: { role: 'assistant', content: null, tool_calls: [{ id: 'a', type: 'function', function: { name: 'answer', arguments: '{"answer":"Sale de `tbl_x`."}' } }] } as any,
+        usage: { prompt_tokens: 5000, completion_tokens: 20, prompt_cache_hit_tokens: 4096 } };
+    };
+    const events: any[] = [];
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('¿De dónde sale?', HU, MEMORY, (e) => events.push(e));
+    expect(events.filter((e) => e.type === 'draft').map((e) => e.text)).toEqual(['', 'Sale de', 'Sale de `tbl_x`.']);
+    expect(result!.stats.cachedTokens).toBe(4096);
+  });
+
+  it('solo los últimos resultados de herramientas viajan completos', () => {
+    const big = 'x'.repeat(5000);
+    const messages: any[] = [{ role: 'system', content: 's' }, ...Array.from({ length: 5 }, (_, i) => ({ role: 'tool', tool_call_id: String(i), content: big }))];
+    const out = compactToolResults(messages);
+    const sizes = out.filter((m) => m.role === 'tool').map((m) => String(m.content).length);
+    expect(sizes.slice(-HU_AGENT_BUDGET.keepRecentToolResults).every((n) => n === 5000)).toBeTrue();
+    expect(sizes[0]).toBeLessThan(1000);
+  });
+
+  it('el historial viaja recortado', () => {
+    const history = [{ role: 'user' as const, content: 'q'.repeat(3000) }, { role: 'assistant' as const, content: 'a'.repeat(6000) }];
+    const out = recentHistory(history, 4);
+    expect(String(out[0].content).length).toBeLessThan(HU_AGENT_BUDGET.historyQuestionChars + 40);
+    expect(String(out[1].content).length).toBeLessThan(HU_AGENT_BUDGET.historyAnswerChars + 40);
+  });
+
   it('distingue un aviso de intención de una respuesta corta', () => {
     expect(looksLikeIntent('Hay una carpeta massive-maintenance. La reviso.')).toBeTrue();
     expect(looksLikeIntent('Voy a buscar el servicio.')).toBeTrue();
@@ -258,8 +287,32 @@ describe('HuAgentRunner · razonamiento', () => {
       [{ name: 'remember', args: { fact: 'El mensaje "Error en operación:" sale de MaintenanceController.java:88' } },
         { name: 'answer', args: { answer: 'ok' } }],
     ]);
-    const result = await new HuAgentRunner({ llm, openCode: null }).ask('?', HU, MEMORY);
+    const today = new Date().toISOString().slice(0, 10);
+    const memory = { ...MEMORY, notes: [`[${today}] El mensaje "Error en operación:" sale de MaintenanceController.java:88`] };
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('?', HU, memory);
     expect(result!.newNotes).toEqual([]);
+  });
+
+  it('marca para verificar los hechos viejos y renueva la fecha si el agente los vuelve a confirmar', async () => {
+    const { llm, received } = scriptedLlm([
+      [{ name: 'remember', args: { fact: 'El mensaje "Error en operación:" sale de MaintenanceController.java:88' } },
+        { name: 'answer', args: { answer: 'ok' } }],
+    ]);
+    const memory = { ...MEMORY, contextUpdatedAt: '2026-12-10T10:00:00Z', notes: ['[2026-12-01] El mensaje "Error en operación:" sale de MaintenanceController.java:88'] };
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('?', HU, memory);
+    expect(String(received[0].messages[1].content)).toContain('⚠ verificar (anterior al último contexto técnico)');
+    expect(result!.newNotes.length).toBe(1);
+    expect(mergeNotes(memory.notes, result!.newNotes)).toEqual(result!.newNotes); // reemplaza al viejo
+  });
+
+  it('annotateNotes: sin fecha, anterior al contexto o de más de 30 días', () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    const notes = ['sin fecha', '[2026-12-14] reciente', '[2026-12-01] antes del contexto', '[2026-10-01] viejo'];
+    const out = annotateNotes(notes, '2026-12-05T00:00:00Z', now);
+    expect(out[0]).toContain('⚠ verificar (sin fecha)');
+    expect(out[1]).toBe('[2026-12-14] reciente');
+    expect(out[2]).toContain('anterior al último contexto técnico');
+    expect(annotateNotes(['[2026-10-01] viejo'], null, now)[0]).toContain('más de 30 días');
   });
 
   it('se puede cancelar', async () => {

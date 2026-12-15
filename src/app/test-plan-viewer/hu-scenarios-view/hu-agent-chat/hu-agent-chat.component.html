@@ -18,7 +18,7 @@
       </div>
       <div class="agent-header-actions">
         @if (history.length) {
-          <button type="button" class="agent-icon-btn" (click)="clearConversation()" [disabled]="running" title="Borrar la conversación y lo aprendido">Limpiar</button>
+          <button type="button" class="agent-icon-btn" (click)="clearConversation()" [disabled]="running" title="Borrar la conversación de este plan (lo aprendido del código se conserva)">Limpiar</button>
         }
         <button type="button" class="agent-icon-btn agent-close" (click)="toggle()" aria-label="Cerrar">✕</button>
       </div>
@@ -42,6 +42,7 @@
       @if (showNotes && record.notes.length) {
         <ul class="memory-notes">
           @for (note of record.notes; track note) { <li>{{ note }}</li> }
+          <li class="memory-forget"><button type="button" class="memory-link" (click)="forgetNotes()" [disabled]="running">Olvidar lo aprendido de esta HU</button></li>
         </ul>
       }
     }
@@ -101,7 +102,17 @@
                       </li>
                     }
                   </ul>
-                  @if (proposal.status === 'pending') {
+                  @if (proposal.status === 'pending' && confirmIndex === $index) {
+                    <div class="proposal-confirm" role="alert">
+                      <p>Esta propuesta <strong>elimina {{ deletedCases(proposal).length }} escenario(s)</strong> ({{ deletedCases(proposal).join(', ') }}) de la matriz. ¿Aplicarla de todas formas?</p>
+                      <div class="proposal-actions">
+                        <button type="button" class="proposal-btn is-danger" (click)="applyProposal($index, true)" [disabled]="applyingIndex !== null">
+                          @if (applyingIndex === $index) { <span class="spinner spinner-light" aria-hidden="true"></span>Guardando… } @else { Sí, eliminar y aplicar }
+                        </button>
+                        <button type="button" class="proposal-btn" (click)="cancelConfirm()" [disabled]="applyingIndex !== null">Cancelar</button>
+                      </div>
+                    </div>
+                  } @else if (proposal.status === 'pending') {
                     <div class="proposal-actions">
                       <button type="button" class="proposal-btn is-primary" (click)="applyProposal($index)" [disabled]="applyingIndex !== null || running || !proposal.cases">
                         @if (applyingIndex === $index) { <span class="spinner spinner-light" aria-hidden="true"></span>Guardando… } @else { Aplicar cambios }
@@ -131,6 +142,7 @@
             </ul>
             @for (note of runNotes; track note) { <p class="run-note">Aprendido: {{ note }}</p> }
             @if (runProposalCount) { <p class="run-note run-proposal">Propuesta para la matriz: {{ runProposalCount }} cambio(s)</p> }
+            @if (runDraftHtml) { <div class="md run-draft" [innerHTML]="runDraftHtml" aria-live="polite"></div> }
           </div>
         </div>
       }

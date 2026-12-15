@@ -158,3 +158,13 @@
 
 /* Los botones globales traen sombra y altura mínima: estos van planos. */
 .memory-link, .agent-icon-btn, .suggestion-chip, .proposal-btn, .agent-send { box-shadow: none; min-height: 0; }
+
+/* Segunda confirmación al eliminar escenarios */
+.proposal-confirm { margin-top: .65rem; padding: .6rem .7rem; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; }
+.proposal-confirm p { margin: 0; font-size: .8rem; color: #7f1d1d; line-height: 1.45; }
+.proposal-confirm .proposal-actions { margin-top: .55rem; }
+.proposal-btn.is-danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+.memory-forget { list-style: none; margin-top: .3rem; }
+
+/* Respuesta mientras se escribe */
+.run-draft { margin-top: .55rem; padding-top: .55rem; border-top: 1px solid #f0f0f3; color: var(--text-primary, #1D1D1F); }
