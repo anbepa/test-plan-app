@@ -25,7 +25,8 @@
   display: flex; align-items: center; justify-content: space-between; gap: .75rem;
   padding: 1rem 1.1rem; border-bottom: 1px solid #ececf0;
 }
-.agent-title { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.agent-title { display: flex; align-items: center; gap: .7rem; min-width: 0; flex: 1 1 auto; }
+.agent-title > div { min-width: 0; }
 .agent-title h2 { margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text-primary, #1D1D1F); }
 .agent-title p { margin: .1rem 0 0; font-size: .8rem; color: var(--text-secondary, #6E6E73); }
 .agent-avatar {
