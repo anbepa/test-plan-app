@@ -1,7 +1,7 @@
 import { CriterionDoubt as AgentCriterionDoubt, applyDoubtsToScenarios } from '../services/ai/criteria-doubts';
 import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
 import { RouterLink } from '@angular/router';
-import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, Inject, PLATFORM_ID, Output, EventEmitter, Input, ChangeDetectorRef } from '@angular/core';
+import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, Inject, PLATFORM_ID, Output, EventEmitter, Input, ChangeDetectorRef, Optional } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { DetailedTestCase as OriginalDetailedTestCase, TestCaseStep, HUData as OriginalHUData, GenerationMode } from '../models/hu-data.model';
@@ -19,7 +19,8 @@ import { AzureReposService } from '../services/integrations/azure-repos.service'
 import { CodeExplorerAgentService } from '../services/ai/code-explorer-agent.service';
 import { CriteriaNormalizerService } from '../services/ai/criteria-normalizer.service';
 import { criteriaIds, uncoveredCriteria } from '../services/ai/criteria-normalizer';
-import { AzureRepoBranch, AzureRepoProject, AzureRepository, ContextSource, GithubCodeConnection, ExtraCodeTarget, CriterionCodeStatus, WorkItemChangeGroup, WorkItemChanges, changeGroupKey } from '../models/code-agent.model';
+import { HuAgentService } from '../services/ai/hu-agent.service';
+import { AzureRepoBranch, AzureRepoProject, AzureRepository, CodeExplorationInput, ContextSource, GithubCodeConnection, ExtraCodeTarget, CriterionCodeStatus, WorkItemChangeGroup, WorkItemChanges, changeGroupKey } from '../models/code-agent.model';
 
 interface CoverageRow {
   id: string;
@@ -805,7 +806,8 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     private azureReposService: AzureReposService,
     private codeExplorerAgent: CodeExplorerAgentService,
     private criteriaNormalizer: CriteriaNormalizerService,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    @Optional() private huAgent?: HuAgentService
   ) { }
 
   ngOnInit(): void {
@@ -1488,7 +1490,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     // Con ramas agregadas se analiza el conjunto; una sola rama manual sin vínculos sigue el flujo clásico.
     const combined = validHuId && (this.codeExtraTargets.length > 0 || (this.usesHuChangeset && extraTargets.length > 0));
     const useHuChanges = this.hasHuChangeset && !this.codeManualOverride;
-    this.codeAgentSub = this.codeExplorerAgent.explore({
+    const explorationInput: CodeExplorationInput = {
       workItemId: (this.usesHuChangeset || combined) && validHuId ? workItemId : undefined,
       excludedGroups: useHuChanges && (this.usesHuChangeset || combined) ? Array.from(this.codeExcludedGroups) : undefined,
       extraTargets: combined ? extraTargets : undefined,
@@ -1506,11 +1508,17 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       description: this.currentDescription,
       acceptanceCriteria: this.effectiveCriteria,
       userRequest: ''
-    }).subscribe({
+    };
+    const huKey = this.currentHuId.trim();
+    this.codeAgentSub = this.codeExplorerAgent.explore(explorationInput).subscribe({
       next: (event) => {
         this.codeAgentLog = [...this.codeAgentLog, event.message].slice(-40);
         if (event.type === 'done' && event.context) {
           this.codeContextText = event.context;
+          // Memoria del agente de la HU: el chat de "Ver escenarios" parte de este contexto (no de cero).
+          const { workItemId, excludedGroups, extraTargets, ignoreWorkItemGroups, target, mode } = explorationInput;
+          this.huAgent?.saveTechnicalContext(huKey, event.context, { workItemId, excludedGroups, extraTargets, ignoreWorkItemGroups, target, mode }, event.filesReviewed || [])
+            ?.catch((error) => console.warn('[HU_AGENT] No se guardó el contexto técnico en la memoria de la HU:', error?.message || error));
           this.codeFilesReviewed = event.filesReviewed || [];
           this.codeContextBasis = this.currentCodeContextBasis;
           this.codeContextEditing = false;

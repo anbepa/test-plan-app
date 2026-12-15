@@ -1,0 +1,203 @@
+import { ChangeDetectorRef, Component, ElementRef, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
+import { HUData } from '../../../models/hu-data.model';
+import { HuAgentRecord, HuAgentService } from '../../../services/ai/hu-agent.service';
+import { HuAgentHu, HuChatTurn, compactScenarios } from '../../../services/ai/hu-agent-runner';
+import { renderAgentMarkdown } from '../../../shared/utils/agent-markdown';
+
+/** Chat del agente de la HU: responde preguntas sobre la HU y el código que la implementó. */
+@Component({
+  selector: 'app-hu-agent-chat',
+  standalone: true,
+  imports: [FormsModule],
+  templateUrl: './hu-agent-chat.component.html',
+  styleUrls: ['./hu-agent-chat.component.css'],
+})
+export class HuAgentChatComponent implements OnChanges, OnDestroy {
+  @Input() hu: HUData | null = null;
+  @ViewChild('scroller') scroller?: ElementRef<HTMLElement>;
+  @ViewChild('questionBox') questionBox?: ElementRef<HTMLTextAreaElement>;
+
+  open = false;
+  loadingMemory = false;
+  record: HuAgentRecord | null = null;
+  memoryError: string | null = null;
+  question = '';
+  running = false;
+  runPlan: string[] = [];
+  runNeedsCode = false;
+  runActivity: string[] = [];
+  runNotes: string[] = [];
+  runError: string | null = null;
+  pendingQuestion = '';
+  showNotes = false;
+  private sub?: Subscription;
+  private loadedKey = '';
+  private htmlCache = new Map<string, string>();
+
+  readonly suggestions = [
+    '¿De dónde salen los datos que muestra la pantalla de esta HU?',
+    '¿Qué consulta SQL usa la HU y con qué filtros?',
+    '¿Qué valida el código para cada criterio de aceptación?',
+    '¿Qué datos necesito preparar en QA para probar el primer escenario?',
+  ];
+
+  constructor(private agent: HuAgentService, private cdr: ChangeDetectorRef) {}
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['hu'] && this.open && this.huKey !== this.loadedKey) this.loadMemory();
+  }
+
+  ngOnDestroy(): void {
+    this.sub?.unsubscribe();
+  }
+
+  get huKey(): string {
+    return String(this.hu?.id || '').trim();
+  }
+
+  get history(): HuChatTurn[] {
+    return this.record?.history || [];
+  }
+
+  get memoryLabel(): string {
+    if (!this.record) return '';
+    if (this.record.technicalContext) {
+      const date = this.record.contextUpdatedAt ? new Date(this.record.contextUpdatedAt).toLocaleDateString('es-CO') : '';
+      return `Contexto técnico del generador${date ? ` · ${date}` : ''}`;
+    }
+    return /^\d+$/.test(this.huKey) ? 'Sin contexto técnico: leerá el código de la HU desde Azure' : 'Sin contexto técnico ni código vinculado';
+  }
+
+  get hasContext(): boolean {
+    return !!this.record?.technicalContext;
+  }
+
+  toggle(): void {
+    this.open = !this.open;
+    if (this.open) {
+      if (this.huKey !== this.loadedKey) this.loadMemory();
+      setTimeout(() => { this.scrollToEnd(); this.questionBox?.nativeElement.focus(); }, 50);
+    }
+  }
+
+  async loadMemory(): Promise<void> {
+    if (!this.huKey) return;
+    this.loadingMemory = true;
+    this.memoryError = null;
+    this.cdr.detectChanges();
+    try {
+      this.record = await this.agent.load(this.huKey);
+      this.loadedKey = this.huKey;
+    } catch (error: any) {
+      this.memoryError = /hu_agent_memory/i.test(error?.message || '')
+        ? 'Falta aplicar la migración hu_agent_memory.sql en la base de datos.'
+        : `No se pudo cargar la memoria de la HU: ${error?.message || error}`;
+      this.record = { technicalContext: '', notes: [], history: [], codeSource: null, filesReviewed: [], contextUpdatedAt: null };
+    } finally {
+      this.loadingMemory = false;
+      this.cdr.detectChanges();
+      this.scrollToEnd();
+    }
+  }
+
+  useSuggestion(text: string): void {
+    this.question = text;
+    this.send();
+  }
+
+  onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      this.send();
+    }
+  }
+
+  send(): void {
+    const question = this.question.trim();
+    if (!question || this.running || !this.hu || !this.record) return;
+    this.question = '';
+    this.pendingQuestion = question;
+    this.running = true;
+    this.runPlan = [];
+    this.runActivity = [];
+    this.runNotes = [];
+    this.runError = null;
+    this.cdr.detectChanges();
+    this.scrollToEnd();
+
+    const record = this.record;
+    this.sub = this.agent.ask(question, this.toAgentHu(this.hu), record).subscribe({
+      next: (event) => {
+        if (event.type === 'plan') { this.runPlan = event.steps; this.runNeedsCode = event.needsCode; }
+        else if (event.type === 'tool' || event.type === 'progress') this.runActivity = [...this.runActivity, event.message].slice(-6);
+        else if (event.type === 'note') this.runNotes = [...this.runNotes, event.note];
+        else if (event.type === 'done') {
+          this.record = this.agent.applyAnswer(record, question, event.result);
+          this.agent.saveConversation(this.huKey, this.record.history, this.record.notes)
+            .catch((error) => console.warn('[HU_AGENT] No se guardó la conversación:', error?.message || error));
+        }
+        this.cdr.detectChanges();
+        this.scrollToEnd();
+      },
+      error: (error) => {
+        this.running = false;
+        this.question = question;
+        this.runError = error?.error?.message || error?.message || 'El agente no pudo responder. Intenta de nuevo.';
+        this.cdr.detectChanges();
+      },
+      complete: () => {
+        this.running = false;
+        this.pendingQuestion = '';
+        this.cdr.detectChanges();
+        this.scrollToEnd();
+      },
+    });
+  }
+
+  stop(): void {
+    this.sub?.unsubscribe();
+    this.running = false;
+    this.question = this.pendingQuestion;
+    this.pendingQuestion = '';
+    this.cdr.detectChanges();
+  }
+
+  async clearConversation(): Promise<void> {
+    if (!this.record || this.running) return;
+    try {
+      await this.agent.clearConversation(this.huKey);
+      this.record = { ...this.record, history: [], notes: [] };
+    } catch (error: any) {
+      this.runError = `No se pudo limpiar la conversación: ${error?.message || error}`;
+    }
+    this.cdr.detectChanges();
+  }
+
+  html(text: string): string {
+    let cached = this.htmlCache.get(text);
+    if (!cached) {
+      cached = renderAgentMarkdown(text);
+      this.htmlCache.set(text, cached);
+    }
+    return cached;
+  }
+
+  private toAgentHu(hu: HUData): HuAgentHu {
+    return {
+      id: this.huKey,
+      title: hu.title || '',
+      description: hu.originalInput?.description || '',
+      criteria: hu.originalInput?.acceptanceCriteria || '',
+      scenarios: compactScenarios((hu.detailedTestCases || []) as any[]),
+    };
+  }
+
+  private scrollToEnd(): void {
+    setTimeout(() => {
+      const el = this.scroller?.nativeElement;
+      if (el) el.scrollTop = el.scrollHeight;
+    }, 0);
+  }
+}

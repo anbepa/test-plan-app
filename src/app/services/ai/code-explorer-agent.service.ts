@@ -55,6 +55,25 @@ export class CodeExplorerAgentService {
       throw new Error('El agente de código requiere DeepSeek o GitHub Models como proveedor activo.');
     }
 
+    const gateway = this.createGateway(input, emit, providerId);
+    const result = await new CodeAgentRunner(gateway).run(input, emit, isCancelled);
+    if (!result || isCancelled()) return;
+
+    const seconds = Math.round(result.stats.durationMs / 1000);
+    emit({
+      type: 'done',
+      message: `Contexto técnico listo (${result.filesReviewed.length} archivo(s) revisados, ${result.stats.llmCalls} paso(s) de IA, ${seconds}s).`,
+      context: result.context,
+      filesReviewed: result.filesReviewed,
+    });
+
+  }
+
+  /**
+   * Acceso a la IA y a los repos de la HU para un CodeAgentRunner (exploración del generador
+   * o agente de preguntas de la HU).
+   */
+  createGateway(input: CodeExplorationInput, emit: (event: CodeAgentEvent) => void, providerId: string): CodeAgentGateway {
     // Los cambios de la HU se consultan una sola vez.
     // Los repos que el usuario desmarcó no se analizan.
     const excluded = new Set(input.excludedGroups || []);
@@ -75,7 +94,7 @@ export class CodeExplorerAgentService {
         return { ...changes, groups: [...groups, ...extraGroups] };
       })();
 
-    const gateway: CodeAgentGateway = {
+    return {
       llm: (messages, options) => this.callLlm(providerId, messages, options.tools, options.forceFinish, options.finishTool),
       getWorkItemChanges,
       getTree: (ref, scopePath) => firstValueFrom(this.azureRepos.getTree(ref, scopePath)),
@@ -87,17 +106,18 @@ export class CodeExplorerAgentService {
       searchApp: (projectId, repoPrefixes, terms) => firstValueFrom(this.azureRepos.searchApplication(projectId, repoPrefixes, terms)),
     };
 
-    const result = await new CodeAgentRunner(gateway).run(input, emit, isCancelled);
-    if (!result || isCancelled()) return;
+  }
 
-    const seconds = Math.round(result.stats.durationMs / 1000);
-    emit({
-      type: 'done',
-      message: `Contexto técnico listo (${result.filesReviewed.length} archivo(s) revisados, ${result.stats.llmCalls} paso(s) de IA, ${seconds}s).`,
-      context: result.context,
-      filesReviewed: result.filesReviewed,
-    });
+  /** Proveedor de IA activo para los agentes (Gemini no soporta herramientas). */
+  agentProviderId(forced?: string): string {
+    const providerId = forced || this.providersService.getActiveProviderId();
+    if (providerId === 'gemini') throw new Error('Los agentes requieren DeepSeek o GitHub Models como proveedor activo.');
+    return providerId;
+  }
 
+  /** Llamada con herramientas; forceTool obliga a llamar a esa herramienta. */
+  callAgentLlm(providerId: string, messages: ChatMessage[], tools: unknown[], forceTool?: string): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
+    return this.callLlm(providerId, messages, tools, !!forceTool, forceTool || 'finish');
   }
 
   /** Tope de seguridad de archivos por rama agregada; el recorte por relevancia lo hace el agente. */

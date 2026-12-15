@@ -12,11 +12,12 @@ import { DatabaseService, sortTestCasesByPosition } from '../../services/databas
 import { TestPlanMapperService } from '../../services/database/test-plan-mapper.service';
 import { Subscription } from 'rxjs';
 import { AiUnifiedService } from '../../services/ai/ai-unified.service';
+import { HuAgentChatComponent } from './hu-agent-chat/hu-agent-chat.component';
 
 @Component({
   selector: 'app-hu-scenarios-view',
   standalone: true,
-  imports: [FormsModule, ExcelMatrixExporterComponent, ConfirmationModalComponent],
+  imports: [FormsModule, ExcelMatrixExporterComponent, ConfirmationModalComponent, HuAgentChatComponent],
   templateUrl: './hu-scenarios-view.component.html',
   styleUrls: ['./hu-scenarios-view.component.css']
 })

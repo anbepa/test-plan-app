@@ -1,0 +1,245 @@
+import { HU_AGENT_BUDGET, HU_AGENT_CODE_TOOLS, HU_AGENT_CODE_TOOL_NAMES, HU_AGENT_OWN_TOOLS, HU_AGENT_PROMPTS } from '../../config/hu-agent-prompts.config';
+import { ChatMessage, LlmUsage, compactOldToolResults } from './code-agent-runner';
+
+/**
+ * Agente de preguntas de la HU: cerebro (LLM) + memoria + herramientas + ciclo autónomo con plan.
+ * Sin dependencias de Angular para poder probar el razonamiento con un LLM simulado.
+ */
+
+export interface HuAgentHu {
+  id: string;
+  title: string;
+  description: string;
+  criteria: string;
+  /** Escenarios de la matriz en texto compacto. */
+  scenarios: string;
+}
+
+export interface HuChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+  at?: string;
+  sources?: string[];
+  plan?: string[];
+}
+
+/** Memoria persistente de la HU (tabla hu_agent_memory). */
+export interface HuAgentMemory {
+  technicalContext: string;
+  notes: string[];
+  history: HuChatTurn[];
+}
+
+/** Acceso al código en vivo, abierto solo si el agente lo necesita (ahorra llamadas). */
+export interface HuCodeAccess {
+  label: string;
+  runTool(name: string, args: any): Promise<string>;
+}
+
+export interface HuAgentGateway {
+  llm(messages: ChatMessage[], options: { tools: unknown[]; forceTool?: string }): Promise<{ message: ChatMessage; usage?: LlmUsage }>;
+  /** null si la HU no tiene origen de código. */
+  openCode: (() => Promise<HuCodeAccess>) | null;
+}
+
+export type HuAgentEvent =
+  | { type: 'plan'; steps: string[]; needsCode: boolean }
+  | { type: 'tool'; message: string }
+  | { type: 'progress'; message: string }
+  | { type: 'note'; note: string };
+
+export interface HuAgentAnswer {
+  answer: string;
+  sources: string[];
+  plan: string[];
+  newNotes: string[];
+  stats: { llmCalls: number; toolCalls: number; promptTokens: number; completionTokens: number; durationMs: number };
+}
+
+export class HuAgentRunner {
+  constructor(private gateway: HuAgentGateway) {}
+
+  async ask(
+    question: string,
+    hu: HuAgentHu,
+    memory: HuAgentMemory,
+    emit: (event: HuAgentEvent) => void = () => {},
+    isCancelled: () => boolean = () => false
+  ): Promise<HuAgentAnswer | null> {
+    const startedAt = Date.now();
+    const stats = { llmCalls: 0, toolCalls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0 };
+    const hasCode = !!this.gateway.openCode;
+    const tools = [...HU_AGENT_OWN_TOOLS, ...(hasCode ? HU_AGENT_CODE_TOOLS : [])];
+    const newNotes: string[] = [];
+    const knownNotes = new Set(memory.notes.map(normalizeNote));
+    let plan: string[] = [];
+    let code: Promise<HuCodeAccess> | null = null;
+    let toolOutputChars = 0;
+    const sources = new Set<string>();
+
+    const messages: ChatMessage[] = [
+      { role: 'system', content: HU_AGENT_PROMPTS.SYSTEM(hasCode, HU_AGENT_BUDGET.maxSteps) },
+      { role: 'user', content: HU_AGENT_PROMPTS.CONTEXT(hu, clip(memory.technicalContext, HU_AGENT_BUDGET.maxContextChars), memory.notes,
+        hasCode ? 'disponible para leer en vivo con las herramientas' : 'no disponible') },
+      { role: 'assistant', content: 'Entendido. Tengo la HU, sus escenarios y la memoria. ¿Cuál es la pregunta?' },
+      ...recentHistory(memory.history, HU_AGENT_BUDGET.historyTurns),
+      { role: 'user', content: question.trim() },
+    ];
+
+    const finish = (answer: string, extraSources: string[] = []): HuAgentAnswer => {
+      extraSources.forEach((source) => source && sources.add(String(source)));
+      stats.durationMs = Date.now() - startedAt;
+      return { answer: answer.trim(), sources: Array.from(sources).slice(0, 20), plan, newNotes, stats };
+    };
+
+    for (let step = 1; step <= HU_AGENT_BUDGET.maxSteps + 1; step++) {
+      if (isCancelled()) return null;
+      const overBudget = step > HU_AGENT_BUDGET.maxSteps
+        || Date.now() - startedAt > HU_AGENT_BUDGET.maxDurationMs
+        || toolOutputChars > HU_AGENT_BUDGET.maxToolOutputChars;
+      if (overBudget) messages.push({ role: 'user', content: HU_AGENT_PROMPTS.FORCE_ANSWER });
+
+      // Planificación: el primer paso siempre es el plan.
+      const forceTool = step === 1 ? 'plan' : overBudget ? 'answer' : undefined;
+      emit({ type: 'progress', message: step === 1 ? 'Planificando…' : overBudget ? 'Redactando la respuesta…' : `Paso ${step}: razonando…` });
+      const { message: reply, usage } = await this.gateway.llm(compactOldToolResults(messages), { tools, forceTool });
+      if (isCancelled()) return null;
+      stats.llmCalls++;
+      stats.promptTokens += usage?.prompt_tokens || 0;
+      stats.completionTokens += usage?.completion_tokens || 0;
+
+      const calls = (reply.tool_calls || []).filter((call) => call?.function?.name);
+      if (!calls.length) {
+        const text = (reply.content || '').trim();
+        if (text) return finish(text);
+        messages.push({ role: 'user', content: HU_AGENT_PROMPTS.FORCE_ANSWER });
+        continue;
+      }
+
+      messages.push({
+        role: 'assistant',
+        content: reply.content || '',
+        tool_calls: calls,
+        ...(reply.reasoning_content ? { reasoning_content: reply.reasoning_content } : {}),
+      });
+
+      for (const call of calls) {
+        const args = parseArgs(call.function.arguments);
+        const name = call.function.name;
+        let result = '';
+
+        if (name === 'answer') {
+          const answer = String(args.answer || '').trim();
+          if (answer) return finish(answer, Array.isArray(args.sources) ? args.sources : []);
+          result = 'La respuesta llegó vacía: vuelve a llamar a answer con el texto.';
+        } else if (name === 'plan') {
+          plan = (Array.isArray(args.steps) ? args.steps : []).map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 4);
+          const needsCode = !!args.needs_code;
+          emit({ type: 'plan', steps: plan, needsCode });
+          result = HU_AGENT_PROMPTS.PLAN_RESULT(needsCode, hasCode);
+        } else if (name === 'remember') {
+          const fact = String(args.fact || '').trim().slice(0, 400);
+          if (fact && !knownNotes.has(normalizeNote(fact))) {
+            knownNotes.add(normalizeNote(fact));
+            newNotes.push(fact);
+            emit({ type: 'note', note: fact });
+          }
+          result = 'Guardado en la memoria de la HU.';
+        } else if (HU_AGENT_CODE_TOOL_NAMES.has(name)) {
+          if (!this.gateway.openCode) {
+            result = HU_AGENT_PROMPTS.NO_CODE;
+          } else if (overBudget) {
+            result = 'Presupuesto agotado. Llama a answer ahora.';
+          } else {
+            let access: HuCodeAccess | null = null;
+            try {
+              if (!code) {
+                emit({ type: 'progress', message: 'Abriendo el código de la HU…' });
+                code = this.gateway.openCode();
+              }
+              access = await code;
+            } catch (error: any) {
+              result = `No se pudo abrir el código de la HU (${errorText(error)}). Responde con la memoria usando answer y aclara qué no se pudo verificar.`;
+            }
+            if (access) {
+              try {
+                stats.toolCalls++;
+                result = await access.runTool(name, args);
+                collectSources(name, args, result).forEach((source) => sources.add(source));
+              } catch (error: any) {
+                result = `No se pudo ejecutar ${name}: ${errorText(error)}.`;
+              }
+            }
+          }
+        } else {
+          result = `Herramienta desconocida: ${name}.`;
+        }
+
+        const clipped = clip(result, HU_AGENT_BUDGET.maxToolResultChars);
+        toolOutputChars += clipped.length;
+        messages.push({ role: 'tool', tool_call_id: call.id, content: clipped });
+      }
+    }
+
+    return finish('No logré completar la respuesta dentro del presupuesto. Intenta con una pregunta más concreta (pantalla, campo o criterio).');
+  }
+}
+
+/** Últimos turnos de la conversación (solo pregunta y respuesta, sin trazas de herramientas). */
+export function recentHistory(history: HuChatTurn[], turns: number): ChatMessage[] {
+  return history
+    .filter((turn) => turn.content?.trim())
+    .slice(-turns * 2)
+    .map((turn) => ({ role: turn.role, content: clip(turn.content, 4000) }));
+}
+
+/** Escenarios de la matriz en una línea cada uno (título + resultado esperado), para el prompt. */
+export function compactScenarios(cases: { title?: string; expectedResults?: string }[], maxChars = 6000): string {
+  return clip(cases.map((tc, index) => `${index + 1}. ${tc.title || '(sin título)'}${tc.expectedResults ? ` → ${String(tc.expectedResults).replace(/\s+/g, ' ').slice(0, 220)}` : ''}`).join('\n'), maxChars);
+}
+
+/** Une notas nuevas a las existentes sin duplicados y con tope. */
+export function mergeNotes(existing: string[], added: string[], max = HU_AGENT_BUDGET.maxNotes): string[] {
+  const seen = new Set<string>();
+  const merged: string[] = [];
+  for (const note of [...added, ...existing]) {
+    const key = normalizeNote(note);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(note);
+  }
+  return merged.slice(0, max);
+}
+
+function collectSources(name: string, args: any, result: string): string[] {
+  if (name === 'read_files' && Array.isArray(args.files)) {
+    return args.files.map((file: any) => {
+      const lines = file?.start_line ? `:${file.start_line}${file.end_line ? `-${file.end_line}` : ''}` : '';
+      return `${args.repo ? `${args.repo}:` : ''}${file?.path || ''}${lines}`;
+    }).filter((source: string) => source && !/^:/.test(source));
+  }
+  if (name === 'diff_file' && args.path) return [`${args.repo ? `${args.repo}:` : ''}${args.path} (diff)`];
+  if (name === 'read_app_file' && args.path) return [`${args.repo}:${args.path}`];
+  return [];
+}
+
+function errorText(error: any): string {
+  return error?.error?.message || error?.message || 'error';
+}
+
+function normalizeNote(note: string): string {
+  return String(note || '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function clip(text: string, max: number): string {
+  const value = String(text || '');
+  return value.length > max ? `${value.slice(0, max)}\n…[recortado]` : value;
+}
+
+function parseArgs(raw: string): any {
+  try {
+    return JSON.parse(raw || '{}');
+  } catch {
+    return {};
+  }
+}
