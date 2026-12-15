@@ -58,7 +58,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
   constructor(private agent: HuAgentService, private cdr: ChangeDetectorRef) {}
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['hu'] && this.open && this.huKey !== this.loadedKey) this.loadMemory();
+    if (changes['hu'] && this.open && this.chatKey !== this.loadedKey) this.loadMemory();
   }
 
   ngOnDestroy(): void {
@@ -67,6 +67,12 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
 
   get huKey(): string {
     return String(this.hu?.id || '').trim();
+  }
+
+  /** La conversación y sus propuestas son de la HU dentro de este plan; el contexto técnico es de la HU. */
+  get chatKey(): string {
+    const dbUuid = String(this.hu?.dbUuid || '').trim();
+    return dbUuid ? `${this.huKey}#${dbUuid}` : this.huKey;
   }
 
   get history(): HuChatTurn[] {
@@ -89,7 +95,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
   toggle(): void {
     this.open = !this.open;
     if (this.open) {
-      if (this.huKey !== this.loadedKey) this.loadMemory();
+      if (this.chatKey !== this.loadedKey) this.loadMemory();
       setTimeout(() => { this.scrollToEnd(); this.questionBox?.nativeElement.focus(); }, 50);
     }
   }
@@ -100,8 +106,8 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     this.memoryError = null;
     this.cdr.detectChanges();
     try {
-      this.record = await this.agent.load(this.huKey);
-      this.loadedKey = this.huKey;
+      this.record = await this.agent.load(this.huKey, this.chatKey);
+      this.loadedKey = this.chatKey;
     } catch (error: any) {
       this.memoryError = /hu_agent_memory/i.test(error?.message || '')
         ? 'Falta aplicar la migración hu_agent_memory.sql en la base de datos.'
@@ -126,9 +132,12 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     }
   }
 
-  send(): void {
+  async send(): Promise<void> {
     const question = this.question.trim();
     if (!question || this.running || !this.hu || !this.record) return;
+    // El id del registro de la HU en el plan puede llegar después de abrir el chat: memoria del plan correcto.
+    if (this.chatKey !== this.loadedKey) await this.loadMemory();
+    if (!this.record || this.running) return;
     this.question = '';
     this.pendingQuestion = question;
     this.running = true;
@@ -149,7 +158,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
         else if (event.type === 'proposal') this.runProposalCount = event.changes.length;
         else if (event.type === 'done') {
           this.record = this.agent.applyAnswer(record, question, event.result);
-          this.agent.saveConversation(this.huKey, this.record.history, this.record.notes)
+          this.agent.saveConversation(this.huKey, this.record.history, this.record.notes, this.chatKey)
             .catch((error) => console.warn('[HU_AGENT] No se guardó la conversación:', error?.message || error));
         }
         this.cdr.detectChanges();
@@ -181,7 +190,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
   async clearConversation(): Promise<void> {
     if (!this.record || this.running) return;
     try {
-      await this.agent.clearConversation(this.huKey);
+      await this.agent.clearConversation(this.huKey, this.chatKey);
       this.record = { ...this.record, history: [], notes: [] };
     } catch (error: any) {
       this.runError = `No se pudo limpiar la conversación: ${error?.message || error}`;
@@ -251,7 +260,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
       ? { ...turn, proposal: { ...turn.proposal, status, ...(status === 'pending' ? {} : { cases: undefined }) } }
       : turn);
     this.record = { ...this.record, history };
-    this.agent.saveConversation(this.huKey, history, this.record.notes)
+    this.agent.saveConversation(this.huKey, history, this.record.notes, this.chatKey)
       .catch((error) => console.warn('[HU_AGENT] No se guardó el estado de la propuesta:', error?.message || error));
     this.cdr.detectChanges();
   }

@@ -31,22 +31,28 @@ export class HuAgentService {
     return this.supabaseClient.supabase;
   }
 
-  async load(huKey: string): Promise<HuAgentRecord> {
+  /**
+   * huKey: la HU (contexto técnico del generador y hechos del código, compartidos por todos sus planes).
+   * chatKey: la HU dentro de un plan (conversación y propuestas sobre ESA matriz). Si no se da, es la HU.
+   */
+  async load(huKey: string, chatKey = huKey): Promise<HuAgentRecord> {
     const empty: HuAgentRecord = { technicalContext: '', notes: [], history: [], codeSource: null, filesReviewed: [], contextUpdatedAt: null };
     if (!huKey.trim()) return empty;
+    const keys = Array.from(new Set([huKey.trim(), chatKey.trim()].filter(Boolean)));
     const { data, error } = await this.db.from('hu_agent_memory')
-      .select('technical_context, code_source, files_reviewed, notes, messages, context_updated_at')
-      .eq('hu_key', huKey.trim()).maybeSingle();
+      .select('hu_key, technical_context, code_source, files_reviewed, notes, messages, context_updated_at')
+      .in('hu_key', keys);
     if (error) throw new Error(error.message);
-    if (!data) return empty;
-    const source = data.code_source && Object.keys(data.code_source).length ? data.code_source as HuCodeSource : null;
+    const base = (data || []).find((row: any) => row.hu_key === huKey.trim());
+    const chat = (data || []).find((row: any) => row.hu_key === chatKey.trim());
+    const source = base?.code_source && Object.keys(base.code_source).length ? base.code_source as HuCodeSource : null;
     return {
-      technicalContext: data.technical_context || '',
-      notes: Array.isArray(data.notes) ? data.notes : [],
-      history: Array.isArray(data.messages) ? data.messages : [],
+      technicalContext: base?.technical_context || '',
+      notes: Array.isArray(base?.notes) ? base.notes : [],
+      history: Array.isArray(chat?.messages) ? chat.messages : [],
       codeSource: source,
-      filesReviewed: Array.isArray(data.files_reviewed) ? data.files_reviewed : [],
-      contextUpdatedAt: data.context_updated_at || null,
+      filesReviewed: Array.isArray(base?.files_reviewed) ? base.files_reviewed : [],
+      contextUpdatedAt: base?.context_updated_at || null,
     };
   }
 
@@ -65,23 +71,24 @@ export class HuAgentService {
     if (error) throw new Error(error.message);
   }
 
-  async saveConversation(huKey: string, history: HuChatTurn[], notes: string[]): Promise<void> {
+  async saveConversation(huKey: string, history: HuChatTurn[], notes: string[], chatKey = huKey): Promise<void> {
     const userId = await this.userId();
-    const { error } = await this.db.from('hu_agent_memory').upsert({
-      user_id: userId,
-      hu_key: huKey.trim(),
-      // La matriz propuesta solo se guarda mientras la propuesta está pendiente.
-      messages: history.slice(-MAX_STORED_TURNS).map((turn) => turn.proposal && turn.proposal.status !== 'pending'
-        ? { ...turn, proposal: { ...turn.proposal, cases: undefined } }
-        : turn),
-      notes,
-    }, { onConflict: 'user_id,hu_key' });
-    if (error) throw new Error(error.message);
+    // La matriz propuesta solo se guarda mientras la propuesta está pendiente.
+    const messages = history.slice(-MAX_STORED_TURNS).map((turn) => turn.proposal && turn.proposal.status !== 'pending'
+      ? { ...turn, proposal: { ...turn.proposal, cases: undefined } }
+      : turn);
+    const rows = chatKey.trim() === huKey.trim()
+      ? [{ user_id: userId, hu_key: huKey.trim(), messages, notes }]
+      : [{ user_id: userId, hu_key: huKey.trim(), notes }, { user_id: userId, hu_key: chatKey.trim(), messages }];
+    for (const row of rows) {
+      const { error } = await this.db.from('hu_agent_memory').upsert(row, { onConflict: 'user_id,hu_key' });
+      if (error) throw new Error(error.message);
+    }
   }
 
-  /** Borra la conversación y los hechos aprendidos (conserva el contexto técnico del generador). */
-  async clearConversation(huKey: string): Promise<void> {
-    await this.saveConversation(huKey, [], []);
+  /** Borra la conversación de este plan y los hechos aprendidos (conserva el contexto técnico del generador). */
+  async clearConversation(huKey: string, chatKey = huKey): Promise<void> {
+    await this.saveConversation(huKey, [], [], chatKey);
   }
 
   /**
