@@ -39,9 +39,13 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
   runNotes: string[] = [];
   runError: string | null = null;
   runProposalCount = 0;
+  /** Respuesta mientras el modelo la escribe (streaming). */
+  runDraftHtml = '';
   /** "Pensar a fondo": plan obligatorio y razonamiento del modelo. Se recuerda en este navegador. */
   deep = readDeepPreference();
   applyingIndex: number | null = null;
+  /** Propuesta que elimina escenarios esperando la segunda confirmación. */
+  confirmIndex: number | null = null;
   pendingQuestion = '';
   showNotes = false;
   private sub?: Subscription;
@@ -145,6 +149,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     this.runActivity = [];
     this.runNotes = [];
     this.runProposalCount = 0;
+    this.runDraftHtml = '';
     this.runError = null;
     this.cdr.detectChanges();
     this.scrollToEnd();
@@ -156,6 +161,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
         else if (event.type === 'tool' || event.type === 'progress') this.runActivity = [...this.runActivity, event.message].slice(-6);
         else if (event.type === 'note') this.runNotes = [...this.runNotes, event.note];
         else if (event.type === 'proposal') this.runProposalCount = event.changes.length;
+        else if (event.type === 'draft') this.runDraftHtml = event.text ? renderAgentMarkdown(event.text) : '';
         else if (event.type === 'done') {
           this.record = this.agent.applyAnswer(record, question, event.result);
           this.agent.saveConversation(this.huKey, this.record.history, this.record.notes, this.chatKey)
@@ -190,18 +196,30 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
   async clearConversation(): Promise<void> {
     if (!this.record || this.running) return;
     try {
-      await this.agent.clearConversation(this.huKey, this.chatKey);
-      this.record = { ...this.record, history: [], notes: [] };
+      // Limpia la conversación de este plan; lo aprendido del código es de la HU y se olvida aparte.
+      await this.agent.clearConversation(this.huKey, this.chatKey, this.record.notes);
+      this.record = { ...this.record, history: [] };
     } catch (error: any) {
       this.runError = `No se pudo limpiar la conversación: ${error?.message || error}`;
     }
     this.cdr.detectChanges();
   }
 
-  async applyProposal(index: number): Promise<void> {
+  /** Escenarios completos que la propuesta elimina (piden una segunda confirmación). */
+  deletedCases(proposal: HuScenarioProposal): string[] {
+    return proposal.changes.filter((change) => change.kind === 'delete' && /^CP\d+$/.test(change.target)).map((change) => change.target);
+  }
+
+  async applyProposal(index: number, confirmed = false): Promise<void> {
     const turn = this.history[index];
     const proposal = turn?.proposal;
     if (!proposal?.cases || proposal.status !== 'pending' || !this.hu || this.applyingIndex !== null) return;
+    if (!confirmed && this.deletedCases(proposal).length) {
+      this.confirmIndex = index;
+      this.cdr.detectChanges();
+      return;
+    }
+    this.confirmIndex = null;
     if (!this.applyScenarios) { this.runError = 'Esta vista no permite aplicar cambios a la matriz.'; return; }
     // Si la matriz cambió desde la propuesta (edición manual u otra propuesta), aplicar pisaría esos cambios.
     if (scenariosSignature(this.hu.detailedTestCases || []) !== proposal.baseSignature) {
@@ -226,7 +244,12 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     }
   }
 
+  cancelConfirm(): void {
+    this.confirmIndex = null;
+  }
+
   discardProposal(index: number): void {
+    this.confirmIndex = null;
     if (this.history[index]?.proposal?.status === 'pending') this.setProposalStatus(index, 'discarded');
   }
 
@@ -241,7 +264,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     const parts = [stats.deep ? 'A fondo' : 'Rápida', `${stats.llmCalls} llamada${stats.llmCalls === 1 ? '' : 's'}`];
     if (stats.toolCalls) parts.push(`${stats.toolCalls} lectura${stats.toolCalls === 1 ? '' : 's'} de código`);
     const tokens = (stats.promptTokens || 0) + (stats.completionTokens || 0);
-    if (tokens) parts.push(`${tokens.toLocaleString('es-CO')} tokens`);
+    if (tokens) parts.push(`${tokens.toLocaleString('es-CO')} tokens${stats.cachedTokens ? ` (${stats.cachedTokens.toLocaleString('es-CO')} en caché)` : ''}`);
     parts.push(`${secs} s`);
     return parts.join(' · ');
   }
@@ -262,6 +285,18 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     this.record = { ...this.record, history };
     this.agent.saveConversation(this.huKey, history, this.record.notes, this.chatKey)
       .catch((error) => console.warn('[HU_AGENT] No se guardó el estado de la propuesta:', error?.message || error));
+    this.cdr.detectChanges();
+  }
+
+  async forgetNotes(): Promise<void> {
+    if (!this.record || this.running) return;
+    try {
+      await this.agent.saveConversation(this.huKey, this.record.history, [], this.chatKey);
+      this.record = { ...this.record, notes: [] };
+      this.showNotes = false;
+    } catch (error: any) {
+      this.runError = `No se pudo olvidar lo aprendido: ${error?.message || error}`;
+    }
     this.cdr.detectChanges();
   }
 

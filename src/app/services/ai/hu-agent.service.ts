@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
-import { CodeAgentRunner, CodeSession } from './code-agent-runner';
+import { ChatMessage, CodeAgentRunner, CodeSession } from './code-agent-runner';
 import { HuAgentAnswer, HuAgentEvent, HuAgentHu, HuAgentMemory, HuAgentRunner, HuChatTurn, HuCodeAccess, mergeNotes } from './hu-agent-runner';
 import { CodeExplorationInput } from '../../models/code-agent.model';
 
@@ -86,9 +86,9 @@ export class HuAgentService {
     }
   }
 
-  /** Borra la conversación de este plan y los hechos aprendidos (conserva el contexto técnico del generador). */
-  async clearConversation(huKey: string, chatKey = huKey): Promise<void> {
-    await this.saveConversation(huKey, [], [], chatKey);
+  /** Borra la conversación de este plan; conserva el contexto técnico y, si se pasan, los hechos aprendidos. */
+  async clearConversation(huKey: string, chatKey = huKey, keepNotes: string[] = []): Promise<void> {
+    await this.saveConversation(huKey, [], keepNotes, chatKey);
   }
 
   /**
@@ -104,12 +104,7 @@ export class HuAgentService {
         const emit = (event: HuAgentEvent) => { if (!cancelled) observer.next(event); };
         const codeSource = this.resolveCodeSource(hu.id, record.codeSource);
         const runner = new HuAgentRunner({
-          // En "Pensar a fondo" DeepSeek razona; si una llamada excede el tiempo, se repite sin razonamiento.
-          llm: (messages, options) => this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: deep && providerId === 'deepseek' })
-            .catch((error) => {
-              if (!error?.thinkingTimeout) throw error;
-              return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: false });
-            }),
+          llm: (messages, options) => this.callLlm(providerId, deep, messages, options),
           openCode: codeSource ? () => this.openCode(codeSource, hu, providerId, emit) : null,
         });
         const result = await runner.ask(question, hu, record, emit, () => cancelled, { deep });
@@ -159,6 +154,8 @@ export class HuAgentService {
       else if (event.message) emit({ type: 'progress', message: event.message });
     };
     const runner = new CodeAgentRunner(this.codeAgent.createGateway(input, codeEmit as any, providerId));
+    // El chat responde una pregunta concreta: vale más encontrar el archivo que ahorrar lecturas.
+    runner.searchOptions = { thorough: true, maxFiles: 900, fallbackToApp: true };
     const session: CodeSession = await runner.openSession(input, codeEmit as any);
     const filesReviewed = new Set<string>();
     return {
@@ -166,6 +163,31 @@ export class HuAgentService {
       runTool: (name, args) => runner.runTool(session, name, args, filesReviewed, codeEmit as any),
     };
   }
+
+  /**
+   * Llamada del agente: en streaming (la respuesta aparece mientras se escribe) y, si falla, la llamada
+   * normal, que reintenta y se adapta (modelo que no acepta forzar herramienta, timeout con razonamiento).
+   * En "Pensar a fondo" DeepSeek razona; si una llamada excede el tiempo, se repite sin razonamiento.
+   */
+  private async callLlm(providerId: string, deep: boolean, messages: ChatMessage[], options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void }) {
+    const thinking = deep && providerId === 'deepseek';
+    if (options.onText && this.streaming) {
+      try {
+        return await this.codeAgent.streamAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking }, options.onText);
+      } catch (error: any) {
+        console.warn('[HU_AGENT] Streaming no disponible, se usa la llamada normal:', error?.message || error);
+        options.onText('');
+      }
+    }
+    return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking })
+      .catch((error) => {
+        if (!error?.thinkingTimeout) throw error;
+        return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: false });
+      });
+  }
+
+  /** Se puede apagar (p. ej. en pruebas) para usar siempre la llamada normal. */
+  streaming = typeof fetch === 'function' && typeof TextDecoder !== 'undefined';
 
   private async userId(): Promise<string> {
     const { data } = await this.db.auth.getUser();

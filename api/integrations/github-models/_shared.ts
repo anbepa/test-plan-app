@@ -522,6 +522,7 @@ export interface GithubChatRequest {
   response_format?: { type: 'json_object' | 'text' };
   tools?: unknown[];
   tool_choice?: unknown;
+  stream_options?: { include_usage?: boolean };
 }
 
 /**
@@ -643,6 +644,11 @@ export async function githubModelsChatCompletionStream(
       max_tokens: request.max_tokens ?? 4000,
       stream: true,
       ...(request.response_format ? { response_format: request.response_format } : {}),
+      // Agentes con herramientas en streaming (chat de la HU): mismas reglas que la llamada normal.
+      ...(Array.isArray(request.tools) && request.tools.length > 0
+        ? { tools: request.tools, ...(request.tool_choice ? { tool_choice: request.tool_choice } : {}) }
+        : {}),
+      ...(request.stream_options ? { stream_options: request.stream_options } : {}),
     }),
   });
 

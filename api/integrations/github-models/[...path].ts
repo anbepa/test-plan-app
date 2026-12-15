@@ -253,6 +253,9 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
       temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
       max_tokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
       response_format: body.response_format,
+      tools: Array.isArray(body.tools) ? body.tools : undefined,
+      tool_choice: body.tool_choice,
+      stream_options: body.stream_options && typeof body.stream_options === 'object' ? { include_usage: !!body.stream_options.include_usage } : undefined,
     }));
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');

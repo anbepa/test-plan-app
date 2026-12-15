@@ -5,6 +5,7 @@ import { AiProvidersService } from './ai-providers.service';
 import { AzureReposService } from '../integrations/azure-repos.service';
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { TRANSIENT_RETRY_DELAYS_MS, isTransientError } from '../core/transient-retry';
+import { readChatStream, streamText } from './chat-stream';
 import { CodeAgentEvent, CodeExplorationInput, ExtraCodeTarget, WorkItemChangeGroup, WorkItemChanges, changeGroupKey } from '../../models/code-agent.model';
 import { AiUsageMeter } from './ai-usage-meter.service';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';
@@ -180,6 +181,55 @@ export class CodeExplorerAgentService {
     if (providerId === 'gemini') throw new Error('Se requiere DeepSeek o GitHub Models como proveedor activo.');
     const { message } = await this.callLlm(providerId, messages, [], false);
     return message.content || '';
+  }
+
+  /**
+   * Igual que callAgentLlm pero en streaming: onText recibe el texto de la respuesta mientras se escribe.
+   * Sin reintentos propios: si falla, quien llama repite con callAgentLlm (que sí reintenta y se adapta).
+   */
+  async streamAgentLlm(
+    providerId: string,
+    messages: ChatMessage[],
+    tools: unknown[],
+    forceTool: string | undefined,
+    options: { thinking?: boolean },
+    onText: (text: string) => void
+  ): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
+    let force = !!forceTool && tools.length > 0;
+    let sent = messages;
+    if (force && this.forcedToolUnsupported.has(providerId || 'deepseek')) {
+      sent = [...messages, { role: 'user', content: `Responde ahora llamando a la herramienta \`${forceTool}\`.` } as ChatMessage];
+      force = false;
+    }
+    const common = {
+      messages: sent,
+      ...(tools.length ? { tools, tool_choice: force ? { type: 'function', function: { name: forceTool } } : 'auto' } : {}),
+      temperature: 0,
+      max_tokens: 8000,
+      stream: true,
+      stream_options: { include_usage: true },
+    };
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    let url = '/api/deepseek-proxy';
+    let body: unknown = { action: 'codeAgent', payload: { model: 'deepseek-flash', thinking: { type: options.thinking ? 'enabled' : 'disabled' }, ...common } };
+    if (providerId === 'github-models') {
+      url = '/api/integrations/github-models/chat';
+      body = common;
+      headers['Authorization'] = (await this.buildAuthHeaders()).get('Authorization') || '';
+    }
+    const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    if (!response.ok || !response.body) {
+      const error: any = await response.json().catch(() => ({}));
+      throw Object.assign(new Error(error?.userMessage || error?.error?.message || error?.message || `HTTP ${response.status}`), { status: response.status, error });
+    }
+    const result = await readChatStream(streamText(response.body), onText);
+    if (providerId === 'github-models') {
+      this.usageMeter.recordResponse('code-agent', result.model, result.usage, {
+        promptText: messages.map((m) => String(m.content || '')).join('\n'),
+        completionText: String(result.message.content || ''),
+      });
+    }
+    return { message: result.message, usage: result.usage };
   }
 
   /** Proveedores cuyo modelo rechazó tool_choice forzado en esta sesión. */
