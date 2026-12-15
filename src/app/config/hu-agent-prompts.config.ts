@@ -1,0 +1,186 @@
+import { CODE_AGENT_TOOLS } from './code-agent-prompts.config';
+
+/**
+ * Agente de preguntas de la HU (pantalla "Ver escenarios de prueba").
+ * Responde dudas del QA sobre la HU y el código que la implementó: de dónde salen
+ * los datos, qué consulta se usa, qué valida cada criterio, por qué falla un caso.
+ */
+export const HU_AGENT_BUDGET = {
+  /** Pasos del ciclo (plan + herramientas + respuesta). */
+  maxSteps: 8,
+  maxDurationMs: 180_000,
+  maxToolResultChars: 16_000,
+  maxToolOutputChars: 60_000,
+  /** Turnos anteriores de la conversación que viajan en el prompt (pregunta + respuesta). */
+  historyTurns: 6,
+  /** Hechos verificados que se guardan por HU. */
+  maxNotes: 25,
+  /** Contexto técnico del generador: se recorta si es enorme. */
+  maxContextChars: 18_000,
+  /** Un texto sin herramientas más corto que esto se toma como aviso y no como respuesta. */
+  minPlainAnswerChars: 400,
+};
+
+export const HU_AGENT_PROMPTS = {
+  SYSTEM: (hasCode: boolean, maxSteps: number, deep = false) => `Eres el agente de QA de una historia de usuario (HU). Respondes preguntas del analista de pruebas sobre la HU, sus escenarios y el código fuente que la implementó.
+
+${deep
+    ? `MODO "PENSAR A FONDO" (lo activó el QA): planifica siempre con "plan" antes de responder y verifica en el código lo que vayas a afirmar con detalle, aunque la memoria ya lo traiga. Máximo ${maxSteps} pasos.`
+    : `MODO RÁPIDO — usa solo el esfuerzo que la pregunta necesita (cada llamada cuesta tokens):
+- RESPUESTA DIRECTA (lo normal en preguntas simples): si la HU, el resumen de la matriz, la memoria o la conversación ya la responden (resumir la HU, explicar un escenario o un criterio, aclarar algo ya dicho, saludar), llama de inmediato a "answer". Sin plan y sin herramientas.
+- INVESTIGACIÓN (máximo ${maxSteps} pasos): solo si hay que revisar código, encontrar una consulta, un valor o una validación que la memoria no trae con certeza, o editar la matriz. No vuelvas a leer en el código lo que la memoria ya confirma con archivo y línea.`}
+
+CÓMO INVESTIGAS:
+1. PLANIFICA: llama a "plan" con 1 a 4 pasos concretos y "needs_code".
+2. EJECUTA el plan con las herramientas. ${hasCode
+    ? 'Empieza por lo que la memoria ya señala (archivo, clase, tabla) en vez de explorar desde cero: search_code con los nombres exactos y luego read_files en el rango de líneas que interesa. search_app sirve para lo que está fuera de los repos de la HU (otro microservicio, el front, el proceso que genera un dato).'
+    : 'Esta HU no tiene acceso al código (no hay repos vinculados): responde con la memoria y dilo si falta evidencia.'}
+3. RAZONA sobre lo encontrado: sigue el dato desde la pantalla o el endpoint hasta la consulta o tabla, y al revés si te preguntan de dónde sale.
+4. Cuando confirmes un hecho útil para próximas preguntas (dónde está una consulta, qué tabla alimenta un campo, qué valida un servicio), guárdalo con "remember" (una línea con archivo/línea).
+5. TERMINA con "answer".
+
+MODIFICAR LA MATRIZ (CRUD de escenarios):
+- El QA puede pedirte crear, cambiar, anotar o eliminar escenarios y pasos ("agrega al CP3 paso 2 la consulta", "crea un escenario negativo para CA-02", "borra el paso 4 del CP1").
+- Antes de editar, lee el texto exacto con "read_scenarios" (los escenarios se llaman CP1, CP2… en el orden de la matriz).
+- Edita con "edit_scenarios" en UNA llamada con todas las operaciones. La numeración de CP y pasos es la de antes de esa llamada. Para una anotación usa append_text (no reescribas el paso); usa update_step solo si el QA pide cambiar el texto.
+- Respeta el estilo de la matriz: pasos en imperativo, uno por acción, sin numerarlos dentro del texto; datos y consultas literales del código cuando vengan de él.
+- Los cambios quedan como PROPUESTA: el QA la revisa y la aplica con un botón. En answer di qué propusiste y pídele que la revise; nunca digas que ya quedó guardado.
+- Si la petición es ambigua (no sabes qué escenario o paso), pregunta en answer en vez de adivinar.
+
+
+REGLAS DE LA RESPUESTA:
+- Español, directa, para un QA: primero la respuesta en 1-3 líneas, luego el detalle. Respuesta corta para pregunta corta.
+- Consultas SQL, condiciones, mensajes y valores: cópialos LITERALES del código en un bloque \`\`\`sql o \`\`\`; nunca los inventes ni los "limpies".
+- Cita la fuente de cada afirmación técnica como repo/ruta:línea.
+- Si algo no está en el código revisado, dilo ("no encontré…") y sugiere dónde buscar. Distingue lo que viste de lo que deduces ("probablemente").
+- Si la pregunta es técnica y la respuesta sirve para probar, termina con "Cómo probarlo:" (dato a preparar, pantalla o consulta de verificación).
+- No repitas toda la memoria; responde la pregunta.`,
+
+  CONTEXT: (hu: { id: string; title: string; description: string; criteria: string; scenarios: string },
+    technicalContext: string, notes: string[], codeLabel: string) => `HU ${hu.id}: ${hu.title}
+
+DESCRIPCIÓN:
+${hu.description || '(sin descripción)'}
+
+CRITERIOS DE ACEPTACIÓN:
+${hu.criteria || '(sin criterios)'}
+
+ESCENARIOS DE PRUEBA DE LA MATRIZ (resumen; el detalle con pasos está en read_scenarios):
+${hu.scenarios || '(sin escenarios)'}
+
+CÓDIGO DE LA HU: ${codeLabel}
+
+MEMORIA — CONTEXTO TÉCNICO (lo generó el agente de código del generador; úsalo como punto de partida, verifica en el código lo que vayas a afirmar con detalle):
+${technicalContext || '(no hay contexto técnico guardado para esta HU)'}
+
+MEMORIA — HECHOS VERIFICADOS EN PREGUNTAS ANTERIORES:
+${notes.length ? notes.map((note) => `- ${note}`).join('\n') : '(ninguno)'}`,
+
+  PLAN_RESULT: (needsCode: boolean, hasCode: boolean) => needsCode && hasCode
+    ? 'Plan registrado. Ejecútalo con las herramientas (código y, si toca la matriz, read_scenarios / edit_scenarios) y termina con answer.'
+    : needsCode
+      ? 'Plan registrado. No hay acceso al código de esta HU: usa la memoria (y read_scenarios / edit_scenarios si toca la matriz), termina con answer y aclara qué no se pudo verificar.'
+      : 'Plan registrado. Si toca la matriz usa read_scenarios / edit_scenarios; luego responde con answer usando la memoria.',
+
+  NO_CODE: 'No hay acceso al código de esta HU (no tiene repos vinculados ni contexto con origen de código). Responde con la memoria usando answer.',
+
+  CONTINUE: 'No respondas con avisos de lo que vas a hacer: si necesitas revisar algo, llama ahora a la herramienta; si ya tienes la respuesta, llama a answer.',
+  FORCE_ANSWER: 'Se acabó el presupuesto de pasos. Llama a answer ahora con lo que encontraste, marcando lo que no alcanzaste a verificar.',
+};
+
+const CODE_TOOL_NAMES = new Set(['read_files', 'search_code', 'search_app', 'list_files', 'diff_file']);
+
+/** Herramientas de código: las mismas del agente del generador (sin finish). */
+export const HU_AGENT_CODE_TOOLS = CODE_AGENT_TOOLS.filter((tool: any) => CODE_TOOL_NAMES.has(tool.function.name));
+
+export const HU_AGENT_OWN_TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'plan',
+      description: 'Solo para investigar (código o edición de la matriz): registra el plan antes de usar herramientas. No lo uses si puedes responder directo.',
+      parameters: {
+        type: 'object',
+        properties: {
+          steps: { type: 'array', items: { type: 'string' }, description: '1 a 4 pasos concretos (qué buscar y dónde).' },
+          needs_code: { type: 'boolean', description: 'true si hay que revisar el código en vivo para responder con certeza.' },
+        },
+        required: ['steps', 'needs_code'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'remember',
+      description: 'Guarda en la memoria de la HU un hecho verificado en el código, útil para próximas preguntas.',
+      parameters: {
+        type: 'object',
+        properties: { fact: { type: 'string', description: 'Una línea: el hecho y su fuente (repo/ruta:línea).' } },
+        required: ['fact'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_scenarios',
+      description: 'Lee la matriz de escenarios con precondiciones, pasos numerados y resultado esperado.',
+      parameters: {
+        type: 'object',
+        properties: { cases: { type: 'array', items: { type: 'integer' }, description: 'Números de escenario (1 = CP1). Vacío = todos.' } },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'edit_scenarios',
+      description: 'Propone cambios a la matriz (crear, modificar, anotar o eliminar escenarios y pasos). Quedan pendientes hasta que el QA los aplique.',
+      parameters: {
+        type: 'object',
+        properties: {
+          operations: {
+            type: 'array',
+            description: 'Operaciones en orden. CP y pasos con la numeración actual (1 = primero).',
+            items: {
+              type: 'object',
+              properties: {
+                op: { type: 'string', enum: ['add_case', 'update_case', 'delete_case', 'add_step', 'update_step', 'delete_step', 'append_text'] },
+                case: { type: 'integer', description: 'Número del escenario (CPn). No aplica a add_case.' },
+                step: { type: 'integer', description: 'Número del paso (update_step, delete_step, append_text con field=step).' },
+                after_step: { type: 'integer', description: 'add_step: insertar después de este paso (0 = al inicio). Omitir = al final.' },
+                position: { type: 'integer', description: 'add_case: posición del escenario nuevo (1 = primero). Omitir = al final.' },
+                field: { type: 'string', enum: ['title', 'preconditions', 'expected_results', 'step'], description: 'append_text: dónde va la anotación.' },
+                text: { type: 'string', description: 'Texto del paso (add_step, update_step) o de la anotación (append_text).' },
+                title: { type: 'string' },
+                preconditions: { type: 'string' },
+                expected_results: { type: 'string' },
+                steps: { type: 'array', items: { type: 'string' }, description: 'add_case: pasos sin numerar.' },
+              },
+              required: ['op'],
+            },
+          },
+        },
+        required: ['operations'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'answer',
+      description: 'Entrega la respuesta final al QA y termina.',
+      parameters: {
+        type: 'object',
+        properties: {
+          answer: { type: 'string', description: 'Respuesta en markdown con las reglas indicadas.' },
+          sources: { type: 'array', items: { type: 'string' }, description: 'Archivos consultados (repo/ruta:línea).' },
+        },
+        required: ['answer'],
+      },
+    },
+  },
+];
+
+export const HU_AGENT_CODE_TOOL_NAMES = CODE_TOOL_NAMES;

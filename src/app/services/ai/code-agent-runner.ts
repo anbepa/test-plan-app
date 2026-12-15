@@ -195,6 +195,22 @@ interface RepoTree {
   files: string[];
 }
 
+/** Acceso preparado al código de la HU: lo que necesitan las herramientas del agente. */
+export interface CodeSession {
+  primaryRef: RepoRef;
+  workspaces: Workspace[];
+  branchDiff: AzureBranchDiff | null;
+  treeFiles: string[];
+  treeTruncated: boolean;
+  repoTrees: RepoTree[];
+  rankedFiles: string[];
+  changesBlock: string;
+  repoLabel: string;
+  source: CodeEvidenceSource;
+  versionKey: string;
+  appScope: AppScope | null;
+}
+
 export class CodeAgentRunner {
   /** Diffs vistos en la corrida (precargados o pedidos con diff_file), por ruta. */
   private seenDiffs = new Map<string, string>();
@@ -217,15 +233,11 @@ export class CodeAgentRunner {
     this.seenDiffs.set(path, previous ? `${previous}\n${diff}` : diff);
   }
 
-  async run(
-    input: CodeExplorationInput,
-    emit: (event: CodeAgentEvent) => void,
-    isCancelled: () => boolean = () => false
-  ): Promise<CodeAgentResult | null> {
-    const startedAt = Date.now();
-    this.seenDiffs.clear();
-    this.appSearchCache.clear();
-    const stats = { llmCalls: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, durationMs: 0 };
+  /**
+   * Prepara el acceso al código de la HU (PRs/commits vinculados, ramas o rama manual) sin llamar a la IA.
+   * Lo usan la exploración del generador y el agente de preguntas de la HU (que llama a las mismas herramientas).
+   */
+  async openSession(input: CodeExplorationInput, emit: (event: CodeAgentEvent) => void): Promise<CodeSession> {
     const keywords = this.extractKeywords(`${input.description}\n${input.acceptanceCriteria}\n${input.userRequest}`);
 
     // 1) Fuente de evidencia más precisa disponible: PRs/commits de la HU → diff de rama → rama completa.
@@ -256,8 +268,6 @@ export class CodeAgentRunner {
       changesBlock = this.buildBranchChangesSummary(branchDiff, target.baseBranch, this.rankFiles((branchDiff?.changes || []).map((c) => c.path), keywords));
     }
 
-    if (isCancelled()) return null;
-
     // 2) Árbol del repositorio principal (para list_files / search_code).
     const scopePath = (source !== 'changeset' && input.target?.scopePath) || '/';
     emit({ type: 'progress', message: 'Descargando árbol de archivos…' });
@@ -274,6 +284,31 @@ export class CodeAgentRunner {
       ...this.rankFiles(tree.files.filter((path) => !changedPaths.has(path)), keywords),
     ];
 
+    const appScope = resolveAppScope(primaryRef, workspaces.map((ws) => ws.name).concat(input.target?.repositoryName || []));
+    this.appScope = appScope;
+    this.appSearches = 0;
+    return { primaryRef, workspaces, branchDiff, treeFiles: tree.files, treeTruncated: !!tree.truncated, repoTrees, rankedFiles, changesBlock, repoLabel, source, versionKey, appScope };
+  }
+
+  /** Ejecuta una herramienta de código (diff_file, read_files, search_code, search_app, list_files) sobre la sesión. */
+  runTool(session: CodeSession, name: string, args: any, filesReviewed: Set<string>, emit: (event: CodeAgentEvent) => void): Promise<string> {
+    return this.executeTool(name, args, { ...session, filesReviewed, emit });
+  }
+
+  async run(
+    input: CodeExplorationInput,
+    emit: (event: CodeAgentEvent) => void,
+    isCancelled: () => boolean = () => false
+  ): Promise<CodeAgentResult | null> {
+    const startedAt = Date.now();
+    this.seenDiffs.clear();
+    this.appSearchCache.clear();
+    const stats = { llmCalls: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, durationMs: 0 };
+    const session = await this.openSession(input, emit);
+    if (isCancelled()) return null;
+    const { primaryRef, workspaces, branchDiff, treeFiles, repoTrees, rankedFiles, changesBlock, repoLabel, source, versionKey, appScope } = session;
+    const tree = { files: treeFiles, truncated: session.treeTruncated };
+
     const messages: ChatMessage[] = [
       { role: 'system', content: CODE_AGENT_PROMPTS.SYSTEM(input.mode, CODE_AGENT_BUDGET.maxSteps, source) },
       {
@@ -289,9 +324,6 @@ export class CodeAgentRunner {
       },
     ];
 
-    const appScope = resolveAppScope(primaryRef, workspaces.map((ws) => ws.name).concat(input.target?.repositoryName || []));
-    this.appScope = appScope;
-    this.appSearches = 0;
     const filesReviewed = new Set<string>(workspaces.flatMap((ws) => ws.files.map((file) => file.path)).filter((path) => changesBlock.includes(`=== ${path}`)));
     // Los diffs precargados ya van en el prompt: no consumen el cupo de archivos que el agente lee con herramientas.
     const preloadedCount = filesReviewed.size;

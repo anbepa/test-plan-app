@@ -12,11 +12,12 @@ import { DatabaseService, sortTestCasesByPosition } from '../../services/databas
 import { TestPlanMapperService } from '../../services/database/test-plan-mapper.service';
 import { Subscription } from 'rxjs';
 import { AiUnifiedService } from '../../services/ai/ai-unified.service';
+import { HuAgentChatComponent } from './hu-agent-chat/hu-agent-chat.component';
 
 @Component({
   selector: 'app-hu-scenarios-view',
   standalone: true,
-  imports: [FormsModule, ExcelMatrixExporterComponent, ConfirmationModalComponent],
+  imports: [FormsModule, ExcelMatrixExporterComponent, ConfirmationModalComponent, HuAgentChatComponent],
   templateUrl: './hu-scenarios-view.component.html',
   styleUrls: ['./hu-scenarios-view.component.css']
 })
@@ -790,6 +791,18 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
       return null;
     }
   }
+
+  /** El agente de la HU aplica su propuesta: mismo guardado transaccional que la edición manual. */
+  applyAgentScenarios = async (cases: DetailedTestCase[], summary: string): Promise<boolean> => {
+    if (!this.hu || this.isEditingMode) return false;
+    const previous = this.hu.detailedTestCases;
+    this.hu.detailedTestCases = cases;
+    this.selectedTestCaseIndexes = [];
+    const saved = await this.saveData(summary);
+    if (!saved) this.hu.detailedTestCases = previous;
+    this.cdr.detectChanges();
+    return saved;
+  };
 
   private async saveData(successMessage?: string): Promise<boolean> {
     // Intentar usar dbUuid o id (si el id es un UUID)

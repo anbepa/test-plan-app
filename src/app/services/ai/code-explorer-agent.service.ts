@@ -55,6 +55,25 @@ export class CodeExplorerAgentService {
       throw new Error('El agente de código requiere DeepSeek o GitHub Models como proveedor activo.');
     }
 
+    const gateway = this.createGateway(input, emit, providerId);
+    const result = await new CodeAgentRunner(gateway).run(input, emit, isCancelled);
+    if (!result || isCancelled()) return;
+
+    const seconds = Math.round(result.stats.durationMs / 1000);
+    emit({
+      type: 'done',
+      message: `Contexto técnico listo (${result.filesReviewed.length} archivo(s) revisados, ${result.stats.llmCalls} paso(s) de IA, ${seconds}s).`,
+      context: result.context,
+      filesReviewed: result.filesReviewed,
+    });
+
+  }
+
+  /**
+   * Acceso a la IA y a los repos de la HU para un CodeAgentRunner (exploración del generador
+   * o agente de preguntas de la HU).
+   */
+  createGateway(input: CodeExplorationInput, emit: (event: CodeAgentEvent) => void, providerId: string): CodeAgentGateway {
     // Los cambios de la HU se consultan una sola vez.
     // Los repos que el usuario desmarcó no se analizan.
     const excluded = new Set(input.excludedGroups || []);
@@ -75,7 +94,7 @@ export class CodeExplorerAgentService {
         return { ...changes, groups: [...groups, ...extraGroups] };
       })();
 
-    const gateway: CodeAgentGateway = {
+    return {
       llm: (messages, options) => this.callLlm(providerId, messages, options.tools, options.forceFinish, options.finishTool),
       getWorkItemChanges,
       getTree: (ref, scopePath) => firstValueFrom(this.azureRepos.getTree(ref, scopePath)),
@@ -87,17 +106,18 @@ export class CodeExplorerAgentService {
       searchApp: (projectId, repoPrefixes, terms) => firstValueFrom(this.azureRepos.searchApplication(projectId, repoPrefixes, terms)),
     };
 
-    const result = await new CodeAgentRunner(gateway).run(input, emit, isCancelled);
-    if (!result || isCancelled()) return;
+  }
 
-    const seconds = Math.round(result.stats.durationMs / 1000);
-    emit({
-      type: 'done',
-      message: `Contexto técnico listo (${result.filesReviewed.length} archivo(s) revisados, ${result.stats.llmCalls} paso(s) de IA, ${seconds}s).`,
-      context: result.context,
-      filesReviewed: result.filesReviewed,
-    });
+  /** Proveedor de IA activo para los agentes (Gemini no soporta herramientas). */
+  agentProviderId(forced?: string): string {
+    const providerId = forced || this.providersService.getActiveProviderId();
+    if (providerId === 'gemini') throw new Error('Los agentes requieren DeepSeek o GitHub Models como proveedor activo.');
+    return providerId;
+  }
 
+  /** Llamada con herramientas; forceTool obliga a llamar a esa herramienta. */
+  callAgentLlm(providerId: string, messages: ChatMessage[], tools: unknown[], forceTool?: string, options: { thinking?: boolean } = {}): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
+    return this.callLlm(providerId, messages, tools, !!forceTool, forceTool || 'finish', options);
   }
 
   /** Tope de seguridad de archivos por rama agregada; el recorte por relevancia lo hace el agente. */
@@ -162,13 +182,21 @@ export class CodeExplorerAgentService {
     return message.content || '';
   }
 
+  /** Proveedores cuyo modelo rechazó tool_choice forzado en esta sesión. */
+  private readonly forcedToolUnsupported = new Set<string>();
+
   private async callLlm(
     providerId: string | null,
     messages: ChatMessage[],
     tools: unknown[],
     forceFinish: boolean,
-    finishTool: string = 'finish'
+    finishTool: string = 'finish',
+    options: { thinking?: boolean } = {}
   ): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
+    if (forceFinish && tools.length && this.forcedToolUnsupported.has(providerId || 'deepseek')) {
+      messages = [...messages, { role: 'user', content: `Responde ahora llamando a la herramienta \`${finishTool}\`.` } as ChatMessage];
+      forceFinish = false;
+    }
     const common = {
       messages,
       // Sin herramientas (juez): respuesta en texto.
@@ -197,7 +225,8 @@ export class CodeExplorerAgentService {
         } else {
           response = await firstValueFrom(this.http.post<any>('/api/deepseek-proxy', {
             action: 'codeAgent',
-            payload: { model: 'deepseek-flash', thinking: { type: 'disabled' }, ...common },
+            // thinking solo lo pide el agente de la HU; el generador sigue sin razonamiento (límite de 60 s de Vercel).
+            payload: { model: 'deepseek-flash', thinking: { type: options.thinking ? 'enabled' : 'disabled' }, ...common },
           }));
         }
 
@@ -205,6 +234,19 @@ export class CodeExplorerAgentService {
         if (!message) throw new Error('Respuesta vacía del proveedor de IA.');
         return { message: message as ChatMessage, usage: response?.usage };
       } catch (error: any) {
+        // Algunos modelos (p. ej. con razonamiento) no aceptan forzar una herramienta:
+        // se repite en modo auto pidiéndole en el mensaje que la use.
+        if (forceFinish && tools.length && isForcedToolUnsupported(error)) {
+          this.forcedToolUnsupported.add(providerId || 'deepseek');
+          return this.callLlm(providerId, [
+            ...messages,
+            { role: 'user', content: `Responde ahora llamando a la herramienta \`${finishTool}\`.` } as ChatMessage,
+          ], tools, false, finishTool, options);
+        }
+        // Con razonamiento, un timeout no se arregla reintentando igual: quien llama repite sin thinking.
+        if (options.thinking && providerId !== 'github-models' && isTimeoutError(error)) {
+          throw Object.assign(new Error('DeepSeek con razonamiento excedió el tiempo de la función.'), { thinkingTimeout: true });
+        }
         // "Failed to fetch" (status 0) suele ser un corte momentáneo: se reintenta sin perder la exploración.
         if (attempt < attempts && isTransientError(error)) {
           await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAYS_MS[attempt - 1]));
@@ -232,4 +274,19 @@ export class CodeExplorerAgentService {
     }
     return new HttpHeaders({ Authorization: `Bearer ${session.access_token}` });
   }
+}
+
+/** La función de Vercel o el proveedor cortaron por tiempo. */
+export function isTimeoutError(error: any): boolean {
+  const status = Number(error?.status ?? -1);
+  const text = [error?.error?.userMessage, error?.error?.message, error?.error?.technicalDetails, error?.message]
+    .filter(Boolean).join(' ').toLowerCase();
+  return status === 504 || /timeout|timed out|function_invocation_timeout|tiempo de espera/.test(text);
+}
+
+/** El proveedor rechazó tool_choice forzado (el modelo solo admite 'auto'). */
+export function isForcedToolUnsupported(error: any): boolean {
+  const text = [error?.error?.userMessage, error?.error?.message, error?.message]
+    .filter(Boolean).join(' ').toLowerCase();
+  return text.includes('tool_choice') && /not supported|unsupported|no soport/.test(text);
 }
