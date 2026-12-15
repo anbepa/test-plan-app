@@ -1,9 +1,13 @@
 import { ChangeDetectorRef, Component, ElementRef, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
-import { HUData } from '../../../models/hu-data.model';
+import { DetailedTestCase, HUData } from '../../../models/hu-data.model';
 import { HuAgentRecord, HuAgentService } from '../../../services/ai/hu-agent.service';
-import { HuAgentHu, HuChatTurn, compactScenarios } from '../../../services/ai/hu-agent-runner';
+import { HuAgentHu, HuChatTurn, HuScenarioProposal, compactScenarios } from '../../../services/ai/hu-agent-runner';
+import { ScenarioChange, scenariosSignature } from '../../../services/ai/hu-scenario-ops';
+
+/** Guarda la matriz propuesta por el agente; lo implementa la vista de escenarios. */
+export type ApplyScenariosFn = (cases: DetailedTestCase[], summary: string) => Promise<boolean>;
 import { renderAgentMarkdown } from '../../../shared/utils/agent-markdown';
 
 /** Chat del agente de la HU: responde preguntas sobre la HU y el código que la implementó. */
@@ -16,6 +20,8 @@ import { renderAgentMarkdown } from '../../../shared/utils/agent-markdown';
 })
 export class HuAgentChatComponent implements OnChanges, OnDestroy {
   @Input() hu: HUData | null = null;
+  /** Sin esta función el agente puede proponer, pero no aplicar. */
+  @Input() applyScenarios: ApplyScenariosFn | null = null;
   @ViewChild('scroller') scroller?: ElementRef<HTMLElement>;
   @ViewChild('questionBox') questionBox?: ElementRef<HTMLTextAreaElement>;
 
@@ -30,6 +36,8 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
   runActivity: string[] = [];
   runNotes: string[] = [];
   runError: string | null = null;
+  runProposalCount = 0;
+  applyingIndex: number | null = null;
   pendingQuestion = '';
   showNotes = false;
   private sub?: Subscription;
@@ -123,6 +131,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     this.runPlan = [];
     this.runActivity = [];
     this.runNotes = [];
+    this.runProposalCount = 0;
     this.runError = null;
     this.cdr.detectChanges();
     this.scrollToEnd();
@@ -133,6 +142,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
         if (event.type === 'plan') { this.runPlan = event.steps; this.runNeedsCode = event.needsCode; }
         else if (event.type === 'tool' || event.type === 'progress') this.runActivity = [...this.runActivity, event.message].slice(-6);
         else if (event.type === 'note') this.runNotes = [...this.runNotes, event.note];
+        else if (event.type === 'proposal') this.runProposalCount = event.changes.length;
         else if (event.type === 'done') {
           this.record = this.agent.applyAnswer(record, question, event.result);
           this.agent.saveConversation(this.huKey, this.record.history, this.record.notes)
@@ -175,6 +185,57 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     this.cdr.detectChanges();
   }
 
+  async applyProposal(index: number): Promise<void> {
+    const turn = this.history[index];
+    const proposal = turn?.proposal;
+    if (!proposal?.cases || proposal.status !== 'pending' || !this.hu || this.applyingIndex !== null) return;
+    if (!this.applyScenarios) { this.runError = 'Esta vista no permite aplicar cambios a la matriz.'; return; }
+    // Si la matriz cambió desde la propuesta (edición manual u otra propuesta), aplicar pisaría esos cambios.
+    if (scenariosSignature(this.hu.detailedTestCases || []) !== proposal.baseSignature) {
+      this.setProposalStatus(index, 'expired');
+      this.runError = 'La matriz cambió desde que el agente hizo la propuesta. Pídele de nuevo el cambio para que lo haga sobre la versión actual.';
+      return;
+    }
+    this.applyingIndex = index;
+    this.runError = null;
+    this.cdr.detectChanges();
+    try {
+      const n = proposal.changes.length;
+      const ok = await this.applyScenarios(proposal.cases.map((tc) => ({ ...tc, steps: tc.steps.map((s) => ({ ...s })) })),
+        `Agente: ${n} cambio${n === 1 ? '' : 's'} aplicado${n === 1 ? '' : 's'} a la matriz`);
+      if (ok) this.setProposalStatus(index, 'applied');
+      else this.runError = 'No se pudo guardar la propuesta. La matriz quedó como estaba.';
+    } catch (error: any) {
+      this.runError = `No se pudo guardar la propuesta: ${error?.message || error}`;
+    } finally {
+      this.applyingIndex = null;
+      this.cdr.detectChanges();
+    }
+  }
+
+  discardProposal(index: number): void {
+    if (this.history[index]?.proposal?.status === 'pending') this.setProposalStatus(index, 'discarded');
+  }
+
+  proposalStatusLabel(status: HuScenarioProposal['status']): string {
+    return { pending: 'Pendiente', applied: 'Aplicada', discarded: 'Descartada', expired: 'Vencida' }[status] || status;
+  }
+
+  changeKindLabel(kind: ScenarioChange['kind']): string {
+    return { add: 'Nuevo', update: 'Cambio', delete: 'Elimina' }[kind] || kind;
+  }
+
+  private setProposalStatus(index: number, status: HuScenarioProposal['status']): void {
+    if (!this.record) return;
+    const history = this.record.history.map((turn, i) => i === index && turn.proposal
+      ? { ...turn, proposal: { ...turn.proposal, status, ...(status === 'pending' ? {} : { cases: undefined }) } }
+      : turn);
+    this.record = { ...this.record, history };
+    this.agent.saveConversation(this.huKey, history, this.record.notes)
+      .catch((error) => console.warn('[HU_AGENT] No se guardó el estado de la propuesta:', error?.message || error));
+    this.cdr.detectChanges();
+  }
+
   html(text: string): string {
     let cached = this.htmlCache.get(text);
     if (!cached) {
@@ -191,6 +252,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
       description: hu.originalInput?.description || '',
       criteria: hu.originalInput?.acceptanceCriteria || '',
       scenarios: compactScenarios((hu.detailedTestCases || []) as any[]),
+      cases: (hu.detailedTestCases || []).map((tc) => ({ ...tc, steps: (tc.steps || []).map((s) => ({ ...s })) })),
     };
   }
 

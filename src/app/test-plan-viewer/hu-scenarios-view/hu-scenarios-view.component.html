@@ -356,7 +356,7 @@
   
 
   @if (hu && !isEditingMode) {
-    <app-hu-agent-chat [hu]="hu"></app-hu-agent-chat>
+    <app-hu-agent-chat [hu]="hu" [applyScenarios]="applyAgentScenarios"></app-hu-agent-chat>
   }
 
   <app-excel-matrix-exporter #matrixExporter></app-excel-matrix-exporter>

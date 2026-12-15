@@ -70,7 +70,10 @@ export class HuAgentService {
     const { error } = await this.db.from('hu_agent_memory').upsert({
       user_id: userId,
       hu_key: huKey.trim(),
-      messages: history.slice(-MAX_STORED_TURNS),
+      // La matriz propuesta solo se guarda mientras la propuesta está pendiente.
+      messages: history.slice(-MAX_STORED_TURNS).map((turn) => turn.proposal && turn.proposal.status !== 'pending'
+        ? { ...turn, proposal: { ...turn.proposal, cases: undefined } }
+        : turn),
       notes,
     }, { onConflict: 'user_id,hu_key' });
     if (error) throw new Error(error.message);
@@ -114,7 +117,7 @@ export class HuAgentService {
       history: ([
         ...record.history,
         { role: 'user', content: question, at: now },
-        { role: 'assistant', content: result.answer, at: now, sources: result.sources, plan: result.plan },
+        { role: 'assistant', content: result.answer, at: now, sources: result.sources, plan: result.plan, ...(result.proposal ? { proposal: result.proposal } : {}) },
       ] as HuChatTurn[]).slice(-MAX_STORED_TURNS),
     };
   }

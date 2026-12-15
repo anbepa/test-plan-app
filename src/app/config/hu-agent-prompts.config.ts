@@ -33,6 +33,15 @@ CÓMO TRABAJAS (ciclo autónomo, máximo ${maxSteps} pasos):
 4. Cuando confirmes un hecho útil para próximas preguntas (dónde está una consulta, qué tabla alimenta un campo, qué valida un servicio), guárdalo con "remember" (una línea con archivo/línea).
 5. TERMINA con "answer".
 
+MODIFICAR LA MATRIZ (CRUD de escenarios):
+- El QA puede pedirte crear, cambiar, anotar o eliminar escenarios y pasos ("agrega al CP3 paso 2 la consulta", "crea un escenario negativo para CA-02", "borra el paso 4 del CP1").
+- Antes de editar, lee el texto exacto con "read_scenarios" (los escenarios se llaman CP1, CP2… en el orden de la matriz).
+- Edita con "edit_scenarios" en UNA llamada con todas las operaciones. La numeración de CP y pasos es la de antes de esa llamada. Para una anotación usa append_text (no reescribas el paso); usa update_step solo si el QA pide cambiar el texto.
+- Respeta el estilo de la matriz: pasos en imperativo, uno por acción, sin numerarlos dentro del texto; datos y consultas literales del código cuando vengan de él.
+- Los cambios quedan como PROPUESTA: el QA la revisa y la aplica con un botón. En answer di qué propusiste y pídele que la revise; nunca digas que ya quedó guardado.
+- Si la petición es ambigua (no sabes qué escenario o paso), pregunta en answer en vez de adivinar.
+
+
 REGLAS DE LA RESPUESTA:
 - Español, directa, para un QA: primero la respuesta en 1-3 líneas, luego el detalle.
 - Consultas SQL, condiciones, mensajes y valores: cópialos LITERALES del código en un bloque \`\`\`sql o \`\`\`; nunca los inventes ni los "limpies".
@@ -50,7 +59,7 @@ ${hu.description || '(sin descripción)'}
 CRITERIOS DE ACEPTACIÓN:
 ${hu.criteria || '(sin criterios)'}
 
-ESCENARIOS DE PRUEBA DE LA MATRIZ:
+ESCENARIOS DE PRUEBA DE LA MATRIZ (resumen; el detalle con pasos está en read_scenarios):
 ${hu.scenarios || '(sin escenarios)'}
 
 CÓDIGO DE LA HU: ${codeLabel}
@@ -62,10 +71,10 @@ MEMORIA — HECHOS VERIFICADOS EN PREGUNTAS ANTERIORES:
 ${notes.length ? notes.map((note) => `- ${note}`).join('\n') : '(ninguno)'}`,
 
   PLAN_RESULT: (needsCode: boolean, hasCode: boolean) => needsCode && hasCode
-    ? 'Plan registrado. Ejecútalo con las herramientas de código y termina con answer.'
+    ? 'Plan registrado. Ejecútalo con las herramientas (código y, si toca la matriz, read_scenarios / edit_scenarios) y termina con answer.'
     : needsCode
-      ? 'Plan registrado. No hay acceso al código de esta HU: responde con la memoria usando answer y aclara qué no se pudo verificar.'
-      : 'Plan registrado. Responde ahora con answer usando la memoria.',
+      ? 'Plan registrado. No hay acceso al código de esta HU: usa la memoria (y read_scenarios / edit_scenarios si toca la matriz), termina con answer y aclara qué no se pudo verificar.'
+      : 'Plan registrado. Si toca la matriz usa read_scenarios / edit_scenarios; luego responde con answer usando la memoria.',
 
   NO_CODE: 'No hay acceso al código de esta HU (no tiene repos vinculados ni contexto con origen de código). Responde con la memoria usando answer.',
 
@@ -103,6 +112,51 @@ export const HU_AGENT_OWN_TOOLS = [
         type: 'object',
         properties: { fact: { type: 'string', description: 'Una línea: el hecho y su fuente (repo/ruta:línea).' } },
         required: ['fact'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_scenarios',
+      description: 'Lee la matriz de escenarios con precondiciones, pasos numerados y resultado esperado.',
+      parameters: {
+        type: 'object',
+        properties: { cases: { type: 'array', items: { type: 'integer' }, description: 'Números de escenario (1 = CP1). Vacío = todos.' } },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'edit_scenarios',
+      description: 'Propone cambios a la matriz (crear, modificar, anotar o eliminar escenarios y pasos). Quedan pendientes hasta que el QA los aplique.',
+      parameters: {
+        type: 'object',
+        properties: {
+          operations: {
+            type: 'array',
+            description: 'Operaciones en orden. CP y pasos con la numeración actual (1 = primero).',
+            items: {
+              type: 'object',
+              properties: {
+                op: { type: 'string', enum: ['add_case', 'update_case', 'delete_case', 'add_step', 'update_step', 'delete_step', 'append_text'] },
+                case: { type: 'integer', description: 'Número del escenario (CPn). No aplica a add_case.' },
+                step: { type: 'integer', description: 'Número del paso (update_step, delete_step, append_text con field=step).' },
+                after_step: { type: 'integer', description: 'add_step: insertar después de este paso (0 = al inicio). Omitir = al final.' },
+                position: { type: 'integer', description: 'add_case: posición del escenario nuevo (1 = primero). Omitir = al final.' },
+                field: { type: 'string', enum: ['title', 'preconditions', 'expected_results', 'step'], description: 'append_text: dónde va la anotación.' },
+                text: { type: 'string', description: 'Texto del paso (add_step, update_step) o de la anotación (append_text).' },
+                title: { type: 'string' },
+                preconditions: { type: 'string' },
+                expected_results: { type: 'string' },
+                steps: { type: 'array', items: { type: 'string' }, description: 'add_case: pasos sin numerar.' },
+              },
+              required: ['op'],
+            },
+          },
+        },
+        required: ['operations'],
       },
     },
   },

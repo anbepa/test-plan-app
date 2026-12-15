@@ -792,6 +792,18 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** El agente de la HU aplica su propuesta: mismo guardado transaccional que la edición manual. */
+  applyAgentScenarios = async (cases: DetailedTestCase[], summary: string): Promise<boolean> => {
+    if (!this.hu || this.isEditingMode) return false;
+    const previous = this.hu.detailedTestCases;
+    this.hu.detailedTestCases = cases;
+    this.selectedTestCaseIndexes = [];
+    const saved = await this.saveData(summary);
+    if (!saved) this.hu.detailedTestCases = previous;
+    this.cdr.detectChanges();
+    return saved;
+  };
+
   private async saveData(successMessage?: string): Promise<boolean> {
     // Intentar usar dbUuid o id (si el id es un UUID)
     const userStoryId = this.hu?.dbUuid || (this.hu?.id?.length && this.hu.id.length > 20 ? this.hu.id : null);

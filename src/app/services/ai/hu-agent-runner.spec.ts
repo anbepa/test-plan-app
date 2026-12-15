@@ -165,6 +165,59 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(result!.answer).toBe('No hay más datos.');
   });
 
+  it('modifica la matriz: lee el escenario, combina lo que encontró en el código y deja una propuesta (sin guardar)', async () => {
+    const cases = [
+      { title: 'Carga exitosa', preconditions: 'Usuario con permisos', expectedResults: 'Carga exitosa', steps: [{ numero_paso: 1, accion: 'Ingresar al menú' }, { numero_paso: 2, accion: 'Cargar el XLSX' }] },
+      { title: 'Rechazo > 100', preconditions: '', expectedResults: 'Se rechaza', steps: [{ numero_paso: 1, accion: 'Cargar XLSX con 120%' }] },
+    ];
+    const { llm, received } = scriptedLlm([
+      [{ name: 'plan', args: { steps: ['Leer CP1', 'Anotar la consulta en el paso 2'], needs_code: false } }],
+      [{ name: 'read_scenarios', args: { cases: [1] } }],
+      [{ name: 'edit_scenarios', args: { operations: [{ op: 'append_text', case: 1, step: 2, field: 'step', text: 'Verificar en BD con la consulta de RT-02 (tbl_commission_fci).' }] } }],
+      [{ name: 'answer', args: { answer: 'Te propuse anotar el paso 2 del CP1 con la consulta. Revísala y aplícala.' } }],
+    ]);
+    const events: any[] = [];
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Agrega al CP1 paso 2 la consulta de la comisión', { ...HU, cases }, MEMORY, (e) => events.push(e));
+
+    const readResult = received[2].messages[received[2].messages.length - 1];
+    expect(String(readResult.content)).toContain('2. Cargar el XLSX');
+    expect(result!.proposal!.status).toBe('pending');
+    expect(result!.proposal!.cases![0].steps[1].accion).toBe('Cargar el XLSX. Verificar en BD con la consulta de RT-02 (tbl_commission_fci).');
+    expect(result!.proposal!.changes[0].target).toBe('CP1 · paso 2');
+    expect(cases[0].steps[1].accion).toBe('Cargar el XLSX'); // la matriz real no se toca hasta aplicar
+    expect(events.some((e) => e.type === 'proposal')).toBeTrue();
+  });
+
+  it('si la edición es inválida, recibe el error, corrige y propone', async () => {
+    const cases = [{ title: 'Único', preconditions: '', expectedResults: '', steps: [{ numero_paso: 1, accion: 'Paso' }] }];
+    const { llm, received } = scriptedLlm([
+      [{ name: 'plan', args: { steps: ['Borrar el paso 3'], needs_code: false } }],
+      [{ name: 'edit_scenarios', args: { operations: [{ op: 'delete_step', case: 1, step: 3 }] } }],
+      [{ name: 'edit_scenarios', args: { operations: [{ op: 'add_step', case: 1, text: 'Validar el log' }] } }],
+      [{ name: 'answer', args: { answer: 'El CP1 no tiene paso 3; propuse agregar la validación al final.' } }],
+    ]);
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Borra el paso 3', { ...HU, cases }, MEMORY);
+    expect(String(received[2].messages[received[2].messages.length - 1].content)).toContain('No se aplicó ninguna operación');
+    expect(result!.proposal!.changes.length).toBe(1);
+    expect(result!.proposal!.cases![0].steps.map((s) => s.accion)).toEqual(['Paso', 'Validar el log']);
+  });
+
+  it('sin cambios no hay propuesta, y el historial le cuenta al modelo qué pasó con las anteriores', async () => {
+    const { llm, received } = scriptedLlm([[{ name: 'plan', args: { steps: ['Responder'], needs_code: false } }], [{ name: 'answer', args: { answer: 'Listo.' } }]]);
+    const memory: HuAgentMemory = {
+      ...MEMORY,
+      history: [
+        { role: 'user', content: 'Borra el CP2' },
+        { role: 'assistant', content: 'Propuse borrarlo.', proposal: { changes: [{ kind: 'delete', target: 'CP2', detail: 'Elimina el escenario «B»' }], baseSignature: 'x', status: 'applied' } },
+      ],
+    };
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('¿Qué cambiaste?', HU, memory);
+    expect(result!.proposal).toBeUndefined();
+    const prompt = received[0].messages.map((m) => m.content).join('\n');
+    expect(prompt).toContain('el QA la aplicó y ya está guardada');
+    expect(prompt).toContain('CP2: Elimina el escenario «B»');
+  });
+
   it('no guarda dos veces el mismo hecho', async () => {
     const { llm } = scriptedLlm([
       [{ name: 'plan', args: { steps: ['x'], needs_code: false } }],

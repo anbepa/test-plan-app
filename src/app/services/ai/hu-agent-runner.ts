@@ -1,5 +1,7 @@
 import { HU_AGENT_BUDGET, HU_AGENT_CODE_TOOLS, HU_AGENT_CODE_TOOL_NAMES, HU_AGENT_OWN_TOOLS, HU_AGENT_PROMPTS } from '../../config/hu-agent-prompts.config';
 import { ChatMessage, LlmUsage, compactOldToolResults } from './code-agent-runner';
+import { DetailedTestCase } from '../../models/hu-data.model';
+import { ScenarioChange, applyScenarioOps, describeScenarios, scenariosSignature } from './hu-scenario-ops';
 
 /**
  * Agente de preguntas de la HU: cerebro (LLM) + memoria + herramientas + ciclo autónomo con plan.
@@ -13,6 +15,18 @@ export interface HuAgentHu {
   criteria: string;
   /** Escenarios de la matriz en texto compacto. */
   scenarios: string;
+  /** Matriz completa: la leen y editan read_scenarios / edit_scenarios. */
+  cases?: DetailedTestCase[];
+}
+
+/** Cambios a la matriz que el agente propone y el QA aplica o descarta. */
+export interface HuScenarioProposal {
+  changes: ScenarioChange[];
+  /** Matriz completa propuesta; se descarta al guardar cuando ya no está pendiente. */
+  cases?: DetailedTestCase[];
+  /** Firma de la matriz sobre la que se hizo la propuesta. */
+  baseSignature: string;
+  status: 'pending' | 'applied' | 'discarded' | 'expired';
 }
 
 export interface HuChatTurn {
@@ -21,6 +35,7 @@ export interface HuChatTurn {
   at?: string;
   sources?: string[];
   plan?: string[];
+  proposal?: HuScenarioProposal;
 }
 
 /** Memoria persistente de la HU (tabla hu_agent_memory). */
@@ -46,13 +61,15 @@ export type HuAgentEvent =
   | { type: 'plan'; steps: string[]; needsCode: boolean }
   | { type: 'tool'; message: string }
   | { type: 'progress'; message: string }
-  | { type: 'note'; note: string };
+  | { type: 'note'; note: string }
+  | { type: 'proposal'; changes: ScenarioChange[] };
 
 export interface HuAgentAnswer {
   answer: string;
   sources: string[];
   plan: string[];
   newNotes: string[];
+  proposal?: HuScenarioProposal;
   stats: { llmCalls: number; toolCalls: number; promptTokens: number; completionTokens: number; durationMs: number };
 }
 
@@ -76,6 +93,9 @@ export class HuAgentRunner {
     let code: Promise<HuCodeAccess> | null = null;
     let toolOutputChars = 0;
     const sources = new Set<string>();
+    const baseCases = hu.cases || [];
+    let workingCases = baseCases;
+    const proposedChanges: ScenarioChange[] = [];
 
     const messages: ChatMessage[] = [
       { role: 'system', content: HU_AGENT_PROMPTS.SYSTEM(hasCode, HU_AGENT_BUDGET.maxSteps) },
@@ -89,7 +109,10 @@ export class HuAgentRunner {
     const finish = (answer: string, extraSources: string[] = []): HuAgentAnswer => {
       extraSources.forEach((source) => source && sources.add(String(source)));
       stats.durationMs = Date.now() - startedAt;
-      return { answer: answer.trim(), sources: Array.from(sources).slice(0, 20), plan, newNotes, stats };
+      const proposal: HuScenarioProposal | undefined = proposedChanges.length
+        ? { changes: proposedChanges, cases: workingCases, baseSignature: scenariosSignature(baseCases), status: 'pending' }
+        : undefined;
+      return { answer: answer.trim(), sources: Array.from(sources).slice(0, 20), plan, newNotes, stats, ...(proposal ? { proposal } : {}) };
     };
 
     let textNudged = false;
@@ -154,6 +177,21 @@ export class HuAgentRunner {
             emit({ type: 'note', note: fact });
           }
           result = 'Guardado en la memoria de la HU.';
+        } else if (name === 'read_scenarios') {
+          emit({ type: 'tool', message: 'Leyendo la matriz de escenarios' });
+          result = describeScenarios(workingCases, Array.isArray(args.cases) ? args.cases : undefined)
+            + (proposedChanges.length ? '\n\n(Incluye los cambios que propusiste en esta respuesta; la numeración ya es la nueva.)' : '');
+        } else if (name === 'edit_scenarios') {
+          const edit = applyScenarioOps(workingCases, Array.isArray(args.operations) ? args.operations : []);
+          if (edit.errors.length) {
+            result = `No se aplicó ninguna operación:\n- ${edit.errors.join('\n- ')}\nCorrige y vuelve a llamar a edit_scenarios (lee la matriz con read_scenarios si dudas de la numeración).`;
+          } else {
+            workingCases = edit.cases;
+            proposedChanges.push(...edit.changes);
+            emit({ type: 'proposal', changes: [...proposedChanges] });
+            result = `Propuesta registrada: ${edit.changes.length} cambio(s). Con ella la matriz queda en ${workingCases.length} escenario(s); `
+              + 'si haces otra edición, usa la numeración nueva. El QA debe aplicarla con el botón: en answer resume lo propuesto y pídele que lo revise.';
+          }
         } else if (HU_AGENT_CODE_TOOL_NAMES.has(name)) {
           if (!this.gateway.openCode) {
             result = HU_AGENT_PROMPTS.NO_CODE;
@@ -199,7 +237,20 @@ export function recentHistory(history: HuChatTurn[], turns: number): ChatMessage
   return history
     .filter((turn) => turn.content?.trim())
     .slice(-turns * 2)
-    .map((turn) => ({ role: turn.role, content: clip(turn.content, 4000) }));
+    .map((turn) => ({ role: turn.role, content: clip(turn.content, 4000) + proposalNote(turn.proposal) }));
+}
+
+const PROPOSAL_STATUS: Record<HuScenarioProposal['status'], string> = {
+  pending: 'pendiente de que el QA la aplique',
+  applied: 'el QA la aplicó y ya está guardada en la matriz',
+  discarded: 'el QA la descartó',
+  expired: 'no se aplicó porque la matriz cambió antes',
+};
+
+function proposalNote(proposal?: HuScenarioProposal): string {
+  if (!proposal?.changes?.length) return '';
+  const list = proposal.changes.slice(0, 12).map((c) => `${c.target}: ${c.detail}`).join('; ');
+  return `\n[Propuesta de cambios a la matriz (${PROPOSAL_STATUS[proposal.status] || proposal.status}): ${list}]`;
 }
 
 /** Escenarios de la matriz en una línea cada uno (título + resultado esperado), para el prompt. */

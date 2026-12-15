@@ -53,7 +53,7 @@
       @if (!loadingMemory && !history.length && !running) {
         <div class="agent-empty">
           <p class="agent-empty-title">Pregunta lo que necesites sobre esta HU</p>
-          <p class="agent-muted">El agente parte del contexto técnico del generador y revisa el código en vivo cuando hace falta: de dónde salen los datos, qué consulta se usa, qué valida cada criterio.</p>
+          <p class="agent-muted">El agente parte del contexto técnico del generador y revisa el código en vivo cuando hace falta: de dónde salen los datos, qué consulta se usa, qué valida cada criterio. También puede crear, anotar, modificar o eliminar escenarios y pasos: tú revisas la propuesta y la aplicas.</p>
           <div class="agent-suggestions">
             @for (suggestion of suggestions; track suggestion) {
               <button type="button" class="suggestion-chip" (click)="useSuggestion(suggestion)">{{ suggestion }}</button>
@@ -81,6 +81,31 @@
                   <ul>@for (source of turn.sources!; track source) { <li><code>{{ source }}</code></li> }</ul>
                 </details>
               }
+              @if (turn.proposal; as proposal) {
+                <section class="proposal" [attr.data-status]="proposal.status" aria-label="Cambios propuestos a la matriz">
+                  <header class="proposal-head">
+                    <span class="proposal-title">Cambios propuestos a la matriz ({{ proposal.changes.length }})</span>
+                    <span class="proposal-badge">{{ proposalStatusLabel(proposal.status) }}</span>
+                  </header>
+                  <ul class="proposal-list">
+                    @for (change of proposal.changes; track $index) {
+                      <li class="chg" [attr.data-kind]="change.kind">
+                        <p class="chg-line"><span class="chg-tag">{{ changeKindLabel(change.kind) }}</span><strong>{{ change.target }}</strong> · {{ change.detail }}</p>
+                        @if (change.before && change.kind !== 'add') { <p class="chg-before">{{ change.before }}</p> }
+                        @if (change.after) { <p class="chg-after">{{ change.after }}</p> }
+                      </li>
+                    }
+                  </ul>
+                  @if (proposal.status === 'pending') {
+                    <div class="proposal-actions">
+                      <button type="button" class="proposal-btn is-primary" (click)="applyProposal($index)" [disabled]="applyingIndex !== null || running || !proposal.cases">
+                        @if (applyingIndex === $index) { <span class="spinner spinner-light" aria-hidden="true"></span>Guardando… } @else { Aplicar cambios }
+                      </button>
+                      <button type="button" class="proposal-btn" (click)="discardProposal($index)" [disabled]="applyingIndex !== null">Descartar</button>
+                    </div>
+                  }
+                </section>
+              }
             </div>
           </div>
         }
@@ -100,6 +125,7 @@
               }
             </ul>
             @for (note of runNotes; track note) { <p class="run-note">Aprendido: {{ note }}</p> }
+            @if (runProposalCount) { <p class="run-note run-proposal">Propuesta para la matriz: {{ runProposalCount }} cambio(s)</p> }
           </div>
         </div>
       }
