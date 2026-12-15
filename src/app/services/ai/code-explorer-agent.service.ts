@@ -182,6 +182,9 @@ export class CodeExplorerAgentService {
     return message.content || '';
   }
 
+  /** Proveedores cuyo modelo rechazó tool_choice forzado en esta sesión. */
+  private readonly forcedToolUnsupported = new Set<string>();
+
   private async callLlm(
     providerId: string | null,
     messages: ChatMessage[],
@@ -189,6 +192,10 @@ export class CodeExplorerAgentService {
     forceFinish: boolean,
     finishTool: string = 'finish'
   ): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
+    if (forceFinish && tools.length && this.forcedToolUnsupported.has(providerId || 'deepseek')) {
+      messages = [...messages, { role: 'user', content: `Responde ahora llamando a la herramienta \`${finishTool}\`.` } as ChatMessage];
+      forceFinish = false;
+    }
     const common = {
       messages,
       // Sin herramientas (juez): respuesta en texto.
@@ -225,6 +232,15 @@ export class CodeExplorerAgentService {
         if (!message) throw new Error('Respuesta vacía del proveedor de IA.');
         return { message: message as ChatMessage, usage: response?.usage };
       } catch (error: any) {
+        // Algunos modelos (p. ej. con razonamiento) no aceptan forzar una herramienta:
+        // se repite en modo auto pidiéndole en el mensaje que la use.
+        if (forceFinish && tools.length && isForcedToolUnsupported(error)) {
+          this.forcedToolUnsupported.add(providerId || 'deepseek');
+          return this.callLlm(providerId, [
+            ...messages,
+            { role: 'user', content: `Responde ahora llamando a la herramienta \`${finishTool}\`.` } as ChatMessage,
+          ], tools, false, finishTool);
+        }
         // "Failed to fetch" (status 0) suele ser un corte momentáneo: se reintenta sin perder la exploración.
         if (attempt < attempts && isTransientError(error)) {
           await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAYS_MS[attempt - 1]));
@@ -252,4 +268,11 @@ export class CodeExplorerAgentService {
     }
     return new HttpHeaders({ Authorization: `Bearer ${session.access_token}` });
   }
+}
+
+/** El proveedor rechazó tool_choice forzado (el modelo solo admite 'auto'). */
+export function isForcedToolUnsupported(error: any): boolean {
+  const text = [error?.error?.userMessage, error?.error?.message, error?.message]
+    .filter(Boolean).join(' ').toLowerCase();
+  return text.includes('tool_choice') && /not supported|unsupported|no soport/.test(text);
 }
