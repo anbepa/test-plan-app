@@ -133,3 +133,14 @@
 .proposal-btn:disabled { opacity: .5; cursor: default; }
 .spinner-light { border-color: rgba(255, 255, 255, .45); border-top-color: #fff; }
 .run-proposal { color: var(--agent-blue); }
+
+/* Interruptor "Pensar a fondo" */
+.deep-toggle { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; border: 0; background: none; padding: .15rem 0; font: inherit; font-size: .78rem; font-weight: 600; color: var(--text-secondary, #6E6E73); cursor: pointer; }
+.deep-toggle:disabled { opacity: .55; cursor: default; }
+.deep-track { position: relative; width: 30px; height: 18px; border-radius: 999px; background: #d2d2d7; transition: background .15s; flex: 0 0 auto; }
+.deep-thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
+.deep-toggle[aria-checked="true"] { color: var(--agent-blue); }
+.deep-toggle[aria-checked="true"] .deep-track { background: var(--agent-blue); }
+.deep-toggle[aria-checked="true"] .deep-thumb { transform: translateX(12px); }
+.deep-toggle:focus-visible { outline: 2px solid var(--agent-blue); outline-offset: 2px; border-radius: 6px; }
+.msg-meta { margin: .45rem 0 0; font-size: .72rem; color: var(--text-tertiary, #8E8E93); }

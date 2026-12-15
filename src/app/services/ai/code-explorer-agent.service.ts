@@ -116,8 +116,8 @@ export class CodeExplorerAgentService {
   }
 
   /** Llamada con herramientas; forceTool obliga a llamar a esa herramienta. */
-  callAgentLlm(providerId: string, messages: ChatMessage[], tools: unknown[], forceTool?: string): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
-    return this.callLlm(providerId, messages, tools, !!forceTool, forceTool || 'finish');
+  callAgentLlm(providerId: string, messages: ChatMessage[], tools: unknown[], forceTool?: string, options: { thinking?: boolean } = {}): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
+    return this.callLlm(providerId, messages, tools, !!forceTool, forceTool || 'finish', options);
   }
 
   /** Tope de seguridad de archivos por rama agregada; el recorte por relevancia lo hace el agente. */
@@ -190,7 +190,8 @@ export class CodeExplorerAgentService {
     messages: ChatMessage[],
     tools: unknown[],
     forceFinish: boolean,
-    finishTool: string = 'finish'
+    finishTool: string = 'finish',
+    options: { thinking?: boolean } = {}
   ): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
     if (forceFinish && tools.length && this.forcedToolUnsupported.has(providerId || 'deepseek')) {
       messages = [...messages, { role: 'user', content: `Responde ahora llamando a la herramienta \`${finishTool}\`.` } as ChatMessage];
@@ -224,7 +225,8 @@ export class CodeExplorerAgentService {
         } else {
           response = await firstValueFrom(this.http.post<any>('/api/deepseek-proxy', {
             action: 'codeAgent',
-            payload: { model: 'deepseek-flash', thinking: { type: 'disabled' }, ...common },
+            // thinking solo lo pide el agente de la HU; el generador sigue sin razonamiento (límite de 60 s de Vercel).
+            payload: { model: 'deepseek-flash', thinking: { type: options.thinking ? 'enabled' : 'disabled' }, ...common },
           }));
         }
 
@@ -239,7 +241,11 @@ export class CodeExplorerAgentService {
           return this.callLlm(providerId, [
             ...messages,
             { role: 'user', content: `Responde ahora llamando a la herramienta \`${finishTool}\`.` } as ChatMessage,
-          ], tools, false, finishTool);
+          ], tools, false, finishTool, options);
+        }
+        // Con razonamiento, un timeout no se arregla reintentando igual: quien llama repite sin thinking.
+        if (options.thinking && providerId !== 'github-models' && isTimeoutError(error)) {
+          throw Object.assign(new Error('DeepSeek con razonamiento excedió el tiempo de la función.'), { thinkingTimeout: true });
         }
         // "Failed to fetch" (status 0) suele ser un corte momentáneo: se reintenta sin perder la exploración.
         if (attempt < attempts && isTransientError(error)) {
@@ -268,6 +274,14 @@ export class CodeExplorerAgentService {
     }
     return new HttpHeaders({ Authorization: `Bearer ${session.access_token}` });
   }
+}
+
+/** La función de Vercel o el proveedor cortaron por tiempo. */
+export function isTimeoutError(error: any): boolean {
+  const status = Number(error?.status ?? -1);
+  const text = [error?.error?.userMessage, error?.error?.message, error?.error?.technicalDetails, error?.message]
+    .filter(Boolean).join(' ').toLowerCase();
+  return status === 504 || /timeout|timed out|function_invocation_timeout|tiempo de espera/.test(text);
 }
 
 /** El proveedor rechazó tool_choice forzado (el modelo solo admite 'auto'). */

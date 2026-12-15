@@ -29,6 +29,10 @@
         <span class="memory-chip" [class.is-ok]="hasContext" [class.is-warn]="!hasContext">
           <span class="memory-dot"></span>{{ memoryLabel }}
         </span>
+        <button type="button" class="deep-toggle" role="switch" [attr.aria-checked]="deep" (click)="toggleDeep()" [disabled]="running"
+          [title]="deep ? 'Planifica, razona y verifica en el código. Más preciso, gasta más tokens.' : 'Responde directo y solo investiga si hace falta. Más rápido y barato.'">
+          <span class="deep-track"><span class="deep-thumb"></span></span>Pensar a fondo
+        </button>
         @if (record.notes.length) {
           <button type="button" class="memory-link" (click)="showNotes = !showNotes" [attr.aria-expanded]="showNotes">
             {{ record.notes.length }} hecho(s) aprendido(s)
@@ -75,6 +79,7 @@
                 </details>
               }
               <div class="md" [innerHTML]="html(turn.content)"></div>
+              @if (turn.stats) { <p class="msg-meta">{{ statsLabel(turn.stats) }}</p> }
               @if (turn.sources?.length) {
                 <details class="msg-sources">
                   <summary>Fuentes ({{ turn.sources!.length }})</summary>

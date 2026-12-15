@@ -1,4 +1,4 @@
-import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, compactScenarios, mergeNotes, recentHistory } from './hu-agent-runner';
+import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, compactScenarios, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
 import { ChatMessage } from './code-agent-runner';
 import { HU_AGENT_BUDGET } from '../../config/hu-agent-prompts.config';
 import { renderAgentMarkdown } from '../../shared/utils/agent-markdown';
@@ -53,9 +53,11 @@ describe('HuAgentRunner · razonamiento', () => {
     ]);
     const openCode = jasmine.createSpy('openCode');
     const events: any[] = [];
-    const result = await new HuAgentRunner({ llm, openCode }).ask('¿De qué tabla sale la comisión?', HU, MEMORY, (e) => events.push(e));
+    const result = await new HuAgentRunner({ llm, openCode }).ask('¿De qué tabla sale la comisión?', HU, MEMORY, (e) => events.push(e), undefined, { deep: true });
 
     expect(received[0].forceTool).toBe('plan');
+    expect(String(received[0].messages[0].content)).toContain('PENSAR A FONDO');
+    expect(result!.stats.deep).toBeTrue();
     expect(openCode).not.toHaveBeenCalled();
     expect(result!.answer).toContain('tbl_commission_fci');
     expect(result!.plan).toEqual(['Revisar la memoria de RT-02']);
@@ -216,6 +218,38 @@ describe('HuAgentRunner · razonamiento', () => {
     const prompt = received[0].messages.map((m) => m.content).join('\n');
     expect(prompt).toContain('el QA la aplicó y ya está guardada');
     expect(prompt).toContain('CP2: Elimina el escenario «B»');
+  });
+
+  it('modo rápido: no fuerza el plan y una pregunta simple se responde en una sola llamada', async () => {
+    const { llm, received } = scriptedLlm(['El CP2 verifica que se rechace un porcentaje mayor a 100.']);
+    const openCode = jasmine.createSpy('openCode');
+    const result = await new HuAgentRunner({ llm, openCode }).ask('¿Qué valida el CP2?', HU, MEMORY);
+    expect(received.length).toBe(1);
+    expect(received[0].forceTool).toBeUndefined();
+    expect(String(received[0].messages[0].content)).toContain('MODO RÁPIDO');
+    expect(result!.answer).toBe('El CP2 verifica que se rechace un porcentaje mayor a 100.');
+    expect(result!.stats.llmCalls).toBe(1);
+    expect(result!.stats.deep).toBeFalse();
+    expect(openCode).not.toHaveBeenCalled();
+  });
+
+  it('modo rápido: si la pregunta lo necesita, igual investiga en el código', async () => {
+    const runTool = jasmine.createSpy('runTool').and.resolveTo('Repo.java:10 SELECT * FROM tbl_commission_fci');
+    const { llm } = scriptedLlm([
+      [{ name: 'search_code', args: { query: 'tbl_commission_fci' } }],
+      [{ name: 'answer', args: { answer: 'Sale de `tbl_commission_fci` (Repo.java:10).' } }],
+    ]);
+    const result = await new HuAgentRunner({ llm, openCode: async () => ({ label: 'Back', runTool }) }).ask('¿Qué consulta usa?', HU, MEMORY);
+    expect(runTool).toHaveBeenCalledTimes(1);
+    expect(result!.answer).toContain('tbl_commission_fci');
+  });
+
+  it('distingue un aviso de intención de una respuesta corta', () => {
+    expect(looksLikeIntent('Hay una carpeta massive-maintenance. La reviso.')).toBeTrue();
+    expect(looksLikeIntent('Voy a buscar el servicio.')).toBeTrue();
+    expect(looksLikeIntent('Encontré esto:')).toBeTrue();
+    expect(looksLikeIntent('El CP2 verifica el rechazo por porcentaje.')).toBeFalse();
+    expect(looksLikeIntent('Sí, aplica a la carga masiva.')).toBeFalse();
   });
 
   it('no guarda dos veces el mismo hecho', async () => {

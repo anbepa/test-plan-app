@@ -88,7 +88,8 @@ export class HuAgentService {
    * Responde una pregunta. Emite el plan, las herramientas que usa y el resultado final.
    * Al terminar guarda la conversación y los hechos nuevos en la memoria de la HU.
    */
-  ask(question: string, hu: HuAgentHu, record: HuAgentRecord): Observable<HuAgentStreamEvent> {
+  /** deep = "Pensar a fondo": plan obligatorio y, con DeepSeek, razonamiento del modelo. */
+  ask(question: string, hu: HuAgentHu, record: HuAgentRecord, deep = false): Observable<HuAgentStreamEvent> {
     return new Observable<HuAgentStreamEvent>((observer) => {
       let cancelled = false;
       (async () => {
@@ -96,10 +97,15 @@ export class HuAgentService {
         const emit = (event: HuAgentEvent) => { if (!cancelled) observer.next(event); };
         const codeSource = this.resolveCodeSource(hu.id, record.codeSource);
         const runner = new HuAgentRunner({
-          llm: (messages, options) => this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool),
+          // En "Pensar a fondo" DeepSeek razona; si una llamada excede el tiempo, se repite sin razonamiento.
+          llm: (messages, options) => this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: deep && providerId === 'deepseek' })
+            .catch((error) => {
+              if (!error?.thinkingTimeout) throw error;
+              return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: false });
+            }),
           openCode: codeSource ? () => this.openCode(codeSource, hu, providerId, emit) : null,
         });
-        const result = await runner.ask(question, hu, record, emit, () => cancelled);
+        const result = await runner.ask(question, hu, record, emit, () => cancelled, { deep });
         if (!result || cancelled) return;
         observer.next({ type: 'done', result });
         observer.complete();
@@ -117,7 +123,7 @@ export class HuAgentService {
       history: ([
         ...record.history,
         { role: 'user', content: question, at: now },
-        { role: 'assistant', content: result.answer, at: now, sources: result.sources, plan: result.plan, ...(result.proposal ? { proposal: result.proposal } : {}) },
+        { role: 'assistant', content: result.answer, at: now, sources: result.sources, plan: result.plan, stats: result.stats, ...(result.proposal ? { proposal: result.proposal } : {}) },
       ] as HuChatTurn[]).slice(-MAX_STORED_TURNS),
     };
   }

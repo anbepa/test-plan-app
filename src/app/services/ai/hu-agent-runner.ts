@@ -36,6 +36,8 @@ export interface HuChatTurn {
   sources?: string[];
   plan?: string[];
   proposal?: HuScenarioProposal;
+  /** Cómo se respondió: modo, llamadas y tiempo (se muestra bajo la respuesta). */
+  stats?: HuAgentStats;
 }
 
 /** Memoria persistente de la HU (tabla hu_agent_memory). */
@@ -70,8 +72,10 @@ export interface HuAgentAnswer {
   plan: string[];
   newNotes: string[];
   proposal?: HuScenarioProposal;
-  stats: { llmCalls: number; toolCalls: number; promptTokens: number; completionTokens: number; durationMs: number };
+  stats: HuAgentStats;
 }
+
+export interface HuAgentStats { llmCalls: number; toolCalls: number; promptTokens: number; completionTokens: number; durationMs: number; deep?: boolean }
 
 export class HuAgentRunner {
   constructor(private gateway: HuAgentGateway) {}
@@ -81,10 +85,13 @@ export class HuAgentRunner {
     hu: HuAgentHu,
     memory: HuAgentMemory,
     emit: (event: HuAgentEvent) => void = () => {},
-    isCancelled: () => boolean = () => false
+    isCancelled: () => boolean = () => false,
+    /** deep: "Pensar a fondo" (plan obligatorio y verificación). Sin él, el modelo elige el esfuerzo. */
+    options: { deep?: boolean } = {}
   ): Promise<HuAgentAnswer | null> {
+    const deep = !!options.deep;
     const startedAt = Date.now();
-    const stats = { llmCalls: 0, toolCalls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0 };
+    const stats: HuAgentStats = { llmCalls: 0, toolCalls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0 };
     const hasCode = !!this.gateway.openCode;
     const tools = [...HU_AGENT_OWN_TOOLS, ...(hasCode ? HU_AGENT_CODE_TOOLS : [])];
     const newNotes: string[] = [];
@@ -98,7 +105,7 @@ export class HuAgentRunner {
     const proposedChanges: ScenarioChange[] = [];
 
     const messages: ChatMessage[] = [
-      { role: 'system', content: HU_AGENT_PROMPTS.SYSTEM(hasCode, HU_AGENT_BUDGET.maxSteps) },
+      { role: 'system', content: HU_AGENT_PROMPTS.SYSTEM(hasCode, HU_AGENT_BUDGET.maxSteps, deep) },
       { role: 'user', content: HU_AGENT_PROMPTS.CONTEXT(hu, clip(memory.technicalContext, HU_AGENT_BUDGET.maxContextChars), memory.notes,
         hasCode ? 'disponible para leer en vivo con las herramientas' : 'no disponible') },
       { role: 'assistant', content: 'Entendido. Tengo la HU, sus escenarios y la memoria. ¿Cuál es la pregunta?' },
@@ -109,6 +116,7 @@ export class HuAgentRunner {
     const finish = (answer: string, extraSources: string[] = []): HuAgentAnswer => {
       extraSources.forEach((source) => source && sources.add(String(source)));
       stats.durationMs = Date.now() - startedAt;
+      stats.deep = deep;
       const proposal: HuScenarioProposal | undefined = proposedChanges.length
         ? { changes: proposedChanges, cases: workingCases, baseSignature: scenariosSignature(baseCases), status: 'pending' }
         : undefined;
@@ -123,9 +131,9 @@ export class HuAgentRunner {
         || toolOutputChars > HU_AGENT_BUDGET.maxToolOutputChars;
       if (overBudget) messages.push({ role: 'user', content: HU_AGENT_PROMPTS.FORCE_ANSWER });
 
-      // Planificación: el primer paso siempre es el plan.
-      const forceTool = step === 1 ? 'plan' : overBudget ? 'answer' : undefined;
-      emit({ type: 'progress', message: step === 1 ? 'Planificando…' : overBudget ? 'Redactando la respuesta…' : `Paso ${step}: razonando…` });
+      // Pensar a fondo: el primer paso es el plan. Modo rápido: el modelo decide si responde directo o investiga.
+      const forceTool = overBudget ? 'answer' : deep && step === 1 ? 'plan' : undefined;
+      emit({ type: 'progress', message: step === 1 ? (deep ? 'Planificando…' : 'Pensando…') : overBudget ? 'Redactando la respuesta…' : `Paso ${step}: razonando…` });
       const { message: reply, usage } = await this.gateway.llm(compactOldToolResults(messages), { tools, forceTool });
       if (isCancelled()) return null;
       stats.llmCalls++;
@@ -137,7 +145,7 @@ export class HuAgentRunner {
         const text = (reply.content || '').trim();
         // Un texto corto suele ser un aviso de intención ("La reviso.") y no la respuesta:
         // se le pide una vez que siga con herramientas o que llame a answer.
-        if (text && (overBudget || textNudged || text.length >= HU_AGENT_BUDGET.minPlainAnswerChars)) return finish(text);
+        if (text && (overBudget || textNudged || !looksLikeIntent(text))) return finish(text);
         if (text) {
           textNudged = true;
           messages.push({ role: 'assistant', content: text });
@@ -281,6 +289,14 @@ function collectSources(name: string, args: any, result: string): string[] {
   if (name === 'diff_file' && args.path) return [`${args.repo ? `${args.repo}:` : ''}${args.path} (diff)`];
   if (name === 'read_app_file' && args.path) return [`${args.repo}:${args.path}`];
   return [];
+}
+
+/** "La reviso.", "Voy a buscar…": anuncia trabajo en vez de responder. */
+export function looksLikeIntent(text: string): boolean {
+  const value = String(text || '').trim();
+  if (value.length >= HU_AGENT_BUDGET.minPlainAnswerChars) return false;
+  return /\b(l[oa]s? reviso|lo verifico|lo busco|voy a|vamos a|d[eé]jame|perm[ií]teme|procedo a|a continuaci[oó]n (reviso|busco|leo)|ahora (reviso|busco|leo|verifico)|reviso (el|la|los|las)|busco (el|la|los|las)|empiezo por)\b/i.test(value)
+    || /:\s*$/.test(value);
 }
 
 function errorText(error: any): string {
