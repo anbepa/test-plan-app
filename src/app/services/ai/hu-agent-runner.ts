@@ -92,6 +92,7 @@ export class HuAgentRunner {
       return { answer: answer.trim(), sources: Array.from(sources).slice(0, 20), plan, newNotes, stats };
     };
 
+    let textNudged = false;
     for (let step = 1; step <= HU_AGENT_BUDGET.maxSteps + 1; step++) {
       if (isCancelled()) return null;
       const overBudget = step > HU_AGENT_BUDGET.maxSteps
@@ -111,7 +112,15 @@ export class HuAgentRunner {
       const calls = (reply.tool_calls || []).filter((call) => call?.function?.name);
       if (!calls.length) {
         const text = (reply.content || '').trim();
-        if (text) return finish(text);
+        // Un texto corto suele ser un aviso de intención ("La reviso.") y no la respuesta:
+        // se le pide una vez que siga con herramientas o que llame a answer.
+        if (text && (overBudget || textNudged || text.length >= HU_AGENT_BUDGET.minPlainAnswerChars)) return finish(text);
+        if (text) {
+          textNudged = true;
+          messages.push({ role: 'assistant', content: text });
+          messages.push({ role: 'user', content: HU_AGENT_PROMPTS.CONTINUE });
+          continue;
+        }
         messages.push({ role: 'user', content: HU_AGENT_PROMPTS.FORCE_ANSWER });
         continue;
       }

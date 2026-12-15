@@ -136,10 +136,33 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(result!.answer).toBe('Lo que alcancé a ver.');
   });
 
-  it('si el modelo responde en texto, ese texto es la respuesta', async () => {
-    const { llm } = scriptedLlm([[{ name: 'plan', args: { steps: ['Responder'], needs_code: false } }], 'Respuesta directa.']);
+  it('si el modelo responde con un texto completo, ese texto es la respuesta', async () => {
+    const long = 'Respuesta directa. ' + 'Detalle verificado en el contexto técnico. '.repeat(12);
+    const { llm } = scriptedLlm([[{ name: 'plan', args: { steps: ['Responder'], needs_code: false } }], long]);
     const result = await new HuAgentRunner({ llm, openCode: null }).ask('Hola', HU, MEMORY);
-    expect(result!.answer).toBe('Respuesta directa.');
+    expect(result!.answer).toBe(long.trim());
+  });
+
+  it('no se queda en un aviso de intención: sigue revisando el código y luego responde', async () => {
+    const runTool = jasmine.createSpy('runTool').and.resolveTo('src/app/massive-maintenance/upload.service.ts:42 this.http.post(`${api}/maintenance/commission/massive`, form)');
+    const { llm, received } = scriptedLlm([
+      [{ name: 'plan', args: { steps: ['Buscar la pantalla', 'Leer el servicio'], needs_code: true } }],
+      'Hay una carpeta massive-maintenance. La reviso.',
+      [{ name: 'read_files', args: { paths: ['src/app/massive-maintenance/upload.service.ts'] } }],
+      [{ name: 'answer', args: { answer: 'Llama a POST /maintenance/commission/massive (upload.service.ts:42).', sources: ['upload.service.ts:42'] } }],
+    ]);
+    const result = await new HuAgentRunner({ llm, openCode: async () => ({ label: 'Front', runTool }) }).ask('¿Qué endpoint llama?', HU, MEMORY);
+    expect(result!.answer).toContain('/maintenance/commission/massive');
+    expect(runTool).toHaveBeenCalledTimes(1);
+    const nudge = received[2].messages[received[2].messages.length - 1];
+    expect(nudge.role).toBe('user');
+    expect(String(nudge.content)).toContain('llama ahora a la herramienta');
+  });
+
+  it('si insiste en texto después del aviso, toma ese texto como respuesta', async () => {
+    const { llm } = scriptedLlm([[{ name: 'plan', args: { steps: ['Responder'], needs_code: false } }], 'Lo reviso.', 'No hay más datos.']);
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Hola', HU, MEMORY);
+    expect(result!.answer).toBe('No hay más datos.');
   });
 
   it('no guarda dos veces el mismo hecho', async () => {

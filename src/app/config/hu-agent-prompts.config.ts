@@ -17,6 +17,8 @@ export const HU_AGENT_BUDGET = {
   maxNotes: 25,
   /** Contexto técnico del generador: se recorta si es enorme. */
   maxContextChars: 18_000,
+  /** Un texto sin herramientas más corto que esto se toma como aviso y no como respuesta. */
+  minPlainAnswerChars: 400,
 };
 
 export const HU_AGENT_PROMPTS = {
@@ -67,6 +69,7 @@ ${notes.length ? notes.map((note) => `- ${note}`).join('\n') : '(ninguno)'}`,
 
   NO_CODE: 'No hay acceso al código de esta HU (no tiene repos vinculados ni contexto con origen de código). Responde con la memoria usando answer.',
 
+  CONTINUE: 'No respondas con avisos de lo que vas a hacer: si necesitas revisar algo, llama ahora a la herramienta; si ya tienes la respuesta, llama a answer.',
   FORCE_ANSWER: 'Se acabó el presupuesto de pasos. Llama a answer ahora con lo que encontraste, marcando lo que no alcanzaste a verificar.',
 };
 
