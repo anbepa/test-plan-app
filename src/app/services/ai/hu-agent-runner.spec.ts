@@ -1,4 +1,4 @@
-import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, compactScenarios, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
+import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, compactScenarios, looksLikeIntent, mergeNotes, recentHistory, smallTalkReply } from './hu-agent-runner';
 import { ChatMessage } from './code-agent-runner';
 import { HU_AGENT_BUDGET } from '../../config/hu-agent-prompts.config';
 import { renderAgentMarkdown } from '../../shared/utils/agent-markdown';
@@ -141,7 +141,7 @@ describe('HuAgentRunner · razonamiento', () => {
   it('si el modelo responde con un texto completo, ese texto es la respuesta', async () => {
     const long = 'Respuesta directa. ' + 'Detalle verificado en el contexto técnico. '.repeat(12);
     const { llm } = scriptedLlm([[{ name: 'plan', args: { steps: ['Responder'], needs_code: false } }], long]);
-    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Hola', HU, MEMORY);
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('¿Qué cubre la matriz?', HU, MEMORY);
     expect(result!.answer).toBe(long.trim());
   });
 
@@ -163,7 +163,7 @@ describe('HuAgentRunner · razonamiento', () => {
 
   it('si insiste en texto después del aviso, toma ese texto como respuesta', async () => {
     const { llm } = scriptedLlm([[{ name: 'plan', args: { steps: ['Responder'], needs_code: false } }], 'Lo reviso.', 'No hay más datos.']);
-    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Hola', HU, MEMORY);
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('¿Hay más datos?', HU, MEMORY);
     expect(result!.answer).toBe('No hay más datos.');
   });
 
@@ -242,6 +242,25 @@ describe('HuAgentRunner · razonamiento', () => {
     const result = await new HuAgentRunner({ llm, openCode: async () => ({ label: 'Back', runTool }) }).ask('¿Qué consulta usa?', HU, MEMORY);
     expect(runTool).toHaveBeenCalledTimes(1);
     expect(result!.answer).toContain('tbl_commission_fci');
+  });
+
+  it('saludos y agradecimientos no gastan tokens: se responden sin llamar al modelo', async () => {
+    const llm = jasmine.createSpy('llm');
+    for (const greeting of ['Hola', 'hola!', '¡Buenos días!', 'buenas tardes agente', 'Gracias', 'ok', 'Perfecto, gracias']) {
+      const result = await new HuAgentRunner({ llm, openCode: null }).ask(greeting, HU, MEMORY);
+      expect(result!.answer).withContext(greeting).toContain('8104789');
+      expect(result!.stats.llmCalls).toBe(0);
+    }
+    expect(llm).not.toHaveBeenCalled();
+  });
+
+  it('si el saludo trae una pregunta, sí va al modelo', () => {
+    expect(smallTalkReply('Hola, ¿qué valida el CP2?', HU)).toBeNull();
+    expect(smallTalkReply('gracias, ahora agrega un paso al CP1', HU)).toBeNull();
+    expect(smallTalkReply('ok borra el CP3', HU)).toBeNull();
+    expect(smallTalkReply('¿Qué consulta usa?', HU)).toBeNull();
+    expect(smallTalkReply('ok', HU)).toContain('Con gusto');
+    expect(smallTalkReply('¿Qué tal?', HU)).toContain('Hola');
   });
 
   it('distingue un aviso de intención de una respuesta corta', () => {

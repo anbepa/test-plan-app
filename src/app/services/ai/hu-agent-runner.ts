@@ -90,6 +90,11 @@ export class HuAgentRunner {
     options: { deep?: boolean } = {}
   ): Promise<HuAgentAnswer | null> {
     const deep = !!options.deep;
+    // Saludos y agradecimientos: respuesta local, sin gastar tokens.
+    const smallTalk = smallTalkReply(question, hu);
+    if (smallTalk) {
+      return { answer: smallTalk, sources: [], plan: [], newNotes: [], stats: { llmCalls: 0, toolCalls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0, deep } };
+    }
     const startedAt = Date.now();
     const stats: HuAgentStats = { llmCalls: 0, toolCalls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0 };
     const hasCode = !!this.gateway.openCode;
@@ -289,6 +294,31 @@ function collectSources(name: string, args: any, result: string): string[] {
   if (name === 'diff_file' && args.path) return [`${args.repo ? `${args.repo}:` : ''}${args.path} (diff)`];
   if (name === 'read_app_file' && args.path) return [`${args.repo}:${args.path}`];
   return [];
+}
+
+const GREETING_WORDS = new Set(['hola', 'holi', 'buenas', 'buenos', 'buen', 'dias', 'dia', 'tardes', 'noches', 'hey', 'hi', 'hello', 'saludos', 'tal', 'estas']);
+const SMALL_TALK_WORDS = new Set([...GREETING_WORDS,
+  'que', 'tal', 'como', 'estas', 'vas', 'gracias', 'muchas', 'mil', 'thanks', 'ok', 'okay', 'vale', 'listo', 'perfecto',
+  'genial', 'excelente', 'entendido', 'de', 'acuerdo', 'bien', 'muy', 'super', 'chao', 'chau', 'adios', 'hasta', 'luego',
+  'agente', 'claude', 'bot', 'equipo', 'todo', 'y', 'tu', 'a', 'todos']);
+
+/**
+ * Charla sin pregunta ("hola", "gracias", "perfecto, gracias"): se responde sin llamar al modelo.
+ * Si el mensaje trae algo más ("hola, ¿qué valida el CP2?"), va al modelo.
+ */
+export function smallTalkReply(question: string, hu: { id: string; title?: string }): string | null {
+  const words = String(question || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .split(/[^a-z0-9]+/).filter(Boolean);
+  if (!words.length || words.length > 8 || !words.every((word) => SMALL_TALK_WORDS.has(word))) return null;
+  if (words.some((word) => GREETING_WORDS.has(word))) {
+    return `¡Hola! Estoy listo para ayudarte con la HU ${hu.id}${hu.title ? ` (${hu.title})` : ''}.\n\n`
+      + 'Puedo, por ejemplo:\n'
+      + '- Explicarte un criterio de aceptación o un escenario de la matriz.\n'
+      + '- Revisar en el código cómo se implementó una validación, de dónde sale un dato o qué consulta usa.\n'
+      + '- Crear, anotar, modificar o eliminar escenarios y pasos (tú apruebas los cambios).\n\n'
+      + '¿Qué necesitas?';
+  }
+  return `¡Con gusto! Si necesitas algo más de la HU ${hu.id}, aquí estoy.`;
 }
 
 /** "La reviso.", "Voy a buscar…": anuncia trabajo en vez de responder. */

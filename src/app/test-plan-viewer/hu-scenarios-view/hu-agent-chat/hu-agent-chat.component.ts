@@ -237,6 +237,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
 
   statsLabel(stats?: HuAgentStats): string {
     if (!stats) return '';
+    if (!stats.llmCalls) return 'Respuesta local · 0 tokens';
     const secs = Math.max(1, Math.round((stats.durationMs || 0) / 1000));
     const parts = [stats.deep ? 'A fondo' : 'Rápida', `${stats.llmCalls} llamada${stats.llmCalls === 1 ? '' : 's'}`];
     if (stats.toolCalls) parts.push(`${stats.toolCalls} lectura${stats.toolCalls === 1 ? '' : 's'} de código`);

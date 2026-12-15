@@ -10,11 +10,12 @@
 .agent-launcher:hover { transform: translateY(-1px); box-shadow: 0 10px 28px rgba(0, 122, 255, .34); }
 .agent-launcher-icon { font-size: 1rem; }
 
-.agent-backdrop { position: fixed; inset: 0; background: rgba(17, 24, 39, .18); z-index: 950; }
+.agent-backdrop { position: fixed; inset: 0; background: rgba(17, 24, 39, .18); z-index: 1090; }
 
 .agent-panel {
-  position: fixed; top: 0; right: 0; bottom: 0; z-index: 960;
-  width: min(480px, 100vw); display: flex; flex-direction: column;
+  /* Por encima de la barra superior de la app (z-index 990). */
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 1100; height: 100dvh;
+  width: min(480px, 100vw); display: flex; flex-direction: column; overflow: hidden;
   background: var(--background-color, #fff); border-left: 1px solid var(--border-color, #D1D1D6);
   box-shadow: -12px 0 40px rgba(17, 24, 39, .14); animation: agent-in .2s ease;
 }
@@ -105,8 +106,17 @@
 .agent-send.is-stop { background: #fff; color: #b42318; border: 1px solid #f1b5b0; }
 
 @media (max-width: 640px) {
-  .agent-launcher { right: 16px; bottom: 16px; padding: .75rem 1.1rem; }
-  .agent-panel { width: 100vw; }
+  .agent-launcher { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); padding: .75rem 1.1rem; }
+  .agent-panel { width: 100vw; border-left: 0; }
+  .agent-header { padding: calc(.75rem + env(safe-area-inset-top)) 1rem .75rem; }
+  .agent-title p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agent-memory { flex-wrap: nowrap; padding: .55rem 1rem; }
+  .memory-chip { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .agent-messages { padding-left: 1rem; padding-right: 1rem; }
+  .msg .bubble { max-width: 92%; }
+  .agent-composer { padding: .7rem 1rem calc(.8rem + env(safe-area-inset-bottom)); }
+  /* iOS amplía la página al escribir en campos con letra menor a 16 px. */
+  .agent-composer textarea { font-size: 16px; }
 }
 
 /* Propuesta de cambios a la matriz */
@@ -135,7 +145,7 @@
 .run-proposal { color: var(--agent-blue); }
 
 /* Interruptor "Pensar a fondo" */
-.deep-toggle { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; border: 0; background: none; padding: .15rem 0; font: inherit; font-size: .78rem; font-weight: 600; color: var(--text-secondary, #6E6E73); cursor: pointer; }
+.deep-toggle { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; flex: 0 0 auto; white-space: nowrap; border: 0; background: none; padding: .15rem 0; box-shadow: none; min-height: 0; border-radius: 6px; font: inherit; font-size: .78rem; font-weight: 600; color: var(--text-secondary, #6E6E73); cursor: pointer; }
 .deep-toggle:disabled { opacity: .55; cursor: default; }
 .deep-track { position: relative; width: 30px; height: 18px; border-radius: 999px; background: #d2d2d7; transition: background .15s; flex: 0 0 auto; }
 .deep-thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
@@ -144,3 +154,6 @@
 .deep-toggle[aria-checked="true"] .deep-thumb { transform: translateX(12px); }
 .deep-toggle:focus-visible { outline: 2px solid var(--agent-blue); outline-offset: 2px; border-radius: 6px; }
 .msg-meta { margin: .45rem 0 0; font-size: .72rem; color: var(--text-tertiary, #8E8E93); }
+
+/* Los botones globales traen sombra y altura mínima: estos van planos. */
+.memory-link, .agent-icon-btn, .suggestion-chip, .proposal-btn, .agent-send { box-shadow: none; min-height: 0; }
