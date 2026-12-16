@@ -18,6 +18,9 @@ export function renderAgentMarkdown(text: string): string {
   const html: string[] = [];
   let list: 'ul' | 'ol' | null = null;
   const closeList = () => { if (list) { html.push(`</${list}>`); list = null; } };
+  // "### Fuentes": lo que sigue (hasta el próximo título) queda plegado; el QA lo abre si quiere revisar archivo:línea.
+  let inSources = false;
+  const closeSources = () => { if (inSources) { closeList(); html.push('</details>'); inSources = false; } };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trimEnd();
@@ -52,11 +55,21 @@ export function renderAgentMarkdown(text: string): string {
     }
     closeList();
     const heading = line.match(/^#{1,4}\s+(.*)$/);
-    if (heading) { html.push(`<p class="md-heading">${inline(heading[1])}</p>`); continue; }
+    if (heading) {
+      closeSources();
+      if (/^\W*(fuentes|referencias)\b/i.test(heading[1])) {
+        html.push(`<details class="md-sources"><summary>${inline(heading[1])}</summary>`);
+        inSources = true;
+      } else {
+        html.push(`<p class="md-heading">${inline(heading[1])}</p>`);
+      }
+      continue;
+    }
     if (!line.trim()) continue;
     html.push(`<p>${inline(line)}</p>`);
   }
   closeList();
+  closeSources();
   // Placeholders que quedaron dentro de un párrafo.
   return html.join('').replace(/\u0000(\d+)\u0000/g, (_m, i) => blocks[Number(i)]);
 }

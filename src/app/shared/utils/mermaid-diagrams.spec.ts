@@ -1,5 +1,5 @@
 import { renderAgentMarkdown } from './agent-markdown';
-import { renderMermaidDiagrams, repairMermaid } from './mermaid-diagrams';
+import { applyPalette, exportableSvg, renderMermaidDiagrams, repairMermaid } from './mermaid-diagrams';
 
 describe('Diagramas del agente', () => {
   let root: HTMLElement;
@@ -38,7 +38,7 @@ describe('Diagramas del agente', () => {
     expect(root.textContent).toContain('tbl_maintenance_commission_change');
 
     // "Ampliar" abre el diagrama a pantalla completa y Esc lo cierra.
-    (root.querySelector('.md-diagram-expand') as HTMLButtonElement).click();
+    (root.querySelector('.md-diagram-open') as HTMLButtonElement).click();
     expect(document.querySelector('.hu-diagram-viewer svg')).not.toBeNull();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(document.querySelector('.hu-diagram-viewer')).toBeNull();
@@ -82,5 +82,77 @@ describe('Diagramas del agente', () => {
     root.innerHTML = `<div class="run-draft">${renderAgentMarkdown('```mermaid\nflowchart TD\n  A --> B\n```')}</div>`;
     expect(await renderMermaidDiagrams(root)).toBe(0);
     expect(root.querySelector('.md-diagram')!.hasAttribute('data-state')).toBeFalse();
+  });
+
+  it('agrega los colores de :::ok, :::err, :::db solo a los flowchart que los usan', () => {
+    const code = 'flowchart LR\n  A["x"]:::ok --> B["y"]:::err\n  class C db';
+    const out = applyPalette(code);
+    expect(out).toContain('classDef ok ');
+    expect(out).toContain('classDef err ');
+    expect(out).toContain('classDef db ');
+    expect(out).not.toContain('classDef warn');
+    expect(applyPalette('sequenceDiagram\n  A->>B: hola')).toBe('sequenceDiagram\n  A->>B: hola');
+    expect(applyPalette('flowchart TD\n  A["x"]')).toBe('flowchart TD\n  A["x"]');
+  });
+
+  it('dibuja el lenguaje visual del agente (subgraph, cilindros, colores, <br/>, alt) con botones de descarga', async () => {
+    root.innerHTML = renderAgentMarkdown([
+      '### Mapa E2E',
+      '```mermaid',
+      'flowchart TD',
+      '  U["Pantalla carga<br/>archivo Excel"]:::ui --> S1',
+      '  subgraph S1["ms_maintenance"]',
+      '    V1{"¿NIT existe?<br/>tbl_cliente.nit"}',
+      '  end',
+      '  T1[("tbl_cliente")]:::db',
+      '  V1 -.->|"lee"| T1',
+      '  V1 -->|"sí · CP1"| OK["Creado<br/>estado = PENDIENTE"]:::ok',
+      '  V1 -->|"no"| E1["Rechazado<br/>msg: NIT no existe"]:::err',
+      '  OK ==>|"INSERT"| T2[("tbl_solicitud")]:::db',
+      '  E1 -.-> W["Job de reproceso (no verificado)"]:::warn',
+      '```',
+      '```mermaid',
+      'sequenceDiagram',
+      '  autonumber',
+      '  participant F as Pantalla',
+      '  participant DB as BD',
+      '  F->>DB: SELECT tbl_cliente (nit, estado)',
+      '  alt NIT existe',
+      '    F->>DB: INSERT tbl_solicitud (nit, valor)',
+      '    Note over DB: estado = PENDIENTE',
+      '  else NIT no existe',
+      '    DB-->>F: error NIT no existe',
+      '  end',
+      '```',
+      '### Fuentes',
+      '- V1 → repo/src/Validador.java:42',
+    ].join('\n'));
+    expect(await renderMermaidDiagrams(root, 'diagrama-hu-81#04')).toBe(2);
+    expect(root.querySelectorAll('[data-state="error"]').length).toBe(0);
+    expect(root.querySelectorAll('.md-diagram-png').length).toBe(2);
+    expect(root.querySelectorAll('.md-diagram-svg-download').length).toBe(2);
+    const sources = root.querySelector('details.md-sources')!;
+    expect(sources.querySelector('summary')!.textContent).toBe('Fuentes');
+    expect(sources.textContent).toContain('Validador.java:42');
+    expect(sources.hasAttribute('open')).toBeFalse();
+
+    // Los dos (flowchart y secuencia) deben poder convertirse en PNG.
+    for (const figure of Array.from(root.querySelectorAll('.md-diagram-svg'))) {
+    const exported = exportableSvg(figure.innerHTML);
+    expect(new DOMParser().parseFromString(exported.markup, 'image/svg+xml').querySelector('parsererror')).toBeNull();
+    expect(exported.width).toBeGreaterThan(100);
+    expect(exported.markup).toContain('xmlns="http://www.w3.org/2000/svg"');
+    expect(exported.markup).not.toMatch(/font-family:\s*inherit/);
+    // Se puede convertir en imagen (paso previo al PNG).
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve(); image.onerror = () => reject(new Error('svg no carga como imagen'));
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(exported.markup)}`;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = exported.width; canvas.height = exported.height;
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+    expect(canvas.toDataURL('image/png').length).toBeGreaterThan(1000);
+    }
   });
 });

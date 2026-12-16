@@ -189,3 +189,7 @@
 
 /* Respuesta mientras se escribe */
 .run-draft { margin-top: .55rem; padding-top: .55rem; border-top: 1px solid #f0f0f3; color: var(--text-primary, #1D1D1F); }
+:host ::ng-deep .md .md-diagram-toolbar { gap: .35rem; flex-wrap: wrap; }
+:host ::ng-deep .md .md-sources { margin: .5rem 0 .2rem; border: 1px solid #e5e5ea; border-radius: 10px; padding: .35rem .7rem; background: #fafafc; font-size: .82rem; }
+:host ::ng-deep .md .md-sources summary { cursor: pointer; font-weight: 600; color: #3a3a3c; }
+:host ::ng-deep .md .md-sources[open] summary { margin-bottom: .3rem; }

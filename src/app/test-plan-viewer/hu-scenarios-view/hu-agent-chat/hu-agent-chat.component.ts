@@ -70,7 +70,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   /** Los bloques ```mermaid de las respuestas se dibujan cuando ya están en pantalla. */
   ngAfterViewChecked(): void {
     const root = this.scroller?.nativeElement;
-    if (root?.querySelector('.md-diagram:not([data-state])')) void renderMermaidDiagrams(root);
+    if (root?.querySelector('.md-diagram:not([data-state])')) void renderMermaidDiagrams(root, `diagrama-hu-${this.hu?.id || 'agente'}`);
   }
 
   ngOnDestroy(): void {
