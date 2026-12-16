@@ -131,6 +131,12 @@ export class HuAgentRunner {
     };
 
     let textNudged = false;
+    let editNudged = false;
+    // Sin propuesta registrada, una respuesta que dice haber propuesto cambios o que le faltan las
+    // herramientas de la matriz es un error del modelo: se le recuerda una vez que sí las tiene.
+    // Con una propuesta pendiente de turnos anteriores, "aplícala con el botón" es correcto: solo cuenta la falta de herramientas.
+    const pendingBefore = memory.history.some((turn) => turn.proposal?.status === 'pending');
+    const needsEditNudge = (text: string) => !editNudged && !proposedChanges.length && claimsMissingProposal(text, pendingBefore);
     for (let step = 1; step <= HU_AGENT_BUDGET.maxSteps + 1; step++) {
       if (isCancelled()) return null;
       const overBudget = step > HU_AGENT_BUDGET.maxSteps
@@ -158,6 +164,12 @@ export class HuAgentRunner {
         const text = (reply.content || '').trim();
         // Un texto corto suele ser un aviso de intención ("La reviso.") y no la respuesta:
         // se le pide una vez que siga con herramientas o que llame a answer.
+        if (text && !overBudget && needsEditNudge(text)) {
+          editNudged = true;
+          messages.push({ role: 'assistant', content: text });
+          messages.push({ role: 'user', content: HU_AGENT_PROMPTS.EDIT_NUDGE });
+          continue;
+        }
         if (text && (overBudget || textNudged || !looksLikeIntent(text))) return finish(text);
         if (text) {
           textNudged = true;
@@ -183,8 +195,14 @@ export class HuAgentRunner {
 
         if (name === 'answer') {
           const answer = String(args.answer || '').trim();
-          if (answer) return finish(answer, Array.isArray(args.sources) ? args.sources : []);
-          result = 'La respuesta llegó vacía: vuelve a llamar a answer con el texto.';
+          if (answer && !overBudget && needsEditNudge(answer)) {
+            editNudged = true;
+            result = HU_AGENT_PROMPTS.EDIT_NUDGE;
+          } else if (answer) {
+            return finish(answer, Array.isArray(args.sources) ? args.sources : []);
+          } else {
+            result = 'La respuesta llegó vacía: vuelve a llamar a answer con el texto.';
+          }
         } else if (name === 'plan') {
           plan = (Array.isArray(args.steps) ? args.steps : []).map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 4);
           const needsCode = !!args.needs_code;
@@ -317,6 +335,16 @@ function collectSources(name: string, args: any, result: string): string[] {
   if (name === 'diff_file' && args.path) return [`${args.repo ? `${args.repo}:` : ''}${args.path} (diff)`];
   if (name === 'read_app_file' && args.path) return [`${args.repo}:${args.path}`];
   return [];
+}
+
+/**
+ * La respuesta afirma haber dejado una propuesta ("revísalo y aplícalo con el botón") o dice que no tiene
+ * las herramientas de la matriz / que no llegó a emitir la propuesta.
+ */
+export function claimsMissingProposal(text: string, pendingProposal = false): boolean {
+  const t = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/\b(read_scenarios|edit_scenarios)\b/.test(t) || /no (alcance a|llego a|pude|logre) (emitir|registrar|proponer)/.test(t)) return true;
+  return !pendingProposal && (/\b(revisal[oa]s? y aplical[oa]s?|aplical[oa]s? con el boton)\b/.test(t) || /\bpropuse\b/.test(t));
 }
 
 /** "La reviso.", "Voy a buscar…": anuncia trabajo en vez de responder. */
