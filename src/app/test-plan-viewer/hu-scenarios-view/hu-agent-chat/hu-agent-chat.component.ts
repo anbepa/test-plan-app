@@ -59,7 +59,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
    */
   readonly favorites: { label: string; text: string; deep: boolean }[] = [
     {
-      label: 'Diagrama del flujo de datos',
+      label: 'Diagrama del flujo',
       deep: true,
       text: 'Quiero entender cómo se crea y se mueve la data en esta HU, desde la pantalla o el archivo de entrada hasta las tablas y el estado final.\n'
         + 'Revisa el código y arma:\n'
@@ -70,14 +70,14 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
         + 'Usa nombres reales del código y marca "(no verificado)" lo que no confirmes. No propongas cambios a la matriz.',
     },
     {
-      label: 'Explicación funcional + queries',
+      label: 'Explicar + queries',
       deep: true,
       text: 'Explícame esta HU breve y directo, como a un funcional que no conoce el sistema: qué hace por cada criterio de aceptación.\n'
         + 'Por cada ítem dame el query SQL literal del código que lo implementa (en bloque sql) con su fuente archivo:línea. '
         + 'Si un ítem no tiene query, dilo.',
     },
     {
-      label: 'Quitar data de prueba de la matriz',
+      label: 'Quitar data de prueba',
       deep: false,
       text: 'Sin cambiar la lógica de los escenarios, quita la data de prueba (radicados, NIT, nombres, números de factura, fechas, '
         + 'plantillas, celdas y filas) de las precondiciones y de los pasos de todos los escenarios, para dejarlos más directos. '
