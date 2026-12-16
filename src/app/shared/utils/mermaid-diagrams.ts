@@ -15,7 +15,7 @@ function loadMermaid(): Promise<any> {
         securityLevel: 'strict',
         theme: 'neutral',
         fontFamily: 'inherit',
-        // Tamaño real: encogido al ancho del chat no se lee; el panel hace scroll y "Ampliar" lo abre grande.
+        // Tamaño real en el visor ampliado; en el panel el CSS lo encoge al ancho del chat.
         flowchart: { htmlLabels: false, useMaxWidth: false },
         sequence: { useMaxWidth: false },
       });
@@ -62,6 +62,9 @@ export async function renderMermaidDiagrams(root: HTMLElement | null | undefined
       const figure = document.createElement('div');
       figure.className = 'md-diagram-svg';
       figure.innerHTML = svg;
+      // En el panel se ve completo y encogido; clic (o "Ampliar") lo abre a tamaño real.
+      figure.title = 'Clic para ampliar';
+      figure.addEventListener('click', () => openDiagramViewer(svg));
       const toolbar = document.createElement('div');
       toolbar.className = 'md-diagram-toolbar';
       const expand = document.createElement('button');
