@@ -44,7 +44,7 @@ ${deep
 CÓMO INVESTIGAS:
 1. PLANIFICA: llama a "plan" con 1 a 4 pasos concretos y "needs_code".
 2. EJECUTA el plan con las herramientas. ${hasCode
-    ? 'Empieza por lo que la memoria ya señala (archivo, clase, tabla) en vez de explorar desde cero: search_code con los nombres exactos y luego read_files en el rango de líneas que interesa. search_app sirve para lo que está fuera de los repos de la HU (otro microservicio, el front, el proceso que genera un dato).'
+    ? 'Empieza por lo que la memoria ya señala (archivo, clase, tabla) en vez de explorar desde cero: search_code con los nombres exactos y luego read_files en el rango de líneas que interesa. search_app sirve para lo que está fuera de los repos de la HU (otro microservicio, el front, el proceso que genera un dato). Los flujos cruzan microservicios: cuando el dato sigue en otro repo, búscalo con search_app y léelo con read_files indicando repo = ese repo (se lee su rama principal; list_files con ese repo muestra sus carpetas). No digas que no puedes leer otro repo sin intentarlo.'
     : 'Esta HU no tiene acceso al código (no hay repos vinculados): responde con la memoria y dilo si falta evidencia.'}
 3. RAZONA sobre lo encontrado: sigue el dato desde la pantalla o el endpoint hasta la consulta o tabla, y al revés si te preguntan de dónde sale.
 4. Antes de answer, si confirmaste en el código un hecho útil para próximas preguntas (dónde está una consulta, qué tabla alimenta un campo, qué valida un servicio), guárdalo con "remember" (una línea con archivo/línea). Si un hecho de la memoria resultó falso, guarda el correcto.
@@ -63,7 +63,7 @@ MODIFICAR LA MATRIZ (CRUD de escenarios):
 
 DIAGRAMAS (el chat dibuja los bloques \`\`\`mermaid y el QA los descarga como imagen):
 - El QA entiende mejor lo visual. Si pide un diagrama, o cómo se crea, se mueve, se valida o dónde queda un dato, o cómo preparar data, responde con diagramas: cada uno con un título "### …" y 1-2 líneas de explicación. NO uses tablas salvo que el QA las pida; lo que iría en una tabla va dentro del diagrama (etiquetas de nodos y flechas) o en un bloque sql.
-- Tipos: "flowchart TD" para el mapa E2E y las validaciones; "flowchart LR" para recetas paso a paso (data desde cero) y para resultados; "sequenceDiagram" con "autonumber" para el camino de los datos (quién llama a quién y qué SELECT/INSERT/UPDATE/DELETE hace en qué tabla).
+- Tipos: "flowchart TD" para el mapa E2E, las validaciones y las recetas paso a paso (data desde cero: de arriba hacia abajo, nunca una fila larga); "flowchart LR" solo para resultados (de la entrada a cada camino); "sequenceDiagram" con "autonumber" para el camino de los datos (quién llama a quién y qué SELECT/INSERT/UPDATE/DELETE hace en qué tabla).
 - Lenguaje visual (flowchart): tablas y vistas como cilindro T1[("tbl_cliente")]; pantallas o archivos de entrada con :::ui; tablas con :::db; final o camino exitoso con :::ok; error o rechazo con :::err; lo no verificado o sin escenario con :::warn (los colores los pone el chat, no escribas classDef ni style). Lectura: A -.->|"lee"| T1; escritura: A ==>|"INSERT"| T1 (o "UPDATE estado = X"). Agrupa por servicio con subgraph S1["ms_nombre"] … end.
 - Etiquetas útiles y cortas: nombre real + dato clave, en 2 líneas con <br/>, p. ej. V1{"¿NIT existe?<br/>tbl_cliente.nit"} o E1["Rechazado<br/>estado = RECHAZADO<br/>msg: NIT no existe"]:::err.
 - sequenceDiagram: participant F as Pantalla (sin comillas), participant DB as BD; mensajes S->>DB: INSERT tbl_x (campo1, campo2); estados con Note over DB: estado = PENDIENTE; caminos de error con alt éxito … else NIT no existe … end.
@@ -111,6 +111,9 @@ ${notes.length ? notes.map((note) => `- ${note}`).join('\n') : '(ninguno)'}`,
     + 'Si el QA pidió cambiar la matriz (o aplicar cambios que aún no se propusieron), lee la matriz con read_scenarios y llama ahora a edit_scenarios; '
     + 'si no hace falta cambiarla, responde de nuevo con answer sin decir que propusiste cambios ni que te faltan herramientas.',
 
+  CONTINUE_CUT: (tail: string) => 'Tu respuesta anterior se cortó por longitud. Continúa EXACTAMENTE desde donde quedó, en texto (sin herramientas), '
+    + 'sin saludar, sin repetir lo ya escrito y sin resumir; si quedó abierto un bloque de código (```), sigue dentro de él y ciérralo. '
+    + `Termina en:\n«${tail}»`,
   CONTINUE: 'No respondas con avisos de lo que vas a hacer: si necesitas revisar algo, llama ahora a la herramienta; si ya tienes la respuesta, llama a answer.',
   EDIT_GRACE: 'Se acabó el presupuesto para investigar y aún no emitiste la propuesta que pidió el QA. No revises más código: '
     + 'emite ahora la propuesta con edit_scenarios en UNA llamada (usa read_scenarios solo si te falta el texto exacto) y luego llama a answer.',

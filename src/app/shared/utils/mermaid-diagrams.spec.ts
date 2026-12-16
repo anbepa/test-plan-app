@@ -155,4 +155,21 @@ describe('Diagramas del agente', () => {
     expect(canvas.toDataURL('image/png').length).toBeGreaterThan(1000);
     }
   });
+
+  it('acepta color en un subgraph (subgraph X[...]:::ui) pasándolo a "class X ui"', async () => {
+    const code = 'flowchart TD\n  subgraph FD["Front (no verificado)"]:::ui\n    FE["form.component.ts"]:::ui\n  end\n  FE --> B["API"]';
+    const fixed = applyPalette(code);
+    expect(fixed).toContain('  subgraph FD["Front (no verificado)"]\n');
+    expect(fixed).toContain('class FD ui');
+    expect(fixed).toContain('classDef ui ');
+    root.innerHTML = renderAgentMarkdown('```mermaid\n' + code + '\n```');
+    expect(await renderMermaidDiagrams(root)).toBe(1);
+  });
+
+  it('dibuja un sequenceDiagram real del agente con ";" dentro de una nota', async () => {
+    const code = "sequenceDiagram\n  autonumber\n  participant P as Pantalla\n  participant H as CommissionChangeHandler\n  participant XL as CommissionChangeFile\n  participant UC as CreateCommissionChangeUseCase\n  participant V as ValidateInvoiceCountsUseCase\n  participant DB as BD schsaf\n\n  P->>H: POST multipart con los parts file y request\n  H->>XL: validateFileRows bytes del excel\n  XL->>XL: hoja 0, solo filas con rowNum mayor a 9, col 2 debe ser ME, col 11 contra regex de coma y max 2 decimales, sin datos en las demas columnas 0 a 11\n  alt formato invalido\n    XL-->>P: ExcelException EMPTY_FILE, DUPLICATE_INVOICE_COMMISSION, ERROR_FORMAT_NUMERIC, PRODUCT_NOT_ME, FILE_LOAD_ERROR o FILE_NOT_PROPERLY_COMPLETED\n  else filas validas\n    XL-->>H: lista de CommissionChangeModel factura, NIT, porcentaje\n    H->>UC: prepareCommissionChange con el archivo y el Maintenance del request\n    UC->>V: validateTotalInvoicesForDisbursement\n    V->>DB: SELECT con CTE sobre tbl_foreign_currency_invoice x3, INNER JOIN tbl_financing_request_header y tbl_products_modalities\n    DB-->>V: invoice_number, financing_request_id, uploaded_invoice_count, total_invoice_count, acronym_product\n    alt alguna factura no esta en BD\n      V-->>P: MaintenanceException ERROR_MESSAGE_INVOICE_COUNT, rollback sin INSERT\n    else algun acronym fuera de DFFCS IMFSC IMFSR\n      V-->>P: MaintenanceException PRODUCT_NOT_GENERATE_COMMISSION, rollback sin INSERT\n    else uploaded no es igual a total del radicado\n      V-->>P: MaintenanceException ERROR_MESSAGE_INVOICE_COUNT, rollback sin INSERT\n    else porcentajes distintos en un mismo financing_request_id\n      V-->>P: MaintenanceException COMMISSION_RATE_MUST_MATCH, rollback sin INSERT\n    else todo valido\n      UC->>DB: SELECT de CxC y cliente, tbl_foreign_currency_invoice JOIN tbl_receivable JOIN tbl_client con description LIKE %Comisión%\n      Note over DB: receivable.state debe ser CREATED o la fila queda invalida\n      UC->>DB: INSERT tbl_maintenance\n      Note over DB: state = PENDING_VALIDATIONS, table_reference = MAINTENANCE_COMMISSION_CHANGE, is_massive = true, executer_user del token\n      UC->>DB: INSERT en bloque en tbl_maintenance_commission_change\n      Note over DB: una fila por factura, isValid true y process_state CREATED si pasa; WRONG_VALIDATED e isValid false si NIT, CxC o estado no cuadran\n      UC->>DB: save con el estado final del tbl_maintenance\n      UC-->>P: HTTP 200 con el Maintenance\n    end\n  end";
+    root.innerHTML = renderAgentMarkdown('```mermaid\n' + code + '\n```');
+    expect(await renderMermaidDiagrams(root)).toBe(1);
+    expect(root.querySelector('.md-diagram')!.getAttribute('data-state')).toBe('done');
+  });
 });

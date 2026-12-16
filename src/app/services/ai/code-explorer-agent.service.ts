@@ -194,7 +194,7 @@ export class CodeExplorerAgentService {
     forceTool: string | undefined,
     options: { thinking?: boolean },
     onText: (text: string) => void
-  ): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
+  ): Promise<{ message: ChatMessage; usage?: LlmUsage; truncated?: boolean }> {
     let force = !!forceTool && tools.length > 0;
     let sent = messages;
     if (force && this.forcedToolUnsupported.has(providerId || 'deepseek')) {
@@ -229,7 +229,7 @@ export class CodeExplorerAgentService {
         completionText: String(result.message.content || ''),
       });
     }
-    return { message: result.message, usage: result.usage };
+    return { message: result.message, usage: result.usage, truncated: result.truncated };
   }
 
   /** Proveedores cuyo modelo rechazó tool_choice forzado en esta sesión. */

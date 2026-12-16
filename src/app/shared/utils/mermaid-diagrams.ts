@@ -177,12 +177,33 @@ const PALETTE: Record<string, string> = {
 };
 
 export function applyPalette(code: string): string {
+  if (/^\s*sequenceDiagram\b/.test(code)) return sanitizeSequence(code);
   if (!/^\s*(flowchart|graph)\b/i.test(code)) return code;
+  // "subgraph X[...]:::ui" no es válido en Mermaid: el color va en una línea "class X ui".
+  const subgraphClasses: string[] = [];
+  code = code.replace(/^(\s*subgraph\s+(\w+)(?:\s*\[.*\])?)\s*:::(\w+)\s*$/gm, (_m, head, id, name) => {
+    subgraphClasses.push(`  class ${id} ${name}`);
+    return head;
+  });
+  if (subgraphClasses.length) code = `${code.replace(/\s+$/, '')}\n${subgraphClasses.join('\n')}`;
   const missing = Object.keys(PALETTE).filter((name) =>
     new RegExp(`:::${name}\\b|^\\s*class\\s+[\\w,]+\\s+${name}\\s*;?\\s*$`, 'm').test(code)
     && !new RegExp(`^\\s*classDef\\s+${name}\\b`, 'm').test(code));
   if (!missing.length) return code;
   return `${code.replace(/\s+$/, '')}\n${missing.map((name) => `  classDef ${name} ${PALETTE[name]}`).join('\n')}`;
+}
+
+/**
+ * En sequenceDiagram el ";" corta la línea y "#" abre una entidad: dentro de mensajes y notas
+ * se cambian por "," y "nro.", que es lo que el agente quería decir.
+ */
+export function sanitizeSequence(code: string): string {
+  return code.split('\n').map((line) => {
+    const colon = line.indexOf(':');
+    if (colon < 0 || /^\s*(participant|actor|autonumber|%%)/.test(line)) return line;
+    const text = line.slice(colon + 1).replace(/;/g, ',').replace(/#(?=\w)/g, 'nro. ').replace(/#/g, '');
+    return line.slice(0, colon + 1) + text;
+  }).join('\n');
 }
 
 /** Botones "PNG", "SVG" y (opcional) "Ampliar" de un diagrama. */

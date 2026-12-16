@@ -155,7 +155,8 @@ export class HuAgentService {
     };
     const runner = new CodeAgentRunner(this.codeAgent.createGateway(input, codeEmit as any, providerId));
     // El chat responde una pregunta concreta: vale más encontrar el archivo que ahorrar lecturas.
-    runner.searchOptions = { thorough: true, maxFiles: 900, fallbackToApp: true };
+    // Los flujos cruzan microservicios: más búsquedas en el aplicativo que el generador (4).
+    runner.searchOptions = { thorough: true, maxFiles: 900, fallbackToApp: true, maxAppSearches: 8 };
     const session: CodeSession = await runner.openSession(input, codeEmit as any);
     const filesReviewed = new Set<string>();
     return {

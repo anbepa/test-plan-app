@@ -7,7 +7,11 @@
 
 @if (open) {
   <div class="agent-backdrop" (click)="toggle()"></div>
-  <aside class="agent-panel" role="dialog" aria-label="Agente de la HU">
+  <aside class="agent-panel" role="dialog" aria-label="Agente de la HU" [class.is-wide]="wide" [class.is-resizing]="resizing"
+    [style.width.px]="panelWidth">
+    <div class="agent-resize" role="separator" aria-orientation="vertical" aria-label="Cambiar el ancho del chat" tabindex="0"
+      title="Arrastra para cambiar el ancho · doble clic para el ancho normal"
+      (pointerdown)="startResize($event)" (dblclick)="resetWidth()" (keydown)="resizeWithKeys($event)"></div>
     <header class="agent-header">
       <div class="agent-title">
         <span class="agent-avatar" aria-hidden="true">✦</span>
@@ -20,6 +24,10 @@
         @if (history.length) {
           <button type="button" class="agent-icon-btn" (click)="clearConversation()" [disabled]="running" title="Borrar la conversación de este plan (lo aprendido del código se conserva)">Limpiar</button>
         }
+        <button type="button" class="agent-icon-btn agent-wide-btn" (click)="toggleWide()" [attr.aria-pressed]="wide"
+          [title]="wide ? 'Volver al ancho normal' : 'Ampliar el chat (diagramas y tablas más grandes)'">
+          <span aria-hidden="true">{{ wide ? '⇥' : '⇤' }}</span>{{ wide ? 'Reducir' : 'Ampliar' }}
+        </button>
         <button type="button" class="agent-icon-btn agent-close" (click)="toggle()" aria-label="Cerrar">✕</button>
       </div>
     </header>

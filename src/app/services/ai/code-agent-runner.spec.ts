@@ -1,4 +1,4 @@
-import { buildCriteriaContext, codeLayer, isFrontScreenFile, pickPreloadedDiffs, judgeFacts, mergeJudgeVotes, reconcileChangeLabels, recipeLines, replaceSection, validateEquivalences } from './code-agent-runner';
+import { buildCriteriaContext, CodeAgentRunner, codeLayer, isFrontScreenFile, pickPreloadedDiffs, judgeFacts, mergeJudgeVotes, reconcileChangeLabels, recipeLines, replaceSection, validateEquivalences } from './code-agent-runner';
 
 describe('reconcileChangeLabels', () => {
   const changedPaths = ['/domain/usecase/ReportUseCase.java'];
@@ -210,5 +210,55 @@ describe('pantallas sin sufijo .component', () => {
     const changed = new Set(['src/app/x/commission-maintenance.html', 'src/app/x/commission-maintenance.ts', 'src/app/x/maintenance.service.ts']);
     expect(isFrontScreenFile('src/app/x/commission-maintenance.ts', changed)).toBeTrue();
     expect(isFrontScreenFile('src/app/x/maintenance.service.ts', changed)).toBeFalse();
+  });
+});
+
+describe('leer otros repos del aplicativo', () => {
+  function setup() {
+    const readFiles = jasmine.createSpy('readFiles').and.callFake((ref: any, files: any[]) => Promise.resolve(files.map((file) => ({
+      path: file.path, content: `contenido de ${ref.repositoryId}`, startLine: file.startLine || 1, endLine: 20, totalLines: 20, truncated: false,
+    }))));
+    const getTree = jasmine.createSpy('getTree').and.returnValue(Promise.resolve({ files: ['/domain/usecase/A.java', '/domain/model/B.java'] }));
+    const searchApp = jasmine.createSpy('searchApp').and.returnValue(Promise.resolve({
+      totalCount: 1, limitedTerms: [],
+      matches: [{ repositoryName: 'NU0139001_SAF_ms_disbursement', branch: 'trunk', path: '/domain/usecase/A.java', line: 19, text: 'class ForeignCurrencyInvoiceRegisterUseCase' }],
+    }));
+    const runner = new CodeAgentRunner({ readFiles, getTree, searchApp } as any);
+    const session: any = {
+      primaryRef: { project: 'org', repositoryId: 'NU0139001_SAF_ms_maintenance', commit: 'abc' },
+      workspaces: [{ name: 'NU0139001_SAF_ms_maintenance', ref: { project: 'org', repositoryId: 'NU0139001_SAF_ms_maintenance', commit: 'abc' }, files: [] }],
+      branchDiff: null, treeFiles: [], rankedFiles: [], repoTrees: [],
+      appScope: { projectId: 'org', repoPrefixes: ['NU0139001_SAF'] },
+    };
+    const run = (name: string, args: any) => runner.runTool(session, name, args, new Set<string>(), () => {});
+    return { readFiles, getTree, run };
+  }
+
+  it('read_files con repo de otro microservicio lee ese repo en su rama principal (no el de la HU)', async () => {
+    const { readFiles, run } = setup();
+    await run('search_app', { terms: ['ForeignCurrencyInvoiceRegisterUseCase'] });
+    const out = await run('read_files', { repo: 'NU0139001_SAF_ms_disbursement', files: [{ path: '/domain/usecase/A.java', start_line: 1, end_line: 40 }] });
+    expect(readFiles.calls.mostRecent().args[0]).toEqual({ project: 'org', repositoryId: 'NU0139001_SAF_ms_disbursement', branch: 'trunk' });
+    expect(out).toContain('NU0139001_SAF_ms_disbursement:/domain/usecase/A.java');
+    expect(out).toContain('contenido de NU0139001_SAF_ms_disbursement');
+  });
+
+  it('acepta la ruta como la muestra search_app (REPO:/ruta:línea) aunque no se haya buscado antes', async () => {
+    const { readFiles, run } = setup();
+    await run('read_files', { files: [{ path: 'NU0139001_SAF_ms_disbursement:/domain/usecase/A.java:19' }] });
+    const [ref, files] = readFiles.calls.mostRecent().args;
+    expect(ref).toEqual({ project: 'org', repositoryId: 'NU0139001_SAF_ms_disbursement', branch: 'HEAD' });
+    expect(files[0].path).toBe('/domain/usecase/A.java');
+  });
+
+  it('list_files lista el otro repo; los repos de la HU y los ajenos al aplicativo siguen como antes', async () => {
+    const { readFiles, getTree, run } = setup();
+    const listed = await run('list_files', { repo: 'NU0139001_SAF_ms_disbursement', contains: 'usecase' });
+    expect(getTree).toHaveBeenCalledTimes(1);
+    expect(listed).toBe('NU0139001_SAF_ms_disbursement:/domain/usecase/A.java');
+    await run('read_files', { repo: 'NU0139001_SAF_ms_maintenance', files: [{ path: '/x.java' }] });
+    expect(readFiles.calls.mostRecent().args[0].repositoryId).toBe('NU0139001_SAF_ms_maintenance');
+    await run('read_files', { repo: 'otro_repo_cualquiera', files: [{ path: '/x.java' }] });
+    expect(readFiles.calls.mostRecent().args[0].repositoryId).toBe('NU0139001_SAF_ms_maintenance');
   });
 });
