@@ -56,12 +56,6 @@
 
 .agent-empty { background: #fff; border: 1px solid #ececf0; border-radius: 14px; padding: 1rem; display: flex; flex-direction: column; gap: .6rem; }
 .agent-empty-title { margin: 0; font-weight: 700; color: var(--text-primary, #1D1D1F); }
-.agent-suggestions { display: flex; flex-direction: column; gap: .45rem; }
-.suggestion-chip {
-  text-align: left; border: 1px solid #e3e3e8; background: #fff; border-radius: 12px; padding: .55rem .75rem;
-  font: inherit; font-size: .85rem; color: var(--text-primary, #1D1D1F); cursor: pointer; transition: border-color .15s, background .15s;
-}
-.suggestion-chip:hover { border-color: var(--agent-blue); background: color-mix(in srgb, var(--agent-blue) 6%, #fff); }
 
 .msg { display: flex; }
 .msg-user { justify-content: flex-end; }
@@ -184,7 +178,7 @@
 .msg-meta { margin: .45rem 0 0; font-size: .72rem; color: var(--text-tertiary, #8E8E93); }
 
 /* Los botones globales traen sombra y altura mínima: estos van planos. */
-.memory-link, .agent-icon-btn, .suggestion-chip, .proposal-btn, .agent-send { box-shadow: none; min-height: 0; }
+.memory-link, .agent-icon-btn, .proposal-btn, .agent-send { box-shadow: none; min-height: 0; }
 
 /* Segunda confirmación al eliminar escenarios */
 .proposal-confirm { margin-top: .65rem; padding: .6rem .7rem; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; }

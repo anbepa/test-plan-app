@@ -59,13 +59,6 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   favorites: HuAgentPrompt[] = DEFAULT_HU_AGENT_PROMPTS;
   private favoritesSub?: Subscription;
 
-  readonly suggestions = [
-    '¿De dónde salen los datos que muestra la pantalla de esta HU?',
-    '¿Qué consulta SQL usa la HU y con qué filtros?',
-    '¿Qué valida el código para cada criterio de aceptación?',
-    '¿Qué datos necesito preparar en QA para probar el primer escenario?',
-  ];
-
   constructor(private agent: HuAgentService, private prompts: HuAgentPromptsService, private cdr: ChangeDetectorRef) {
     this.favoritesSub = this.prompts.prompts$.subscribe((list) => { this.favorites = list; this.cdr.markForCheck(); });
   }
@@ -153,11 +146,6 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
       box.setSelectionRange(box.value.length, box.value.length);
       box.scrollTop = box.scrollHeight;
     });
-  }
-
-  useSuggestion(text: string): void {
-    this.question = text;
-    this.send();
   }
 
   onKeydown(event: KeyboardEvent): void {

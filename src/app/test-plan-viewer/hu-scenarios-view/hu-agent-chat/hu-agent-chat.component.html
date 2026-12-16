@@ -58,12 +58,7 @@
       @if (!loadingMemory && !history.length && !running) {
         <div class="agent-empty">
           <p class="agent-empty-title">Pregunta lo que necesites sobre esta HU</p>
-          <p class="agent-muted">El agente parte del contexto técnico del generador y revisa el código en vivo cuando hace falta: de dónde salen los datos, qué consulta se usa, qué valida cada criterio. También puede crear, anotar, modificar o eliminar escenarios y pasos: tú revisas la propuesta y la aplicas.</p>
-          <div class="agent-suggestions">
-            @for (suggestion of suggestions; track suggestion) {
-              <button type="button" class="suggestion-chip" (click)="useSuggestion(suggestion)">{{ suggestion }}</button>
-            }
-          </div>
+          <p class="agent-muted">El agente parte del contexto técnico del generador y revisa el código en vivo cuando hace falta: de dónde salen los datos, qué consulta se usa, qué valida cada criterio. También puede crear, anotar, modificar o eliminar escenarios y pasos: tú revisas la propuesta y la aplicas. Escribe tu pregunta o usa uno de tus prompts de abajo.</p>
         </div>
       }
 
