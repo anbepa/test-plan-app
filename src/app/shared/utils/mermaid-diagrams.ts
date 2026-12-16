@@ -48,8 +48,17 @@ export async function renderMermaidDiagrams(root: HTMLElement | null | undefined
     const code = (source?.textContent || '').trim();
     const id = `hu-agent-diagram-${++counter}`;
     try {
-      await mermaid.parse(code);
-      const { svg } = await mermaid.render(id, code);
+      // El modelo a veces deja etiquetas sin comillas con paréntesis o llaves: se reparan y se reintenta.
+      let drawable = code;
+      try {
+        await mermaid.parse(drawable);
+      } catch (error) {
+        const repaired = repairMermaid(code);
+        if (repaired === code) throw error;
+        await mermaid.parse(repaired);
+        drawable = repaired;
+      }
+      const { svg } = await mermaid.render(id, drawable);
       const figure = document.createElement('div');
       figure.className = 'md-diagram-svg';
       figure.innerHTML = svg;
@@ -77,6 +86,32 @@ export async function renderMermaidDiagrams(root: HTMLElement | null | undefined
     }
   }
   return drawn;
+}
+
+/**
+ * Pone entre comillas las etiquetas de nodos de un flowchart que vienen sin ellas (A[texto (x)], B{¿a? {1,2}},
+ * C[(tabla)]), que es lo que más rompe la sintaxis. Las comillas internas pasan a simples.
+ */
+export function repairMermaid(code: string): string {
+  if (!/^\s*(flowchart|graph)\b/i.test(code)) return code;
+  const quote = (text: string) => `"${text.replace(/"/g, "'").trim()}"`;
+  return code.split('\n').map((line) => {
+    let out = line.replace(/(?<=^\s*|[>|&]\s*)(\w+)\[\((?!")(.*?)\)\]/g, (_m, id, text) => `${id}[(${quote(text)})]`);
+    for (const [open, close] of [['[', ']'], ['{', '}']] as const) {
+      const o = open === '[' ? '\\[' : '\\{';
+      const c = close === ']' ? '\\]' : '\\}';
+      // Solo cuentan los nodos: id al inicio de la línea o después de una flecha, |texto| o &.
+      const node = '(?<=^\\s*|[>|&]\\s*)(\\w+)';
+      const openers = out.match(new RegExp(`${node}${o}(?!["(])`, 'g')) || [];
+      if (!openers.length) continue;
+      // Un solo nodo de ese tipo en la línea: la etiqueta llega hasta el último cierre (admite {1,2} o [x] dentro).
+      const pattern = openers.length === 1
+        ? new RegExp(`${node}${o}(?!["(])(.*)${c}`)
+        : new RegExp(`${node}${o}(?!["(])([^${close === ']' ? '\\]' : '}'}\\n]*)${c}`, 'g');
+      out = out.replace(pattern, (_m, id, text) => `${id}${open}${quote(text)}${close}`);
+    }
+    return out;
+  }).join('\n');
 }
 
 function markFailed(el: HTMLElement, message: string): void {

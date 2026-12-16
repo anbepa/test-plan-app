@@ -1,5 +1,5 @@
 import { renderAgentMarkdown } from './agent-markdown';
-import { renderMermaidDiagrams } from './mermaid-diagrams';
+import { renderMermaidDiagrams, repairMermaid } from './mermaid-diagrams';
 
 describe('Diagramas del agente', () => {
   let root: HTMLElement;
@@ -42,6 +42,31 @@ describe('Diagramas del agente', () => {
     expect(document.querySelector('.hu-diagram-viewer svg')).not.toBeNull();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(document.querySelector('.hu-diagram-viewer')).toBeNull();
+  });
+
+  it('repara etiquetas sin comillas (paréntesis, llaves, comillas internas) como las que escribió el agente', async () => {
+    const broken = [
+      'flowchart TD',
+      '    A[Archivo Excel subido] --> B[WorkbookFactory.create hoja 0<br/>CommissionChangeFile:190-194]',
+      '    D4 --> D5{cumple ^\\d+(,\\d{1,2})?$? :104-112}',
+      '    D5 -- no --> E6[ERROR_FORMAT_NUMERIC]',
+      '    H --> H1[(tbl_foreign_currency_invoice<br/>tbl_products_modalities)]',
+      '    I1 --> R1[Mensaje CA-01<br/>"El archivo contiene facturas relacionas a<br/>productos que no generan comisiones"]',
+      '    I2 --> I3{rate.compareTo(firstRate)==0<br/>mismo financingRequestId? :108-114}',
+      '    P -- sí --> Q[tbl_maintenance.state = REJECTED "Rechazado"]',
+      '    S[PENDING_VALIDATIONS<br/>pasa al flujo de aprobación (no verificado)] --> T{¿Fin?}',
+    ].join('\n');
+    const repaired = repairMermaid(broken);
+    expect(repaired).toContain('D5{"cumple ^\\d+(,\\d{1,2})?$? :104-112"}');
+    expect(repaired).toContain('H1[("tbl_foreign_currency_invoice<br/>tbl_products_modalities")]');
+    expect(repaired).toContain("REJECTED 'Rechazado'");
+    expect(repaired).toContain('T{"¿Fin?"}');
+
+    root.innerHTML = renderAgentMarkdown('```mermaid\n' + broken + '\n```');
+    expect(await renderMermaidDiagrams(root)).toBe(1);
+    expect(root.querySelector('.md-diagram-svg svg')).not.toBeNull();
+    // El código que se muestra es el original del agente.
+    expect(root.querySelector('.md-diagram-code')!.textContent).toContain('A[Archivo Excel subido]');
   });
 
   it('si el código no es válido deja el código y un aviso', async () => {
