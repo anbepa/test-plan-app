@@ -19,7 +19,7 @@ function loadMermaid(): Promise<any> {
         // Etiquetas en SVG puro (sin HTML embebido): así el diagrama también se exporta a PNG.
         htmlLabels: false,
         // Tamaño real en el visor ampliado; en el panel el CSS lo encoge al ancho del chat.
-        flowchart: { htmlLabels: false, useMaxWidth: false },
+        flowchart: { htmlLabels: false, useMaxWidth: false, wrappingWidth: 260 },
         sequence: { useMaxWidth: false },
       });
       return mermaid;
@@ -208,7 +208,8 @@ function diagramToolbar(svg: string, fileName: string, onExpand?: () => void): H
   return toolbar;
 }
 
-const EXPORT_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+// Sin comillas dobles: el reemplazo también cae dentro de atributos style="…".
+const EXPORT_FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 /** SVG listo para guardarse solo: con xmlns, fuente explícita (no "inherit") y fondo blanco. */
 export function exportableSvg(svg: string): { markup: string; width: number; height: number } {

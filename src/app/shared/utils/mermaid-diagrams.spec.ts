@@ -136,8 +136,10 @@ describe('Diagramas del agente', () => {
     expect(sources.textContent).toContain('Validador.java:42');
     expect(sources.hasAttribute('open')).toBeFalse();
 
-    const svg = root.querySelector('.md-diagram-svg')!.innerHTML;
-    const exported = exportableSvg(svg);
+    // Los dos (flowchart y secuencia) deben poder convertirse en PNG.
+    for (const figure of Array.from(root.querySelectorAll('.md-diagram-svg'))) {
+    const exported = exportableSvg(figure.innerHTML);
+    expect(new DOMParser().parseFromString(exported.markup, 'image/svg+xml').querySelector('parsererror')).toBeNull();
     expect(exported.width).toBeGreaterThan(100);
     expect(exported.markup).toContain('xmlns="http://www.w3.org/2000/svg"');
     expect(exported.markup).not.toMatch(/font-family:\s*inherit/);
@@ -151,5 +153,6 @@ describe('Diagramas del agente', () => {
     canvas.width = exported.width; canvas.height = exported.height;
     canvas.getContext('2d')!.drawImage(image, 0, 0);
     expect(canvas.toDataURL('image/png').length).toBeGreaterThan(1000);
+    }
   });
 });
