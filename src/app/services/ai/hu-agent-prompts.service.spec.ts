@@ -22,8 +22,9 @@ describe('HuAgentPromptsService', () => {
   it('trae 4 prompts predeterminados, el primero el flujo E2E con datos desde cero', () => {
     expect(DEFAULT_HU_AGENT_PROMPTS.length).toBe(4);
     expect(DEFAULT_HU_AGENT_PROMPTS[0].label).toContain('E2E');
-    expect(DEFAULT_HU_AGENT_PROMPTS[0].text).toContain('Datos desde cero');
-    expect(DEFAULT_HU_AGENT_PROMPTS[1].text).toContain('a dónde va si pasa o si falla');
+    expect(DEFAULT_HU_AGENT_PROMPTS[0].text).toContain('Receta de datos desde cero');
+    expect(DEFAULT_HU_AGENT_PROMPTS[0].text).toContain('sin tablas');
+    expect(DEFAULT_HU_AGENT_PROMPTS[1].text).toContain('si falla va a un nodo rojo');
     expect(new Set(DEFAULT_HU_AGENT_PROMPTS.map((p) => p.id)).size).toBe(4);
     DEFAULT_HU_AGENT_PROMPTS.forEach((p) => {
       expect(p.label.length).toBeLessThanOrEqual(HU_AGENT_PROMPT_LIMITS.maxLabel);

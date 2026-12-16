@@ -5,6 +5,7 @@
  */
 let mermaidLoader: Promise<any> | null = null;
 let counter = 0;
+let downloads = 0;
 
 function loadMermaid(): Promise<any> {
   if (!mermaidLoader) {
@@ -15,6 +16,8 @@ function loadMermaid(): Promise<any> {
         securityLevel: 'strict',
         theme: 'neutral',
         fontFamily: 'inherit',
+        // Etiquetas en SVG puro (sin HTML embebido): así el diagrama también se exporta a PNG.
+        htmlLabels: false,
         // Tamaño real en el visor ampliado; en el panel el CSS lo encoge al ancho del chat.
         flowchart: { htmlLabels: false, useMaxWidth: false },
         sequence: { useMaxWidth: false },
@@ -26,7 +29,7 @@ function loadMermaid(): Promise<any> {
 }
 
 /** Dibuja los diagramas pendientes dentro de root. Devuelve cuántos dibujó. */
-export async function renderMermaidDiagrams(root: HTMLElement | null | undefined): Promise<number> {
+export async function renderMermaidDiagrams(root: HTMLElement | null | undefined, fileBase = 'diagrama'): Promise<number> {
   if (!root) return 0;
   const pending = Array.from(root.querySelectorAll<HTMLElement>('.md-diagram:not([data-state])'))
     // El borrador en vivo cambia a cada instante: se dibuja cuando la respuesta termina.
@@ -49,30 +52,24 @@ export async function renderMermaidDiagrams(root: HTMLElement | null | undefined
     const id = `hu-agent-diagram-${++counter}`;
     try {
       // El modelo a veces deja etiquetas sin comillas con paréntesis o llaves: se reparan y se reintenta.
-      let drawable = code;
+      let drawable = applyPalette(code);
       try {
         await mermaid.parse(drawable);
       } catch (error) {
-        const repaired = repairMermaid(code);
-        if (repaired === code) throw error;
+        const repaired = applyPalette(repairMermaid(code));
+        if (repaired === drawable) throw error;
         await mermaid.parse(repaired);
         drawable = repaired;
       }
       const { svg } = await mermaid.render(id, drawable);
+      const fileName = `${fileBase.replace(/[^\w.-]+/g, '-')}-${++downloads}`;
       const figure = document.createElement('div');
       figure.className = 'md-diagram-svg';
       figure.innerHTML = svg;
       // En el panel se ve completo y encogido; clic (o "Ampliar") lo abre a tamaño real.
       figure.title = 'Clic para ampliar';
-      figure.addEventListener('click', () => openDiagramViewer(svg));
-      const toolbar = document.createElement('div');
-      toolbar.className = 'md-diagram-toolbar';
-      const expand = document.createElement('button');
-      expand.type = 'button';
-      expand.className = 'md-diagram-expand';
-      expand.textContent = 'Ampliar';
-      expand.addEventListener('click', () => openDiagramViewer(svg));
-      toolbar.appendChild(expand);
+      figure.addEventListener('click', () => openDiagramViewer(svg, fileName));
+      const toolbar = diagramToolbar(svg, fileName, () => openDiagramViewer(svg, fileName));
       const details = document.createElement('details');
       details.className = 'md-diagram-code';
       const summary = document.createElement('summary');
@@ -127,7 +124,7 @@ function markFailed(el: HTMLElement, message: string): void {
 }
 
 /** Muestra el diagrama a pantalla completa, a tamaño real y con scroll. Se cierra con Esc, la X o el fondo. */
-export function openDiagramViewer(svg: string): void {
+export function openDiagramViewer(svg: string, fileName = 'diagrama'): void {
   document.querySelector('.hu-diagram-viewer')?.remove();
   const overlay = document.createElement('div');
   overlay.className = 'hu-diagram-viewer';
@@ -154,7 +151,9 @@ export function openDiagramViewer(svg: string): void {
   content.innerHTML = svg;
   const svgEl = content.querySelector('svg');
   if (svgEl) Object.assign(svgEl.style, { maxWidth: 'none', height: 'auto', display: 'block', margin: '0 auto' });
-  panel.append(close, content);
+  const actions = diagramToolbar(svg, fileName);
+  Object.assign(actions.style, { position: 'sticky', top: '0', float: 'left', marginTop: '-36px', gap: '6px', display: 'flex' });
+  panel.append(close, actions, content);
   overlay.appendChild(panel);
   const dismiss = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
@@ -163,4 +162,115 @@ export function openDiagramViewer(svg: string): void {
   document.addEventListener('keydown', onKey);
   document.body.appendChild(overlay);
   close.focus();
+}
+
+/**
+ * Colores fijos para los nodos que el agente marca con :::ok, :::err, :::db, :::warn o :::ui
+ * (o "class A,B ok"). Se agregan solos para que el modelo no tenga que escribir los estilos.
+ */
+const PALETTE: Record<string, string> = {
+  ok: 'fill:#e7f6ec,stroke:#2e7d32,color:#1b5e20',
+  err: 'fill:#fdecea,stroke:#c62828,color:#8e1b1b',
+  db: 'fill:#e8f1fd,stroke:#1565c0,color:#0d3c78',
+  warn: 'fill:#fff6db,stroke:#c99400,color:#6b4f00',
+  ui: 'fill:#f3edfd,stroke:#6a3fc1,color:#3d2275',
+};
+
+export function applyPalette(code: string): string {
+  if (!/^\s*(flowchart|graph)\b/i.test(code)) return code;
+  const missing = Object.keys(PALETTE).filter((name) =>
+    new RegExp(`:::${name}\\b|^\\s*class\\s+[\\w,]+\\s+${name}\\s*;?\\s*$`, 'm').test(code)
+    && !new RegExp(`^\\s*classDef\\s+${name}\\b`, 'm').test(code));
+  if (!missing.length) return code;
+  return `${code.replace(/\s+$/, '')}\n${missing.map((name) => `  classDef ${name} ${PALETTE[name]}`).join('\n')}`;
+}
+
+/** Botones "PNG", "SVG" y (opcional) "Ampliar" de un diagrama. */
+function diagramToolbar(svg: string, fileName: string, onExpand?: () => void): HTMLDivElement {
+  const toolbar = document.createElement('div');
+  toolbar.className = 'md-diagram-toolbar';
+  const button = (label: string, title: string, action: () => void, extra = '') => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = `md-diagram-expand ${extra}`.trim();
+    el.textContent = label;
+    el.title = title;
+    Object.assign(el.style, {
+      border: '1px solid #d2d2d7', background: '#fff', color: '#0071e3', borderRadius: '999px',
+      padding: '.2rem .7rem', fontSize: '.76rem', cursor: 'pointer', boxShadow: 'none', minHeight: '0',
+    });
+    el.addEventListener('click', (event) => { event.stopPropagation(); action(); });
+    toolbar.appendChild(el);
+  };
+  button('⬇ PNG', 'Descargar como imagen PNG', () => { void downloadDiagramPng(svg, fileName); }, 'md-diagram-png');
+  button('⬇ SVG', 'Descargar como SVG (se puede ampliar sin perder calidad)', () => downloadDiagramSvg(svg, fileName), 'md-diagram-svg-download');
+  if (onExpand) button('Ampliar', 'Ver a pantalla completa', onExpand, 'md-diagram-open');
+  return toolbar;
+}
+
+const EXPORT_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+/** SVG listo para guardarse solo: con xmlns, fuente explícita (no "inherit") y fondo blanco. */
+export function exportableSvg(svg: string): { markup: string; width: number; height: number } {
+  // Se lee como HTML (tolera <br> sin cerrar) y se serializa como XML válido.
+  const holder = document.createElement('div');
+  holder.innerHTML = svg;
+  const el = holder.querySelector('svg') as SVGSVGElement;
+  const doc = document;
+  el.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  const box = (el.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
+  const width = Math.ceil(box[2] || parseFloat(el.getAttribute('width') || '') || 800);
+  const height = Math.ceil(box[3] || parseFloat(el.getAttribute('height') || '') || 600);
+  el.setAttribute('width', String(width));
+  el.setAttribute('height', String(height));
+  el.removeAttribute('style');
+  const background = doc.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  background.setAttribute('x', String(box.length === 4 ? box[0] : 0));
+  background.setAttribute('y', String(box.length === 4 ? box[1] : 0));
+  background.setAttribute('width', '100%');
+  background.setAttribute('height', '100%');
+  background.setAttribute('fill', '#ffffff');
+  el.insertBefore(background, el.firstChild);
+  const markup = new XMLSerializer().serializeToString(el).replace(/font-family:\s*inherit/g, `font-family:${EXPORT_FONT}`);
+  return { markup, width, height };
+}
+
+function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadDiagramSvg(svg: string, fileName: string): void {
+  saveBlob(new Blob([exportableSvg(svg).markup], { type: 'image/svg+xml;charset=utf-8' }), `${fileName}.svg`);
+}
+
+/** PNG al doble de resolución (nítido al pegarlo en Word, Teams o el informe). */
+export async function downloadDiagramPng(svg: string, fileName: string): Promise<void> {
+  const { markup, width, height } = exportableSvg(svg);
+  const scale = Math.min(2, 16000 / Math.max(width, height));
+  const image = new Image();
+  const loaded = new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = reject; });
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+  try {
+    await loaded;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('png');
+    saveBlob(blob, `${fileName}.png`);
+  } catch {
+    // Si el navegador no deja convertirlo, al menos se descarga el SVG.
+    downloadDiagramSvg(svg, fileName);
+  }
 }
