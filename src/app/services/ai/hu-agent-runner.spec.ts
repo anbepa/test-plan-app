@@ -1,4 +1,4 @@
-import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, annotateNotes, asksMatrixEdit, claimsMissingProposal, compactScenarios, compactToolResults, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
+import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, annotateNotes, asksMatrixEdit, joinContinuation, claimsMissingProposal, compactScenarios, compactToolResults, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
 import { ChatMessage } from './code-agent-runner';
 import { HU_AGENT_BUDGET } from '../../config/hu-agent-prompts.config';
 import { renderAgentMarkdown } from '../../shared/utils/agent-markdown';
@@ -415,5 +415,44 @@ describe('HuAgentRunner · memoria y formato', () => {
     expect(html).toContain('<code>tbl_x</code>');
     expect(html).toContain('<pre class="md-code" data-lang="sql"><code>SELECT 1 WHERE a &lt; 2</code></pre>');
     expect(html).not.toContain('<script>');
+  });
+});
+
+describe('HuAgentRunner · respuestas largas que se cortan', () => {
+  const long = (n: number) => 'Mapa E2E con diagramas. '.repeat(n);
+
+  it('si la respuesta se corta pide continuar y une los pedazos sin repetir', async () => {
+    const first = `${long(30)}\n\`\`\`sql\nSELECT COUNT(*) AS`;
+    const calls: ChatMessage[][] = [];
+    const llm: Llm = async (messages) => {
+      calls.push(messages);
+      if (calls.length === 1) return { message: { role: 'assistant', content: first }, truncated: true };
+      return { message: { role: 'assistant', content: 'SELECT COUNT(*) AS total\nFROM tbl_maintenance;\n```\n### Fuentes\n- A → x.java:1' }, truncated: false };
+    };
+    const events: any[] = [];
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Flujo E2E', HU, MEMORY, (e) => events.push(e), undefined, { deep: false });
+    expect(calls.length).toBe(2);
+    expect(String(calls[1][calls[1].length - 1].content)).toContain('se cortó');
+    expect(result!.answer).toContain('SELECT COUNT(*) AS total\nFROM tbl_maintenance;');
+    expect(result!.answer.match(/SELECT COUNT/g)!.length).toBe(1);
+    expect(result!.answer).toContain('### Fuentes');
+    expect(result!.stats.llmCalls).toBe(2);
+    expect(events.some((e) => e.type === 'progress' && /continuando/.test(e.message))).toBeTrue();
+  });
+
+  it('también continúa cuando el corte llega dentro de la herramienta answer', async () => {
+    let n = 0;
+    const llm: Llm = async () => {
+      n++;
+      if (n === 1) return { message: { role: 'assistant', content: '', tool_calls: [{ id: 'a1', type: 'function', function: { name: 'answer', arguments: `{"answer": "${long(30)}fin del primer` } }] } as any, truncated: true };
+      return { message: { role: 'assistant', content: ' tramo y segundo tramo.' }, truncated: false };
+    };
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Flujo E2E', HU, MEMORY, () => {}, undefined, { deep: false });
+    expect(result!.answer.endsWith('fin del primer tramo y segundo tramo.')).toBeTrue();
+  });
+
+  it('joinContinuation quita el solape y respeta el corte a mitad de línea', () => {
+    expect(joinContinuation('FROM tbl_maintenance WHERE id = 1', 'tbl_maintenance WHERE id = 1;\n```')).toBe('FROM tbl_maintenance WHERE id = 1;\n```');
+    expect(joinContinuation('SELECT COUNT(*) AS', ' total')).toBe('SELECT COUNT(*) AS total');
   });
 });

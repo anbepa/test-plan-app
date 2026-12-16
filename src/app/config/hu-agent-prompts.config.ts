@@ -111,6 +111,9 @@ ${notes.length ? notes.map((note) => `- ${note}`).join('\n') : '(ninguno)'}`,
     + 'Si el QA pidió cambiar la matriz (o aplicar cambios que aún no se propusieron), lee la matriz con read_scenarios y llama ahora a edit_scenarios; '
     + 'si no hace falta cambiarla, responde de nuevo con answer sin decir que propusiste cambios ni que te faltan herramientas.',
 
+  CONTINUE_CUT: (tail: string) => 'Tu respuesta anterior se cortó por longitud. Continúa EXACTAMENTE desde donde quedó, en texto (sin herramientas), '
+    + 'sin saludar, sin repetir lo ya escrito y sin resumir; si quedó abierto un bloque de código (```), sigue dentro de él y ciérralo. '
+    + `Termina en:\n«${tail}»`,
   CONTINUE: 'No respondas con avisos de lo que vas a hacer: si necesitas revisar algo, llama ahora a la herramienta; si ya tienes la respuesta, llama a answer.',
   EDIT_GRACE: 'Se acabó el presupuesto para investigar y aún no emitiste la propuesta que pidió el QA. No revises más código: '
     + 'emite ahora la propuesta con edit_scenarios en UNA llamada (usa read_scenarios solo si te falta el texto exacto) y luego llama a answer.',

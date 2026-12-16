@@ -155,4 +155,14 @@ describe('Diagramas del agente', () => {
     expect(canvas.toDataURL('image/png').length).toBeGreaterThan(1000);
     }
   });
+
+  it('acepta color en un subgraph (subgraph X[...]:::ui) pasándolo a "class X ui"', async () => {
+    const code = 'flowchart TD\n  subgraph FD["Front (no verificado)"]:::ui\n    FE["form.component.ts"]:::ui\n  end\n  FE --> B["API"]';
+    const fixed = applyPalette(code);
+    expect(fixed).toContain('  subgraph FD["Front (no verificado)"]\n');
+    expect(fixed).toContain('class FD ui');
+    expect(fixed).toContain('classDef ui ');
+    root.innerHTML = renderAgentMarkdown('```mermaid\n' + code + '\n```');
+    expect(await renderMermaidDiagrams(root)).toBe(1);
+  });
 });

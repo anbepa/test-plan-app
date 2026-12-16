@@ -1,5 +1,6 @@
 import { HU_AGENT_BUDGET, HU_AGENT_CODE_TOOLS, HU_AGENT_CODE_TOOL_NAMES, HU_AGENT_OWN_TOOLS, HU_AGENT_PROMPTS } from '../../config/hu-agent-prompts.config';
 import { ChatMessage, LlmUsage } from './code-agent-runner';
+import { partialJsonString } from './chat-stream';
 import { DetailedTestCase } from '../../models/hu-data.model';
 import { ScenarioChange, applyScenarioOps, describeScenarios, scenariosSignature } from './hu-scenario-ops';
 
@@ -57,7 +58,7 @@ export interface HuCodeAccess {
 
 export interface HuAgentGateway {
   /** onText: texto de la respuesta mientras se escribe (si el proveedor permite streaming). */
-  llm(messages: ChatMessage[], options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void }): Promise<{ message: ChatMessage; usage?: LlmUsage }>;
+  llm(messages: ChatMessage[], options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void }): Promise<{ message: ChatMessage; usage?: LlmUsage; truncated?: boolean }>;
   /** null si la HU no tiene origen de código. */
   openCode: (() => Promise<HuCodeAccess>) | null;
 }
@@ -84,6 +85,45 @@ export interface HuAgentStats { llmCalls: number; toolCalls: number; promptToken
 
 export class HuAgentRunner {
   constructor(private gateway: HuAgentGateway) {}
+
+  /**
+   * Una respuesta larga (varios diagramas y queries) puede cortarse: se le pide al modelo que siga
+   * exactamente donde quedó, hasta 2 veces, y se unen los pedazos quitando lo que repita.
+   */
+  private async continueAnswer(
+    messages: ChatMessage[],
+    tools: unknown[],
+    partial: string,
+    emit: (event: HuAgentEvent) => void,
+    isCancelled: () => boolean,
+    addUsage: (usage?: LlmUsage) => void
+  ): Promise<string> {
+    let full = partial;
+    for (let round = 0; round < 2 && !isCancelled(); round++) {
+      emit({ type: 'progress', message: 'La respuesta es larga: continuando donde quedó…' });
+      const sent: ChatMessage[] = [
+        ...compactToolResults(messages),
+        { role: 'assistant', content: full },
+        { role: 'user', content: HU_AGENT_PROMPTS.CONTINUE_CUT(full.slice(-300)) },
+      ];
+      let reply: ChatMessage;
+      let truncated = false;
+      try {
+        const result = await this.gateway.llm(sent, { tools, onText: (text) => { if (!isCancelled()) emit({ type: 'draft', text: joinContinuation(full, text) }); } });
+        addUsage(result.usage);
+        reply = result.message;
+        truncated = !!result.truncated;
+      } catch {
+        break;
+      }
+      const answerCall = (reply.tool_calls || []).find((call) => call?.function?.name === 'answer');
+      const piece = answerCall ? partialJsonString(answerCall.function.arguments || '', 'answer') : String(reply.content || '');
+      if (!piece.trim()) break;
+      full = joinContinuation(full, piece);
+      if (!truncated) break;
+    }
+    return full.trim();
+  }
 
   async ask(
     question: string,
@@ -138,6 +178,12 @@ export class HuAgentRunner {
     const pendingBefore = memory.history.some((turn) => turn.proposal?.status === 'pending');
     const needsEditNudge = (text: string) => !editNudged && !proposedChanges.length && claimsMissingProposal(text, pendingBefore);
     // Si se agota el presupuesto antes de emitir una edición pedida, hay unos pasos extra (sin código) para emitirla.
+    const addUsage = (usage?: LlmUsage) => {
+      stats.llmCalls++;
+      stats.promptTokens += usage?.prompt_tokens || 0;
+      stats.completionTokens += usage?.completion_tokens || 0;
+      stats.cachedTokens = (stats.cachedTokens || 0) + (usage?.prompt_cache_hit_tokens ?? usage?.prompt_tokens_details?.cached_tokens ?? 0);
+    };
     let graceLeft = -1;
     const wantsEdit = () => !proposedChanges.length && (plan.join(' ').includes('edit_scenarios') || asksMatrixEdit(question));
     for (let step = 1; step <= HU_AGENT_BUDGET.maxSteps + 1 + (graceLeft >= 0 ? HU_AGENT_BUDGET.editGraceSteps : 0); step++) {
@@ -159,16 +205,24 @@ export class HuAgentRunner {
       const forceTool = overBudget ? 'answer' : undefined;
       emit({ type: 'progress', message: step === 1 ? (deep ? 'Planificando…' : 'Pensando…') : overBudget ? 'Redactando la respuesta…' : `Paso ${step}: razonando…` });
       emit({ type: 'draft', text: '' });
-      const { message: reply, usage } = await this.gateway.llm(compactToolResults(messages), {
+      const { message: reply, usage, truncated } = await this.gateway.llm(compactToolResults(messages), {
         tools,
         forceTool,
         onText: (text) => { if (!isCancelled()) emit({ type: 'draft', text }); },
       });
       if (isCancelled()) return null;
-      stats.llmCalls++;
-      stats.promptTokens += usage?.prompt_tokens || 0;
-      stats.completionTokens += usage?.completion_tokens || 0;
-      stats.cachedTokens = (stats.cachedTokens || 0) + (usage?.prompt_cache_hit_tokens ?? usage?.prompt_tokens_details?.cached_tokens ?? 0);
+      addUsage(usage);
+
+      // Respuesta larga que se cortó (máximo de tokens o tiempo del servidor): se pide que siga donde quedó.
+      if (truncated) {
+        const answerCall = (reply.tool_calls || []).find((call) => call?.function?.name === 'answer');
+        const partial = (answerCall ? partialJsonString(answerCall.function.arguments || '', 'answer') : reply.content || '').trim();
+        if (partial.length >= HU_AGENT_BUDGET.minPlainAnswerChars) {
+          const full = await this.continueAnswer(messages, tools, partial, emit, isCancelled, addUsage);
+          if (isCancelled()) return null;
+          return finish(full);
+        }
+      }
 
       const calls = (reply.tool_calls || []).filter((call) => call?.function?.name);
       if (!calls.length) {
@@ -414,4 +468,15 @@ function parseArgs(raw: string): any {
   } catch {
     return {};
   }
+}
+
+/** Une la continuación al texto cortado, quitando lo que el modelo repita del final (hasta 400 caracteres). */
+export function joinContinuation(previous: string, next: string): string {
+  const piece = next.replace(/^\s*(continúo|continuo|continuando)[^\n]*\n/i, '');
+  const max = Math.min(400, previous.length, piece.length);
+  for (let size = max; size >= 12; size--) {
+    if (previous.endsWith(piece.slice(0, size))) return previous + piece.slice(size);
+  }
+  // Si el corte quedó en medio de una línea, la continuación sigue esa línea.
+  return previous + piece;
 }

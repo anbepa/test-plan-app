@@ -67,4 +67,13 @@ describe('readChatStream (streaming del agente)', () => {
     expect(partialJsonString('{"answer": "fin", "sources": []}', 'answer')).toBe('fin');
     expect(partialJsonString('{"sources": []', 'answer')).toBe('');
   });
+
+  it('marca la respuesta cortada (máximo de tokens o stream sin terminar) y no la completa', async () => {
+    const cut = await readChatStream(pieces(sse({ choices: [{ delta: { content: 'Hola' }, finish_reason: 'length' }] }), 'data: [DONE]\n\n'));
+    expect(cut.truncated).toBeTrue();
+    const dropped = await readChatStream(pieces(sse({ choices: [{ delta: { content: 'Hola a me' } }] })));
+    expect(dropped.truncated).toBeTrue();
+    const ok = await readChatStream(pieces(sse({ choices: [{ delta: { content: 'Hola' }, finish_reason: 'stop' }] }), 'data: [DONE]\n\n'));
+    expect(ok.truncated).toBeFalse();
+  });
 });

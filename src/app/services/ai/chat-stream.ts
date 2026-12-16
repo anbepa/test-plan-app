@@ -9,6 +9,8 @@ export interface StreamedChat {
   message: ChatMessage;
   usage?: LlmUsage;
   model?: string;
+  /** La respuesta quedó a medias: llegó al máximo de tokens o el stream se cortó sin terminar. */
+  truncated?: boolean;
 }
 
 interface ToolCallDraft { id: string; name: string; args: string }
@@ -25,6 +27,7 @@ export async function readChatStream(
   let model: string | undefined;
   let lastText = '';
   let done = false;
+  let finishReason = '';
   const calls = new Map<number, ToolCallDraft>();
 
   const notify = () => {
@@ -50,6 +53,7 @@ export async function readChatStream(
     if (chunk.model) model = chunk.model;
     if (chunk.usage) usage = chunk.usage;
     for (const choice of chunk.choices || []) {
+      if (choice?.finish_reason) finishReason = String(choice.finish_reason);
       const delta = choice?.delta || choice?.message || {};
       if (typeof delta.content === 'string') content += delta.content;
       if (typeof delta.reasoning_content === 'string') reasoning += delta.reasoning_content;
@@ -91,7 +95,7 @@ export async function readChatStream(
     ...(toolCalls.length ? { tool_calls: toolCalls as any } : {}),
     ...(reasoning ? { reasoning_content: reasoning } : {}),
   } as ChatMessage;
-  return { message, usage, model };
+  return { message, usage, model, truncated: finishReason === 'length' || (!done && !finishReason) };
 }
 
 /** Cuerpo de una respuesta fetch como texto por partes. */

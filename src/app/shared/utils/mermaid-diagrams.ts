@@ -178,6 +178,13 @@ const PALETTE: Record<string, string> = {
 
 export function applyPalette(code: string): string {
   if (!/^\s*(flowchart|graph)\b/i.test(code)) return code;
+  // "subgraph X[...]:::ui" no es válido en Mermaid: el color va en una línea "class X ui".
+  const subgraphClasses: string[] = [];
+  code = code.replace(/^(\s*subgraph\s+(\w+)(?:\s*\[.*\])?)\s*:::(\w+)\s*$/gm, (_m, head, id, name) => {
+    subgraphClasses.push(`  class ${id} ${name}`);
+    return head;
+  });
+  if (subgraphClasses.length) code = `${code.replace(/\s+$/, '')}\n${subgraphClasses.join('\n')}`;
   const missing = Object.keys(PALETTE).filter((name) =>
     new RegExp(`:::${name}\\b|^\\s*class\\s+[\\w,]+\\s+${name}\\s*;?\\s*$`, 'm').test(code)
     && !new RegExp(`^\\s*classDef\\s+${name}\\b`, 'm').test(code));
