@@ -52,6 +52,8 @@ MODIFICAR LA MATRIZ (CRUD de escenarios):
 - Respeta el estilo de la matriz: pasos en imperativo, uno por acción, sin numerarlos dentro del texto; datos y consultas literales del código cuando vengan de él.
 - Los cambios quedan como PROPUESTA: el QA la revisa y la aplica con un botón. En answer di qué propusiste y pídele que la revise; nunca digas que ya quedó guardado.
 - Si la petición es ambigua (no sabes qué escenario o paso), pregunta en answer en vez de adivinar.
+- read_scenarios y edit_scenarios están disponibles en TODOS los turnos. Si en la conversación se dijo lo contrario, fue un error: no lo repitas y úsalas.
+- Si el QA pide "aplicar" o "hacer" cambios que en la conversación quedaron descritos pero sin propuesta registrada, emítelos ahora con edit_scenarios (él los aplica con el botón).
 
 
 REGLAS DE LA RESPUESTA:
@@ -89,6 +91,10 @@ ${notes.length ? notes.map((note) => `- ${note}`).join('\n') : '(ninguno)'}`,
       : 'Plan registrado. Si toca la matriz usa read_scenarios / edit_scenarios; luego responde con answer usando la memoria.',
 
   NO_CODE: 'No hay acceso al código de esta HU (no tiene repos vinculados ni contexto con origen de código). Responde con la memoria usando answer.',
+
+  EDIT_NUDGE: 'En este turno no registraste ninguna propuesta, y SÍ tienes read_scenarios y edit_scenarios disponibles. '
+    + 'Si el QA pidió cambiar la matriz (o aplicar cambios que aún no se propusieron), lee la matriz con read_scenarios y llama ahora a edit_scenarios; '
+    + 'si no hace falta cambiarla, responde de nuevo con answer sin decir que propusiste cambios ni que te faltan herramientas.',
 
   CONTINUE: 'No respondas con avisos de lo que vas a hacer: si necesitas revisar algo, llama ahora a la herramienta; si ya tienes la respuesta, llama a answer.',
   FORCE_ANSWER: 'Se acabó el presupuesto de pasos. Llama a answer ahora con lo que encontraste, marcando lo que no alcanzaste a verificar.',

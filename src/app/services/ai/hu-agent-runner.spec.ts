@@ -1,4 +1,4 @@
-import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, annotateNotes, compactScenarios, compactToolResults, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
+import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, annotateNotes, claimsMissingProposal, compactScenarios, compactToolResults, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
 import { ChatMessage } from './code-agent-runner';
 import { HU_AGENT_BUDGET } from '../../config/hu-agent-prompts.config';
 import { renderAgentMarkdown } from '../../shared/utils/agent-markdown';
@@ -202,6 +202,41 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(String(received[2].messages[received[2].messages.length - 1].content)).toContain('No se aplicó ninguna operación');
     expect(result!.proposal!.changes.length).toBe(1);
     expect(result!.proposal!.cases![0].steps.map((s) => s.accion)).toEqual(['Paso', 'Validar el log']);
+  });
+
+  it('si dice que no tiene las herramientas de la matriz, se le recuerda que sí y emite la propuesta', async () => {
+    const cases = [{ title: 'Carga', preconditions: 'Usuario QA + radicado 2612090021', expectedResults: 'OK', steps: [{ numero_paso: 1, accion: 'Cargar la factura 912912555' }] }];
+    const { llm, received } = scriptedLlm([
+      [{ name: 'plan', args: { steps: ['Leer CP1 con read_scenarios', 'Quitar la data con edit_scenarios'], needs_code: false } }],
+      'Registré el plan, pero en este turno no tengo disponible read_scenarios / edit_scenarios, así que no alcancé a emitir la propuesta.',
+      [{ name: 'read_scenarios', args: {} }],
+      [{ name: 'edit_scenarios', args: { operations: [{ op: 'update_case', case: 1, preconditions: 'Usuario QA' }] } }],
+      [{ name: 'answer', args: { answer: 'Propuse quitar el radicado de las precondiciones del CP1. Revísalo y aplícalo con el botón.' } }],
+    ]);
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('quitar la data de prueba', { ...HU, cases }, MEMORY, () => {}, () => false, { deep: true });
+    expect(String(received[2].messages[received[2].messages.length - 1].content)).toContain('SÍ tienes read_scenarios y edit_scenarios');
+    expect(result!.proposal!.changes.length).toBe(1);
+    expect(result!.answer).toContain('Propuse quitar el radicado');
+  });
+
+  it('si dice que propuso cambios sin haberlos registrado, se le pide registrarlos (una sola vez)', async () => {
+    const { llm, received } = scriptedLlm([
+      [{ name: 'answer', args: { answer: 'Apliqué el criterio a los 15 escenarios. No está aplicado: revísalo y aplícalo con el botón.' } }],
+      [{ name: 'answer', args: { answer: 'Apliqué el criterio a los 15 escenarios. No está aplicado: revísalo y aplícalo con el botón.' } }],
+    ]);
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('a todos', HU, MEMORY);
+    expect(received.length).toBe(2);
+    expect(String(received[1].messages[received[1].messages.length - 1].content)).toContain('no registraste ninguna propuesta');
+    expect(result!.answer).toContain('15 escenarios');
+  });
+
+  it('reconoce cuándo la respuesta habla de una propuesta que no existe', () => {
+    expect(claimsMissingProposal('En este turno no tengo disponible `read_scenarios`.')).toBeTrue();
+    expect(claimsMissingProposal('La propuesta no llegó a emitirse.')).toBeTrue();
+    expect(claimsMissingProposal('Propuse 15 cambios. Revísalo y aplícalo con el botón.')).toBeTrue();
+    // Con una propuesta pendiente de un turno anterior, pedir que la aplique es correcto.
+    expect(claimsMissingProposal('Ya está la propuesta: aplícala con el botón.', true)).toBeFalse();
+    expect(claimsMissingProposal('El CP2 valida el rechazo por porcentaje mayor a 100.')).toBeFalse();
   });
 
   it('sin cambios no hay propuesta, y el historial le cuenta al modelo qué pasó con las anteriores', async () => {
