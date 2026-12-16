@@ -58,12 +58,7 @@
       @if (!loadingMemory && !history.length && !running) {
         <div class="agent-empty">
           <p class="agent-empty-title">Pregunta lo que necesites sobre esta HU</p>
-          <p class="agent-muted">El agente parte del contexto técnico del generador y revisa el código en vivo cuando hace falta: de dónde salen los datos, qué consulta se usa, qué valida cada criterio. También puede crear, anotar, modificar o eliminar escenarios y pasos: tú revisas la propuesta y la aplicas.</p>
-          <div class="agent-suggestions">
-            @for (suggestion of suggestions; track suggestion) {
-              <button type="button" class="suggestion-chip" (click)="useSuggestion(suggestion)">{{ suggestion }}</button>
-            }
-          </div>
+          <p class="agent-muted">El agente parte del contexto técnico del generador y revisa el código en vivo cuando hace falta: de dónde salen los datos, qué consulta se usa, qué valida cada criterio. También puede crear, anotar, modificar o eliminar escenarios y pasos: tú revisas la propuesta y la aplicas. Escribe tu pregunta o usa uno de tus prompts de abajo.</p>
         </div>
       }
 
@@ -152,15 +147,18 @@
       }
     </div>
 
+    @if (favorites.length) {
     <div class="agent-favorites" aria-label="Prompts frecuentes">
-      @for (favorite of favorites; track favorite.label) {
+      @for (favorite of favorites; track favorite.id) {
         <button type="button" class="favorite-chip" (click)="useFavorite(favorite)" [disabled]="running || !record"
           [title]="favorite.deep ? 'Llena la pregunta y enciende Pensar a fondo' : 'Llena la pregunta'">{{ favorite.label }}</button>
       }
+      <a class="favorite-manage" routerLink="/configuracion" [queryParams]="{ seccion: 'prompts' }" title="Agregar o editar estos prompts">Editar</a>
     </div>
+    }
     <footer class="agent-composer">
       <textarea #questionBox [(ngModel)]="question" (keydown)="onKeydown($event)" rows="2"
-        placeholder="Ej: ¿De qué tabla sale la comisión que muestra el listado?" [disabled]="!record || loadingMemory"
+        placeholder="Escribe tu pregunta sobre la HU…" [disabled]="!record || loadingMemory"
         aria-label="Pregunta para el agente"></textarea>
       @if (running) {
         <button type="button" class="agent-send is-stop" (click)="stop()">Detener</button>

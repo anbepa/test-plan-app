@@ -56,12 +56,6 @@
 
 .agent-empty { background: #fff; border: 1px solid #ececf0; border-radius: 14px; padding: 1rem; display: flex; flex-direction: column; gap: .6rem; }
 .agent-empty-title { margin: 0; font-weight: 700; color: var(--text-primary, #1D1D1F); }
-.agent-suggestions { display: flex; flex-direction: column; gap: .45rem; }
-.suggestion-chip {
-  text-align: left; border: 1px solid #e3e3e8; background: #fff; border-radius: 12px; padding: .55rem .75rem;
-  font: inherit; font-size: .85rem; color: var(--text-primary, #1D1D1F); cursor: pointer; transition: border-color .15s, background .15s;
-}
-.suggestion-chip:hover { border-color: var(--agent-blue); background: color-mix(in srgb, var(--agent-blue) 6%, #fff); }
 
 .msg { display: flex; }
 .msg-user { justify-content: flex-end; }
@@ -73,6 +67,15 @@
 :host ::ng-deep .md :is(ul, ol) { padding-left: 1.2rem; }
 :host ::ng-deep .md > :last-child { margin-bottom: 0; }
 :host ::ng-deep .md .md-heading { font-weight: 700; margin-top: .4rem; }
+:host ::ng-deep .md .md-table-wrap { margin: .3rem 0 .7rem; overflow-x: auto; border: 1px solid #e5e5ea; border-radius: 10px; }
+:host ::ng-deep .md .md-table { width: 100%; border-collapse: collapse; font-size: .82rem; line-height: 1.4; }
+:host ::ng-deep .md .md-table :is(th, td) { padding: .4rem .55rem; border-bottom: 1px solid #ececf0; text-align: left; vertical-align: top; }
+:host ::ng-deep .md .md-table th { background: #f5f5f7; font-weight: 600; white-space: nowrap; }
+:host ::ng-deep .md .md-table tbody tr:last-child td { border-bottom: none; }
+:host ::ng-deep .md .md-table td code { white-space: normal; word-break: break-word; }
+:host ::ng-deep .md .md-table .md-align-center { text-align: center; }
+:host ::ng-deep .md .md-table .md-align-right { text-align: right; }
+:host ::ng-deep .md .md-rule { border: none; border-top: 1px solid #e5e5ea; margin: .6rem 0; }
 :host ::ng-deep .md code { background: #f2f2f7; border-radius: 5px; padding: .05rem .3rem; font-size: .82em; }
 :host ::ng-deep .md pre.md-code { margin: .3rem 0 .6rem; background: #1d1d1f; color: #f5f5f7; border-radius: 10px; padding: .7rem .8rem; overflow-x: auto; font-size: .8rem; line-height: 1.45; }
 :host ::ng-deep .md pre.md-code code { background: none; padding: 0; color: inherit; white-space: pre; }
@@ -108,6 +111,8 @@
 .favorite-chip { flex: 0 0 auto; white-space: nowrap; border: 1px solid #d2d2d7; background: #fff; color: var(--agent-blue); border-radius: 999px; padding: .3rem .75rem; font-size: .78rem; font-weight: 500; cursor: pointer; box-shadow: none; min-height: 0; }
 .favorite-chip:hover:not(:disabled) { border-color: var(--agent-blue); background: color-mix(in srgb, var(--agent-blue) 6%, #fff); }
 .favorite-chip:disabled { opacity: .5; cursor: default; }
+.favorite-manage { flex: 0 0 auto; align-self: center; font-size: .76rem; color: #6e6e73; text-decoration: none; padding: .3rem .2rem; white-space: nowrap; }
+.favorite-manage:hover { color: var(--agent-blue); text-decoration: underline; }
 .agent-composer { display: flex; align-items: flex-end; gap: .6rem; padding: .55rem 1.1rem 1rem; background: #fff; }
 .agent-composer textarea {
   flex: 1; resize: none; max-height: 160px; border: 1px solid var(--border-color, #D1D1D6); border-radius: 14px;
@@ -173,7 +178,7 @@
 .msg-meta { margin: .45rem 0 0; font-size: .72rem; color: var(--text-tertiary, #8E8E93); }
 
 /* Los botones globales traen sombra y altura mínima: estos van planos. */
-.memory-link, .agent-icon-btn, .suggestion-chip, .proposal-btn, .agent-send { box-shadow: none; min-height: 0; }
+.memory-link, .agent-icon-btn, .proposal-btn, .agent-send { box-shadow: none; min-height: 0; }
 
 /* Segunda confirmación al eliminar escenarios */
 .proposal-confirm { margin-top: .65rem; padding: .6rem .7rem; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; }

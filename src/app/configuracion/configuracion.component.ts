@@ -22,6 +22,8 @@ import { CodeIndexPlan, GithubCodeConnection } from '../models/code-agent.model'
 import { firstValueFrom } from 'rxjs';
 import { PlanSettingsService } from '../services/plan/plan-settings.service';
 import { EMPTY_RISK_MATRIX, RiskMatrixConfig } from '../services/plan/risk-matrix';
+import { ActivatedRoute } from '@angular/router';
+import { HU_AGENT_PROMPT_LIMITS, HuAgentPrompt, HuAgentPromptsService, newPromptId } from '../services/ai/hu-agent-prompts.service';
 
 @Component({
   selector: 'app-configuracion',
@@ -87,7 +89,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
   disconnectConfirmTitle = 'Confirmar desconexión';
   disconnectConfirmMessage = '¿Estás seguro de que deseas desconectar esta integración?';
 
-  accordionOpen: Record<'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk', boolean> = {
+  accordionOpen: Record<'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts', boolean> = {
     azure: true,
     risk: false,
     githubCode: false,
@@ -95,6 +97,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     global: false,
     status: false,
     cells: false,
+    prompts: false,
   };
 
   // ── GitHub como origen del código de la HU ──
@@ -133,8 +136,82 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     private generalSectionsConfigService: GeneralSectionsConfigService,
     private cellsConfigService: CellsConfigService,
     private codeReposService: AzureReposService,
-    private planSettings: PlanSettingsService
+    private planSettings: PlanSettingsService,
+    private huAgentPrompts: HuAgentPromptsService,
+    private route: ActivatedRoute
   ) {}
+
+  // ── Prompts del agente de la HU (botones del chat), por usuario en hu_agent_prompts ──
+  readonly promptLimits = HU_AGENT_PROMPT_LIMITS;
+  promptRows: HuAgentPrompt[] = [];
+  loadingPrompts = false;
+  savingPrompts = false;
+  promptsInfoMessage: string | null = null;
+  promptsErrorMessage: string | null = null;
+  isResetPromptsConfirmOpen = false;
+
+  async loadHuAgentPrompts(): Promise<void> {
+    this.loadingPrompts = true;
+    try {
+      this.promptRows = (await this.huAgentPrompts.load(true)).map((p) => ({ ...p }));
+    } finally {
+      this.loadingPrompts = false;
+    }
+  }
+
+  addPrompt(): void {
+    if (this.promptRows.length >= HU_AGENT_PROMPT_LIMITS.maxPrompts) return;
+    this.promptRows = [...this.promptRows, { id: newPromptId(), label: '', text: '', deep: true }];
+    this.promptsInfoMessage = null;
+  }
+
+  removePrompt(index: number): void {
+    this.promptRows = this.promptRows.filter((_, i) => i !== index);
+    this.promptsInfoMessage = null;
+  }
+
+  movePrompt(index: number, delta: -1 | 1): void {
+    const target = index + delta;
+    if (target < 0 || target >= this.promptRows.length) return;
+    const rows = [...this.promptRows];
+    [rows[index], rows[target]] = [rows[target], rows[index]];
+    this.promptRows = rows;
+    this.promptsInfoMessage = null;
+  }
+
+  async saveHuAgentPrompts(): Promise<void> {
+    this.promptsInfoMessage = null;
+    this.promptsErrorMessage = null;
+    const incomplete = this.promptRows.findIndex((p) => !p.label.trim() || !p.text.trim());
+    if (incomplete >= 0) {
+      this.promptsErrorMessage = `El prompt ${incomplete + 1} necesita nombre del botón y texto.`;
+      return;
+    }
+    this.savingPrompts = true;
+    try {
+      this.promptRows = (await this.huAgentPrompts.save(this.promptRows)).map((p) => ({ ...p }));
+      this.promptsInfoMessage = 'Prompts guardados. Ya aparecen en el chat del agente de la HU.';
+    } catch (error: any) {
+      this.promptsErrorMessage = `No se pudieron guardar: ${error?.message || error}`;
+    } finally {
+      this.savingPrompts = false;
+    }
+  }
+
+  async confirmResetPrompts(): Promise<void> {
+    this.isResetPromptsConfirmOpen = false;
+    this.promptsInfoMessage = null;
+    this.promptsErrorMessage = null;
+    this.savingPrompts = true;
+    try {
+      this.promptRows = (await this.huAgentPrompts.reset()).map((p) => ({ ...p }));
+      this.promptsInfoMessage = 'Se restauraron los 4 prompts predeterminados.';
+    } catch (error: any) {
+      this.promptsErrorMessage = `No se pudieron restaurar: ${error?.message || error}`;
+    } finally {
+      this.savingPrompts = false;
+    }
+  }
 
   // Matriz de riesgos (pestaña Riesgos del plan en Azure)
   riskMatrix: RiskMatrixConfig = { ...EMPTY_RISK_MATRIX };
@@ -180,6 +257,12 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     this.loadGeneralSectionsConfig();
     this.loadCellsConfig();
     this.loadRiskMatrix();
+    void this.loadHuAgentPrompts();
+    // Desde el chat del agente ("Editar") se llega con ?seccion=prompts.
+    if (this.route.snapshot.queryParamMap.get('seccion') === 'prompts') {
+      this.toggleSection('prompts');
+      setTimeout(() => document.getElementById('toggle-prompts')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    }
   }
 
   ngOnDestroy(): void {
@@ -187,10 +270,10 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     this.generalSubs.forEach((sub) => sub.unsubscribe());
   }
 
-  toggleSection(section: 'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk'): void {
+  toggleSection(section: 'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts'): void {
     const shouldOpen = !this.accordionOpen[section];
 
-    (Object.keys(this.accordionOpen) as Array<'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk'>)
+    (Object.keys(this.accordionOpen) as Array<'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts'>)
       .forEach((key) => this.accordionOpen[key] = false);
 
     this.accordionOpen[section] = shouldOpen;
@@ -228,7 +311,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
   }
 
   /** Resumen corto que se muestra en la cabecera de cada sección. */
-  sectionSummary(section: 'azure' | 'githubCode' | 'github' | 'global' | 'cells' | 'risk'): string {
+  sectionSummary(section: 'azure' | 'githubCode' | 'github' | 'global' | 'cells' | 'risk' | 'prompts'): string {
     switch (section) {
       case 'azure':
         return this.connection ? this.connection.organization : 'Sin configurar';
@@ -246,6 +329,8 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         return `${this.cellRows.length} célula${this.cellRows.length === 1 ? '' : 's'}`;
       case 'risk':
         return this.riskMatrix.appCode.trim() ? this.riskMatrix.appCode.trim() : 'Sin configurar';
+      case 'prompts':
+        return `${this.promptRows.length} prompt${this.promptRows.length === 1 ? '' : 's'}`;
       default:
         return '';
     }
