@@ -137,15 +137,26 @@ export class HuAgentRunner {
     // Con una propuesta pendiente de turnos anteriores, "aplícala con el botón" es correcto: solo cuenta la falta de herramientas.
     const pendingBefore = memory.history.some((turn) => turn.proposal?.status === 'pending');
     const needsEditNudge = (text: string) => !editNudged && !proposedChanges.length && claimsMissingProposal(text, pendingBefore);
-    for (let step = 1; step <= HU_AGENT_BUDGET.maxSteps + 1; step++) {
+    // Si se agota el presupuesto antes de emitir una edición pedida, hay unos pasos extra (sin código) para emitirla.
+    let graceLeft = -1;
+    const wantsEdit = () => !proposedChanges.length && (plan.join(' ').includes('edit_scenarios') || asksMatrixEdit(question));
+    for (let step = 1; step <= HU_AGENT_BUDGET.maxSteps + 1 + (graceLeft >= 0 ? HU_AGENT_BUDGET.editGraceSteps : 0); step++) {
       if (isCancelled()) return null;
-      const overBudget = step > HU_AGENT_BUDGET.maxSteps
+      let overBudget = step > HU_AGENT_BUDGET.maxSteps
         || Date.now() - startedAt > HU_AGENT_BUDGET.maxDurationMs
         || toolOutputChars > HU_AGENT_BUDGET.maxToolOutputChars;
+      if (overBudget && graceLeft === -1 && wantsEdit()) {
+        graceLeft = HU_AGENT_BUDGET.editGraceSteps;
+        messages.push({ role: 'user', content: HU_AGENT_PROMPTS.EDIT_GRACE });
+      }
+      const inGrace = overBudget && graceLeft > 0 && !proposedChanges.length;
+      if (inGrace) { graceLeft--; overBudget = false; }
       if (overBudget) messages.push({ role: 'user', content: HU_AGENT_PROMPTS.FORCE_ANSWER });
 
       // Pensar a fondo: el primer paso es el plan. Modo rápido: el modelo decide si responde directo o investiga.
-      const forceTool = overBudget ? 'answer' : deep && step === 1 ? 'plan' : undefined;
+      // Solo se fuerza answer al final. Forzar "plan" al inicio hacía que DeepSeek viera únicamente esa
+      // herramienta, lo razonara ("solo tengo plan") y en los pasos siguientes creyera que no podía editar.
+      const forceTool = overBudget ? 'answer' : undefined;
       emit({ type: 'progress', message: step === 1 ? (deep ? 'Planificando…' : 'Pensando…') : overBudget ? 'Redactando la respuesta…' : `Paso ${step}: razonando…` });
       emit({ type: 'draft', text: '' });
       const { message: reply, usage } = await this.gateway.llm(compactToolResults(messages), {
@@ -234,8 +245,8 @@ export class HuAgentRunner {
         } else if (HU_AGENT_CODE_TOOL_NAMES.has(name)) {
           if (!this.gateway.openCode) {
             result = HU_AGENT_PROMPTS.NO_CODE;
-          } else if (overBudget) {
-            result = 'Presupuesto agotado. Llama a answer ahora.';
+          } else if (overBudget || inGrace) {
+            result = inGrace ? 'Presupuesto de investigación agotado: no leas más código; emite la propuesta con edit_scenarios.' : 'Presupuesto agotado. Llama a answer ahora.';
           } else {
             let access: HuCodeAccess | null = null;
             try {
@@ -273,13 +284,14 @@ export class HuAgentRunner {
 
 /** Últimos turnos de la conversación (solo pregunta y respuesta, sin trazas de herramientas). */
 export function recentHistory(history: HuChatTurn[], turns: number): ChatMessage[] {
-  return history
-    .filter((turn) => turn.content?.trim())
-    .slice(-turns * 2)
-    .map((turn) => ({
-      role: turn.role,
-      content: clip(turn.content, turn.role === 'assistant' ? HU_AGENT_BUDGET.historyAnswerChars : HU_AGENT_BUDGET.historyQuestionChars) + proposalNote(turn.proposal),
-    }));
+  const recent = history.filter((turn) => turn.content?.trim()).slice(-turns * 2);
+  return recent.map((turn, index) => {
+    const last = index >= recent.length - 2;
+    const max = turn.role === 'assistant'
+      ? (last ? HU_AGENT_BUDGET.historyLastAnswerChars : HU_AGENT_BUDGET.historyAnswerChars)
+      : (last ? HU_AGENT_BUDGET.historyLastQuestionChars : HU_AGENT_BUDGET.historyQuestionChars);
+    return { role: turn.role, content: clip(turn.content, max) + proposalNote(turn.proposal) };
+  });
 }
 
 /** Cada paso reenvía la conversación: solo los últimos resultados de herramientas viajan completos. */
@@ -343,8 +355,18 @@ function collectSources(name: string, args: any, result: string): string[] {
  */
 export function claimsMissingProposal(text: string, pendingProposal = false): boolean {
   const t = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  if (/\b(read_scenarios|edit_scenarios)\b/.test(t) || /no (alcance a|llego a|pude|logre) (emitir|registrar|proponer)/.test(t)) return true;
+  if (/\b(read_scenarios|edit_scenarios)\b/.test(t)
+    || /no (alcance a|llego a|pude|logre) (emitir|registrar|proponer|escribir|editar|modificar|cambiar)/.test(t)
+    || /herramienta[^.\n]{0,80}no (esta|estan|estuvo|estuvieron) disponible/.test(t)
+    || /\bsolo tengo `?plan`?/.test(t)) return true;
   return !pendingProposal && (/\b(revisal[oa]s? y aplical[oa]s?|aplical[oa]s? con el boton)\b/.test(t) || /\bpropuse\b/.test(t));
+}
+
+/** El QA pide cambiar la matriz (agregar, quitar, dejar, reemplazar… escenarios, pasos o precondiciones). */
+export function asksMatrixEdit(question: string): boolean {
+  const t = question.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return /\b(agreg|anad|modific|cambi|elimin|borr|quit|crea|dej[aeo]|reemplaz|actualiz|aplic|edit|corrig|ajust)\w*/.test(t)
+    && /(escenario|matriz|paso|\bcp ?\d|plan de prueba|precondicion)/.test(t);
 }
 
 /** "La reviso.", "Voy a buscar…": anuncia trabajo en vez de responder. */

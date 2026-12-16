@@ -1,4 +1,4 @@
-import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, annotateNotes, claimsMissingProposal, compactScenarios, compactToolResults, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
+import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, annotateNotes, asksMatrixEdit, claimsMissingProposal, compactScenarios, compactToolResults, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
 import { ChatMessage } from './code-agent-runner';
 import { HU_AGENT_BUDGET } from '../../config/hu-agent-prompts.config';
 import { renderAgentMarkdown } from '../../shared/utils/agent-markdown';
@@ -55,8 +55,11 @@ describe('HuAgentRunner · razonamiento', () => {
     const events: any[] = [];
     const result = await new HuAgentRunner({ llm, openCode }).ask('¿De qué tabla sale la comisión?', HU, MEMORY, (e) => events.push(e), undefined, { deep: true });
 
-    expect(received[0].forceTool).toBe('plan');
+    // No se fuerza "plan": forzarlo hace que DeepSeek solo vea esa herramienta. Lo pide el prompt.
+    expect(received[0].forceTool).toBeUndefined();
+    expect(received[0].toolNames).toContain('edit_scenarios');
     expect(String(received[0].messages[0].content)).toContain('PENSAR A FONDO');
+    expect(String(received[0].messages[0].content)).toContain('PRIMERA llamada es siempre "plan"');
     expect(result!.stats.deep).toBeTrue();
     expect(openCode).not.toHaveBeenCalled();
     expect(result!.answer).toContain('tbl_commission_fci');
@@ -230,9 +233,38 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(result!.answer).toContain('15 escenarios');
   });
 
+  it('si el presupuesto se agota antes de emitir la edición pedida, da pasos extra sin código para emitirla', async () => {
+    const cases = [{ title: 'Carga', preconditions: 'Usuario QA', expectedResults: 'OK', steps: [{ numero_paso: 1, accion: 'Cargar' }] }];
+    const { llm, received } = scriptedLlm([
+      [{ name: 'plan', args: { steps: ['Verificar el código', 'Emitir edit_scenarios'], needs_code: true } }],
+      ...Array.from({ length: HU_AGENT_BUDGET.maxSteps - 1 }, () => [{ name: 'list_files', args: {} }] as Call[]),
+      [{ name: 'list_files', args: {} }],
+      [{ name: 'edit_scenarios', args: { operations: [{ op: 'update_case', case: 1, title: 'Carga simplificada' }] } }],
+      [{ name: 'answer', args: { answer: 'Propuse cambiar el título del CP1. Revísalo y aplícalo con el botón.' } }],
+    ]);
+    const runTool = jasmine.createSpy('runTool').and.resolveTo('/a.ts');
+    const openCode = jasmine.createSpy('openCode').and.resolveTo({ label: 'repo', runTool });
+    const result = await new HuAgentRunner({ llm, openCode }).ask('Deja el CP1 con el título simplificado', { ...HU, cases }, MEMORY);
+
+    const graceCall = received[HU_AGENT_BUDGET.maxSteps];
+    expect(graceCall.forceTool).toBeUndefined();
+    expect(graceCall.messages.map((m) => String(m.content)).join('\n')).toContain('aún no emitiste la propuesta');
+    expect(runTool).toHaveBeenCalledTimes(HU_AGENT_BUDGET.maxSteps - 1); // en los pasos extra no se lee código
+    expect(result!.proposal!.changes.length).toBe(1);
+    expect(result!.answer).toContain('Propuse cambiar el título');
+  });
+
+  it('reconoce cuándo el QA pide cambiar la matriz', () => {
+    expect(asksMatrixEdit('dejarlos en la matriz de pruebas')).toBeTrue();
+    expect(asksMatrixEdit('estos son los escenarios que deben quedar en el plan: 1. Crear… quitar el CP3')).toBeTrue();
+    expect(asksMatrixEdit('Agrega al CP2 un paso de BD')).toBeTrue();
+    expect(asksMatrixEdit('¿De qué tabla sale la comisión?')).toBeFalse();
+  });
+
   it('reconoce cuándo la respuesta habla de una propuesta que no existe', () => {
     expect(claimsMissingProposal('En este turno no tengo disponible `read_scenarios`.')).toBeTrue();
     expect(claimsMissingProposal('La propuesta no llegó a emitirse.')).toBeTrue();
+    expect(claimsMissingProposal('No pude escribir en la matriz: la herramienta de edición de escenarios no está disponible en esta ejecución (solo tengo `plan`).')).toBeTrue();
     expect(claimsMissingProposal('Propuse 15 cambios. Revísalo y aplícalo con el botón.')).toBeTrue();
     // Con una propuesta pendiente de un turno anterior, pedir que la aplique es correcto.
     expect(claimsMissingProposal('Ya está la propuesta: aplícala con el botón.', true)).toBeFalse();
@@ -302,10 +334,16 @@ describe('HuAgentRunner · razonamiento', () => {
   });
 
   it('el historial viaja recortado', () => {
-    const history = [{ role: 'user' as const, content: 'q'.repeat(3000) }, { role: 'assistant' as const, content: 'a'.repeat(6000) }];
+    const history = [
+      { role: 'user' as const, content: 'q'.repeat(3000) }, { role: 'assistant' as const, content: 'a'.repeat(6000) },
+      { role: 'user' as const, content: 'Q'.repeat(3000) }, { role: 'assistant' as const, content: 'A'.repeat(10000) },
+    ];
     const out = recentHistory(history, 4);
     expect(String(out[0].content).length).toBeLessThan(HU_AGENT_BUDGET.historyQuestionChars + 40);
     expect(String(out[1].content).length).toBeLessThan(HU_AGENT_BUDGET.historyAnswerChars + 40);
+    // El último intercambio (p. ej. la lista de escenarios del QA y el borrador del agente) viaja completo.
+    expect(String(out[2].content).length).toBe(3000);
+    expect(String(out[3].content).length).toBe(10000);
   });
 
   it('distingue un aviso de intención de una respuesta corta', () => {
