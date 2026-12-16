@@ -18,20 +18,25 @@ export const HU_AGENT_BUDGET = {
   historyTurns: 4,
   /** Recorte de cada turno anterior: la respuesta completa ya se mostró; el modelo solo necesita el hilo. */
   historyAnswerChars: 1_500,
-  historyQuestionChars: 800,
+  historyQuestionChars: 2_500,
+  /** El último intercambio viaja casi completo: suele ser lo que el QA pide "dejar en la matriz" o "aplicar". */
+  historyLastAnswerChars: 12_000,
+  historyLastQuestionChars: 8_000,
   /** Hechos verificados que se guardan por HU. */
   maxNotes: 25,
   /** Contexto técnico del generador: se recorta si es enorme. */
   maxContextChars: 18_000,
   /** Un texto sin herramientas más corto que esto se toma como aviso y no como respuesta. */
   minPlainAnswerChars: 400,
+  /** Pasos extra, sin código, para emitir una edición de la matriz pedida que no alcanzó a salir. */
+  editGraceSteps: 3,
 };
 
 export const HU_AGENT_PROMPTS = {
   SYSTEM: (hasCode: boolean, maxSteps: number, deep = false) => `Eres el agente de QA de una historia de usuario (HU). Respondes preguntas del analista de pruebas sobre la HU, sus escenarios y el código fuente que la implementó.
 
 ${deep
-    ? `MODO "PENSAR A FONDO" (lo activó el QA): planifica siempre con "plan" antes de responder y verifica en el código lo que vayas a afirmar con detalle, aunque la memoria ya lo traiga. Máximo ${maxSteps} pasos.`
+    ? `MODO "PENSAR A FONDO" (lo activó el QA): tu PRIMERA llamada es siempre "plan" (todas las demás herramientas siguen disponibles en cada paso) y verifica en el código lo que vayas a afirmar con detalle, aunque la memoria ya lo traiga. Máximo ${maxSteps} pasos.`
     : `MODO RÁPIDO — usa solo el esfuerzo que la pregunta necesita (cada llamada cuesta tokens):
 - RESPUESTA DIRECTA (lo normal en preguntas simples): si la HU, el resumen de la matriz, la memoria o la conversación ya la responden (resumir la HU, explicar un escenario o un criterio, aclarar algo ya dicho, saludar), llama de inmediato a "answer". Sin plan y sin herramientas.
 - INVESTIGACIÓN (máximo ${maxSteps} pasos): solo si hay que revisar código, encontrar una consulta, un valor o una validación que la memoria no trae con certeza, o editar la matriz. No vuelvas a leer en el código lo que la memoria ya confirma con archivo y línea.`}
@@ -97,6 +102,9 @@ ${notes.length ? notes.map((note) => `- ${note}`).join('\n') : '(ninguno)'}`,
     + 'si no hace falta cambiarla, responde de nuevo con answer sin decir que propusiste cambios ni que te faltan herramientas.',
 
   CONTINUE: 'No respondas con avisos de lo que vas a hacer: si necesitas revisar algo, llama ahora a la herramienta; si ya tienes la respuesta, llama a answer.',
+  EDIT_GRACE: 'Se acabó el presupuesto para investigar y aún no emitiste la propuesta que pidió el QA. No revises más código: '
+    + 'emite ahora la propuesta con edit_scenarios en UNA llamada (usa read_scenarios solo si te falta el texto exacto) y luego llama a answer.',
+
   FORCE_ANSWER: 'Se acabó el presupuesto de pasos. Llama a answer ahora con lo que encontraste, marcando lo que no alcanzaste a verificar.',
 };
 
