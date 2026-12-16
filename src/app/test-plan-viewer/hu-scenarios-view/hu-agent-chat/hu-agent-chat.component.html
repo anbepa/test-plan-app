@@ -152,6 +152,12 @@
       }
     </div>
 
+    <div class="agent-favorites" aria-label="Prompts frecuentes">
+      @for (favorite of favorites; track favorite.label) {
+        <button type="button" class="favorite-chip" (click)="useFavorite(favorite)" [disabled]="running || !record"
+          [title]="favorite.deep ? 'Llena la pregunta y enciende Pensar a fondo' : 'Llena la pregunta'">{{ favorite.label }}</button>
+      }
+    </div>
     <footer class="agent-composer">
       <textarea #questionBox [(ngModel)]="question" (keydown)="onKeydown($event)" rows="2"
         placeholder="Ej: ¿De qué tabla sale la comisión que muestra el listado?" [disabled]="!record || loadingMemory"

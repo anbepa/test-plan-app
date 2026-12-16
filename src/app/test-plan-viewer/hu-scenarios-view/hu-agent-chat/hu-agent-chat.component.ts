@@ -53,6 +53,38 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   private loadedKey = '';
   private htmlCache = new Map<string, string>();
 
+  /**
+   * Prompts de uso frecuente, siempre visibles sobre la caja de texto. Al tocarlos llenan la pregunta
+   * (no la envían) para que el QA la ajuste; los que necesitan revisar el código encienden "Pensar a fondo".
+   */
+  readonly favorites: { label: string; text: string; deep: boolean }[] = [
+    {
+      label: 'Diagrama del flujo de datos',
+      deep: true,
+      text: 'Quiero entender cómo se crea y se mueve la data en esta HU, desde la pantalla o el archivo de entrada hasta las tablas y el estado final.\n'
+        + 'Revisa el código y arma:\n'
+        + '1. Un diagrama de secuencia en Mermaid: Usuario → Front → microservicio(s) → base de datos, con el endpoint o método real en cada llamada.\n'
+        + '2. Un diagrama de flujo en Mermaid con cada validación y a dónde va el dato si pasa o si falla (tabla, estado, mensaje).\n'
+        + '3. Una tabla: paso | archivo:línea | tabla que lee o escribe.\n'
+        + '4. Qué escenarios (CP) cubren cada camino y qué camino no tiene escenario.\n'
+        + 'Usa nombres reales del código y marca "(no verificado)" lo que no confirmes. No propongas cambios a la matriz.',
+    },
+    {
+      label: 'Explicación funcional + queries',
+      deep: true,
+      text: 'Explícame esta HU breve y directo, como a un funcional que no conoce el sistema: qué hace por cada criterio de aceptación.\n'
+        + 'Por cada ítem dame el query SQL literal del código que lo implementa (en bloque sql) con su fuente archivo:línea. '
+        + 'Si un ítem no tiene query, dilo.',
+    },
+    {
+      label: 'Quitar data de prueba de la matriz',
+      deep: false,
+      text: 'Sin cambiar la lógica de los escenarios, quita la data de prueba (radicados, NIT, nombres, números de factura, fechas, '
+        + 'plantillas, celdas y filas) de las precondiciones y de los pasos de todos los escenarios, para dejarlos más directos. '
+        + 'No toques títulos ni resultados esperados. Déjalo como propuesta.',
+    },
+  ];
+
   readonly suggestions = [
     '¿De dónde salen los datos que muestra la pantalla de esta HU?',
     '¿Qué consulta SQL usa la HU y con qué filtros?',
@@ -129,6 +161,20 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
       this.cdr.detectChanges();
       this.scrollToEnd();
     }
+  }
+
+  /** Llena la pregunta con un prompt frecuente (sin enviarla) y enciende "Pensar a fondo" si lo necesita. */
+  useFavorite(favorite: { text: string; deep: boolean }): void {
+    if (this.running) return;
+    this.question = favorite.text;
+    if (favorite.deep && !this.deep) this.toggleDeep();
+    setTimeout(() => {
+      const box = this.questionBox?.nativeElement;
+      if (!box) return;
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+      box.scrollTop = box.scrollHeight;
+    });
   }
 
   useSuggestion(text: string): void {
