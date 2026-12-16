@@ -158,7 +158,7 @@
     }
     <footer class="agent-composer">
       <textarea #questionBox [(ngModel)]="question" (keydown)="onKeydown($event)" rows="2"
-        placeholder="Ej: ¿De qué tabla sale la comisión que muestra el listado?" [disabled]="!record || loadingMemory"
+        placeholder="Escribe tu pregunta sobre la HU…" [disabled]="!record || loadingMemory"
         aria-label="Pregunta para el agente"></textarea>
       @if (running) {
         <button type="button" class="agent-send is-stop" (click)="stop()">Detener</button>
