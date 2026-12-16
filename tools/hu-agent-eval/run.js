@@ -83,6 +83,8 @@ function score(q, text, proposal) {
     const error = await page.locator('.agent-error').last().innerText().catch(() => '');
     let proposal = null;
     const card = agent.locator('.proposal');
+    // La tarjeta se dibuja un instante después de la respuesta.
+    if (q.proposal) await card.first().waitFor({ timeout: 5000 }).catch(() => {});
     if (await card.count()) {
       proposal = { text: await card.innerText(), confirmShown: false };
       const apply = card.getByRole('button', { name: 'Aplicar cambios' });
