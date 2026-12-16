@@ -77,8 +77,10 @@
 :host ::ng-deep .md pre.md-code { margin: .3rem 0 .6rem; background: #1d1d1f; color: #f5f5f7; border-radius: 10px; padding: .7rem .8rem; overflow-x: auto; font-size: .8rem; line-height: 1.45; }
 :host ::ng-deep .md pre.md-code code { background: none; padding: 0; color: inherit; white-space: pre; }
 :host ::ng-deep .md .md-diagram { margin: .3rem 0 .7rem; }
-:host ::ng-deep .md .md-diagram-svg { background: #fff; border: 1px solid #e5e5ea; border-radius: 10px; padding: .6rem; overflow-x: auto; }
-:host ::ng-deep .md .md-diagram-svg svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+:host ::ng-deep .md .md-diagram-svg { background: #fff; border: 1px solid #e5e5ea; border-radius: 10px; padding: .6rem; overflow: auto; max-height: 420px; }
+:host ::ng-deep .md .md-diagram-svg svg { display: block; max-width: none; height: auto; }
+:host ::ng-deep .md .md-diagram-toolbar { display: flex; justify-content: flex-end; margin-bottom: .25rem; }
+:host ::ng-deep .md .md-diagram-expand { border: 1px solid #d2d2d7; background: #fff; color: #0071e3; border-radius: 999px; padding: .2rem .7rem; font-size: .76rem; cursor: pointer; box-shadow: none; min-height: 0; }
 :host ::ng-deep .md .md-diagram-code { margin-top: .3rem; font-size: .78rem; color: #6e6e73; }
 :host ::ng-deep .md .md-diagram-code summary { cursor: pointer; }
 :host ::ng-deep .md .md-diagram[data-state="loading"] .md-diagram-source { opacity: .6; }

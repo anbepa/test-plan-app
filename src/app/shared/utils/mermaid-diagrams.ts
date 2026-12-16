@@ -15,8 +15,9 @@ function loadMermaid(): Promise<any> {
         securityLevel: 'strict',
         theme: 'neutral',
         fontFamily: 'inherit',
-        flowchart: { htmlLabels: false, useMaxWidth: true },
-        sequence: { useMaxWidth: true },
+        // Tamaño real: encogido al ancho del chat no se lee; el panel hace scroll y "Ampliar" lo abre grande.
+        flowchart: { htmlLabels: false, useMaxWidth: false },
+        sequence: { useMaxWidth: false },
       });
       return mermaid;
     }).catch((error) => { mermaidLoader = null; throw error; });
@@ -52,13 +53,21 @@ export async function renderMermaidDiagrams(root: HTMLElement | null | undefined
       const figure = document.createElement('div');
       figure.className = 'md-diagram-svg';
       figure.innerHTML = svg;
+      const toolbar = document.createElement('div');
+      toolbar.className = 'md-diagram-toolbar';
+      const expand = document.createElement('button');
+      expand.type = 'button';
+      expand.className = 'md-diagram-expand';
+      expand.textContent = 'Ampliar';
+      expand.addEventListener('click', () => openDiagramViewer(svg));
+      toolbar.appendChild(expand);
       const details = document.createElement('details');
       details.className = 'md-diagram-code';
       const summary = document.createElement('summary');
       summary.textContent = 'Ver código del diagrama';
       details.appendChild(summary);
       if (source) details.appendChild(source);
-      el.replaceChildren(figure, details);
+      el.replaceChildren(toolbar, figure, details);
       el.setAttribute('data-state', 'done');
       drawn++;
     } catch {
@@ -77,4 +86,43 @@ function markFailed(el: HTMLElement, message: string): void {
   note.className = 'md-diagram-error';
   note.textContent = message;
   el.prepend(note);
+}
+
+/** Muestra el diagrama a pantalla completa, a tamaño real y con scroll. Se cierra con Esc, la X o el fondo. */
+export function openDiagramViewer(svg: string): void {
+  document.querySelector('.hu-diagram-viewer')?.remove();
+  const overlay = document.createElement('div');
+  overlay.className = 'hu-diagram-viewer';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-label', 'Diagrama ampliado');
+  Object.assign(overlay.style, {
+    position: 'fixed', inset: '0', zIndex: '1200', background: 'rgba(0,0,0,.55)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px',
+  });
+  const panel = document.createElement('div');
+  Object.assign(panel.style, {
+    position: 'relative', background: '#fff', borderRadius: '14px', width: '100%', maxWidth: '1400px',
+    height: '100%', maxHeight: 'calc(100dvh - 32px)', overflow: 'auto', padding: '44px 16px 16px', boxSizing: 'border-box',
+  });
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '✕';
+  close.setAttribute('aria-label', 'Cerrar');
+  Object.assign(close.style, {
+    position: 'sticky', top: '0', float: 'right', marginTop: '-36px', width: '32px', height: '32px', borderRadius: '50%',
+    border: '1px solid #d2d2d7', background: '#fff', cursor: 'pointer', fontSize: '14px', boxShadow: 'none', minHeight: '0',
+  });
+  const content = document.createElement('div');
+  content.innerHTML = svg;
+  const svgEl = content.querySelector('svg');
+  if (svgEl) Object.assign(svgEl.style, { maxWidth: 'none', height: 'auto', display: 'block', margin: '0 auto' });
+  panel.append(close, content);
+  overlay.appendChild(panel);
+  const dismiss = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
+  close.addEventListener('click', dismiss);
+  overlay.addEventListener('click', (event) => { if (event.target === overlay) dismiss(); });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(overlay);
+  close.focus();
 }

@@ -36,6 +36,12 @@ describe('Diagramas del agente', () => {
     expect(root.querySelector('.md-diagram-code summary')!.textContent).toContain('Ver código');
     expect(root.querySelector('.md-diagram-code')!.textContent).toContain('flowchart TD');
     expect(root.textContent).toContain('tbl_maintenance_commission_change');
+
+    // "Ampliar" abre el diagrama a pantalla completa y Esc lo cierra.
+    (root.querySelector('.md-diagram-expand') as HTMLButtonElement).click();
+    expect(document.querySelector('.hu-diagram-viewer svg')).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.querySelector('.hu-diagram-viewer')).toBeNull();
   });
 
   it('si el código no es válido deja el código y un aviso', async () => {
