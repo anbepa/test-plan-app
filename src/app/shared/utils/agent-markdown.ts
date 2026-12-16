@@ -1,12 +1,16 @@
 /**
  * Markdown mínimo y seguro para las respuestas del agente de la HU: bloques de código,
- * código en línea, negrita, títulos y listas. Todo el texto se escapa antes de formatear.
+ * código en línea, negrita, títulos, listas y diagramas ```mermaid (se dibujan aparte). Todo el texto se escapa antes de formatear.
  */
 export function renderAgentMarkdown(text: string): string {
   const blocks: string[] = [];
   // 1) Bloques ```lang … ``` fuera del flujo para no tocar su contenido.
   const withoutCode = String(text || '').replace(/```([\w+-]*)\n?([\s\S]*?)```/g, (_m, lang: string, code: string) => {
-    blocks.push(`<pre class="md-code"${lang ? ` data-lang="${escapeHtml(lang)}"` : ''}><code>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
+    const body = escapeHtml(code.replace(/\n$/, ''));
+    // ```mermaid: el chat lo dibuja (ver mermaid-diagrams.ts); mientras tanto, o si falla, se ve el código.
+    blocks.push(lang.toLowerCase() === 'mermaid'
+      ? `<div class="md-diagram"><pre class="md-code md-diagram-source"><code>${body}</code></pre></div>`
+      : `<pre class="md-code"${lang ? ` data-lang="${escapeHtml(lang)}"` : ''}><code>${body}</code></pre>`);
     return `\u0000${blocks.length - 1}\u0000`;
   });
 

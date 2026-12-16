@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild } from '@angular/core';
+import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { DetailedTestCase, HUData } from '../../../models/hu-data.model';
@@ -11,6 +11,7 @@ import { ScenarioChange, scenariosSignature } from '../../../services/ai/hu-scen
 /** Guarda la matriz propuesta por el agente; lo implementa la vista de escenarios. */
 export type ApplyScenariosFn = (cases: DetailedTestCase[], summary: string) => Promise<boolean>;
 import { renderAgentMarkdown } from '../../../shared/utils/agent-markdown';
+import { renderMermaidDiagrams } from '../../../shared/utils/mermaid-diagrams';
 
 /** Chat del agente de la HU: responde preguntas sobre la HU y el código que la implementó. */
 @Component({
@@ -20,7 +21,7 @@ import { renderAgentMarkdown } from '../../../shared/utils/agent-markdown';
   templateUrl: './hu-agent-chat.component.html',
   styleUrls: ['./hu-agent-chat.component.css'],
 })
-export class HuAgentChatComponent implements OnChanges, OnDestroy {
+export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChecked {
   @Input() hu: HUData | null = null;
   /** Sin esta función el agente puede proponer, pero no aplicar. */
   @Input() applyScenarios: ApplyScenariosFn | null = null;
@@ -63,6 +64,12 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['hu'] && this.open && this.chatKey !== this.loadedKey) this.loadMemory();
+  }
+
+  /** Los bloques ```mermaid de las respuestas se dibujan cuando ya están en pantalla. */
+  ngAfterViewChecked(): void {
+    const root = this.scroller?.nativeElement;
+    if (root?.querySelector('.md-diagram:not([data-state])')) void renderMermaidDiagrams(root);
   }
 
   ngOnDestroy(): void {
