@@ -28,7 +28,7 @@ export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
       'Revisa el código (los PR de la HU y, si algo queda fuera, el índice del aplicativo) y arma:',
       '1. Mapa E2E (flowchart TD): desde la pantalla o el archivo de entrada, un subgraph por servicio, hasta el estado final. Tablas y vistas como cilindros, con flechas "lee" y "INSERT/UPDATE/DELETE" hacia ellas.',
       '2. Camino de los datos (sequenceDiagram con autonumber): Pantalla → servicios → BD, con cada SELECT, INSERT, UPDATE o DELETE (tabla y campos clave), el estado que deja (Note) y los caminos de error con alt.',
-      '3. Receta de datos desde cero (flowchart LR numerado 1 → 2 → 3…): en qué orden debe existir la data previa (catálogos, cliente, radicado, facturas, configuraciones…), en qué tabla y qué campo = valor exige el código para pasar cada validación. Debajo, un solo bloque sql con el query para encontrar o verificar cada paso en QA (comentario -- 1., -- 2.…).',
+      '3. Receta de datos desde cero (flowchart TD numerado 1 → 2 → 3…, de arriba hacia abajo): en qué orden debe existir la data previa (catálogos, cliente, radicado, facturas, configuraciones…), en qué tabla y qué campo = valor exige el código para pasar cada validación. Debajo, un solo bloque sql con el query para encontrar o verificar cada paso en QA (comentario -- 1., -- 2.…).',
       '4. Dónde queda cada resultado (flowchart LR): de la entrada a cada camino (éxito en verde, cada error en rojo) y la tabla, campos y estado donde queda. Debajo, un bloque sql con el query para verificar cada camino.',
       NO_CHANGES,
     ].join('\n'),

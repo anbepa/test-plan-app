@@ -51,6 +51,10 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   confirmIndex: number | null = null;
   pendingQuestion = '';
   showNotes = false;
+  /** Ancho del panel: "Ampliar" lo lleva a casi toda la pantalla; arrastrando el borde se elige a mano. Se recuerda en este navegador. */
+  wide = readPanelPreference().wide;
+  panelWidth: number | null = readPanelPreference().width;
+  resizing = false;
   private sub?: Subscription;
   private loadedKey = '';
   private htmlCache = new Map<string, string>();
@@ -272,6 +276,50 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
     if (this.history[index]?.proposal?.status === 'pending') this.setProposalStatus(index, 'discarded');
   }
 
+  toggleWide(): void {
+    this.wide = !this.wide;
+    this.panelWidth = null;
+    savePanelPreference(this.wide, null);
+  }
+
+  /** Arrastrar el borde izquierdo del panel cambia su ancho (entre 380 px y el ancho de la ventana). */
+  startResize(event: PointerEvent): void {
+    if (window.innerWidth <= 640) return;
+    event.preventDefault();
+    this.resizing = true;
+    const move = (e: PointerEvent) => {
+      this.panelWidth = clampPanelWidth(window.innerWidth - e.clientX);
+      this.wide = false;
+      this.cdr.detectChanges();
+    };
+    const up = () => {
+      this.resizing = false;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      savePanelPreference(this.wide, this.panelWidth);
+      this.cdr.detectChanges();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  /** Doble clic en el borde: vuelve al ancho normal. */
+  resetWidth(): void {
+    this.wide = false;
+    this.panelWidth = null;
+    savePanelPreference(false, null);
+  }
+
+  /** Flechas del teclado sobre el borde: ancho de 40 en 40 px. */
+  resizeWithKeys(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const current = this.panelWidth || (document.querySelector('.agent-panel') as HTMLElement | null)?.offsetWidth || 640;
+    this.panelWidth = clampPanelWidth(current + (event.key === 'ArrowLeft' ? 40 : -40));
+    this.wide = false;
+    savePanelPreference(false, this.panelWidth);
+  }
+
   toggleDeep(): void {
     this.deep = !this.deep;
     try { localStorage.setItem(DEEP_KEY, this.deep ? '1' : '0'); } catch { /* sin almacenamiento: solo esta sesión */ }
@@ -353,4 +401,23 @@ function readDeepPreference(): boolean {
   } catch {
     return true;
   }
+}
+
+const PANEL_KEY = 'hu-agent-panel';
+
+function clampPanelWidth(width: number): number {
+  return Math.round(Math.max(380, Math.min(width, window.innerWidth)));
+}
+
+function readPanelPreference(): { wide: boolean; width: number | null } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PANEL_KEY) || '{}');
+    return { wide: !!saved.wide, width: typeof saved.width === 'number' && saved.width >= 380 ? saved.width : null };
+  } catch {
+    return { wide: false, width: null };
+  }
+}
+
+function savePanelPreference(wide: boolean, width: number | null): void {
+  try { localStorage.setItem(PANEL_KEY, JSON.stringify({ wide, width })); } catch { /* sin almacenamiento: solo esta sesión */ }
 }
