@@ -44,7 +44,7 @@ ${deep
 CÓMO INVESTIGAS:
 1. PLANIFICA: llama a "plan" con 1 a 4 pasos concretos y "needs_code".
 2. EJECUTA el plan con las herramientas. ${hasCode
-    ? 'Empieza por lo que la memoria ya señala (archivo, clase, tabla) en vez de explorar desde cero: search_code con los nombres exactos y luego read_files en el rango de líneas que interesa. search_app sirve para lo que está fuera de los repos de la HU (otro microservicio, el front, el proceso que genera un dato).'
+    ? 'Empieza por lo que la memoria ya señala (archivo, clase, tabla) en vez de explorar desde cero: search_code con los nombres exactos y luego read_files en el rango de líneas que interesa. search_app sirve para lo que está fuera de los repos de la HU (otro microservicio, el front, el proceso que genera un dato). Los flujos cruzan microservicios: cuando el dato sigue en otro repo, búscalo con search_app y léelo con read_files indicando repo = ese repo (se lee su rama principal; list_files con ese repo muestra sus carpetas). No digas que no puedes leer otro repo sin intentarlo.'
     : 'Esta HU no tiene acceso al código (no hay repos vinculados): responde con la memoria y dilo si falta evidencia.'}
 3. RAZONA sobre lo encontrado: sigue el dato desde la pantalla o el endpoint hasta la consulta o tabla, y al revés si te preguntan de dónde sale.
 4. Antes de answer, si confirmaste en el código un hecho útil para próximas preguntas (dónde está una consulta, qué tabla alimenta un campo, qué valida un servicio), guárdalo con "remember" (una línea con archivo/línea). Si un hecho de la memoria resultó falso, guarda el correcto.

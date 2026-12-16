@@ -231,7 +231,10 @@ export class CodeAgentRunner {
    * siguientes en tandas hasta maxFiles y, si aun así no hay nada, consulta el índice del aplicativo.
    * El generador no la usa (conserva su presupuesto y tiempos).
    */
-  searchOptions: { thorough: boolean; maxFiles: number; fallbackToApp: boolean } = { thorough: false, maxFiles: 900, fallbackToApp: false };
+  searchOptions: { thorough: boolean; maxFiles: number; fallbackToApp: boolean; maxAppSearches?: number } = { thorough: false, maxFiles: 900, fallbackToApp: false };
+  /** Repos del aplicativo vistos en search_app (nombre real y rama principal), para leerlos aunque no sean de la HU. */
+  private appRepos = new Map<string, { name: string; branch: string }>();
+  private appTrees = new Map<string, Promise<string[]>>();
 
   constructor(private gateway: CodeAgentGateway) {}
 
@@ -806,6 +809,9 @@ export class CodeAgentRunner {
     }
   ): Promise<string> {
     const { emit, filesReviewed } = ctx;
+    // Otro repo del aplicativo (no es de la HU): se lee su rama principal.
+    const external = (name === 'read_files' || name === 'list_files') ? this.externalAppRepo(args, ctx) : null;
+    if (external) return this.runExternalTool(name, args, external, ctx);
     // Rutas con el repo delante ("REPO:/ruta", como las muestran list_files/search_code con varios repos).
     const repoFromPath = this.splitRepoPaths(args, ctx.workspaces);
     const workspace = this.resolveWorkspace(ctx.workspaces, args.repo || repoFromPath);
@@ -958,7 +964,7 @@ export class CodeAgentRunner {
           const terms: string[] = (Array.isArray(args.terms) ? args.terms : [args.terms]).map(String).filter((term: string) => term.trim().length >= 3).slice(0, 4);
           if (!ctx.appScope || !this.gateway.searchApp) return 'La búsqueda en el aplicativo no está disponible; usa search_code.';
           if (!terms.length) return 'Indica al menos un término de 3 o más caracteres.';
-          if (++this.appSearches > CODE_AGENT_BUDGET.maxAppSearches) {
+          if (++this.appSearches > (this.searchOptions.maxAppSearches ?? CODE_AGENT_BUDGET.maxAppSearches)) {
             return 'Límite de búsquedas en el aplicativo alcanzado. Lo que no encontraste márcalo "no verificable en el repositorio" y llama a finish.';
           }
           emit({ type: 'tool', message: `🌐 Buscando “${terms.join(', ')}” en los repos ${ctx.appScope.repoPrefixes.join(', ')}*` });
@@ -1006,6 +1012,7 @@ export class CodeAgentRunner {
     for (const term of terms) {
       for (const match of this.appSearchCache.get(key(term)) || []) {
         const id = `${match.repositoryName}|${match.path}|${match.line}`;
+        this.rememberAppRepo(match.repositoryName, match.branch);
         if (!seen.has(id)) { seen.add(id); matches.push(match); }
       }
     }
@@ -1032,6 +1039,84 @@ export class CodeAgentRunner {
     const wanted = String(repo || '').trim().toLowerCase();
     const match = wanted ? trees.filter((tree) => tree.name.toLowerCase() === wanted) : [];
     return match.length ? match : trees;
+  }
+
+  private rememberAppRepo(name: string, branch?: string): void {
+    if (!name) return;
+    const key = name.toLowerCase();
+    const known = this.appRepos.get(key);
+    const real = branch && branch !== 'HEAD' ? branch : '';
+    if (!known || (real && known.branch === 'HEAD')) this.appRepos.set(key, { name, branch: real || 'HEAD' });
+  }
+
+  /**
+   * Si read_files/list_files apuntan a un repo del aplicativo que no es de la HU (por "repo" o por el prefijo
+   * "REPO:/ruta" que muestra search_app), devuelve ese repo y deja las rutas sin el prefijo.
+   */
+  private externalAppRepo(args: any, ctx: { workspaces: Workspace[]; appScope: AppScope | null }): { name: string; ref: RepoRef } | null {
+    const scope = ctx.appScope;
+    if (!scope || !args) return null;
+    const isWorkspace = (repo: string) => ctx.workspaces.some((ws) => ws.name.toLowerCase() === repo.toLowerCase());
+    const prefixOf = (value: unknown) => (typeof value === 'string' ? value.match(/^([A-Za-z0-9_.-]{3,}):(\/?[^:]*?)(?::\d+(?:-\d+)?)?$/) : null);
+    let candidate = String(args.repo || '').trim();
+    if (!candidate) {
+      const first = prefixOf(args.path) || prefixOf(args.path_prefix) || (Array.isArray(args.files) ? prefixOf(args.files[0]?.path) : null);
+      candidate = first ? first[1] : '';
+    }
+    if (!candidate || isWorkspace(candidate)) return null;
+    const known = this.appRepos.get(candidate.toLowerCase());
+    const inScope = scope.repoPrefixes.some((prefix) => candidate.toLowerCase().startsWith(String(prefix).toLowerCase()));
+    if (!known && !inScope) return null;
+    const name = known?.name || candidate;
+    const strip = (value: unknown) => {
+      const match = prefixOf(value);
+      const path = match && match[1].toLowerCase() === name.toLowerCase() ? match[2] : value;
+      return typeof path === 'string' && path && !path.startsWith('/') ? `/${path}` : path;
+    };
+    args.repo = name;
+    args.path = strip(args.path);
+    args.path_prefix = strip(args.path_prefix);
+    if (Array.isArray(args.files)) args.files = args.files.map((file: any) => (file && typeof file === 'object' ? { ...file, path: strip(file.path) } : file));
+    return { name, ref: { project: scope.projectId, repositoryId: name, branch: known?.branch || 'HEAD' } };
+  }
+
+  /** read_files y list_files sobre un repo del aplicativo fuera de la HU (rama principal). */
+  private async runExternalTool(name: string, args: any, repo: { name: string; ref: RepoRef }, ctx: { filesReviewed: Set<string>; emit: (event: CodeAgentEvent) => void }): Promise<string> {
+    const { emit, filesReviewed } = ctx;
+    try {
+      if (name === 'list_files') {
+        const prefix = this.normalizePrefix(args.path_prefix);
+        const contains = String(args.contains || '').toLowerCase();
+        const key = repo.name.toLowerCase();
+        if (!this.appTrees.has(key)) {
+          this.appTrees.set(key, this.gateway.getTree(repo.ref, '/').then((tree) => tree.files).catch((error) => { this.appTrees.delete(key); throw error; }));
+        }
+        const files = await this.appTrees.get(key)!;
+        const matches = files.filter((path) => (!prefix || path.toLowerCase().startsWith(prefix)) && (!contains || path.toLowerCase().includes(contains)));
+        emit({ type: 'tool', message: `📂 Listando ${repo.name}:${prefix || '/'}${contains ? ` (“${contains}”)` : ''}: ${matches.length} archivos` });
+        const shown = matches.slice(0, 150).map((path) => `${repo.name}:${path}`);
+        return shown.length
+          ? `${shown.join('\n')}${matches.length > shown.length ? `\n…y ${matches.length - shown.length} más (acota con path_prefix/contains)` : ''}`
+          : 'Sin coincidencias.';
+      }
+      const requested = (Array.isArray(args.files) ? args.files : [])
+        .slice(0, 6)
+        .map((file: any) => ({ path: String(file?.path || ''), startLine: Number(file?.start_line) || undefined, endLine: Number(file?.end_line) || undefined }))
+        .filter((file: { path: string }) => file.path);
+      if (requested.length === 0) return 'Debes indicar al menos un archivo en "files".';
+      emit({ type: 'tool', message: `📄 Leyendo ${repo.name}: ${requested.map((file: { path: string }) => file.path.split('/').pop()).join(', ')}` });
+      const files = await this.gateway.readFiles(repo.ref, requested);
+      const branch = repo.ref.branch === 'HEAD' ? 'rama principal' : `rama ${repo.ref.branch}`;
+      return files.map((file) => {
+        if (file.error) return `=== ${repo.name}:${file.path} ===\nERROR: ${file.error}`;
+        filesReviewed.add(`${repo.name}:${file.path}`);
+        return `=== ${repo.name}:${file.path} (${branch}, líneas ${file.startLine}-${file.endLine} de ${file.totalLines}${file.truncated ? ', truncado' : ''}) ===\n${file.content}`;
+      }).join('\n\n');
+    } catch (error: any) {
+      const message = error?.error?.message || error?.message || 'Error desconocido';
+      emit({ type: 'tool', message: `⚠️ ${name} en ${repo.name}: ${message}` });
+      return `ERROR al ejecutar ${name} en ${repo.name}: ${message}`;
+    }
   }
 
   /**

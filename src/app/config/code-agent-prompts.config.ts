@@ -375,7 +375,7 @@ export const CODE_AGENT_TOOLS = [
       parameters: {
         type: 'object',
         properties: {
-          repo: { type: 'string', description: 'Nombre del repositorio, solo si los cambios abarcan varios repos.' },
+          repo: { type: 'string', description: 'Repositorio: uno de la HU (solo si son varios) o cualquier repo del aplicativo que mostró search_app (se lee su rama principal).' },
           files: {
             type: 'array',
             items: {
@@ -433,7 +433,7 @@ export const CODE_AGENT_TOOLS = [
         properties: {
           path_prefix: { type: 'string', description: 'Carpeta inicial, ej. /src/modules/pagos. Opcional.' },
           contains: { type: 'string', description: 'Texto que debe contener la ruta (sin distinguir mayúsculas). Opcional.' },
-          repo: { type: 'string', description: 'Lista solo este repositorio de la HU. Opcional: sin él lista todos.' },
+          repo: { type: 'string', description: 'Lista solo este repositorio: uno de la HU o un repo del aplicativo que mostró search_app (rama principal). Opcional: sin él lista los de la HU.' },
         },
       },
     },
