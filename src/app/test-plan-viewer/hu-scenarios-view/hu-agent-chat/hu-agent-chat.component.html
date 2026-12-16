@@ -152,12 +152,15 @@
       }
     </div>
 
+    @if (favorites.length) {
     <div class="agent-favorites" aria-label="Prompts frecuentes">
-      @for (favorite of favorites; track favorite.label) {
+      @for (favorite of favorites; track favorite.id) {
         <button type="button" class="favorite-chip" (click)="useFavorite(favorite)" [disabled]="running || !record"
           [title]="favorite.deep ? 'Llena la pregunta y enciende Pensar a fondo' : 'Llena la pregunta'">{{ favorite.label }}</button>
       }
+      <a class="favorite-manage" routerLink="/configuracion" [queryParams]="{ seccion: 'prompts' }" title="Agregar o editar estos prompts">Editar</a>
     </div>
+    }
     <footer class="agent-composer">
       <textarea #questionBox [(ngModel)]="question" (keydown)="onKeydown($event)" rows="2"
         placeholder="Ej: ¿De qué tabla sale la comisión que muestra el listado?" [disabled]="!record || loadingMemory"

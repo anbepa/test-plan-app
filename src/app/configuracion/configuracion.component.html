@@ -662,6 +662,76 @@
 }
   </div>
 
+  <!-- SECCIÓN: Prompts del agente de la HU -->
+  <div class="config-section">
+    <button class="section-toggle" type="button" (click)="toggleSection('prompts')"
+            [attr.aria-expanded]="accordionOpen.prompts" aria-controls="panel-prompts" id="toggle-prompts">
+      <span class="section-label">Prompts del agente de la HU
+        <span class="section-summary">{{ sectionSummary('prompts') }}</span>
+      </span>
+      <span class="section-arrow" [class.open]="accordionOpen.prompts" aria-hidden="true">▾</span>
+    </button>
+    @if (accordionOpen.prompts) {
+<div class="config-card" id="panel-prompts" role="region" aria-labelledby="toggle-prompts" [attr.aria-busy]="savingPrompts || loadingPrompts">
+      <h3 class="card-title">Prompts del agente de la HU</h3>
+      <p class="card-description">Son los botones que aparecen sobre la caja de texto del chat en <strong>Ver escenarios de prueba</strong>. Al tocarlos llenan la pregunta (no la envían). Se guardan para tu usuario.</p>
+      @if (loadingPrompts) {
+        <p class="prompts-empty">Cargando…</p>
+      } @else {
+        @if (!promptRows.length) {
+          <p class="prompts-empty">No tienes prompts. Agrega uno o restaura los predeterminados.</p>
+        }
+        <ol class="prompt-list">
+          @for (prompt of promptRows; track prompt.id; let i = $index; let first = $first; let last = $last) {
+            <li class="prompt-item">
+              <div class="prompt-head">
+                <span class="prompt-number">{{ i + 1 }}</span>
+                <input class="form-control prompt-label" type="text" [name]="'promptLabel' + i" [(ngModel)]="prompt.label"
+                  [maxlength]="promptLimits.maxLabel" placeholder="Nombre del botón (ej: Flujo E2E)" [attr.aria-label]="'Nombre del botón del prompt ' + (i + 1)">
+                <label class="prompt-deep">
+                  <input type="checkbox" [name]="'promptDeep' + i" [(ngModel)]="prompt.deep"> Pensar a fondo
+                </label>
+                <div class="prompt-actions">
+                  <button type="button" class="prompt-icon-btn" (click)="movePrompt(i, -1)" [disabled]="first" [attr.aria-label]="'Subir prompt ' + (i + 1)" title="Subir">↑</button>
+                  <button type="button" class="prompt-icon-btn" (click)="movePrompt(i, 1)" [disabled]="last" [attr.aria-label]="'Bajar prompt ' + (i + 1)" title="Bajar">↓</button>
+                  <button type="button" class="prompt-icon-btn is-danger" (click)="removePrompt(i)" [attr.aria-label]="'Eliminar prompt ' + (i + 1)" title="Eliminar">✕</button>
+                </div>
+              </div>
+              <textarea class="form-control prompt-text" [name]="'promptText' + i" [(ngModel)]="prompt.text" rows="5"
+                [maxlength]="promptLimits.maxText" placeholder="Texto que se escribe en el chat" [attr.aria-label]="'Texto del prompt ' + (i + 1)"></textarea>
+              <span class="prompt-count">{{ prompt.text.length }} / {{ promptLimits.maxText }}</span>
+            </li>
+          }
+        </ol>
+      }
+      <div class="actions-row">
+        <button class="btn-secondary" type="button" (click)="addPrompt()" [disabled]="savingPrompts || loadingPrompts || promptRows.length >= promptLimits.maxPrompts">+ Agregar prompt</button>
+        <button class="btn-secondary" type="button" (click)="isResetPromptsConfirmOpen = true" [disabled]="savingPrompts || loadingPrompts">Restaurar predeterminados</button>
+        <button class="btn-primary" type="button" (click)="saveHuAgentPrompts()" [disabled]="savingPrompts || loadingPrompts">
+          {{ savingPrompts ? 'Guardando...' : 'Guardar' }}
+        </button>
+      </div>
+      @if (promptsInfoMessage) {
+<p class="message success" role="status" aria-live="polite">{{ promptsInfoMessage }}</p>
+}
+      @if (promptsErrorMessage) {
+<p class="message error" role="alert">{{ promptsErrorMessage }}</p>
+}
+    </div>
+}
+  </div>
+
+  <app-confirmation-modal
+    [isOpen]="isResetPromptsConfirmOpen"
+    title="Restaurar prompts predeterminados"
+    message="Se reemplazará tu lista de prompts del agente por los 4 predeterminados y se perderán los que agregaste o editaste. ¿Quieres continuar?"
+    confirmText="Restaurar"
+    cancelText="Cancelar"
+    type="warning"
+    (confirm)="confirmResetPrompts()"
+    (cancel)="isResetPromptsConfirmOpen = false">
+  </app-confirmation-modal>
+
   <app-confirmation-modal
     [isOpen]="isResetCellsConfirmOpen"
     title="Restaurar células por defecto"
