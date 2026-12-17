@@ -1,4 +1,5 @@
-import { Component, OnInit, AfterViewChecked, AfterViewInit, ElementRef, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, AfterViewChecked, AfterViewInit, ElementRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -9,7 +10,7 @@ import { ToastService } from '../../services/core/toast.service';
 import { DatabaseService } from '../../services/database/database.service';
 import { TestPlanMapperService } from '../../services/database/test-plan-mapper.service';
 import { HUData } from '../../models/hu-data.model';
-import { RiskStrategyData } from '../components/general-sections/general-sections.component';
+import { RiskStrategyData } from '../../models/general-sections.model';
 import { AzureDevOpsEvidenceService } from '../../services/integrations/azure-devops-evidence.service';
 import { ValidatedPlanInfo } from '../../models/azure-devops-evidence.model';
 import { PlanSettingsService } from '../../services/plan/plan-settings.service';
@@ -31,6 +32,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   private toastService = inject(ToastService);
   private azureEvidence = inject(AzureDevOpsEvidenceService);
   private planSettings = inject(PlanSettingsService);
+  private destroyRef = inject(DestroyRef);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   testPlanId: string = '';
@@ -194,7 +196,8 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
           this.toastService.error(`No se pudo generar el riesgo: ${msg}`);
           return of(null);
         }),
-        finalize(() => { this.loadingAI = false; })
+        finalize(() => { this.loadingAI = false; }),
+        takeUntilDestroyed(this.destroyRef)
       )
       .subscribe();
   }

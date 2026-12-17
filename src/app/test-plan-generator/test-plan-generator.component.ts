@@ -1,5 +1,6 @@
 import { compactStaticSectionText, isAiEnhanceableSection } from '../shared/utils/static-section-text';
-import { Component, PLATFORM_ID, ChangeDetectorRef, ViewChild, inject } from '@angular/core';
+import { Component, DestroyRef, PLATFORM_ID, ChangeDetectorRef, ViewChild, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { isPlatformBrowser } from '@angular/common';
 import { Router } from '@angular/router';
@@ -37,6 +38,7 @@ export class TestPlanGeneratorComponent {
   private exportService = inject(ExportService);
   private platformId = inject<Object>(PLATFORM_ID);
   private cdr = inject(ChangeDetectorRef);
+  private destroyRef = inject(DestroyRef);
   private toastService = inject(ToastService);
   private generalSectionsConfigService = inject(GeneralSectionsConfigService);
 
@@ -634,7 +636,8 @@ export class TestPlanGeneratorComponent {
           hu.errorScope = (typeof error === 'string' ? error : error.message) || 'Error regenerando alcance.';
           return of('');
         }),
-        finalize(() => { hu.loadingScope = false; this.updatePreview(); this.cdr.detectChanges(); })
+        finalize(() => { hu.loadingScope = false; this.updatePreview(); this.cdr.markForCheck(); }),
+        takeUntilDestroyed(this.destroyRef)
       ).subscribe();
   }
 
@@ -653,7 +656,7 @@ export class TestPlanGeneratorComponent {
       hu.detailedTestCases,
       technique,
       userContext
-    ).subscribe({
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (result: any) => {
         if (result?.testCases && Array.isArray(result.testCases)) {
           hu.detailedTestCases = result.testCases;
@@ -740,8 +743,9 @@ export class TestPlanGeneratorComponent {
           if (loadingFlag) (this[loadingFlag] as any) = false;
           this.updatePreview();
           this.saveCurrentState(); // Guardar cambios
-          this.cdr.detectChanges();
-        })
+          this.cdr.markForCheck();
+        }),
+        takeUntilDestroyed(this.destroyRef)
       )
       .subscribe({
         next: (aiResponse: string) => {

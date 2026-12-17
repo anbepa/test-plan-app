@@ -1,4 +1,5 @@
-import { Component, OnInit, HostListener, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, HostListener, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { DatabaseService, DbTestPlanWithRelations } from '../services/database/database.service';
@@ -17,6 +18,7 @@ import { PlanExportModalComponent } from '../shared/components/plan-export-modal
 })
 export class TestPlanPreviewComponent implements OnInit {
     private route = inject(ActivatedRoute);
+    private destroyRef = inject(DestroyRef);
     private router = inject(Router);
     private databaseService = inject(DatabaseService);
     private mapper = inject(TestPlanMapperService);
@@ -38,7 +40,7 @@ export class TestPlanPreviewComponent implements OnInit {
     teamContent: string = '';
 
     ngOnInit(): void {
-        this.route.paramMap.subscribe(params => {
+        this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
             this.testPlanId = params.get('id');
             if (this.testPlanId) {
                 this.loadTestPlan(this.testPlanId);

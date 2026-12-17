@@ -808,6 +808,12 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   private readonly macTemplateId = '1FVRJav4D93FeWVq8GqcmYqaVSFBegamT';
   private readonly windowsTemplateId = '1sJ_zIcabBfKmxEgaOWX6_5oq5xol6CkU';
 
+  /** Muestra el error de un campo del formulario (el control puede no existir aún en el primer render). */
+  showFieldError(form: NgForm, name: string): boolean {
+    const ctrl = form.controls[name] as NgForm['controls'][string] | undefined;
+    return !!ctrl?.invalid && (!!ctrl.dirty || !!ctrl.touched || form.submitted);
+  }
+
   ngOnInit(): void {
     this.bindPointerTracking();
     this.loadCodeProvider();

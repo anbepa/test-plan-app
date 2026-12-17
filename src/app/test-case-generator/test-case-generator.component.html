@@ -147,7 +147,7 @@
                     <span class="id-hybrid-import-label">{{ azureImportLoading ? 'Importando...' : 'Importar' }}</span>
                   </button>
                 </div>
-                @if (huForm.controls['currentHuId']?.invalid && (huForm.controls['currentHuId']?.dirty || huForm.controls['currentHuId']?.touched || huForm.submitted)) {
+                @if (showFieldError(huForm, 'currentHuId')) {
 <div
                  
                   class="validation-error" role="alert">
@@ -172,7 +172,7 @@
                 <label for="tcCurrentHuTitleText">Título de la HU:<span class="required-indicator">*</span></label>
                 <input id="tcCurrentHuTitleText" type="text" name="currentHuTitle" [(ngModel)]="currentHuTitle" required
                   placeholder="Ej: Como usuario, quiero..." class="form-control">
-                @if (huForm.controls['currentHuTitle']?.invalid && (huForm.controls['currentHuTitle']?.dirty || huForm.controls['currentHuTitle']?.touched || huForm.submitted)) {
+                @if (showFieldError(huForm, 'currentHuTitle')) {
 <div
                  
                   class="validation-error" role="alert">
@@ -189,7 +189,7 @@
 <option [value]="cell">{{ cell }}</option>
 }
                 </select>
-                @if (huForm.controls['cellName']?.invalid && (huForm.controls['cellName']?.dirty || huForm.controls['cellName']?.touched || huForm.submitted)) {
+                @if (showFieldError(huForm, 'cellName')) {
 <div
                  
                   class="validation-error" role="alert">
@@ -201,7 +201,7 @@
                 <label for="tcCurrentSprint">Sprint:<span class="required-indicator">*</span></label>
                 <input id="tcCurrentSprint" type="text" name="currentSprint" [(ngModel)]="currentSprint" required
                   placeholder="Ej: Sprint 1" class="form-control">
-                @if (huForm.controls['currentSprint']?.invalid && (huForm.controls['currentSprint']?.dirty || huForm.controls['currentSprint']?.touched || huForm.submitted)) {
+                @if (showFieldError(huForm, 'currentSprint')) {
 <div
                  
                   class="validation-error" role="alert">
@@ -217,7 +217,7 @@
             <textarea id="tcCurrentDescription" name="currentDescription" [(ngModel)]="currentDescription" rows="3"
               required placeholder="Ej: La HU describe la funcionalidad..." class="form-control auto-grow"
               (input)="autoGrowTextarea($event.target)"></textarea>
-            @if (huForm.controls['currentDescription']?.invalid && (huForm.controls['currentDescription']?.dirty || huForm.controls['currentDescription']?.touched || huForm.submitted)) {
+            @if (showFieldError(huForm, 'currentDescription')) {
 <div
              
               class="validation-error" role="alert">
@@ -258,7 +258,7 @@
               [(ngModel)]="currentAcceptanceCriteria" rows="4" [required]="contextSource !== 'code'"
               [placeholder]="contextSource === 'code' ? 'Opcional: el agente derivará las reglas desde el código.' : 'Ej: - Dado que...'"
               class="form-control auto-grow" (input)="autoGrowTextarea($event.target)" (blur)="refreshNormalizedCriteria()"></textarea>
-            @if (huForm.controls['currentAcceptanceCriteria']?.invalid && (huForm.controls['currentAcceptanceCriteria']?.dirty || huForm.controls['currentAcceptanceCriteria']?.touched || huForm.submitted)) {
+            @if (showFieldError(huForm, 'currentAcceptanceCriteria')) {
 <div
              
               class="validation-error" role="alert">

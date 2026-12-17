@@ -5,7 +5,7 @@
             <div class="modal-title-block">
                 <h3 class="modal-title">{{ title }}</h3>
                 <!-- Contexto inmediato (código de historia) como subtítulo -->
-                @if (isProgressMode && message?.trim()) {
+                @if (isProgressMode && message && message.trim()) {
 <p class="modal-subtitle">{{ message }}</p>
 }
             </div>
@@ -153,7 +153,7 @@
 }
 
             <!-- Hint estático mientras no hay tokens aún -->
-            @if (streamingPhase === 'idle' && progressHint?.trim()) {
+            @if (streamingPhase === 'idle' && progressHint && progressHint.trim()) {
 <p class="progress-hint">{{ progressHint }}</p>
 }
 

@@ -9,7 +9,7 @@ import { ToastService } from '../../services/core/toast.service';
 import { DatabaseService, DbTestPlan } from '../../services/database/database.service';
 import { TestPlanMapperService } from '../../services/database/test-plan-mapper.service';
 import { HUData } from '../../models/hu-data.model';
-import { StaticSectionName } from '../components/general-sections/general-sections.component';
+import { StaticSectionName } from '../../models/general-sections.model';
 
 interface SectionItem {
   key: StaticSectionName;

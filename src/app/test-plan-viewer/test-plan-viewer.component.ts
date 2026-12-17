@@ -16,7 +16,7 @@ import { ExportService } from '../services/export/export.service';
 import { HuSyncService } from '../services/core/hu-sync.service';
 import { catchError, finalize, tap, of, filter, Subscription } from 'rxjs';
 
-import { StaticSectionName, RiskStrategyData } from './components/general-sections/general-sections.component';
+import { StaticSectionName, RiskStrategyData } from '../models/general-sections.model';
 
 @Component({
   selector: 'app-test-plan-viewer',
