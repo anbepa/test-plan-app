@@ -1,6 +1,6 @@
 import type { ContextSource } from '@shared/models/code-agent.model';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, of, map } from 'rxjs';
+import { Observable } from 'rxjs';
 import { GeminiService } from './gemini.service';
 import { DeepSeekService } from './deepseek.service';
 import { GitHubModelsService } from './github-models.service';
@@ -64,7 +64,7 @@ export class AiUnifiedService {
    * Envuelve un Observable con fallback automático a DeepSeek cuando el
    * proveedor activo es GitHub Models y la llamada primaria falla.
    */
-  private withDeepSeekFallback<T>(primary: Observable<T>, deepSeekCall: () => Observable<T>): Observable<T> {
+  private withDeepSeekFallback<T>(primary: Observable<T>, _deepSeekCall: () => Observable<T>): Observable<T> {
     // Cuando "Usar GitHub Models como proveedor" está activo, NO se debe
     // llamar a DeepSeek bajo ninguna circunstancia: el error del proveedor
     // activo debe propagarse tal cual para que el usuario lo vea. El fallback

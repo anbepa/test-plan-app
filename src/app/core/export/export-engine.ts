@@ -1,5 +1,5 @@
 import * as ExcelJS from 'exceljs';
-import { HUData, PlanExecution, TestCaseExecution, ExecutionStep, AssetEvidence } from '@shared/models/hu-data.model';
+import { HUData, PlanExecution, AssetEvidence } from '@shared/models/hu-data.model';
 import { ExecutionStorageService } from '../database/execution-storage-supabase.service';
 import { saveAs } from 'file-saver';
 import {
@@ -989,7 +989,7 @@ export class ExportEngine {
 
         // Calculate layout details for evidences in column 2
         // Calculate grid size
-        let validCols = cols;
+        const validCols = cols;
         let validRows = rowsConfig;
         if (hydratedEvidences.length > 0) {
           const reqRows = Math.ceil(hydratedEvidences.length / validCols);
@@ -1284,10 +1284,8 @@ export class ExportEngine {
     const allBorders = { top: thin, bottom: thin, left: thin, right: thin };
 
     const STEP_COL_WIDTH = 45; // Columna "Paso a paso"
-    const MIN_EVID_COL_WIDTH = 60; // Ancho mínimo de "Evidencias"
     const PX_PER_CHAR = 7; // px por unidad de ancho de Excel (aprox.)
     const PT_PER_PX = 0.75; // px→pt para alto de fila (aprox.)
-    const MAX_IMG_W = 900; // Máximo ancho de imagen (px)
     const MAX_IMG_H = 675; // Máximo alto de imagen (px)
     const IMG_PAD = 8; // Padding alrededor de la imagen (px)
 

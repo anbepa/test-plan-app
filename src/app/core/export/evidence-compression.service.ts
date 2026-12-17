@@ -10,7 +10,6 @@ import {
   CompressionProgress,
   ZipNameVariable,
   DEFAULT_SERENITY_ZIP_NAME_TEMPLATE,
-  SerenityZipNameConfig,
 } from '@shared/models/azure-devops-evidence.model';
 
 import { JSZIP_CDN_URL, loadScript } from '@shared/utils/load-script';
@@ -33,7 +32,7 @@ export class EvidenceCompressionService {
   resolveZipName(context: ZipNameResolutionContext, template?: string): string {
     const finalTemplate = template || DEFAULT_SERENITY_ZIP_NAME_TEMPLATE;
 
-    let resolved = finalTemplate
+    const resolved = finalTemplate
       .replace(`{{${ZipNameVariable.PLAN_ID}}}`, context.planId)
       .replace(`{{${ZipNameVariable.PLAN_TITLE}}}`, context.planTitle)
       .replace(`{{${ZipNameVariable.TIMESTAMP}}}`, context.timestamp)
@@ -206,9 +205,9 @@ export class EvidenceCompressionService {
       // Remover caracteres de control y no-ASCII problemáticos
       .replace(/[^\x20-\x7E]/g, '_')
       // Remover puntos/guiones al inicio
-      .replace(/^[\.-]+/, '')
+      .replace(/^[.-]+/, '')
       // Remover puntos/guiones al final
-      .replace(/[\.-]+$/, '');
+      .replace(/[.-]+$/, '');
 
     // Limitar longitud (dejando espacio para .zip)
     if (sanitized.length > this.MAX_SAFE_NAME_LENGTH) {

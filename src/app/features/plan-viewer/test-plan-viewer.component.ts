@@ -12,7 +12,7 @@ import {
 } from '@core/database/database.service';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ToastService } from '@core/services/toast.service';
-import { HUData, DetailedTestCase } from '@shared/models/hu-data.model';
+import { HUData } from '@shared/models/hu-data.model';
 import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
 
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
@@ -1230,7 +1230,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     try {
       await this.exportService.exportToDOCX(hu);
       this.toastService.success('Matriz (.docx) exportada exitosamente');
-    } catch (error) {
+    } catch {
       this.toastService.error('Error al exportar la matriz (.docx)');
     }
   }

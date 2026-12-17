@@ -13,7 +13,7 @@ import { ToastService } from '@core/services/toast.service';
   styleUrls: ['./excel-matrix-exporter.component.css'],
 })
 export class ExcelMatrixExporterComponent {
-  private platformId = inject<Object>(PLATFORM_ID);
+  private platformId = inject<object>(PLATFORM_ID);
   private toastService = inject(ToastService);
 
   private isBrowser: boolean;

@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, OnDestroy } from '@angular/core';
+import { Component, EventEmitter, Input, Output, OnDestroy, OnChanges } from '@angular/core';
 
 @Component({
   selector: 'app-confirmation-modal',
@@ -7,7 +7,7 @@ import { Component, EventEmitter, Input, Output, OnDestroy } from '@angular/core
   templateUrl: './confirmation-modal.component.html',
   styleUrls: ['./confirmation-modal.component.css'],
 })
-export class ConfirmationModalComponent implements OnDestroy {
+export class ConfirmationModalComponent implements OnDestroy, OnChanges {
   @Input() isOpen = false;
   @Input() title = 'Confirmación';
   @Input() message = '¿Estás seguro?';
@@ -255,7 +255,7 @@ export class ConfirmationModalComponent implements OnDestroy {
       )
         continue;
 
-      let cleanRule = line.replace(/^[-*#>\d.)+\s]+|(regla|ca|criterio)\s*\d*[:\-]?\s*/i, '').trim();
+      const cleanRule = line.replace(/^[-*#>\d.)+\s]+|(regla|ca|criterio)\s*\d*[:-]?\s*/i, '').trim();
       // Si la frase tiene sentido y longitud adecuada, la consideramos un "pensamiento"
       // Reducimos el mínimo a 5 para que se vea actividad más rápido
       if (cleanRule.length > 5 && cleanRule.length < 180 && !rules.includes(cleanRule)) {
@@ -266,7 +266,7 @@ export class ConfirmationModalComponent implements OnDestroy {
     // Si la última línea se está escribiendo, la añadimos para dar feedback visual de actividad
     const lastLine = lines[lines.length - 1];
     if (lastLine && lastLine.length > 2 && lastLine.length < 180) {
-      const cleanLast = lastLine.replace(/^[-*#>\d.)+\s]+|(regla|ca|criterio)\s*\d*[:\-]?\s*/i, '').trim();
+      const cleanLast = lastLine.replace(/^[-*#>\d.)+\s]+|(regla|ca|criterio)\s*\d*[:-]?\s*/i, '').trim();
       if (cleanLast.length > 2 && !rules.includes(cleanLast)) {
         rules.push(cleanLast);
       }
@@ -359,7 +359,6 @@ export class ConfirmationModalComponent implements OnDestroy {
   /** Jerarquía estructurada del pensamiento de la IA */
   get thoughtHierarchy() {
     const text = this.displayedReasoning || '';
-    const lowerText = text.toLowerCase();
     const isGenerating = this.streamingPhase === 'generating';
     const rawRules = this.reasoningMetadata?.rules || [];
 

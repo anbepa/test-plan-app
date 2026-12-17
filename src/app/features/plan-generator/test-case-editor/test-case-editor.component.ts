@@ -1,7 +1,7 @@
 import { Component, Input, Output, EventEmitter, ChangeDetectorRef, OnInit, OnDestroy, inject } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { DetailedTestCase, TestCaseStep, HUData } from '@shared/models/hu-data.model';
+import { DetailedTestCase, TestCaseStep } from '@shared/models/hu-data.model';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 
 export interface UIDetailedTestCase extends DetailedTestCase {
@@ -107,7 +107,6 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
 
     const scrollY = window.scrollY;
     const scrollX = window.scrollX;
-    const activeElement = document.activeElement as HTMLElement;
 
     this.emitChanges();
 
@@ -227,7 +226,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
     this.dragOverStepId = '';
   }
 
-  onStepDragEnd(event: DragEvent): void {
+  onStepDragEnd(_event: DragEvent): void {
     this.draggedStep = null;
     this.draggedStepTestCase = null;
     this.dragOverStepId = '';

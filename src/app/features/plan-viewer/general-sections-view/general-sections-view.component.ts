@@ -38,7 +38,7 @@ interface SectionItem {
   templateUrl: './general-sections-view.component.html',
   styleUrls: ['./general-sections-view.component.css'],
 })
-export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterViewChecked {
+export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private databaseService = inject(DatabaseService);
@@ -318,8 +318,6 @@ export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterVie
         return {};
     }
   }
-
-  ngOnDestroy(): void {}
 
   private compactStaticSectionContent(content: string): string {
     return compactStaticSectionText(content, this.huList.length);

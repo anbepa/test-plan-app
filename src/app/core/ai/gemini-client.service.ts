@@ -220,7 +220,7 @@ export class GeminiClientService {
           userMessage = `Error HTTP ${errorResponse.status}: ${errorResponse.statusText}`;
           technicalDetails = JSON.stringify(errorObj).substring(0, 200);
         }
-      } catch (e) {
+      } catch {
         userMessage = `Error HTTP ${errorResponse.status}: No se pudo interpretar la respuesta del servidor.`;
         technicalDetails = errorResponse.error.substring(0, 200);
       }

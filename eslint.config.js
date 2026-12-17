@@ -20,13 +20,21 @@ module.exports = tseslint.config(
       '@angular-eslint/prefer-on-push-component-change-detection': 'warn',
       '@angular-eslint/prefer-standalone': 'warn',
       '@typescript-eslint/no-explicit-any': 'warn',
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+          ignoreRestSiblings: true,
+        },
+      ],
       'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }],
       'max-lines-per-function': ['warn', { max: 60 }],
       complexity: ['warn', { max: 15 }],
       'max-params': ['warn', { max: 4 }],
       // Reglas que hoy fallan en código existente: en warn hasta limpiarlas.
-      'prefer-const': 'warn',
+      'prefer-const': ['warn', { destructuring: 'all' }],
       'no-useless-escape': 'warn',
       'no-empty': 'warn',
       'no-control-regex': 'warn',

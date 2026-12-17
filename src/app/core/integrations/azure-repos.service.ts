@@ -19,7 +19,6 @@ import {
   CodeIndexPlan,
   CodeIndexRefreshResult,
   CodeProvider,
-  ContextSource,
   GithubCodeConnection,
   GithubCodeConnectionPayload,
   FileDiffSegments,
@@ -203,7 +202,7 @@ export class AzureReposService {
   }
 
   private async buildAuthHeaders(provider: CodeProvider = this.provider): Promise<HttpHeaders> {
-    let { data, error } = await this.supabaseClient.supabase.auth.getSession();
+    const { data, error } = await this.supabaseClient.supabase.auth.getSession();
     let session = data.session;
 
     const isExpired = !!session?.expires_at && session.expires_at * 1000 <= Date.now() + 60_000;

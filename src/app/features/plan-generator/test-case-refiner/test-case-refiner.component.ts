@@ -525,8 +525,6 @@ export class TestCaseRefinerComponent implements OnInit {
   private async loadUserStoryData(syncCasesFromDb: boolean = true): Promise<void> {
     if (!this.hu || !this.testPlanId) return;
 
-    const searchBy = this.hu.dbUuid ? 'dbUuid' : 'custom_id+test_plan_id';
-
     let query = this.databaseService.supabase.from('user_stories').select(`
         id,
         custom_id,

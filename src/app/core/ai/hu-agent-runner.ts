@@ -503,7 +503,7 @@ export function mergeNotes(existing: string[], added: string[], max = HU_AGENT_B
   return merged.slice(0, max);
 }
 
-function collectSources(name: string, args: any, result: string): string[] {
+function collectSources(name: string, args: any, _result: string): string[] {
   if (name === 'read_files' && Array.isArray(args.files)) {
     return args.files
       .map((file: any) => {

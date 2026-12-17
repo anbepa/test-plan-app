@@ -8,7 +8,6 @@ import {
 import { RouterLink } from '@angular/router';
 import {
   Component,
-  HostListener,
   NgZone,
   OnInit,
   OnDestroy,
@@ -30,8 +29,8 @@ import {
 } from '@shared/models/hu-data.model';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ToastService } from '@core/services/toast.service';
-import { catchError, filter, finalize, tap } from 'rxjs/operators';
-import { Observable, of, forkJoin, Subscription, firstValueFrom } from 'rxjs';
+import { filter, finalize } from 'rxjs/operators';
+import { Subscription, firstValueFrom } from 'rxjs';
 import { saveAs } from 'file-saver';
 import {
   TestCaseEditorComponent,
@@ -122,7 +121,7 @@ const COLLAPSIBLE_STEPS: FlowStepId[] = ['hu', 'criteria', 'code'];
 })
 export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   private aiService = inject(AiUnifiedService);
-  private platformId = inject<Object>(PLATFORM_ID);
+  private platformId = inject<object>(PLATFORM_ID);
   private cdr = inject(ChangeDetectorRef);
   private elRef = inject(ElementRef);
   private toastService = inject(ToastService);
@@ -1287,6 +1286,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       // Altura maxima permitida (debe coincidir con max-height de .auto-grow en el CSS)
       const MAX_HEIGHT = 480;
       element.style.height = 'auto';
+      // eslint-disable-next-line no-self-assign -- se conserva el comportamiento previo del auto-crecimiento
       element.scrollTop = element.scrollTop;
       const contentHeight = element.scrollHeight;
       if (contentHeight > MAX_HEIGHT) {
@@ -1335,7 +1335,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       const normalized = stepsArray
         .map((step: any, index: number) => {
           if (typeof step === 'string') {
-            const cleanText = step.replace(/^\s*\d+[\.)-]?\s*/, '').trim();
+            const cleanText = step.replace(/^\s*\d+[.)-]?\s*/, '').trim();
             if (!cleanText) return null;
             return {
               numero_paso: index + 1,
@@ -2311,7 +2311,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     }
   }
 
-  onTestCaseStepDragLeave(event: DragEvent): void {
+  onTestCaseStepDragLeave(_event: DragEvent): void {
     this.dragOverTestCaseStepId = null;
   }
 
@@ -2349,7 +2349,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     this.draggedTestCaseStep = null;
   }
 
-  onTestCaseStepDragEnd(event: DragEvent): void {
+  onTestCaseStepDragEnd(_event: DragEvent): void {
     document
       .querySelectorAll('.test-case-steps-table tbody tr[style*="opacity: 0.4"]')
       .forEach((el) => ((el as HTMLElement).style.opacity = '1'));

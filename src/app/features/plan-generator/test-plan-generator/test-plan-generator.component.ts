@@ -1,5 +1,5 @@
 import { compactStaticSectionText, isAiEnhanceableSection } from '@shared/utils/static-section-text';
-import { Component, DestroyRef, PLATFORM_ID, ChangeDetectorRef, ViewChild, inject } from '@angular/core';
+import { Component, DestroyRef, PLATFORM_ID, ChangeDetectorRef, ViewChild, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { isPlatformBrowser } from '@angular/common';
@@ -7,7 +7,7 @@ import { Router } from '@angular/router';
 import { HUData, GenerationMode, DetailedTestCase } from '@shared/models/hu-data.model';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { LocalStorageService, TestPlanState } from '@core/services/local-storage.service';
-import { DatabaseService, DbUserStoryWithRelations } from '@core/database/database.service';
+import { DatabaseService } from '@core/database/database.service';
 import { ToastService } from '@core/services/toast.service';
 import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';
 import { ExportService } from '@core/export/export.service';
@@ -25,14 +25,14 @@ type StaticSectionBaseName = 'repositoryLink' | 'outOfScope' | 'strategy' | 'lim
   standalone: true,
   imports: [FormsModule, TestCaseGeneratorComponent, ExcelMatrixExporterComponent],
 })
-export class TestPlanGeneratorComponent {
+export class TestPlanGeneratorComponent implements OnInit {
   private aiService = inject(AiUnifiedService);
   localStorageService = inject(LocalStorageService);
   private databaseService = inject(DatabaseService);
   private router = inject(Router);
   private mapper = inject(TestPlanMapperService);
   private exportService = inject(ExportService);
-  private platformId = inject<Object>(PLATFORM_ID);
+  private platformId = inject<object>(PLATFORM_ID);
   private cdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private toastService = inject(ToastService);
@@ -715,7 +715,7 @@ export class TestPlanGeneratorComponent {
     try {
       this.exportService.exportToCSV(hu);
       this.toastService.success('Matriz exportada exitosamente');
-    } catch (error) {
+    } catch {
       this.toastService.error('Error al exportar la matriz');
     }
   }
@@ -899,7 +899,6 @@ export class TestPlanGeneratorComponent {
       return '<p style="text-align:center; color:#6c757d;">Plan de pruebas aún no generado. Añade entradas.</p>';
     }
     let fullPlanHtmlContent = '';
-    const currentDateForHtml = new Date().toISOString().split('T')[0];
     if (this.testPlanTitle) {
       fullPlanHtmlContent += `<p><span class="preview-section-title">Título del Plan de Pruebas:</span> ${this.exportService.escapeHtml(this.testPlanTitle)}</p>\n\n`;
     }

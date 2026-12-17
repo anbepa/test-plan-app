@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { HUData, DetailedTestCase, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
-import { DbTestPlanWithRelations } from '@shared/models/database.model';
+
 import { ToastService } from '@core/services/toast.service';
 import { DatabaseService } from '@core/database/database.service';
 import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';
@@ -41,7 +41,7 @@ interface HuNode {
   templateUrl: './manual-execution.component.html',
   styleUrls: ['./manual-execution.component.css'],
 })
-export class ManualExecutionComponent implements OnInit, OnDestroy {
+export class ManualExecutionComponent implements OnInit {
   private router = inject(Router);
   private toastService = inject(ToastService);
   private databaseService = inject(DatabaseService);
@@ -132,8 +132,6 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
     this.loadTestRuns();
   }
 
-  ngOnDestroy(): void {}
-
   @HostListener('document:click')
   onDocumentClick(): void {}
 
@@ -161,7 +159,9 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
         if (!error && data) {
           newRuns = data.map((row: any) => this.rowToTestRun(row));
         }
-      } catch (_) {}
+      } catch {
+        // Se ignora: el fallo no es crítico para el flujo.
+      }
 
       // 2. Load legacy executions from plan_executions
       let legacyRuns: TestRun[] = [];
@@ -173,7 +173,9 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
         legacyRuns = allExecutions
           .filter((exec) => !newRunExecutionIds.has(exec.id))
           .map((exec) => this.executionToTestRun(exec));
-      } catch (_) {}
+      } catch {
+        // Se ignora: el fallo no es crítico para el flujo.
+      }
 
       // 3. Sync status of test_runs that have an associated execution
       if (allExecutions.length > 0) {
@@ -884,11 +886,15 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
         if (run.executionId) {
           try {
             await this.storageService.deleteExecution(run.executionId);
-          } catch (_) {}
+          } catch {
+            // Se ignora: el fallo no es crítico para el flujo.
+          }
         }
         try {
           await this.supabaseClient.supabase.from('test_runs').delete().eq('id', run.id).eq('user_id', userId);
-        } catch (_) {}
+        } catch {
+          // Se ignora: el fallo no es crítico para el flujo.
+        }
       }
 
       const count = this.runsToDelete.length;

@@ -11,7 +11,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { ImageEditorComponent } from '@shared/components/image-editor/image-editor.component';
 import { DataEditorComponent } from '@shared/components/data-editor/data-editor.component';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
@@ -28,11 +28,11 @@ import { ExecutionStorageService } from '@core/database/execution-storage-supaba
 import { DatabaseService } from '@core/database/database.service';
 import { ToastService } from '@core/services/toast.service';
 import { ExportService } from '@core/export/export.service';
-import { SerenityReportService, SerenityReportState } from '@core/export/serenity-report.service';
+import { SerenityReportService } from '@core/export/serenity-report.service';
 import type { SerenityReportRecord } from '@core/export/serenity-report.service';
 import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
 import { HuSyncService } from '@core/services/hu-sync.service';
-import { Subscription, firstValueFrom } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { SyncChange, SyncPreview } from '@core/services/execution-plan-sync';
 import { ExecutionPlanSyncService } from '@core/services/execution-plan-sync.service';
 
@@ -493,7 +493,9 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         .update({ execution_id: executionId, updated_at: new Date().toISOString() })
         .eq('id', testRunId)
         .eq('user_id', userId);
-    } catch (_) {}
+    } catch {
+      // Se ignora: el fallo no es crítico para el flujo.
+    }
   }
 
   /** Syncs derived status from execution testCases back to test_runs table */
@@ -719,7 +721,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
       this.isParsingFile = false;
       this.toastService.warning('No se encontró ninguna imagen en el portapapeles');
-    } catch (error) {
+    } catch {
       this.isParsingFile = false;
       this.toastService.error('No se pudo leer el portapapeles. Verifica permisos del navegador');
     }
@@ -849,7 +851,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         let text: string;
         try {
           text = new TextDecoder('utf-8', { fatal: true }).decode(arrayBuffer);
-        } catch (e) {
+        } catch {
           // If UTF-8 fails, use Windows-1252 (common in Excel/CSV Latin America)
           text = new TextDecoder('windows-1252').decode(arrayBuffer);
         }
@@ -1082,7 +1084,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       });
 
       this.toastService.success('Ejecución exportada a DOCX exitosamente');
-    } catch (error) {
+    } catch {
       this.toastService.error('Error al exportar la ejecución');
     } finally {
       this.isExporting = false;
@@ -1108,7 +1110,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       });
 
       this.toastService.success('Ejecución exportada a PDF exitosamente');
-    } catch (error) {
+    } catch {
       this.toastService.error('Error al exportar la ejecución a PDF');
     } finally {
       this.isExportingPdf = false;
@@ -1423,7 +1425,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       });
   }
 
-  private async applyHuChanges(updatedHu: HUData, notify: boolean): Promise<void> {
+  private async applyHuChanges(updatedHu: HUData, _notify: boolean): Promise<void> {
     this.hu = updatedHu;
 
     // Root Fix: If the update has NO test cases but we already have an execution with test cases,
@@ -1779,7 +1781,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   private buildDefaultAttachFileName(report: SerenityReportRecord | undefined): string {
     const baseName = (report?.name || 'Reporte_Serenity')
       .replace(/\.[^/.]+$/, '')
-      .replace(/[^\w\-]+/g, '_')
+      .replace(/[^\w-]+/g, '_')
       .slice(0, 60);
     return `${baseName}.zip`;
   }

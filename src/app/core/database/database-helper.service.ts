@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseClientService } from './supabase-client.service';
-import { DbUserStoryWithRelations, DbTestCase } from '@shared/models/database.model';
+import { DbUserStoryWithRelations } from '@shared/models/database.model';
 import { DetailedTestCase } from '@shared/models/hu-data.model';
 
 @Injectable({
@@ -28,7 +28,7 @@ export class DatabaseHelperService {
 
     for (let start = 0; start < rows.length; start += chunkSize) {
       const chunk = rows.slice(start, start + chunkSize);
-      let query = this.supabaseClient.supabase.from(table).insert(chunk);
+      const query = this.supabaseClient.supabase.from(table).insert(chunk);
 
       if (selectColumns) {
         const { data, error } = await query.select(selectColumns);

@@ -1,13 +1,4 @@
-import {
-  Component,
-  OnDestroy,
-  OnInit,
-  ViewChild,
-  ChangeDetectorRef,
-  HostListener,
-  ElementRef,
-  inject,
-} from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewChild, ChangeDetectorRef, ElementRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
@@ -838,7 +829,7 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
     const cases = this.hu!.detailedTestCases || [];
 
     try {
-      const result = await this.databaseService.saveHuScenariosTransactional(userStoryId, cases);
+      await this.databaseService.saveHuScenariosTransactional(userStoryId, cases);
       // BUG 2: usar mensaje personalizado si se provee (ej. al eliminar),
       // en lugar del generico "N escenarios guardados en base de datos".
       this.toastService.success(successMessage ?? `${cases.length} escenarios guardados en base de datos`);
@@ -864,7 +855,7 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
         }));
       } else if (this.hu) {
         // Fallback si falla el re-fetch (no ideal)
-        this.hu.detailedTestCases = cases.map((tc, idx) => ({
+        this.hu.detailedTestCases = cases.map((tc, _idx) => ({
           ...tc,
           steps: (tc.steps || []).filter((s) => s.accion?.trim()).map((s, sIdx) => ({ ...s, numero_paso: sIdx + 1 })),
         }));

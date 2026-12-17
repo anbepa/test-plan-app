@@ -108,7 +108,9 @@ export class TestRunsComponent implements OnInit, OnDestroy {
           testPlanTitle: this.testPlanTitle,
         }),
       );
-    } catch (_) {}
+    } catch {
+      // Se ignora: el fallo no es crítico para el flujo.
+    }
   }
 
   private restoreContext(): boolean {
@@ -122,7 +124,9 @@ export class TestRunsComponent implements OnInit, OnDestroy {
         this.testPlanTitle = ctx.testPlanTitle || '';
         return true;
       }
-    } catch (_) {}
+    } catch {
+      // Se ignora: el fallo no es crítico para el flujo.
+    }
     return false;
   }
 
@@ -156,7 +160,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
         if (!error && data) {
           newRuns = data.map((row: any) => this.rowToTestRun(row));
         }
-      } catch (_) {
+      } catch {
         /* table might not exist yet */
       }
 
@@ -169,7 +173,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
         legacyRuns = executions
           .filter((exec) => !newRunExecutionIds.has(exec.id))
           .map((exec) => this.executionToTestRun(exec));
-      } catch (_) {
+      } catch {
         /* ignore */
       }
 
@@ -547,12 +551,16 @@ export class TestRunsComponent implements OnInit, OnDestroy {
         if (run.executionId) {
           try {
             await this.storageService.deleteExecution(run.executionId);
-          } catch (_) {}
+          } catch {
+            // Se ignora: el fallo no es crítico para el flujo.
+          }
         }
         // Delete from test_runs table (may not exist for legacy runs)
         try {
           await this.supabaseClient.supabase.from('test_runs').delete().eq('id', run.id).eq('user_id', userId);
-        } catch (_) {}
+        } catch {
+          // Se ignora: el fallo no es crítico para el flujo.
+        }
       }
 
       const count = this.runsToDelete.length;

@@ -175,7 +175,7 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     this.cancel.emit();
   }
 
-  trackByFn(index: number, item: any) {
+  trackByFn(index: number, _item: any) {
     return index;
   }
 
@@ -186,7 +186,7 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     if (sampleRows.length === 0) return false;
     return sampleRows.every((row) => {
       const val = (row[colIndex] ?? '').toString().trim();
-      return val === '' || !isNaN(Number(val.replace(/[,\.]/g, '')));
+      return val === '' || !isNaN(Number(val.replace(/[,.]/g, '')));
     });
   }
 

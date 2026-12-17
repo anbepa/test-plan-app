@@ -3,7 +3,6 @@ import { Injectable, NgZone, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { environment } from '@env/environment';
 
 export interface DeepSeekMessage {
   role: 'user' | 'assistant' | 'system';
@@ -148,7 +147,9 @@ export class DeepSeekClientService {
             let errBody: any = {};
             try {
               errBody = await response.json();
-            } catch {}
+            } catch {
+              // Se ignora: el fallo no es crítico para el flujo.
+            }
             this.ngZone.run(() => {
               observer.error({
                 userMessage: errBody?.userMessage || `Error ${response.status} al llamar DeepSeek`,

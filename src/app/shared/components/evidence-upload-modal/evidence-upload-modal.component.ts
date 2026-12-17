@@ -326,7 +326,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
    * caracteres inválidos y una extensión que el usuario haya escrito (.zip, .docx, .pdf, .xlsx).
    */
   officeBaseName(name: string, fallback: string): string {
-    let n =
+    const n =
       (name || '')
         .trim()
         .replace(/\.(zip|docx|pdf|xlsx)$/i, '')
@@ -427,7 +427,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     const planId = this.validatedPlan?.planId || this.inputPlanId;
     const timestamp = new Date()
       .toISOString()
-      .replace(/[-:\.Z]/g, '')
+      .replace(/[-:.Z]/g, '')
       .slice(0, 14);
     return `Evidencia_${planId}_${timestamp}.zip`;
   }
@@ -450,11 +450,11 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     return messages[this.validationError.code] || this.validationError.message;
   }
 
-  isStepActive(state: string): boolean {
+  isStepActive(_state: string): boolean {
     return false;
   }
 
-  isStepCompleted(state: string): boolean {
+  isStepCompleted(_state: string): boolean {
     return false;
   }
 

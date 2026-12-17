@@ -77,7 +77,6 @@ export class AiProvidersService {
 
     if (savedProviderId) {
       this.setActiveProvider(savedProviderId);
-    } else {
     }
   }
 

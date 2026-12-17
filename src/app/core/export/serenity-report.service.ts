@@ -485,7 +485,7 @@ export class SerenityReportService {
         },
         { onConflict: 'id' },
       );
-    } catch (_) {
+    } catch {
       /* no-op */
     }
   }
@@ -507,7 +507,7 @@ export class SerenityReportService {
       }
 
       await query;
-    } catch (_) {
+    } catch {
       /* no-op */
     }
   }

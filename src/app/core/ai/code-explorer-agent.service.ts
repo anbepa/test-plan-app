@@ -401,7 +401,7 @@ export class CodeExplorerAgentService {
   }
 
   private async buildAuthHeaders(): Promise<HttpHeaders> {
-    let { data, error } = await this.supabaseClient.supabase.auth.getSession();
+    const { data, error } = await this.supabaseClient.supabase.auth.getSession();
     let session = data.session;
     const isExpired = !!session?.expires_at && session.expires_at * 1000 <= Date.now() + 60_000;
     if ((!session?.access_token || isExpired) && !error) {

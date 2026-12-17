@@ -210,8 +210,6 @@ export class DeepSeekService {
           }));
         }
 
-        const totalTime = Date.now() - startTime;
-
         return finalJSON;
       }),
     );
@@ -259,8 +257,6 @@ export class DeepSeekService {
               : [],
           }));
         }
-
-        const totalTime = Date.now() - startTime;
 
         // Si fue truncado y tenemos test cases parciales, hacer continuación
         if (result.possiblyTruncated && result.completedTestCaseCount > 0) {
@@ -392,8 +388,6 @@ export class DeepSeekService {
           };
         }
         const finalJSON = this.parserService.cleanAndParseJSON(textContent);
-
-        const totalTime = Date.now() - startTime;
 
         return finalJSON;
       }),

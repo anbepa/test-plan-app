@@ -80,7 +80,7 @@ export class ExecutionStorageService {
         this.cachedUserId = sessionData.session.user.id;
         return this.cachedUserId;
       }
-    } catch (_) {
+    } catch {
       /* fall through to getUser */
     }
 
@@ -92,7 +92,7 @@ export class ExecutionStorageService {
           this.cachedUserId = data.user.id;
           return this.cachedUserId;
         }
-      } catch (e) {
+      } catch {
         if (attempt === 0) {
           await new Promise((r) => setTimeout(r, 100));
           continue;
@@ -160,10 +160,10 @@ export class ExecutionStorageService {
       console.warn('⚠️ Error de autenticación detectado (403/401). Forzando refresh de token y reintentando...');
       try {
         await this.supabase.auth.refreshSession();
-      } catch (_) {
+      } catch {
         try {
           await this.supabase.auth.getUser();
-        } catch (__) {
+        } catch {
           /* noop */
         }
       }
@@ -823,7 +823,7 @@ export class ExecutionStorageService {
     this._activeExecutionId = executionId;
   }
 
-  private extractExecutionIdFromContext(image: AssetEvidence): string {
+  private extractExecutionIdFromContext(_image: AssetEvidence): string {
     // Usar el execution ID activo si está configurado
     if (this._activeExecutionId) {
       return this._activeExecutionId;
@@ -1043,7 +1043,7 @@ export class ExecutionStorageService {
     }
   }
 
-  private clearCacheForExecution(executionId: string): void {
+  private clearCacheForExecution(_executionId: string): void {
     // No podemos saber exactamente cuáles imágenes son de esta ejecución por ID,
     // pero si se va a eliminar la ejecución completa eso es OK.
     // La caché se limpiará progresivamente.

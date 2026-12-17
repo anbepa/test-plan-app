@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
 import { PROMPTS } from '../config/prompts.config';
-import { DetailedTestCase, TestCaseStep, HUData } from '@shared/models/hu-data.model';
+import { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
 import { GeminiClientService } from './gemini-client.service';
 import { GeminiParserService, PartialParseResult } from './gemini-parser.service';
 
@@ -114,8 +114,6 @@ export class GeminiService {
               : [],
           }));
         }
-
-        const totalTime = Date.now() - startTime;
 
         // Si fue truncado y tenemos test cases parciales, hacer continuación
         if (result.possiblyTruncated && result.completedTestCaseCount > 0) {

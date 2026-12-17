@@ -4,7 +4,7 @@ import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/rou
 import { map } from 'rxjs';
 import { User } from '@supabase/supabase-js';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DestroyRef, inject } from '@angular/core';
+import { DestroyRef, inject, OnInit } from '@angular/core';
 import { ToastComponent } from '@core/layout/toast/toast.component';
 import { AuthUiComponent } from '@core/auth/ui/auth-ui.component';
 import { AuthService } from '@core/auth/auth.service';
@@ -337,7 +337,7 @@ interface MenuItem {
   `,
   styleUrls: ['./app.component.css'],
 })
-export class AppComponent {
+export class AppComponent implements OnInit {
   authService = inject(AuthService);
   router = inject(Router);
   private supabaseClient = inject(SupabaseClientService);

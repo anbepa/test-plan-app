@@ -87,7 +87,7 @@ export class GitHubModelsService {
 
   /** Obtiene un access_token de Supabase válido (refrescando si hace falta). */
   private async getAccessToken(): Promise<string> {
-    let { data, error } = await this.supabaseClient.supabase.auth.getSession();
+    const { data, error } = await this.supabaseClient.supabase.auth.getSession();
     let session = data.session;
     const isExpired = !!session?.expires_at && session.expires_at * 1000 <= Date.now() + 60_000;
     if ((!session?.access_token || isExpired) && !error) {

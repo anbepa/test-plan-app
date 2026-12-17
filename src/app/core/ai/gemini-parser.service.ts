@@ -113,7 +113,7 @@ export class GeminiParserService {
           completedTestCaseCount: tcCount,
           possiblyTruncated: false,
         };
-      } catch (e) {
+      } catch {
         console.warn(
           '[cleanAndParseJSON] ⚠️ Falló el parseo del bloque extraído, intentando con el texto completo/reparación...',
         );
@@ -121,7 +121,7 @@ export class GeminiParserService {
     }
 
     // 5. Si falló la extracción limpia, intentar con el candidato completo y reparación
-    let textToParse = jsonCandidate;
+    const textToParse = jsonCandidate;
 
     try {
       const parsed = JSON.parse(textToParse);
@@ -153,7 +153,7 @@ export class GeminiParserService {
           completedTestCaseCount: tcCount,
           possiblyTruncated: true,
         };
-      } catch (repairError: any) {
+      } catch {
         console.warn(
           '[cleanAndParseJSON] ⚠️ Reparación estándar falló, intentando extracción de test cases parciales...',
         );

@@ -41,7 +41,7 @@ const UPLOAD_TARGETS: Record<UploadTarget, { label: string; zipPrefix: string; e
   templateUrl: './evidence-manager.component.html',
   styleUrls: ['./evidence-manager.component.css'],
 })
-export class EvidenceManagerComponent implements OnInit, OnDestroy {
+export class EvidenceManagerComponent implements OnDestroy {
   private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private serenityReportService = inject(SerenityReportService);
   private azureEvidence = inject(AzureDevOpsEvidenceService);
@@ -87,8 +87,6 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
 
   private previousBodyOverflow: string | null = null;
   private lastFocusedElement: HTMLElement | null = null;
-
-  ngOnInit(): void {}
 
   ngOnDestroy(): void {
     this.stopSerenityPolling();

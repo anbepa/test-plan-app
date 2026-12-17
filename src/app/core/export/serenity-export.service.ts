@@ -125,8 +125,8 @@ export class SerenityExportService {
     }
 
     // 3) Patch results only for evidence that was successfully renamed
-    for (const [scenarioName, sc] of Object.entries(fullBundle.results || {})) {
-      for (const [stepIdx, r] of Object.entries((sc as any).steps || {})) {
+    for (const [, sc] of Object.entries(fullBundle.results || {})) {
+      for (const [, r] of Object.entries((sc as any).steps || {})) {
         const stepResult: any = r;
         const origNames: string[] = Array.isArray(stepResult.evidences)
           ? stepResult.evidences
@@ -147,7 +147,7 @@ export class SerenityExportService {
    * Uses Canvas API — must run in browser context.
    */
   private compressImage(dataUrl: string, maxWidth: number, quality: number): Promise<string> {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve, _reject) => {
       const img = new Image();
       img.onload = () => {
         let w = img.naturalWidth;
@@ -177,7 +177,7 @@ export class SerenityExportService {
    * (to avoid exceeding Vercel request body limits for large executions).
    * Each item has { name, base64 } and is uploaded individually to the Gist.
    */
-  getEvidenceUploads(execution: PlanExecution, run: TestRun): { name: string; base64: string }[] {
+  getEvidenceUploads(execution: PlanExecution, _run: TestRun): { name: string; base64: string }[] {
     const uploads: { name: string; base64: string }[] = [];
     const usedNames = new Set<string>();
 
@@ -475,7 +475,7 @@ export class SerenityExportService {
 
     const huId = execution.huId ? String(execution.huId).trim() : '';
     if (huId) {
-      const safe = huId.replace(/[^\w\-]+/g, '-').replace(/^-+|-+$/g, '');
+      const safe = huId.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
       if (safe) tags.push(`@HU-${safe}`);
     }
     return tags;
@@ -521,7 +521,7 @@ export class SerenityExportService {
     const safe =
       (run.name || 'reporte')
         .toLowerCase()
-        .replace(/[^\w\-]+/g, '-')
+        .replace(/[^\w-]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .slice(0, 40) || 'reporte';
     return `serenity-${safe}.json`;

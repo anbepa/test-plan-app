@@ -87,7 +87,7 @@ export const CASE_FIELD_RULES = `FORMATO DE CADA CASO (fórmulas obligatorias; b
 - steps: 3 o 4 acciones, en este orden: 1) "Ingresar a [menú / ruta]"; 2) "Seleccionar [opciones de configuración]"; 3) "[Cargar / Diligenciar] [entrada]"; 4) "[Confirmar / Medir] …" solo cuando aplique. Preparar datos no es un paso.
 - expectedResults: una sola oración según el tipo (sin "Paso n →", sin repetir los pasos):
   · Positivo: "El sistema [acepta / procesa] [entrada] y [aplica / guarda] [dato] en [lugar donde se ve]"
-  · Negativo: "El sistema muestra el mensaje \"[mensaje literal de la HU]\" y no [modifica / guarda] [dato]"
+  · Negativo: "El sistema muestra el mensaje "[mensaje literal de la HU]" y no [modifica / guarda] [dato]"
   · No funcional: "El sistema [respuesta] en [tiempo] o menos"
   · Regresión: el comportamiento anterior que debe seguir igual, observable en pantalla.
   · Posible bug: lo que pide el criterio, con el mensaje o dato exacto; termina con "(Hallazgo en código: <qué hace el código>)".
