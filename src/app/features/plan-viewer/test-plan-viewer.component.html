@@ -334,7 +334,7 @@
                       (change)="onHuSelectionChange(hu, $any($event.target).checked)">
                   </td>
                   <td data-label="Numero HU">{{ hu.id }}</td>
-                  <td class="hu-name-cell hu-name-link" data-label="Nombre HU" (click)="openHUScenarios(hu, $event)">{{ hu.title }}</td>
+                  <td class="hu-name-cell hu-name-link" data-label="Nombre HU" (click)="openHUScenarios(hu, $event)" (keydown.enter)="openHUScenarios(hu, $any($event))" (keydown.space)="$event.preventDefault(); openHUScenarios(hu, $any($event))" tabindex="0" role="button">{{ hu.title }}</td>
                   <td data-label="Técnica">{{ getHuTechnique(hu) }}</td>
                   <td class="col-num" data-label="Número de casos">{{ hu.testCasesCount || (hu.detailedTestCases?.length || 0) }}</td>
                 </tr>

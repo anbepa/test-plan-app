@@ -127,7 +127,7 @@
                   class="tc-row" [class.tc-row-expanded]="expandedTestCaseIndex === getOriginalIndex(tc)">
 
                   <!-- Collapsed row header -->
-                  <div class="tc-row-header" (click)="toggleAccordion(getOriginalIndex(tc))">
+                  <div class="tc-row-header" (click)="toggleAccordion(getOriginalIndex(tc))" (keydown.enter)="toggleAccordion(getOriginalIndex(tc))" (keydown.space)="$event.preventDefault(); toggleAccordion(getOriginalIndex(tc))" tabindex="0" role="button">
                     <div class="tc-col-expander">
                       <button class="tc-chevron" [class.tc-chevron-open]="expandedTestCaseIndex === getOriginalIndex(tc)">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 18l6-6-6-6"/></svg>
@@ -140,7 +140,7 @@
                       <div class="tc-title-wrapper">
                         <span class="tc-title-text"
                           [attr.contenteditable]="editingTestCaseId === tc.testCaseId ? true : null"
-                          (click)="editingTestCaseId === tc.testCaseId ? $event.stopPropagation() : null"
+                          (click)="editingTestCaseId === tc.testCaseId ? $event.stopPropagation() : null" (keydown.enter)="editingTestCaseId === tc.testCaseId ? $any($event).stopPropagation() : null" (keydown.space)="$event.preventDefault(); editingTestCaseId === tc.testCaseId ? $any($event).stopPropagation() : null" tabindex="0" role="button"
                           (blur)="finishEditingTitle(tc, $event)"
                         #titleSpan>{{ tc.title }}</span>
                       </div>
@@ -273,7 +273,7 @@
                             (dragover)="onStepDragOver($event)"
                             (drop)="onStepDrop(getOriginalIndex(tc), si)">
 
-                            <div class="step-item-row" (click)="selectStepInAccordion(getOriginalIndex(tc), si)">
+                            <div class="step-item-row" (click)="selectStepInAccordion(getOriginalIndex(tc), si)" (keydown.enter)="selectStepInAccordion(getOriginalIndex(tc), si)" (keydown.space)="$event.preventDefault(); selectStepInAccordion(getOriginalIndex(tc), si)" tabindex="0" role="button">
                               <div class="step-drag-handle">
                                 <svg width="10" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/></svg>
                               </div>
@@ -284,7 +284,7 @@
                                 <div class="step-action-wrapper">
                                   <div class="step-action-text"
                                     [attr.contenteditable]="editingStepId === step.stepId ? true : null"
-                                    (click)="editingStepId === step.stepId ? $event.stopPropagation() : null"
+                                    (click)="editingStepId === step.stepId ? $event.stopPropagation() : null" (keydown.enter)="editingStepId === step.stepId ? $any($event).stopPropagation() : null" (keydown.space)="$event.preventDefault(); editingStepId === step.stepId ? $any($event).stopPropagation() : null" tabindex="0" role="button"
                                     (blur)="finishEditingStepAction(step, $event)"
                                   #stepSpan>{{ step.accion }}</div>
                                   @if (editingStepId !== step.stepId) {
@@ -424,11 +424,11 @@
 
                                             @if (ev.base64Data) {
 
-                                              <img [src]="ev.base64Data" alt="Evidencia" (click)="openImageViewer(ev)" />
+                                              <img [src]="ev.base64Data" alt="Evidencia" (click)="openImageViewer(ev)" (keydown.enter)="openImageViewer(ev)" (keydown.space)="$event.preventDefault(); openImageViewer(ev)" tabindex="0" role="button" />
 
                                             } @else {
 
-                                              <div class="ev-skeleton" (click)="hydrateAndOpen(ev)">
+                                              <div class="ev-skeleton" (click)="hydrateAndOpen(ev)" (keydown.enter)="hydrateAndOpen(ev)" (keydown.space)="$event.preventDefault(); hydrateAndOpen(ev)" tabindex="0" role="button">
                                                 <span class="ev-skeleton-spinner"></span>
                                                 <span class="ev-skeleton-text">Cargando…</span>
                                               </div>
@@ -438,7 +438,7 @@
 
                                           } @else {
 
-                                            <div class="csv-thumb-preview" (click)="openAssetEditor(ev)">
+                                            <div class="csv-thumb-preview" (click)="openAssetEditor(ev)" (keydown.enter)="openAssetEditor(ev)" (keydown.space)="$event.preventDefault(); openAssetEditor(ev)" tabindex="0" role="button">
                                               <div class="csv-icon">📊</div>
                                               @if (ev.tabularData) {
                                                 <div class="csv-peek"><table>@for (row of ev.tabularData.slice(0,3); track row) {

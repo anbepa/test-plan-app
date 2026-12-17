@@ -1,0 +1,18 @@
+/* =====================================================================
+   Tokens de diseño: colores más usados en los estilos de componentes.
+   Cambiar un valor aquí cambia el color en toda la app.
+   ===================================================================== */
+:root {
+  --color-primary: #007aff;
+  --color-primary-strong: #2563eb;
+  --color-primary-darker: #1d4ed8;
+  --color-primary-soft: #eff6ff;
+  --color-white: #ffffff;
+  --color-text: #1d1d1f;
+  --color-text-secondary: #6e6e73;
+  --color-muted: #6b7280;
+  --color-muted-light: #9ca3af;
+  --color-border: #e5e7eb;
+  --color-border-apple: #e5e5ea;
+  --color-surface-subtle: #f9fafb;
+}

@@ -277,7 +277,7 @@
         </div>
         <div class="tc-list">
           @for (tc of filteredTestCasesForSelector; track tc; let i = $index) {
-<div class="tc-list-item" (click)="toggleTestCaseSelection(tc)">
+<div class="tc-list-item" (click)="toggleTestCaseSelection(tc)" (keydown.enter)="toggleTestCaseSelection(tc)" (keydown.space)="$event.preventDefault(); toggleTestCaseSelection(tc)" tabindex="0" role="button">
             <div class="tc-radio" [class.selected]="isTestCaseSelected(tc)"></div>
             <div class="tc-item-info">
               <span class="tc-item-title">{{ tc.title }}</span>

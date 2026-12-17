@@ -36,7 +36,7 @@
 }
 
 .breadcrumb-separator {
-    color: #9ca3af;
+    color: var(--color-muted-light);
 }
 
 .breadcrumb-link {
@@ -59,7 +59,7 @@
 }
 
 .input-data-card {
-    background: #ffffff;
+    background: var(--color-white);
     border: 1px solid rgba(229, 231, 235, 0.9);
     border-radius: 14px;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
@@ -79,7 +79,7 @@
     padding: 1rem 1.25rem;
     cursor: pointer;
     user-select: none;
-    background: linear-gradient(135deg, #f0f7ff 0%, #f9fafb 100%);
+    background: linear-gradient(135deg, #f0f7ff 0%, var(--color-surface-subtle) 100%);
     border-bottom: 1px solid rgba(229, 231, 235, 0.7);
     transition: background 0.15s ease;
 }
@@ -119,7 +119,7 @@
     display: flex;
     align-items: center;
     gap: 0.625rem;
-    color: #6b7280;
+    color: var(--color-muted);
     font-size: 0.875rem;
     padding: 0.75rem 0;
 }
@@ -127,7 +127,7 @@
 .spinner-sm {
     width: 18px;
     height: 18px;
-    border: 2px solid #e5e7eb;
+    border: 2px solid var(--color-border);
     border-top-color: #0071e3;
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
@@ -155,7 +155,7 @@
     width: 17px;
     height: 17px;
     cursor: pointer;
-    accent-color: #2563eb;
+    accent-color: var(--color-primary-strong);
 }
 
 .detailed-test-cases-table tbody tr.row-selected {
@@ -172,7 +172,7 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 0.5rem 0.5rem 1.1rem;
-    background: #ffffff;
+    background: var(--color-white);
     border: 1px solid #e2e8f0;
     border-radius: 999px;
     box-shadow: 0 4px 24px rgba(15, 23, 42, 0.12), 0 1px 4px rgba(15, 23, 42, 0.06);
@@ -225,10 +225,10 @@
     align-items: center;
     justify-content: center;
     padding: 0.45rem 1rem;
-    background: #ffffff;
+    background: var(--color-white);
     border: 1px solid #dbe3ef;
     border-radius: 999px;
-    color: #6b7280;
+    color: var(--color-muted);
     font-size: 0.8125rem;
     font-weight: 500;
     cursor: pointer;
@@ -262,7 +262,7 @@
 .rf-label {
     font-size: 0.875rem;
     font-weight: 600;
-    color: #1d1d1f;
+    color: var(--color-text);
     display: flex;
     align-items: center;
     gap: 0.25rem;
@@ -275,7 +275,7 @@
 
 .rf-context-hint {
     font-weight: 400;
-    color: #6b7280;
+    color: var(--color-muted);
     font-size: 0.82rem;
 }
 
@@ -286,7 +286,7 @@
     border-radius: 8px;
     font-size: 0.9rem;
     color: #111827;
-    background: #ffffff;
+    background: var(--color-white);
     font-family: inherit;
     line-height: 1.5;
     box-sizing: border-box;
@@ -301,8 +301,8 @@
 }
 
 .rf-control:disabled {
-    background: #f9fafb;
-    color: #9ca3af;
+    background: var(--color-surface-subtle);
+    color: var(--color-muted-light);
     cursor: not-allowed;
 }
 
@@ -333,13 +333,13 @@ textarea.rf-control {
 .collapse-hint {
     font-size: 0.78rem;
     font-weight: 400;
-    color: #9ca3af;
+    color: var(--color-muted-light);
     margin-left: 0.5rem;
 }
 
 .collapse-chevron {
     font-size: 1.1rem;
-    color: #6b7280;
+    color: var(--color-muted);
     transition: transform 0.2s ease;
     line-height: 1;
 }
@@ -363,7 +363,7 @@ textarea.rf-control {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: #6b7280;
+    color: var(--color-muted);
 }
 
 .rf-meta-grid {
@@ -379,7 +379,7 @@ textarea.rf-control {
     gap: 0.4rem;
     margin-top: 0.45rem;
     padding: 0.55rem 0.75rem;
-    background: #eff6ff;
+    background: var(--color-primary-soft);
     border: 1px solid #bfdbfe;
     border-radius: 7px;
     font-size: 0.82rem;
@@ -409,7 +409,7 @@ textarea.rf-control {
 .rf-sticky-hint {
     text-align: center;
     font-size: 0.82rem;
-    color: #9ca3af;
+    color: var(--color-muted-light);
     font-weight: 500;
 }
 
@@ -420,8 +420,8 @@ textarea.rf-control {
     justify-content: center;
     gap: 0.5rem;
     padding: 0.78rem 1.45rem;
-    background: var(--primary-color, #007AFF);
-    border: 2px solid var(--primary-color, #007AFF);
+    background: var(--primary-color, var(--color-primary));
+    border: 2px solid var(--primary-color, var(--color-primary));
     border-radius: 24px;
     color: #fff;
     font-weight: 700;
@@ -434,12 +434,12 @@ textarea.rf-control {
 }
 
 .btn-regenerate:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--primary-color, #007AFF) 85%, #000000);
-    border-color: color-mix(in srgb, var(--primary-color, #007AFF) 85%, #000000);
+    background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
+    border-color: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
 }
 
 .btn-regenerate:active:not(:disabled) {
-    background: color-mix(in srgb, var(--primary-color, #007AFF) 75%, #000000);
+    background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 75%, #000000);
 }
 
 .btn-regenerate:disabled {
@@ -490,7 +490,7 @@ textarea.rf-control {
 
 .table-field {
     width: 100%;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--color-border);
     border-radius: 6px;
     padding: 0.45rem 0.6rem;
     font: inherit;
@@ -525,7 +525,7 @@ textarea.rf-control {
 
 /* Row hover */
 .detailed-test-cases-table tbody tr:not(.row-editing):hover td {
-    background: #f9fafb;
+    background: var(--color-surface-subtle);
 }
 
 .steps-editor {
@@ -542,7 +542,7 @@ textarea.rf-control {
 
 .step-number {
     width: 18px;
-    color: #9ca3af;
+    color: var(--color-muted-light);
     flex-shrink: 0;
     padding-top: 0.35rem;
     font-size: 0.8rem;
@@ -585,14 +585,14 @@ textarea.rf-control {
     font: inherit;
     font-size: 0.8rem;
     font-weight: 600;
-    color: #2563eb;
+    color: var(--color-primary-strong);
     cursor: pointer;
     transition: background 0.15s ease, border-color 0.15s ease;
     text-align: center;
 }
 
 .step-btn-add:hover:not(:disabled) {
-    background: #eff6ff;
+    background: var(--color-primary-soft);
     border-color: #60a5fa;
 }
 
@@ -612,8 +612,8 @@ textarea.rf-control {
     width: 34px;
     height: 34px;
     border-radius: 9999px;
-    border: 1px solid #e5e7eb;
-    background: #ffffff;
+    border: 1px solid var(--color-border);
+    background: var(--color-white);
     color: #374151;
     font-size: 1.15rem;
     line-height: 1;
@@ -625,8 +625,8 @@ textarea.rf-control {
     top: calc(100% + 0.35rem);
     right: 0;
     min-width: 148px;
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
+    background: var(--color-white);
+    border: 1px solid var(--color-border);
     border-radius: 0.5rem;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
     z-index: 30;
@@ -657,7 +657,7 @@ textarea.rf-control {
 .action-btn-delete,
 .action-btn-save,
 .action-btn-cancel {
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--color-border);
     background: white;
     border-radius: 6px;
     padding: 0.35rem 0.55rem;
@@ -666,12 +666,12 @@ textarea.rf-control {
 }
 
 .action-btn-edit {
-    color: #2563eb;
+    color: var(--color-primary-strong);
 }
 
 .action-btn-edit:hover:not(:disabled) {
-    background-color: #eff6ff;
-    border-color: #2563eb;
+    background-color: var(--color-primary-soft);
+    border-color: var(--color-primary-strong);
 }
 
 .action-btn-delete {
@@ -680,17 +680,17 @@ textarea.rf-control {
 
 .action-btn-save {
     color: #fff;
-    background: #2563eb;
-    border-color: #2563eb;
+    background: var(--color-primary-strong);
+    border-color: var(--color-primary-strong);
 }
 
 .action-btn-save:hover:not(:disabled) {
-    background: #1d4ed8;
-    border-color: #1d4ed8;
+    background: var(--color-primary-darker);
+    border-color: var(--color-primary-darker);
 }
 
 .action-btn-cancel {
-    color: #6b7280;
+    color: var(--color-muted);
 }
 
 /* Row inline actions: horizontal layout with gap */
@@ -716,9 +716,9 @@ textarea.rf-control {
 }
 
 .pill-edit {
-    background: #eff6ff !important;
+    background: var(--color-primary-soft) !important;
     border: 1px solid #bfdbfe !important;
-    color: #1d4ed8 !important;
+    color: var(--color-primary-darker) !important;
 }
 
 .pill-edit:hover:not(:disabled) {
@@ -776,7 +776,7 @@ textarea.rf-control {
     padding: 0 !important;
     border-radius: 999px !important;
     border: 1px solid #bfdbfe !important;
-    background: #eff6ff !important;
+    background: var(--color-primary-soft) !important;
     cursor: pointer;
     display: inline-flex !important;
     align-items: center !important;
@@ -800,7 +800,7 @@ textarea.rf-control {
     width: 14px;
     height: 14px;
     flex-shrink: 0;
-    background-color: #2563eb;
+    background-color: var(--color-primary-strong);
     -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z'/%3E%3C/svg%3E");
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z'/%3E%3C/svg%3E");
     -webkit-mask-size: contain;
@@ -832,7 +832,7 @@ textarea.rf-control {
     height: 32px;
     border-radius: 999px;
     border: 1px solid #bfdbfe !important;
-    background: #eff6ff !important;
+    background: var(--color-primary-soft) !important;
     cursor: pointer;
     display: inline-flex !important;
     align-items: center !important;
@@ -883,7 +883,7 @@ textarea.rf-control {
     width: 14px;
     height: 14px;
     flex-shrink: 0;
-    background-color: #2563eb;
+    background-color: var(--color-primary-strong);
     -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z'/%3E%3C/svg%3E");
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z'/%3E%3C/svg%3E");
     -webkit-mask-size: contain;
@@ -941,17 +941,17 @@ textarea.rf-control {
     font-weight: 700;
     cursor: pointer;
     transition: all 0.2s ease;
-    border: 2px solid color-mix(in srgb, var(--primary-color, #007AFF) 30%, #ffffff);
+    border: 2px solid color-mix(in srgb, var(--primary-color, var(--color-primary)) 30%, var(--color-white));
     gap: 0.5rem;
     min-height: 50px;
     white-space: nowrap;
     background: var(--background-color, #fff);
-    color: var(--primary-color, #007AFF);
+    color: var(--primary-color, var(--color-primary));
 }
 
 .button-secondary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--primary-color, #007AFF) 9%, #ffffff);
-    border-color: var(--primary-color, #007AFF);
+    background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 9%, var(--color-white));
+    border-color: var(--primary-color, var(--color-primary));
 }
 
 .button-secondary:disabled {
@@ -964,7 +964,7 @@ textarea.rf-control {
     width: 18px;
     height: 18px;
     border: 2.5px solid rgba(255, 255, 255, 0.3);
-    border-top-color: #ffffff;
+    border-top-color: var(--color-white);
     border-radius: 50%;
     animation: spin-smooth 0.8s linear infinite;
     vertical-align: middle;
@@ -1019,7 +1019,7 @@ textarea.rf-control {
     width: 48px;
     height: 48px;
     border: 4px solid rgba(37, 99, 235, 0.2);
-    border-top-color: #2563eb;
+    border-top-color: var(--color-primary-strong);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
 }
@@ -1122,14 +1122,14 @@ textarea.rf-control {
         display: block;
         border: 1px solid #dbe2ef;
         border-radius: 0.95rem;
-        background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%);
+        background: linear-gradient(180deg, var(--color-white) 0%, #fcfdff 100%);
         box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
         padding: 0.45rem 0.75rem;
     }
 
     .detailed-test-cases-table tbody tr.row-editing {
-        background: #eff6ff;
-        box-shadow: inset 3px 0 0 #2563eb, 0 8px 22px rgba(15, 23, 42, 0.08);
+        background: var(--color-primary-soft);
+        box-shadow: inset 3px 0 0 var(--color-primary-strong), 0 8px 22px rgba(15, 23, 42, 0.08);
     }
 
     .detailed-test-cases-table tbody td {
@@ -1274,7 +1274,7 @@ textarea.rf-control {
 .gen-subtitle-inline {
     font-size: 0.95rem;
     font-weight: 500;
-    color: #6b7280;
+    color: var(--color-muted);
     line-height: 1.4;
 }
 

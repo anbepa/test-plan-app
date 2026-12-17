@@ -1,3 +1,4 @@
+import { ProxyRequestBody } from '@shared/models/ai.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
@@ -6,10 +7,7 @@ import { environment } from '@env/environment';
 
 export interface GeminiTextPart { text: string; }
 export interface GeminiContent { parts: GeminiTextPart[]; }
-export interface ProxyRequestBody {
-    action: 'generateScope' | 'generateTextCases' | 'enhanceStaticSection' | 'refineDetailedTestCases';
-    payload: any;
-}
+export type { ProxyRequestBody } from '@shared/models/ai.model';
 export interface GeminiCandidate {
     content: GeminiContent;
     finishReason?: string;

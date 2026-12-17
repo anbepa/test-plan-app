@@ -18,7 +18,7 @@
 
 /* Modal Container - Fondo blanco sólido */
 .modal-container {
-    background: #ffffff;
+    background: var(--color-white);
     border-radius: 12px;
     width: 90%;
     max-width: 500px; /* Tamaño normal para modales de confirmación */
@@ -65,7 +65,7 @@
     margin: 0;
     font-size: 12.5px;
     font-weight: 600;
-    color: #6b7280;
+    color: var(--color-muted);
     letter-spacing: 0.01em;
     white-space: nowrap;
     overflow: hidden;
@@ -76,7 +76,7 @@
 .modal-title {
     font-size: 18px;
     font-weight: 600;
-    color: #1d1d1f;
+    color: var(--color-text);
     margin: 0;
     letter-spacing: -0.01em;
 }
@@ -96,7 +96,7 @@
 
 .close-button:hover {
     background-color: rgba(0, 0, 0, 0.05);
-    color: #1d1d1f;
+    color: var(--color-text);
 }
 
 .close-button svg {
@@ -109,7 +109,7 @@
     padding: 0 24px;
     overflow-y: auto; /* Permite scroll si el contenido supera el modal */
     flex: 1;
-    color: #1d1d1f;
+    color: var(--color-text);
     font-size: 0.9rem;
     line-height: 1.4;
     word-break: break-word;
@@ -130,7 +130,7 @@
     width: 34px;
     height: 34px;
     border: 3px solid #dbeafe;
-    border-top-color: #2563eb;
+    border-top-color: var(--color-primary-strong);
     border-radius: 999px;
     animation: spin 0.8s linear infinite;
 }
@@ -167,7 +167,7 @@
     left: 0;
     height: 100%;
     min-width: 10px;
-    background: linear-gradient(90deg, #1d4ed8 0%, #3b82f6 55%, #60a5fa 100%);
+    background: linear-gradient(90deg, var(--color-primary-darker) 0%, #3b82f6 55%, #60a5fa 100%);
     background-size: 200% 100%;
     border-radius: 999px;
     box-shadow: 0 1px 4px rgba(37, 99, 235, 0.35);
@@ -203,7 +203,7 @@
 
 .progress-hint {
     margin: 0;
-    color: #6b7280;
+    color: var(--color-muted);
     font-size: 0.82rem;
 }
 
@@ -234,7 +234,7 @@
 }
 
 .stream-phase-dot.generating {
-    background: #2563eb;
+    background: var(--color-primary-strong);
     box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.5);
     animation: pulseDot 1s ease-in-out infinite;
 }
@@ -302,7 +302,7 @@
     flex-shrink: 0;
     width: 18px;
     height: 18px;
-    background: #2563eb;
+    background: var(--color-primary-strong);
     color: white;
     border-radius: 50%;
     font-size: 0.65rem;
@@ -343,7 +343,7 @@
 .reasoning-insights-header svg.insight-icon {
     width: 14px;
     height: 14px;
-    color: #2563eb;
+    color: var(--color-primary-strong);
     flex-shrink: 0;
 }
 
@@ -377,7 +377,7 @@
     content: '›';
     position: absolute;
     left: 10px;
-    color: #2563eb;
+    color: var(--color-primary-strong);
     font-weight: 700;
 }
 
@@ -486,7 +486,7 @@
     background-color: white;
     border: 1px solid rgba(0, 0, 0, 0.1);
     border-radius: 8px;
-    color: #1d1d1f;
+    color: var(--color-text);
     font-weight: 500;
     font-size: 14px;
     cursor: pointer;
@@ -512,7 +512,7 @@
 }
 
 .btn-primary {
-    background-color: #007aff;
+    background-color: var(--color-primary);
 }
 
 .btn-primary:hover {
@@ -785,7 +785,7 @@
 
 /* Robot speech bubble (to the right of robot) */
 .robot-speech {
-    background: linear-gradient(135deg, #eff6ff 0%, #e0edff 100%);
+    background: linear-gradient(135deg, var(--color-primary-soft) 0%, #e0edff 100%);
     border: 1px solid #cfe0fd;
     border-radius: 16px;
     padding: 12px 18px;
@@ -814,7 +814,7 @@
     transform: translateY(-50%);
     border-width: 7px 7px 7px 0;
     border-style: solid;
-    border-color: transparent #eff6ff transparent transparent;
+    border-color: transparent var(--color-primary-soft) transparent transparent;
 }
 
 .robot-speech-text {
@@ -904,7 +904,7 @@
     gap: 8px;
     cursor: pointer;
     user-select: none;
-    color: #6b7280;
+    color: var(--color-muted);
     width: fit-content;
     transition: color 0.2s;
 }
@@ -960,7 +960,7 @@
 }
 
 .tech-value {
-    color: #007aff; /* Apple Blue */
+    color: var(--color-primary); /* Apple Blue */
     font-weight: 600;
 }
 
@@ -980,7 +980,7 @@
 
 .rule-tag {
     display: inline-block;
-    background: #eff6ff;
+    background: var(--color-primary-soft);
     border: 1px solid #dbeafe;
     border-radius: 6px;
     padding: 4px 10px;
@@ -1062,7 +1062,7 @@
 .phase-chevron {
     width: 14px;
     height: 14px;
-    color: #9ca3af;
+    color: var(--color-muted-light);
     transition: transform 0.2s ease;
 }
 
@@ -1090,12 +1090,12 @@
     content: "•";
     position: absolute;
     left: -10px;
-    color: #9ca3af;
+    color: var(--color-muted-light);
 }
 
 .active .step-icon {
-    background: #007aff;
-    border-color: #007aff;
+    background: var(--color-primary);
+    border-color: var(--color-primary);
     color: white;
     box-shadow: 0 4px 10px rgba(0, 122, 255, 0.3);
 }
@@ -1109,13 +1109,13 @@
 .step-label {
     font-size: 10px;
     font-weight: 500;
-    color: #1d1d1f;
+    color: var(--color-text);
     text-align: center;
     line-height: 1.2;
     max-width: 80px;
 }
 
-.active .step-label { color: #007aff; font-weight: 600; }
+.active .step-label { color: var(--color-primary); font-weight: 600; }
 
 /* Thinking insights list */
 .thought-list {
@@ -1164,7 +1164,7 @@
     gap: 8px;
     font-size: 11px;
     font-weight: 800;
-    color: #1d4ed8;
+    color: var(--color-primary-darker);
     margin-bottom: 10px;
     padding-bottom: 8px;
     border-bottom: 1px solid #e5edfb;
@@ -1216,7 +1216,7 @@
     margin-bottom: 6px;
     border: 1px solid #eef2f7;
     border-radius: 10px;
-    background: #ffffff;
+    background: var(--color-white);
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     font-size: 13px;
     color: #1e3a5f;
@@ -1248,8 +1248,8 @@
     width: 22px;
     height: 22px;
     border-radius: 7px;
-    background: linear-gradient(135deg, #3b82f6, #2563eb);
-    color: #ffffff;
+    background: linear-gradient(135deg, #3b82f6, var(--color-primary-strong));
+    color: var(--color-white);
     font-size: 11px;
     font-weight: 800;
     display: flex;
@@ -1368,7 +1368,7 @@
     width: 40px;
     height: 40px;
     border: 3.5px solid #e3ecfb;
-    border-top-color: var(--primary-color, #2563eb);
+    border-top-color: var(--primary-color, var(--color-primary-strong));
     border-radius: 50%;
     animation: spin 0.85s linear infinite;
 }

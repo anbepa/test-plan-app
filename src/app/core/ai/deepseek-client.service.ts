@@ -1,3 +1,4 @@
+import { ProxyRequestBody } from '@shared/models/ai.model';
 import { Injectable, NgZone, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
@@ -54,10 +55,8 @@ export interface DeepSeekResponse {
     [key: string]: any;
 }
 
-export interface ProxyRequestBody {
-    action: 'generateScope' | 'generateTextCases' | 'enhanceStaticSection' | 'refineDetailedTestCases';
-    payload: DeepSeekRequest;
-}
+/** Cuerpo del proxy de DeepSeek (tipo común en `shared/models/ai.model.ts`). */
+export type DeepSeekProxyRequestBody = ProxyRequestBody<DeepSeekRequest>;
 
 /** Evento de stream emitido por callDeepSeekStream */
 export interface StreamEvent {
@@ -88,7 +87,7 @@ export class DeepSeekClientService {
     private lastRequestTime = 0;
 
     public callDeepSeek(action: string, payload: DeepSeekRequest): Observable<DeepSeekResponse> {
-        const requestToProxy: ProxyRequestBody = { action: action as any, payload };
+        const requestToProxy: DeepSeekProxyRequestBody = { action: action as any, payload };
 
         return new Observable<DeepSeekResponse>(observer => {
             this.enqueueRequest(async () => {

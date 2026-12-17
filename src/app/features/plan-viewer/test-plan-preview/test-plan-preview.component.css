@@ -17,8 +17,8 @@
     justify-content: space-between;
     gap: 1rem;
     padding: 0.875rem 1.5rem;
-    background: #ffffff;
-    border-bottom: 1px solid var(--border-color, #e5e7eb);
+    background: var(--color-white);
+    border-bottom: 1px solid var(--border-color, var(--color-border));
     position: sticky;
     top: 0;
     z-index: 10;
@@ -36,7 +36,7 @@
 .breadcrumb-button {
     border: none;
     background: transparent;
-    color: #6b7280;
+    color: var(--color-muted);
     cursor: pointer;
     font: inherit;
     padding: 0;
@@ -53,7 +53,7 @@
 }
 
 .breadcrumb-link {
-    color: #6b7280;
+    color: var(--color-muted);
 }
 
 .breadcrumb-current {
@@ -76,9 +76,9 @@
     padding: 8px 16px;
     font-size: 14px;
     font-weight: 600;
-    color: #ffffff;
-    background: #2563eb;
-    border: 1px solid #1d4ed8;
+    color: var(--color-white);
+    background: var(--color-primary-strong);
+    border: 1px solid var(--color-primary-darker);
     border-radius: 8px;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -86,7 +86,7 @@
 }
 
 .btn-manage-plan:hover {
-    background: #1d4ed8;
+    background: var(--color-primary-darker);
     box-shadow: 0 2px 4px 0 rgba(37, 99, 235, 0.2);
 }
 
@@ -99,7 +99,7 @@
     height: 34px;
     border-radius: 0.5rem;
     border: 1px solid #d1d5db;
-    background: #ffffff;
+    background: var(--color-white);
     color: #374151;
     cursor: pointer;
     transition: all 0.18s ease;
@@ -116,7 +116,7 @@
 }
 .btn-copy:hover {
     background: #f3f4f6;
-    border-color: #9ca3af;
+    border-color: var(--color-muted-light);
     color: #111827;
 }
 .btn-copy-done {
@@ -139,16 +139,16 @@
     font-size: 0.95rem;
     font-weight: 700;
     cursor: pointer;
-    background: var(--primary-color, #007AFF);
-    border: 2px solid var(--primary-color, #007AFF);
-    color: #ffffff;
+    background: var(--primary-color, var(--color-primary));
+    border: 2px solid var(--primary-color, var(--color-primary));
+    color: var(--color-white);
     white-space: nowrap;
     transition: all 0.2s ease;
     min-height: 50px;
 }
 .btn-export-trigger:hover {
-    background: color-mix(in srgb, var(--primary-color, #007AFF) 85%, #000000);
-    border-color: color-mix(in srgb, var(--primary-color, #007AFF) 85%, #000000);
+    background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
+    border-color: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
 }
 .btn-export-trigger svg {
     width: 15px;
@@ -169,8 +169,8 @@
     position: absolute;
     top: calc(100% + 6px);
     right: 0;
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
+    background: var(--color-white);
+    border: 1px solid var(--color-border);
     border-radius: 0.6rem;
     box-shadow: 0 8px 24px rgba(0,0,0,0.12);
     min-width: 210px;
@@ -235,13 +235,13 @@
 
 ::ng-deep .export-menu app-word-exporter .word-exporter-btn i {
     font-size: 14px !important;
-    color: #6b7280 !important;
+    color: var(--color-muted) !important;
 }
 
 /* Sobrescribir btn-primary del word-exporter para que coincida con el estilo ghost */
 ::ng-deep .topbar-actions .btn-primary {
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
+    background: var(--color-white);
+    border: 1px solid var(--color-border);
     color: #3b82f6;
     padding: 0.45rem 1.1rem;
     min-height: unset;
@@ -253,16 +253,16 @@
 }
 
 ::ng-deep .topbar-actions .btn-primary:hover:not(:disabled) {
-    background: #eff6ff;
+    background: var(--color-primary-soft);
     border-color: #bfdbfe;
-    color: #2563eb;
+    color: var(--color-primary-strong);
     transform: none;
     box-shadow: none;
 }
 
 ::ng-deep .topbar-actions .btn-primary:disabled {
-    background: #ffffff;
-    border-color: #e5e7eb;
+    background: var(--color-white);
+    border-color: var(--color-border);
     color: #3b82f6;
     opacity: 0.45;
     transform: none;
@@ -286,7 +286,7 @@
 }
 
 .paper-sheet {
-    background: #ffffff;
+    background: var(--color-white);
     width: 100%;
     padding: 2.5rem 3rem;
     border-radius: 3px;

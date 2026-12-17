@@ -191,7 +191,7 @@ td {
 .btn-cancel {
     background: #fff;
     border: 1.5px solid #d1d5db;
-    color: #6b7280;
+    color: var(--color-muted);
     padding: 8px 18px;
     border-radius: 8px;
     font-size: 13px;
@@ -199,7 +199,7 @@ td {
     cursor: pointer;
     transition: all 0.15s;
 }
-.btn-cancel:hover { background: #f9fafb; border-color: #9ca3af; }
+.btn-cancel:hover { background: var(--color-surface-subtle); border-color: var(--color-muted-light); }
 
 .btn-save {
     display: inline-flex;
@@ -245,7 +245,7 @@ td {
 @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
 
 .editor-header {
-    background: #ffffff;
+    background: var(--color-white);
     border-bottom: 1px solid #f1f5f9;
     padding: 16px 24px;
     display: flex;

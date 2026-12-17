@@ -124,7 +124,7 @@
         [class.expanded]="tc.isExpanded">
 
         <!-- Card Header -->
-        <div class="mini-card-header" (click)="toggleTestCaseExpansion(tc, tcIndex)">
+        <div class="mini-card-header" (click)="toggleTestCaseExpansion(tc, tcIndex)" (keydown.enter)="toggleTestCaseExpansion(tc, tcIndex)" (keydown.space)="$event.preventDefault(); toggleTestCaseExpansion(tc, tcIndex)" tabindex="0" role="button">
           <div class="mini-card-left">
             <span class="case-badge">{{ tcIndex + 1 }}</span>
             <div class="case-info">

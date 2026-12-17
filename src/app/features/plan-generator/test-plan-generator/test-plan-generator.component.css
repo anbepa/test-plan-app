@@ -39,7 +39,7 @@
 }
 
 .breadcrumb-separator {
-    color: #9ca3af;
+    color: var(--color-muted-light);
 }
 
 .breadcrumb-link,
@@ -88,7 +88,7 @@
     color: #3b5a6b;
     font-weight: 600;
     border-bottom-color: #4a6d7c;
-    background-color: #ffffff;
+    background-color: var(--color-white);
     border-radius: 8px 8px 0 0;
 }
 
@@ -119,14 +119,14 @@
 
 .tab-content {
     animation: fadeIn 0.3s ease-in;
-    background-color: #ffffff;
+    background-color: var(--color-white);
     min-height: 400px;
 }
 
 /* === PANEL DE COLECCIÓN DE HUs === */
 .hu-collection-panel {
     margin: 24px 0 32px 0;
-    background: #ffffff;
+    background: var(--color-white);
     border: 1px solid #e0e0e0;
     border-radius: 16px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
@@ -165,14 +165,14 @@
 .panel-main-icon {
     width: 32px;
     height: 32px;
-    color: #ffffff;
+    color: var(--color-white);
 }
 
 .panel-title {
     margin: 0;
     font-size: 1.4em;
     font-weight: 700;
-    color: #ffffff;
+    color: var(--color-white);
     letter-spacing: -0.02em;
 }
 
@@ -188,7 +188,7 @@
     align-items: center;
     gap: 10px;
     padding: 14px 28px;
-    background: #ffffff;
+    background: var(--color-white);
     color: #3b5a6b;
     border: none;
     border-radius: 10px;
@@ -223,7 +223,7 @@
 }
 
 .hu-card {
-    background: #ffffff;
+    background: var(--color-white);
     border: 1px solid #e0e0e0;
     border-radius: 12px;
     overflow: hidden;
@@ -260,7 +260,7 @@
 .number-text {
     font-size: 1.3em;
     font-weight: 800;
-    color: #ffffff;
+    color: var(--color-white);
 }
 
 .hu-card-badge {
@@ -333,7 +333,7 @@
 }
 
 .selection-prompt-title {
-    color: #1d1d1f;
+    color: var(--color-text);
     font-size: 28px;
     font-weight: 700;
     margin-top: 0;
@@ -349,7 +349,7 @@
 }
 
 .mode-card {
-    background-color: #ffffff;
+    background-color: var(--color-white);
     border: 1px solid #e5e5e7;
     border-radius: 14px;
     padding: 24px 32px;
@@ -381,7 +381,7 @@
 .mode-card-title {
     font-size: 1.1em;
     font-weight: 600;
-    color: #1d1d1f;
+    color: var(--color-text);
     margin-bottom: 8px;
     line-height: 1.3;
 }

@@ -13,7 +13,7 @@
 
 /* === HEADER COMPACTO === */
 .form-header-compact {
-    background: linear-gradient(135deg, #ffffff 0%, #f9fafb 100%);
+    background: linear-gradient(135deg, var(--color-white) 0%, var(--color-surface-subtle) 100%);
     border-radius: 16px;
     padding: 1.25rem 1.5rem;
     margin: -24px -24px 24px -24px;
@@ -40,7 +40,7 @@
 .hu-subtitle {
     font-size: 0.95rem;
     font-weight: 500;
-    color: #6b7280;
+    color: var(--color-muted);
     line-height: 1.4;
 }
 
@@ -52,16 +52,16 @@
     border-radius: 8px;
     font-size: 14px;
     font-weight: 600;
-    color: #1d1d1f;
+    color: var(--color-text);
     border: none;
 }
 
 /* === FORM LAYOUT === */
 .form-section {
-    background: #FFFFFF;
+    background: var(--color-white);
     border-radius: 18px;
     padding: 32px 40px;
-    border: 1px solid #E5E7EB;
+    border: 1px solid var(--color-border);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.05);
     margin: 20px 16px;
     width: auto;
@@ -158,7 +158,7 @@
     background: #eef4ff;
     border: 1px solid #c7dbff;
     border-radius: 8px;
-    color: #1d4ed8;
+    color: var(--color-primary-darker);
     font-size: 0.82rem;
     font-weight: 600;
     cursor: pointer;
@@ -196,7 +196,7 @@
     width: 14px;
     height: 14px;
     border: 2px solid rgba(29, 78, 216, 0.25);
-    border-top-color: #1d4ed8;
+    border-top-color: var(--color-primary-darker);
     border-radius: 50%;
     display: inline-block;
     animation: spin 0.7s linear infinite;
@@ -276,7 +276,7 @@
 
 .metadata-block {
     background: #f8fafc;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     padding: 16px 18px;
     width: 100%;
@@ -289,7 +289,7 @@
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #6b7280;
+    color: var(--color-muted);
 }
 
 .metadata-grid {
@@ -335,7 +335,7 @@
 }
 
 .form-control:focus {
-    border-color: #2563eb;
+    border-color: var(--color-primary-strong);
     outline: 0;
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
@@ -453,8 +453,8 @@ textarea.form-control.auto-grow {
 }
 
 .test-case-card {
-    background: #FFFFFF;
-    border: 1px solid #E5E7EB;
+    background: var(--color-white);
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     padding: 20px;
     margin-bottom: 16px;
@@ -509,7 +509,7 @@ textarea.form-control.auto-grow {
     justify-content: center;
     font-weight: 600;
     font-size: 14px;
-    color: #6B7280;
+    color: var(--color-muted);
     flex-shrink: 0;
 }
 
@@ -544,12 +544,12 @@ textarea.form-control.auto-grow {
     padding: 16px;
     margin-bottom: 12px;
     border-radius: 8px;
-    border-left: 4px solid #E5E7EB;
+    border-left: 4px solid var(--color-border);
 }
 
 .cot-step.in-progress {
     border-left-color: #3B82F6;
-    background: #EFF6FF;
+    background: var(--color-primary-soft);
 }
 
 .cot-step.completed {
@@ -675,8 +675,8 @@ textarea.form-control.auto-grow {
 }
 
 .button-primary {
-    background-color: #2563eb;
-    color: #FFFFFF;
+    background-color: var(--color-primary-strong);
+    color: var(--color-white);
     padding: 14px 24px;
     min-height: 48px;
     border: none;
@@ -693,13 +693,13 @@ textarea.form-control.auto-grow {
 }
 
 .button-primary:hover:not(:disabled) {
-    background-color: #1d4ed8;
+    background-color: var(--color-primary-darker);
     transform: translateY(-1px);
     box-shadow: 0 6px 12px -2px rgba(37, 99, 235, 0.3);
 }
 
 .button-primary:disabled {
-    background-color: #9CA3AF;
+    background-color: var(--color-muted-light);
     cursor: not-allowed;
     transform: none;
     box-shadow: none;
@@ -736,7 +736,7 @@ textarea.form-control.auto-grow {
     gap: 6px;
     padding: 8px 16px;
     background: white;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--color-border);
     border-radius: 8px;
     color: #4b5563;
     font-size: 0.9rem;
@@ -746,7 +746,7 @@ textarea.form-control.auto-grow {
 }
 
 .btn-cancel-compact:hover {
-    background: #f9fafb;
+    background: var(--color-surface-subtle);
     border-color: #d1d5db;
     color: #111827;
 }
@@ -759,7 +759,7 @@ textarea.form-control.auto-grow {
 /* === TABLA DE CASOS DE PRUEBA DETALLADOS === */
 .detailed-test-cases-table-container {
     overflow-x: auto;
-    border: 1px solid var(--border-color, #e5e7eb);
+    border: 1px solid var(--border-color, var(--color-border));
     border-radius: 0.5rem;
     margin-bottom: 1.5rem;
     background: white;
@@ -777,13 +777,13 @@ textarea.form-control.auto-grow {
 .detailed-test-cases-table td {
     padding: 1rem;
     text-align: left;
-    border-bottom: 1px solid var(--border-color, #e5e7eb);
+    border-bottom: 1px solid var(--border-color, var(--color-border));
     vertical-align: top;
     color: var(--text-primary, #111827);
 }
 
 .detailed-test-cases-table th {
-    background-color: #f9fafb;
+    background-color: var(--color-surface-subtle);
     font-weight: 600;
     color: var(--text-secondary, #4b5563);
     white-space: nowrap;
@@ -899,7 +899,7 @@ textarea.form-control.auto-grow {
     font-weight: 700;
     cursor: pointer;
     transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
-    border: 2px solid color-mix(in srgb, var(--primary-color, #007AFF) 30%, #ffffff);
+    border: 2px solid color-mix(in srgb, var(--primary-color, var(--color-primary)) 30%, var(--color-white));
     gap: 0.5rem;
     min-height: 50px;
     white-space: nowrap;
@@ -912,23 +912,23 @@ textarea.form-control.auto-grow {
 
 .btn-preview-secondary {
     background: var(--background-color, #fff);
-    color: var(--primary-color, #007AFF);
+    color: var(--primary-color, var(--color-primary));
 }
 
 .btn-preview-secondary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--primary-color, #007AFF) 9%, #ffffff);
-    border-color: var(--primary-color, #007AFF);
+    background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 9%, var(--color-white));
+    border-color: var(--primary-color, var(--color-primary));
 }
 
 .btn-preview-primary {
-    background: var(--primary-color, #007AFF);
+    background: var(--primary-color, var(--color-primary));
     color: #fff;
-    border-color: var(--primary-color, #007AFF);
+    border-color: var(--primary-color, var(--color-primary));
 }
 
 .btn-preview-primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--primary-color, #007AFF) 85%, #000000);
-    border-color: color-mix(in srgb, var(--primary-color, #007AFF) 85%, #000000);
+    background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
+    border-color: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
 }
 
 /* === ESTILOS FALTANTES PARA BOTONES Y ALCANCE === */
@@ -952,8 +952,8 @@ textarea.form-control.auto-grow {
 }
 
 .button-save-individual:hover:not(:disabled) {
-    background-color: #E5E7EB;
-    border-color: #9CA3AF;
+    background-color: var(--color-border);
+    border-color: var(--color-muted-light);
     color: #111827;
 }
 
@@ -964,8 +964,8 @@ textarea.form-control.auto-grow {
 
 /* Sección de Alcance */
 .scope-display-section {
-    background-color: #F9FAFB;
-    border: 1px solid #E5E7EB;
+    background-color: var(--color-surface-subtle);
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     padding: 1.5rem;
     margin-bottom: 2rem;
@@ -982,7 +982,7 @@ textarea.form-control.auto-grow {
 }
 
 .scope-header:hover {
-    color: #2563EB;
+    color: var(--color-primary-strong);
 }
 
 .scope-header h4 {
@@ -996,7 +996,7 @@ textarea.form-control.auto-grow {
     width: 20px;
     height: 20px;
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    color: #6B7280;
+    color: var(--color-muted);
 }
 
 .collapse-icon.collapsed {
@@ -1023,8 +1023,8 @@ textarea.form-control.auto-grow {
     align-items: center;
     justify-content: center;
     gap: 6px;
-    background-color: #EFF6FF;
-    color: #2563EB;
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-strong);
     padding: 8px 12px;
     border-radius: 20px;
     font-size: 0.875rem;
@@ -1056,7 +1056,7 @@ textarea.form-control.auto-grow {
   border: 1.5px dashed #93c5fd;
   border-radius: 999px;
   background: #f0f9ff;
-  color: #1d4ed8;
+  color: var(--color-primary-darker);
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
@@ -1104,14 +1104,14 @@ textarea.form-control.auto-grow {
 }
 
 .code-source-option input {
-  accent-color: var(--primary-color, #007AFF);
+  accent-color: var(--primary-color, var(--color-primary));
   margin: 0;
 }
 
 .code-source-option.is-active {
-  border-color: var(--primary-color, #007AFF);
-  background: color-mix(in srgb, var(--primary-color, #007AFF) 9%, #ffffff);
-  color: var(--primary-color, #007AFF);
+  border-color: var(--primary-color, var(--color-primary));
+  background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 9%, var(--color-white));
+  color: var(--primary-color, var(--color-primary));
 }
 
 .code-source-hint {
@@ -1162,7 +1162,7 @@ textarea.form-control.auto-grow {
 }
 
 .code-agent-log li.is-current {
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .code-context-textarea {
@@ -1203,7 +1203,7 @@ textarea.form-control.auto-grow {
   padding: 0.7rem 0.9rem;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--color-white);
   font-size: 0.85rem;
   color: #334155;
 }
@@ -1320,7 +1320,7 @@ textarea.form-control.auto-grow {
   padding: 0.6rem 0.75rem;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--color-white);
 }
 
 .coverage-editor-title .code-coverage-chips {
@@ -1360,7 +1360,7 @@ textarea.form-control.auto-grow {
 }
 
 .coverage-status-select:focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--color-primary-darker);
   outline-offset: 1px;
 }
 
@@ -1435,7 +1435,7 @@ textarea.form-control.auto-grow {
   width: 12px;
   height: 12px;
   border: 2px solid rgba(0, 122, 255, 0.25);
-  border-top-color: var(--primary-color, #007AFF);
+  border-top-color: var(--primary-color, var(--color-primary));
   border-radius: 50%;
   animation: spin 0.75s linear infinite;
   vertical-align: middle;
@@ -1489,7 +1489,7 @@ textarea.form-control.auto-grow {
 /* Tarjeta de cada paso: el estado lo indica solo el círculo numerado */
 .flow-step {
   scroll-margin-top: 24px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--color-border);
   border-radius: 14px;
   background: #fff;
 }
@@ -1525,7 +1525,7 @@ textarea.form-control.auto-grow {
 .flow-step-heading p {
   margin: 0.15rem 0 0;
   font-size: 0.82rem;
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary, var(--color-muted));
 }
 
 .flow-step-heading .flow-step-summary {
@@ -1540,17 +1540,17 @@ textarea.form-control.auto-grow {
   height: auto;
   min-height: 0;
   padding: 0.3rem 0.7rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
   background: #fff;
   box-shadow: none;
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--primary-color, #007AFF);
+  color: var(--primary-color, var(--color-primary));
   cursor: pointer;
 }
 .flow-step-toggle:hover {
-  border-color: var(--primary-color, #007AFF);
+  border-color: var(--primary-color, var(--color-primary));
   background: #f0f7ff;
 }
 
@@ -1568,7 +1568,7 @@ textarea.form-control.auto-grow {
 }
 
 .flow-status-chip .spinner-inline { margin: 0; }
-.flow-status-chip.is-running { background: #dbeafe; color: #1d4ed8; }
+.flow-status-chip.is-running { background: #dbeafe; color: var(--color-primary-darker); }
 .flow-status-chip.is-stale { background: #fef3c7; color: #92400e; }
 
 .flow-step-body {
@@ -1603,7 +1603,7 @@ textarea.form-control.auto-grow {
   padding: 0.55rem 0.75rem;
   border: 1px solid #bfdbfe;
   border-radius: 10px;
-  background: #eff6ff;
+  background: var(--color-primary-soft);
   color: #1e3a8a;
   font-size: 0.84rem;
 }
@@ -1652,7 +1652,7 @@ textarea.form-control.auto-grow {
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.45rem 0.75rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
   background: #f8fafc;
 }
@@ -1716,7 +1716,7 @@ textarea.form-control.auto-grow {
   background: none;
   font-size: inherit;
   text-decoration: none;
-  color: var(--primary-color, #007AFF);
+  color: var(--primary-color, var(--color-primary));
 }
 
 /* Cabecera del resumen técnico: título plegable, nota y Vista/Editar */
@@ -1739,13 +1739,13 @@ textarea.form-control.auto-grow {
   height: auto;
   min-height: 36px;
   padding: 0.45rem 1rem;
-  border: 1px solid var(--primary-color, #007AFF);
+  border: 1px solid var(--primary-color, var(--color-primary));
   border-radius: 10px;
   background: #fff;
   box-shadow: none;
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--primary-color, #007AFF);
+  color: var(--primary-color, var(--color-primary));
   cursor: pointer;
 }
 .btn-flow-secondary:hover:not(:disabled) {
@@ -1765,7 +1765,7 @@ textarea.form-control.auto-grow {
   padding: 0.75rem 0.5rem;
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(6px);
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--color-border);
 }
 .flow-actionbar .initial-form-error {
   margin: 0 0 0.6rem;
@@ -1797,7 +1797,7 @@ textarea.form-control.auto-grow {
   box-shadow: none;
   background: none;
   font-size: inherit;
-  color: var(--primary-color, #007AFF);
+  color: var(--primary-color, var(--color-primary));
 }
 .flow-actionbar-ready {
   color: var(--flow-done);
@@ -1965,7 +1965,7 @@ textarea.form-control.auto-grow {
 
     .preview-only-table tbody tr {
         margin: 0 0 12px;
-        border: 1px solid #e5e7eb;
+        border: 1px solid var(--color-border);
         border-radius: 12px;
         background: #fff;
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
@@ -2015,7 +2015,7 @@ textarea.form-control.auto-grow {
 .import-error-link {
     display: inline-block;
     margin-top: 6px;
-    color: #1d4ed8;
+    color: var(--color-primary-darker);
     font-weight: 600;
     text-decoration: underline;
 }
@@ -2038,7 +2038,7 @@ textarea.form-control.auto-grow {
     border: 0;
     background: none;
     box-shadow: none;
-    color: #1d4ed8;
+    color: var(--color-primary-darker);
     font-weight: 600;
     text-decoration: underline;
 }
@@ -2168,9 +2168,9 @@ button.code-coverage-chip.is-selected {
 .code-context-visual {
   margin-top: 0.5rem;
   padding: 0.75rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: #f9fafb;
+  background: var(--color-surface-subtle);
 }
 @media (max-width: 640px) {
   .code-context-visual { padding: 0.5rem; }

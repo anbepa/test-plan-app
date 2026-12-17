@@ -46,7 +46,7 @@
                             [class.is-header-row]="hasHeader && row.index === 0"
                             [style.background-color]="localRowColors[row.index]">
 
-                            <td class="paint-strip" (click)="applyColorToRow(row.index)"
+                            <td class="paint-strip" (click)="applyColorToRow(row.index)" (keydown.enter)="applyColorToRow(row.index)" (keydown.space)="$event.preventDefault(); applyColorToRow(row.index)" tabindex="0" role="button"
                                 [title]="'Pintar fila ' + (row.index + 1)">
                             </td>
 

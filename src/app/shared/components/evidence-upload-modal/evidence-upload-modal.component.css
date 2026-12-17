@@ -34,7 +34,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 20px 22px 16px;
-  border-bottom: 1px solid var(--border-color, #E5E5EA);
+  border-bottom: 1px solid var(--border-color, var(--color-border-apple));
   position: sticky;
   top: 0;
   background: var(--background-color, #fff);
@@ -53,11 +53,11 @@
   background: var(--surface-color, #F5F5F7);
   border-radius: 50%;
   cursor: pointer;
-  color: var(--text-secondary, #6E6E73);
+  color: var(--text-secondary, var(--color-text-secondary));
   transition: background 150ms;
   flex-shrink: 0;
 }
-.btn-close:hover { background: var(--border-color, #E5E5EA); }
+.btn-close:hover { background: var(--border-color, var(--color-border-apple)); }
 .btn-close:disabled { opacity:.5; cursor:not-allowed; }
 
 /* ── Body ── */
@@ -76,7 +76,7 @@
 .form-input {
   width: 100%;
   padding: 10px 13px;
-  border: 1.5px solid var(--border-color, #E5E5EA);
+  border: 1.5px solid var(--border-color, var(--color-border-apple));
   border-radius: 10px;
   font-size: 14px;
   color: var(--text-color, #1c1c1e);
@@ -85,9 +85,9 @@
   transition: border-color 150ms;
   outline: none;
 }
-.form-input:focus { border-color: var(--primary-color, #007AFF); }
+.form-input:focus { border-color: var(--primary-color, var(--color-primary)); }
 .form-input:focus-visible {
-  outline: 2px solid var(--primary-color, #007AFF);
+  outline: 2px solid var(--primary-color, var(--color-primary));
   outline-offset: 1px;
 }
 .form-input:disabled { background: var(--surface-color, #F5F5F7); }
@@ -101,11 +101,11 @@
   font-size: 12px;
   color: var(--text-secondary, #8e8e93);
 }
-.help-text strong { color: var(--primary-color, #007AFF); }
+.help-text strong { color: var(--primary-color, var(--color-primary)); }
 .help-text kbd {
   display: inline-block;
   padding: 1px 5px;
-  border: 1px solid var(--border-color, #E5E5EA);
+  border: 1px solid var(--border-color, var(--color-border-apple));
   border-bottom-width: 2px;
   border-radius: 4px;
   background: var(--surface-color, #F5F5F7);
@@ -141,15 +141,15 @@
   align-items: center;
   justify-content: center;
   background: var(--surface-color, #F5F5F7);
-  border: 1.5px solid var(--border-color, #E5E5EA);
+  border: 1.5px solid var(--border-color, var(--color-border-apple));
   font-size: 11px;
   font-weight: 700;
   flex-shrink: 0;
 }
-.upload-step.active { color: var(--primary-color, #007AFF); }
+.upload-step.active { color: var(--primary-color, var(--color-primary)); }
 .upload-step.active .step-dot {
-  background: var(--primary-color, #007AFF);
-  border-color: var(--primary-color, #007AFF);
+  background: var(--primary-color, var(--color-primary));
+  border-color: var(--primary-color, var(--color-primary));
   color: #fff;
 }
 .upload-step.done { color: #34C759; }
@@ -162,7 +162,7 @@
   flex: 1;
   height: 1.5px;
   min-width: 12px;
-  background: var(--border-color, #E5E5EA);
+  background: var(--border-color, var(--color-border-apple));
   border-radius: 99px;
 }
 
@@ -206,7 +206,7 @@
   align-items: center;
   gap: 14px;
   padding: 13px 15px;
-  border: 1.5px solid var(--border-color, #E5E5EA);
+  border: 1.5px solid var(--border-color, var(--color-border-apple));
   border-radius: 12px;
   background: var(--background-color, #fff);
   cursor: pointer;
@@ -215,12 +215,12 @@
   text-align: left;
 }
 .serenity-upload-btn:hover:not(:disabled) {
-  border-color: var(--primary-color, #007AFF);
+  border-color: var(--primary-color, var(--color-primary));
   background: rgba(0,122,255,.04);
 }
 .serenity-upload-btn:disabled { opacity:.5; cursor:not-allowed; }
 .serenity-upload-btn.is-loading {
-  border-color: var(--primary-color, #007AFF);
+  border-color: var(--primary-color, var(--color-primary));
   background: rgba(0,122,255,.04);
 }
 
@@ -255,12 +255,12 @@
   gap: 4px;
   font-size: 11.5px;
   font-weight: 600;
-  color: #2563eb;
+  color: var(--color-primary-strong);
   text-decoration: none;
   cursor: pointer;
   padding: 2px 8px;
   border-radius: 6px;
-  background: #eff6ff;
+  background: var(--color-primary-soft);
   border: 1px solid #bfdbfe;
   transition: background 150ms, border-color 150ms;
   flex-shrink: 0;
@@ -271,12 +271,12 @@
 }
 
 .serenity-upload-section .opt-desc { font-size:12px; color:var(--text-secondary,#8e8e93); line-height:1.3; }
-.serenity-upload-section .opt-chevron { color:var(--primary-color,#007AFF); flex-shrink:0; }
+.serenity-upload-section .opt-chevron { color:var(--primary-color,var(--color-primary)); flex-shrink:0; }
 
 .serenity-upload-section .opt-spinner {
   width:16px; height:16px;
-  border: 2px solid var(--border-color,#E5E5EA);
-  border-top-color: var(--primary-color,#007AFF);
+  border: 2px solid var(--border-color,var(--color-border-apple));
+  border-top-color: var(--primary-color,var(--color-primary));
   border-radius:50%;
   animation: spin .7s linear infinite;
   flex-shrink:0;
@@ -289,7 +289,7 @@
   gap: 8px;
   margin-top: 8px;
   padding: 10px 14px;
-  background: #eff6ff;
+  background: var(--color-primary-soft);
   border: 1px solid #bfdbfe;
   border-radius: 10px;
   font-size: 12.5px;
@@ -298,12 +298,12 @@
 }
 .serenity-dispatched-msg .ver-reporte-link {
   font-weight: 700;
-  color: #2563eb;
+  color: var(--color-primary-strong);
   text-decoration: underline;
   cursor: pointer;
 }
 .serenity-dispatched-msg .ver-reporte-link:hover {
-  color: #1d4ed8;
+  color: var(--color-primary-darker);
 }
 
 @keyframes spin { to { transform:rotate(360deg) } }
@@ -325,7 +325,7 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--border-color, #E5E5EA);
+  background: var(--border-color, var(--color-border-apple));
 }
 
 /* ── Selección formatos ── */
@@ -344,7 +344,7 @@
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border: 1.5px solid var(--border-color, #E5E5EA);
+  border: 1.5px solid var(--border-color, var(--color-border-apple));
   border-radius: 12px;
   cursor: pointer;
   transition: border-color 150ms, background 150ms;
@@ -352,12 +352,12 @@
 }
 .format-option:hover { border-color: rgba(0,122,255,.4); background: rgba(0,122,255,.02); }
 .format-option.selected {
-  border-color: var(--primary-color, #007AFF);
+  border-color: var(--primary-color, var(--color-primary));
   background: rgba(0,122,255,.05);
 }
 .format-option input[type="checkbox"] {
   width: 16px; height: 16px;
-  accent-color: var(--primary-color, #007AFF);
+  accent-color: var(--primary-color, var(--color-primary));
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -369,7 +369,7 @@
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
-.format-option .opt-icon-word     { background: rgba(0,122,255,.1);   color: var(--primary-color, #007AFF); }
+.format-option .opt-icon-word     { background: rgba(0,122,255,.1);   color: var(--primary-color, var(--color-primary)); }
 .format-option .opt-icon-pdf      { background: rgba(255,59,48,.1);   color: #FF3B30; }
 
 .format-text { display: flex; flex-direction: column; gap: 1px; }
@@ -405,14 +405,14 @@
 }
 .btn:disabled { opacity:.5; cursor:not-allowed; }
 .btn-primary {
-  background: var(--primary-color, #007AFF);
+  background: var(--primary-color, var(--color-primary));
   color: #fff;
 }
 .btn-primary:hover:not(:disabled) { opacity:.88; }
 .btn-secondary {
   background: transparent;
-  border: 1.5px solid var(--border-color, #E5E5EA);
-  color: var(--primary-color, #007AFF);
+  border: 1.5px solid var(--border-color, var(--color-border-apple));
+  color: var(--primary-color, var(--color-primary));
   font-weight: 700;
 }
 .btn-secondary:hover:not(:disabled) { background: var(--surface-color, #F5F5F7); }
@@ -451,13 +451,13 @@
   position: relative;
   width: 100%;
   height: 4px;
-  background: var(--border-color, #E5E5EA);
+  background: var(--border-color, var(--color-border-apple));
   border-radius: 99px;
   overflow: hidden;
 }
 .progress-fill {
   height: 100%;
-  background: var(--primary-color, #007AFF);
+  background: var(--primary-color, var(--color-primary));
   border-radius: 99px;
   transition: width 300ms ease;
   animation: progressPulse 1.5s ease-in-out infinite;
@@ -470,7 +470,7 @@
   height: 100%;
   width: 35%;
   border-radius: 99px;
-  background: var(--primary-color, #007AFF);
+  background: var(--primary-color, var(--color-primary));
   animation: uploadIndeterminate 1.2s ease-in-out infinite;
 }
 @keyframes uploadIndeterminate {
@@ -553,7 +553,7 @@
 .btn:focus-visible,
 .btn-close:focus-visible,
 .format-option:focus-within {
-  outline: 2px solid var(--primary-color, #007AFF);
+  outline: 2px solid var(--primary-color, var(--color-primary));
   outline-offset: 2px;
 }
 

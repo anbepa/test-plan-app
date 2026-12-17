@@ -43,7 +43,7 @@
   justify-content: center;
   font-weight: 600;
   font-size: 0.875rem;
-  border: 2px solid #e5e5ea;
+  border: 2px solid var(--color-border-apple);
   transition: all 0.3s ease;
 }
 
@@ -80,7 +80,7 @@
 .step-line {
   flex: 1;
   height: 2px;
-  background: #e5e5ea;
+  background: var(--color-border-apple);
   margin: 0 0.75rem;
   /* Reducido de 1rem */
   margin-bottom: 1.25rem;
@@ -110,7 +110,7 @@
   border-radius: 8px;
   padding: 0.625rem 0.875rem;
   box-shadow: none;
-  border: 1px solid #e5e5ea;
+  border: 1px solid var(--color-border-apple);
   margin-bottom: 0;
 }
 
@@ -140,7 +140,7 @@
 }
 
 .refinement-card-title:hover .title-icon {
-  color: #1d1d1f;
+  color: var(--color-text);
 }
 
 .refinement-card-description {
@@ -167,7 +167,7 @@
 .form-group label {
   font-weight: 500;
   font-size: 0.75rem;
-  color: #1d1d1f;
+  color: var(--color-text);
   display: flex;
   align-items: center;
   gap: 0.375rem;
@@ -176,13 +176,13 @@
 .label-icon {
   width: 16px;
   height: 16px;
-  color: #6e6e73;
+  color: var(--color-text-secondary);
   /* 5. Iconos simplificados */
   transition: color 0.2s ease;
 }
 
 .form-group:hover .label-icon {
-  color: #1d1d1f;
+  color: var(--color-text);
 }
 
 .ai-icon {
@@ -200,7 +200,7 @@
   font-weight: 500;
   /* font-medium */
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  color: #1d1d1f;
+  color: var(--color-text);
   background: white;
   transition: all 0.2s ease;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
@@ -219,7 +219,7 @@
   border-radius: 6px;
   font-size: 0.8125rem;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  color: #1d1d1f;
+  color: var(--color-text);
   background: white;
   transition: all 0.2s ease;
 }
@@ -244,8 +244,8 @@
 }
 
 .enhanced-context-textarea {
-  background: #F9FAFB !important;
-  border: 1px solid #e5e7eb !important;
+  background: var(--color-surface-subtle) !important;
+  border: 1px solid var(--color-border) !important;
   border-radius: 6px !important;
   min-height: 60px !important;
   resize: vertical;
@@ -254,7 +254,7 @@
 }
 
 .enhanced-context-textarea::placeholder {
-  color: #9ca3af;
+  color: var(--color-muted-light);
   font-style: italic;
 }
 
@@ -386,7 +386,7 @@
 
 .btn-cancel {
   background: white;
-  color: #1d1d1f;
+  color: var(--color-text);
   border: 1px solid #d1d1d6;
 }
 
@@ -430,13 +430,13 @@
   align-items: center;
   margin-bottom: 1.5rem;
   padding-top: 1rem;
-  border-top: 2px solid #e5e5ea;
+  border-top: 2px solid var(--color-border-apple);
 }
 
 .test-cases-title {
   font-size: 1.375rem;
   font-weight: 600;
-  color: #1d1d1f;
+  color: var(--color-text);
   margin: 0;
   letter-spacing: -0.01em;
   display: flex;
@@ -522,7 +522,7 @@
   text-align: center;
   padding: 3rem 2rem;
   /* Reducido */
-  background: linear-gradient(135deg, #f9fafb 0%, #ffffff 100%);
+  background: linear-gradient(135deg, var(--color-surface-subtle) 0%, var(--color-white) 100%);
   border-radius: 16px;
   border: 2px dashed rgba(0, 0, 0, 0.08);
 }
@@ -539,14 +539,14 @@
   font-size: 1.1rem;
   /* 3. Tipografía */
   font-weight: 600;
-  color: #1d1d1f;
+  color: var(--color-text);
   margin: 0 0 0.375rem 0;
 }
 
 .empty-description {
   font-size: 0.875rem;
   /* 3. text-sm */
-  color: #6e6e73;
+  color: var(--color-text-secondary);
   /* 3. text-gray-500 */
   margin: 0 0 1.25rem 0;
 }
@@ -596,7 +596,7 @@
 }
 
 .smart-empty-state-small p {
-  color: #6e6e73;
+  color: var(--color-text-secondary);
   font-size: 0.8125rem;
   /* Reducido */
   margin: 0 0 0.75rem 0;
@@ -605,7 +605,7 @@
 .btn-empty-action-small {
   background: #f5f5f7;
   color: #0071e3;
-  border: 1px solid #e5e5ea;
+  border: 1px solid var(--color-border-apple);
   padding: 0.5rem 1rem;
   border-radius: 8px;
   font-weight: 500;
@@ -702,7 +702,7 @@
 }
 
 .test-case-mini-card.expanded .mini-card-header {
-  background: #eff6ff;
+  background: var(--color-primary-soft);
   border-bottom-color: #dbeafe;
 }
 
@@ -721,12 +721,12 @@
   min-width: 28px !important;
   height: 28px !important;
   background: transparent !important;
-  color: #1d1d1f !important;
+  color: var(--color-text) !important;
   border-radius: 50% !important;
   font-weight: 700 !important;
   font-size: 0.875rem !important;
   flex-shrink: 0;
-  border: 2px solid #1d1d1f !important;
+  border: 2px solid var(--color-text) !important;
   line-height: 1 !important;
   text-align: center !important;
 }
@@ -744,7 +744,7 @@
   font-weight: 500;
   /* font-medium */
   font-size: 0.9375rem;
-  color: #1d1d1f;
+  color: var(--color-text);
   max-width: 80%;
   /* ✔ 2. max-w-[80%] */
   display: -webkit-box;
@@ -797,7 +797,7 @@
   width: 18px;
   /* Reducido */
   height: 18px;
-  color: #6e6e73;
+  color: var(--color-text-secondary);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   align-items: center;
@@ -822,7 +822,7 @@
 
 .card-divider {
   height: 1px;
-  background: #e5e5ea;
+  background: var(--color-border-apple);
   margin-bottom: 1rem;
   /* Reducido */
 }
@@ -853,7 +853,7 @@
   /* Más bold */
   font-size: 0.8125rem;
   /* Reducido */
-  color: #1d1d1f;
+  color: var(--color-text);
   display: block;
   margin-bottom: 0.5rem;
   text-transform: uppercase;
@@ -869,7 +869,7 @@
   border-radius: 8px;
   font-size: 0.9375rem;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  color: #1d1d1f;
+  color: var(--color-text);
   background: white;
   transition: all 0.2s ease;
 }
@@ -918,7 +918,7 @@
   font-size: 0.8125rem;
   /* Reducido */
   font-weight: 600;
-  color: #1d1d1f;
+  color: var(--color-text);
   margin: 0;
   text-transform: uppercase;
   letter-spacing: 0.025em;
@@ -1025,13 +1025,13 @@
   min-width: 24px !important;
   height: 24px !important;
   background: transparent !important;
-  color: #1d1d1f !important;
+  color: var(--color-text) !important;
   border-radius: 50% !important;
   font-weight: 700 !important;
   font-size: 0.8125rem !important;
   flex-shrink: 0;
   margin-top: 0.125rem;
-  border: 2px solid #1d1d1f !important;
+  border: 2px solid var(--color-text) !important;
   line-height: 1 !important;
   text-align: center !important;
 }
@@ -1051,7 +1051,7 @@
   font-size: 0.875rem;
   /* Reducido */
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  color: #1d1d1f;
+  color: var(--color-text);
   background: white;
   min-height: 40px;
   /* Reducido */
@@ -1216,7 +1216,7 @@
 }
 
 .loading-text-premium {
-  color: #1d1d1f;
+  color: var(--color-text);
   font-weight: 500;
   font-size: 0.9rem;
   letter-spacing: -0.01em;

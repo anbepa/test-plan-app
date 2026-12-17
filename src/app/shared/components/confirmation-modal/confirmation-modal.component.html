@@ -42,7 +42,7 @@
                     <!-- Copilot-style Accordion for Thought -->
                     @if (streamingPhase === 'thinking') {
 <div class="thought-accordion-container">
-                        <div class="thought-accordion-header" (click)="toggleThought()">
+                        <div class="thought-accordion-header" (click)="toggleThought()" (keydown.enter)="toggleThought()" (keydown.space)="$event.preventDefault(); toggleThought()" tabindex="0" role="button">
                             <span class="thought-accordion-title">
                                 Pensamiento de la IA
                             </span>
@@ -57,7 +57,7 @@
                             @for (phase of thoughtHierarchy; track trackByPhase($index, phase)) {
 <div class="thought-phase-item">
                                 <!-- Phase Header (Child Level) -->
-                                <div class="phase-header" (click)="togglePhase(phase.id, $event)">
+                                <div class="phase-header" (click)="togglePhase(phase.id, $event)" (keydown.enter)="togglePhase(phase.id, $any($event))" (keydown.space)="$event.preventDefault(); togglePhase(phase.id, $any($event))" tabindex="0" role="button">
                                     <div class="phase-status-icon" [class.done]="phase.done">
                                         @if (phase.done) {
 <svg viewBox="0 0 20 20" fill="currentColor">
