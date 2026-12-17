@@ -11,6 +11,7 @@ import {
   PlanValidationError,
 } from '@shared/models/azure-devops-evidence.model';
 import { SupabaseClientService } from '../database/supabase-client.service';
+import { API, apiUrl } from '@core/http/api-config';
 
 @Injectable({
   providedIn: 'root',
@@ -19,7 +20,7 @@ export class AzureDevOpsEvidenceService {
   private http = inject(HttpClient);
   private supabaseClient = inject(SupabaseClientService);
 
-  private readonly baseUrl = '/api/integrations/azure-devops';
+  private readonly baseUrl = apiUrl(API.azureDevOps);
   private readonly apiVersion = '7.1';
   private readonly maxProjectIdExtractionRetries = 3;
 

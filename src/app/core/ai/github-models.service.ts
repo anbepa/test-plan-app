@@ -9,6 +9,7 @@ import { GeminiParserService, PartialParseResult } from './gemini-parser.service
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { StreamEvent } from './deepseek-client.service';
 import { AiUsageMeter } from './ai-usage-meter.service';
+import { API, apiUrl } from '@core/http/api-config';
 
 /**
  * Servicio de generación/refinamiento de casos usando GitHub Models (Copilot).
@@ -32,7 +33,7 @@ export class GitHubModelsService {
   private ngZone = inject(NgZone);
   private usageMeter = inject(AiUsageMeter);
 
-  private readonly chatUrl = '/api/integrations/github-models/chat';
+  private readonly chatUrl = apiUrl(API.ai.githubModelsChat);
   private readonly MAX_CONTINUATIONS = 2;
   // Límite de tokens por request. Con streaming (SSE) la conexión se mantiene
   // viva enviando tokens en tiempo real, así que no hay 504 aunque la respuesta

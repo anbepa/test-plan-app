@@ -4,6 +4,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { environment } from '@env/environment';
+import { API, apiUrl } from '@core/http/api-config';
 
 export interface GeminiTextPart {
   text: string;
@@ -49,7 +50,7 @@ export interface GeminiErrorResponse {
 export class GeminiClientService {
   private http = inject(HttpClient);
 
-  private proxyApiUrl = environment.geminiApiUrl;
+  private proxyApiUrl = apiUrl(API.ai.gemini);
   private useProxy = environment.useGeminiProxy;
 
   // Sistema de cola para controlar el rate limiting en el cliente

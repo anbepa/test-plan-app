@@ -9,6 +9,7 @@ import {
   GitHubModelsConnectionView,
   GitHubModelsListResponse,
 } from '@shared/models/github-models.model';
+import { API, apiUrl } from '@core/http/api-config';
 
 /**
  * Servicio de integración con "GitHub Models" (a través de GitHub Copilot).
@@ -29,7 +30,7 @@ export class GitHubModelsIntegrationService {
   private http = inject(HttpClient);
   private supabaseClient = inject(SupabaseClientService);
 
-  private readonly baseUrl = '/api/integrations/github-models';
+  private readonly baseUrl = apiUrl(API.githubModels);
 
   /** Paso 1 del Device Flow: pide a GitHub un código de dispositivo. */
   deviceStart(): Observable<GitHubDeviceStartResponse> {

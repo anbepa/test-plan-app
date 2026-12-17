@@ -19,6 +19,7 @@ import { TestRun } from '@shared/models/hu-data.model';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SupabaseClientService } from '../database/supabase-client.service';
+import { API, apiUrl } from '@core/http/api-config';
 
 export interface EvidenceExtraFile {
   /** Nombre con el que se adjunta el archivo, ej: "Evidencia_7695070.docx" */
@@ -82,7 +83,7 @@ export class EvidenceUploadOrchestrator {
   private SERENITY_POLL_TIMEOUT = 600000; // 10 minutos
   private SERENITY_POLL_INTERVAL = 2000; // 2 segundos
 
-  private readonly baseUrl = '/api/integrations/azure-devops';
+  private readonly baseUrl = apiUrl(API.azureDevOps);
 
   constructor() {
     this.cancelSubject.subscribe(() => {

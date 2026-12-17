@@ -5,6 +5,7 @@ import { SerenityExportService } from './serenity-export.service';
 import { TestRun } from '@shared/models/hu-data.model';
 import { ExecutionStorageService } from '../database/execution-storage-supabase.service';
 import { SupabaseClientService } from '../database/supabase-client.service';
+import { API, apiUrl } from '@core/http/api-config';
 
 export interface HydrateProgress {
   current: number;
@@ -55,7 +56,7 @@ export class SerenityReportService {
   backend: SerenityBackend = 'azure';
   _currentRunName = 'Reporte Serenity';
   private pollTimer: any = null;
-  private readonly azApiUrl = '/api/serenity-report-azure';
+  private readonly azApiUrl = apiUrl(API.serenityAzure);
   private bundlePath: string | null = null;
 
   /**

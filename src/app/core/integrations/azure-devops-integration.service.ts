@@ -9,6 +9,7 @@ import {
   AzureDevOpsImportedUserStory,
   AzureDevOpsImportRequest,
 } from '@shared/models/azure-devops.model';
+import { API, apiUrl } from '@core/http/api-config';
 
 @Injectable({
   providedIn: 'root',
@@ -17,7 +18,7 @@ export class AzureDevOpsIntegrationService {
   private http = inject(HttpClient);
   private supabaseClient = inject(SupabaseClientService);
 
-  private readonly baseUrl = '/api/integrations/azure-devops';
+  private readonly baseUrl = apiUrl(API.azureDevOps);
 
   saveConnection(payload: AzureDevOpsConnectionPayload): Observable<AzureDevOpsConnectionResponse> {
     return this.authorizedPost<AzureDevOpsConnectionResponse>(`${this.baseUrl}/connections`, payload);

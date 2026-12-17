@@ -3,6 +3,7 @@ import { Injectable, NgZone, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
+import { API, apiUrl } from '@core/http/api-config';
 
 export interface DeepSeekMessage {
   role: 'user' | 'assistant' | 'system';
@@ -76,7 +77,7 @@ export class DeepSeekClientService {
 
   // Se asume que en environment existe deepSeekApiUrl o se usa una convención
   // Por ahora hardcodeamos la ruta relativa al proxy local/vercel
-  private proxyApiUrl = '/api/deepseek-proxy';
+  private proxyApiUrl = apiUrl(API.ai.deepseek);
 
   // Sistema de cola para controlar el rate limiting
   private requestQueue: Array<() => Promise<any>> = [];

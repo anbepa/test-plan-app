@@ -1,6 +1,9 @@
 export const environment = {
   production: false,
 
+  // URL base de la API propia. Hoy: funciones de Vercel. En la migración: el BFF.
+  apiBaseUrl: '/api',
+
   useGeminiProxy: true,
   geminiApiUrl: '/api/gemini-proxy',
   geminiApiKey: '',

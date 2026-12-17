@@ -25,6 +25,7 @@ import {
   WorkItemChanges,
 } from '@shared/models/code-agent.model';
 import { RepoRef } from '../ai/code-agent-runner';
+import { API, apiUrl } from '@core/http/api-config';
 
 /**
  * Cliente HTTP del backend de código (solo lectura) usado por el agente de
@@ -39,7 +40,7 @@ export class AzureReposService {
   private http = inject(HttpClient);
   private supabaseClient = inject(SupabaseClientService);
 
-  private readonly baseUrl = '/api/integrations/code-agent';
+  private readonly baseUrl = apiUrl(API.codeAgent);
 
   /** Origen del código: GitHub (Azure Repos queda solo como respaldo del backend). */
   provider: CodeProvider = 'github';

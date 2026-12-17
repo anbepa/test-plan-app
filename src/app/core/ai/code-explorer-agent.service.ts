@@ -16,6 +16,7 @@ import {
 } from '@shared/models/code-agent.model';
 import { AiUsageMeter } from './ai-usage-meter.service';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';
+import { API, apiUrl } from '@core/http/api-config';
 
 /**
  * Agente autónomo (acotado) que explora el código de la HU en Azure Repos y
@@ -264,13 +265,13 @@ export class CodeExplorerAgentService {
       stream_options: { include_usage: true },
     };
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    let url = '/api/deepseek-proxy';
+    let url = apiUrl(API.ai.deepseek);
     let body: unknown = {
       action: 'codeAgent',
       payload: { model: 'deepseek-flash', thinking: { type: options.thinking ? 'enabled' : 'disabled' }, ...common },
     };
     if (providerId === 'github-models') {
-      url = '/api/integrations/github-models/chat';
+      url = apiUrl(API.ai.githubModelsChat);
       body = common;
       headers['Authorization'] = (await this.buildAuthHeaders()).get('Authorization') || '';
     }
@@ -332,16 +333,14 @@ export class CodeExplorerAgentService {
         let response: any;
         if (providerId === 'github-models') {
           const headers = await this.buildAuthHeaders();
-          response = await firstValueFrom(
-            this.http.post<any>('/api/integrations/github-models/chat', common, { headers }),
-          );
+          response = await firstValueFrom(this.http.post<any>(apiUrl(API.ai.githubModelsChat), common, { headers }));
           this.usageMeter.recordResponse(tools.length ? 'code-agent' : 'complete', response?.model, response?.usage, {
             promptText: messages.map((m) => String(m.content || '')).join('\n'),
             completionText: String(response?.choices?.[0]?.message?.content || ''),
           });
         } else {
           response = await firstValueFrom(
-            this.http.post<any>('/api/deepseek-proxy', {
+            this.http.post<any>(apiUrl(API.ai.deepseek), {
               action: 'codeAgent',
               // thinking solo lo pide el agente de la HU; el generador sigue sin razonamiento (límite de 60 s de Vercel).
               payload: {
