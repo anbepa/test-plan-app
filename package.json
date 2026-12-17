@@ -10,7 +10,9 @@
     "build:vercel": "./build-vercel.sh",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "serve:ssr:test-plan-app": "node dist/test-plan-app/server/server.mjs"
+    "serve:ssr:test-plan-app": "node dist/test-plan-app/server/server.mjs",
+    "lint": "eslint \"src/**/*.{ts,html}\"",
+    "format": "prettier --write \"src/**/*.{ts,html,css}\""
   },
   "private": true,
   "dependencies": {
@@ -63,13 +65,18 @@
     "@types/node": "^18.18.0",
     "@types/node-fetch": "^2.0.0",
     "@vercel/node": "^5.1.16",
+    "angular-eslint": "^19.8.1",
     "concurrently": "^9.2.1",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
     "jasmine-core": "~5.6.0",
     "karma": "~6.4.0",
     "karma-chrome-launcher": "~3.2.0",
     "karma-coverage": "~2.2.0",
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.1.0",
-    "typescript": "~5.7.2"
+    "prettier": "^3.10.3",
+    "typescript": "~5.7.2",
+    "typescript-eslint": "^8.76.0"
   }
 }

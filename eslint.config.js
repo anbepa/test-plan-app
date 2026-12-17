@@ -1,0 +1,61 @@
+// @ts-check
+const eslint = require('@eslint/js');
+const tseslint = require('typescript-eslint');
+const angular = require('angular-eslint');
+const prettier = require('eslint-config-prettier');
+
+module.exports = tseslint.config(
+  {
+    files: ['src/**/*.ts'],
+    extends: [
+      eslint.configs.recommended,
+      ...tseslint.configs.recommended,
+      ...angular.configs.tsRecommended,
+      prettier,
+    ],
+    processor: angular.processInlineTemplates,
+    rules: {
+      '@angular-eslint/directive-selector': ['warn', { type: 'attribute', prefix: 'app', style: 'camelCase' }],
+      '@angular-eslint/component-selector': ['warn', { type: 'element', prefix: 'app', style: 'kebab-case' }],
+      '@angular-eslint/prefer-on-push-component-change-detection': 'warn',
+      '@angular-eslint/prefer-standalone': 'warn',
+      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }],
+      'max-lines-per-function': ['warn', { max: 60 }],
+      complexity: ['warn', { max: 15 }],
+      'max-params': ['warn', { max: 4 }],
+      // Reglas que hoy fallan en código existente: en warn hasta limpiarlas.
+      'prefer-const': 'warn',
+      'no-useless-escape': 'warn',
+      'no-empty': 'warn',
+      'no-control-regex': 'warn',
+      'no-self-assign': 'warn',
+      '@typescript-eslint/no-wrapper-object-types': 'warn',
+      '@angular-eslint/no-output-on-prefix': 'warn',
+      '@angular-eslint/no-output-native': 'warn',
+      '@angular-eslint/no-empty-lifecycle-method': 'warn',
+    },
+  },
+  {
+    files: ['src/**/*.spec.ts'],
+    rules: {
+      'max-lines': 'off',
+      'max-lines-per-function': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
+  {
+    files: ['src/**/*.html'],
+    extends: [...angular.configs.templateRecommended, ...angular.configs.templateAccessibility],
+    rules: {
+      '@angular-eslint/template/prefer-control-flow': 'warn',
+      '@angular-eslint/template/click-events-have-key-events': 'warn',
+      '@angular-eslint/template/interactive-supports-focus': 'warn',
+      '@angular-eslint/template/label-has-associated-control': 'warn',
+      '@angular-eslint/template/elements-content': 'warn',
+      '@angular-eslint/template/alt-text': 'warn',
+      '@angular-eslint/template/no-autofocus': 'warn',
+    },
+  }
+);
