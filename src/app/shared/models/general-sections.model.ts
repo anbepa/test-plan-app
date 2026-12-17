@@ -2,11 +2,11 @@
 export type StaticSectionName = 'repositoryLink' | 'outOfScope' | 'strategy' | 'limitations' | 'assumptions' | 'team';
 
 export interface RiskStrategyData {
-    probabilidadDe: string;
-    puedeOcurrir: string;
-    loQuePodriaOcasionar: string;
-    impacto: string;
-    probabilidad: string;
-    positiveScenarios: string[];
-    alternateScenarios: string[];
+  probabilidadDe: string;
+  puedeOcurrir: string;
+  loQuePodriaOcasionar: string;
+  impacto: string;
+  probabilidad: string;
+  positiveScenarios: string[];
+  alternateScenarios: string[];
 }

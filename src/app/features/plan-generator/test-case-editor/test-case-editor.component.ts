@@ -13,7 +13,7 @@ export interface UIDetailedTestCase extends DetailedTestCase {
   templateUrl: './test-case-editor.component.html',
   styleUrls: ['./test-case-editor.component.css'],
   standalone: true,
-  imports: [FormsModule, ConfirmationModalComponent]
+  imports: [FormsModule, ConfirmationModalComponent],
 })
 export class TestCaseEditorComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
@@ -41,7 +41,8 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
   isDeleteModalOpen = false;
   deleteModalTitle = '';
   deleteModalMessage = '';
-  pendingDeletion: { type: 'testCase' | 'step' | 'allTestCases'; testCaseIndex?: number; stepIndex?: number } | null = null;
+  pendingDeletion: { type: 'testCase' | 'step' | 'allTestCases'; testCaseIndex?: number; stepIndex?: number } | null =
+    null;
 
   private debounceTimer: any = null;
   private readonly DEBOUNCE_TIME = 1000;
@@ -52,7 +53,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
       this.refinementTechniqueChange.emit(this.refinementTechnique);
     }
 
-    if (this.testCases && this.testCases.length > 0 && !this.testCases.some(tc => tc.isExpanded)) {
+    if (this.testCases && this.testCases.length > 0 && !this.testCases.some((tc) => tc.isExpanded)) {
       this.testCases[0].isExpanded = true;
     }
   }
@@ -83,7 +84,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
   onRefineWithAI(): void {
     this.refineWithAI.emit({
       technique: this.refinementTechnique || this.AUTO_TECHNIQUE,
-      context: this.userRefinementContext
+      context: this.userRefinementContext,
     });
   }
 
@@ -97,7 +98,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
 
     testCase.steps.push({
       numero_paso: newStepIndex + 1,
-      accion: ''
+      accion: '',
     });
 
     const tcIndex = this.testCases.indexOf(testCase);
@@ -115,7 +116,9 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
     setTimeout(() => {
       window.scrollTo(scrollX, scrollY);
 
-      const stepInput = document.querySelector(`textarea[name="stepAction-tc${tcIndex}-step${newStepIndex}"]`) as HTMLTextAreaElement;
+      const stepInput = document.querySelector(
+        `textarea[name="stepAction-tc${tcIndex}-step${newStepIndex}"]`,
+      ) as HTMLTextAreaElement;
       if (stepInput) {
         stepInput.focus();
       }
@@ -154,7 +157,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
       preconditions: '',
       steps: [],
       expectedResults: '',
-      isExpanded: true
+      isExpanded: true,
     };
     this.testCases.push(newTestCase);
     const newIndex = this.testCases.length - 1;
@@ -246,7 +249,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
   autoGrowTextarea(element: any): void {
     if (element && element.style) {
       element.style.height = 'auto';
-      element.style.height = (element.scrollHeight) + 'px';
+      element.style.height = element.scrollHeight + 'px';
     }
   }
 
@@ -300,7 +303,11 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
 
     if (this.pendingDeletion.type === 'testCase' && this.pendingDeletion.testCaseIndex !== undefined) {
       this.testCases.splice(this.pendingDeletion.testCaseIndex, 1);
-    } else if (this.pendingDeletion.type === 'step' && this.pendingDeletion.testCaseIndex !== undefined && this.pendingDeletion.stepIndex !== undefined) {
+    } else if (
+      this.pendingDeletion.type === 'step' &&
+      this.pendingDeletion.testCaseIndex !== undefined &&
+      this.pendingDeletion.stepIndex !== undefined
+    ) {
       const targetTestCase = this.testCases[this.pendingDeletion.testCaseIndex];
       if (targetTestCase?.steps) {
         targetTestCase.steps.splice(this.pendingDeletion.stepIndex, 1);
@@ -327,7 +334,8 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
     const tcIndex = this.testCases.indexOf(testCase);
     this.pendingDeletion = { type: 'step', testCaseIndex: tcIndex, stepIndex };
     this.deleteModalTitle = 'Eliminar paso';
-    this.deleteModalMessage = '¿Estás seguro de eliminar este paso del caso de prueba? Esta acción no se puede deshacer.';
+    this.deleteModalMessage =
+      '¿Estás seguro de eliminar este paso del caso de prueba? Esta acción no se puede deshacer.';
     this.isDeleteModalOpen = true;
   }
 

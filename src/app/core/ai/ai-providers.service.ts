@@ -21,10 +21,9 @@ export interface AiProvider {
  * Usa localStorage para persistir la configuración
  */
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class AiProvidersService {
-
   private readonly STORAGE_KEY = 'active_ai_provider';
 
   // Proveedores disponibles (hardcoded)
@@ -37,7 +36,7 @@ export class AiProvidersService {
       defaultModel: 'gemini-2.5-flash-lite',
       isActive: false, // Desactivado (alcanzó cuota)
       hasApiKey: true,
-      metadata: { tier: 'free', rateLimit: '20/day' }
+      metadata: { tier: 'free', rateLimit: '20/day' },
     },
     {
       id: 'github-models',
@@ -47,7 +46,7 @@ export class AiProvidersService {
       defaultModel: 'gpt-4o',
       isActive: false, // Opcional: se activa desde Configuración → Conexión
       hasApiKey: false, // El PAT/OAuth se gestiona en el backend, no aquí
-      metadata: { tier: 'copilot', requiresBackendProxy: true, fallbackTo: 'deepseek' }
+      metadata: { tier: 'copilot', requiresBackendProxy: true, fallbackTo: 'deepseek' },
     },
     {
       id: 'deepseek',
@@ -57,8 +56,8 @@ export class AiProvidersService {
       defaultModel: 'deepseek-flash',
       isActive: true, // ACTIVO POR DEFECTO (y fallback global)
       hasApiKey: true,
-      metadata: { tier: 'paid', rateLimit: 'varies' }
-    }
+      metadata: { tier: 'paid', rateLimit: 'varies' },
+    },
   ];
 
   // Estado reactivo de proveedores
@@ -93,16 +92,15 @@ export class AiProvidersService {
    * Activar un proveedor específico
    */
   setActiveProvider(providerId: string): void {
-    const providers = this.availableProviders.map(p => ({
+    const providers = this.availableProviders.map((p) => ({
       ...p,
-      isActive: p.id === providerId
+      isActive: p.id === providerId,
     }));
 
     this.providersSubject.next(providers);
 
     // Guardar en localStorage
     localStorage.setItem(this.STORAGE_KEY, providerId);
-
   }
 
   /**
@@ -110,11 +108,11 @@ export class AiProvidersService {
    */
   getActiveProvider(): AiProvider | null {
     const providers = this.providersSubject.getValue();
-    const activeProvider = providers.find(p => p.isActive);
+    const activeProvider = providers.find((p) => p.isActive);
 
     if (!activeProvider) {
       console.warn('[AI Providers] No hay proveedor activo, usando DeepSeek por defecto');
-      return providers.find(p => p.id === 'deepseek') || null;
+      return providers.find((p) => p.id === 'deepseek') || null;
     }
 
     return activeProvider;

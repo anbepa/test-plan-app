@@ -2,11 +2,19 @@ import { CodeAgentRunner, RepoRef } from './code-agent-runner';
 
 /** Herramientas del agente cuando la HU cambió código en varios repos. */
 describe('CodeAgentRunner · varios repos de la HU', () => {
-  const maintenance: RepoRef = { project: 'cib-bancolombia', repositoryId: 'NU0139001_SAF_ms_maintenance', commit: 'a'.repeat(40) };
+  const maintenance: RepoRef = {
+    project: 'cib-bancolombia',
+    repositoryId: 'NU0139001_SAF_ms_maintenance',
+    commit: 'a'.repeat(40),
+  };
   const sql: RepoRef = { project: 'cib-bancolombia', repositoryId: 'NU0139001_SAF_SQL', commit: 'b'.repeat(40) };
   const trees: Record<string, string[]> = {
     NU0139001_SAF_ms_maintenance: ['/domain/usecase/ValidateHolidayUseCase.java', '/build.gradle'],
-    NU0139001_SAF_SQL: ['/sql_code/view/2026070901_view_report_conciliation_temp.sql', '/sql_code/view/2026082401_view_report_conciliation_temp.sql', '/sql_code/table/tbl_account_payable.sql'],
+    NU0139001_SAF_SQL: [
+      '/sql_code/view/2026070901_view_report_conciliation_temp.sql',
+      '/sql_code/view/2026082401_view_report_conciliation_temp.sql',
+      '/sql_code/table/tbl_account_payable.sql',
+    ],
   };
 
   function setup() {
@@ -14,9 +22,15 @@ describe('CodeAgentRunner · varios repos de la HU', () => {
       getTree: jasmine.createSpy('getTree').and.callFake(async (ref: RepoRef) => ({ files: trees[ref.repositoryId] })),
       search: jasmine.createSpy('search').and.callFake(async (ref: RepoRef, _terms: string[], paths: string[]) => ({
         searchedFiles: paths.length,
-        matches: paths.filter((path) => path.includes('conciliation')).map((path) => ({ path, line: 3, text: `${ref.repositoryId} match` })),
+        matches: paths
+          .filter((path) => path.includes('conciliation'))
+          .map((path) => ({ path, line: 3, text: `${ref.repositoryId} match` })),
       })),
-      readFiles: jasmine.createSpy('readFiles').and.callFake(async (_ref: RepoRef, files: any[]) => files.map((file) => ({ path: file.path, content: '1| x', startLine: 1, endLine: 1, totalLines: 1 }))),
+      readFiles: jasmine
+        .createSpy('readFiles')
+        .and.callFake(async (_ref: RepoRef, files: any[]) =>
+          files.map((file) => ({ path: file.path, content: '1| x', startLine: 1, endLine: 1, totalLines: 1 })),
+        ),
     } as any;
     const runner = new CodeAgentRunner(gateway) as any;
     const workspaces = [
@@ -28,13 +42,27 @@ describe('CodeAgentRunner · varios repos de la HU', () => {
 
   async function ctxFor(runner: any, workspaces: any[]) {
     const repoTrees = await runner.loadRepoTrees(workspaces, trees['NU0139001_SAF_ms_maintenance'], [], maintenance);
-    return { primaryRef: maintenance, workspaces, branchDiff: null, treeFiles: trees['NU0139001_SAF_ms_maintenance'], rankedFiles: trees['NU0139001_SAF_ms_maintenance'], repoTrees, filesReviewed: new Set<string>(), emit: () => {}, appScope: null };
+    return {
+      primaryRef: maintenance,
+      workspaces,
+      branchDiff: null,
+      treeFiles: trees['NU0139001_SAF_ms_maintenance'],
+      rankedFiles: trees['NU0139001_SAF_ms_maintenance'],
+      repoTrees,
+      filesReviewed: new Set<string>(),
+      emit: () => {},
+      appScope: null,
+    };
   }
 
   it('list_files encuentra archivos del repo SQL aunque no sea el principal', async () => {
     const { runner, workspaces } = setup();
     const ctx = await ctxFor(runner, workspaces);
-    const result: string = await runner.executeTool('list_files', { path_prefix: '/sql_code/view', contains: 'conciliation' }, ctx);
+    const result: string = await runner.executeTool(
+      'list_files',
+      { path_prefix: '/sql_code/view', contains: 'conciliation' },
+      ctx,
+    );
     expect(result).toContain('NU0139001_SAF_SQL:/sql_code/view/2026070901_view_report_conciliation_temp.sql');
     expect(result).toContain('NU0139001_SAF_SQL:/sql_code/view/2026082401_view_report_conciliation_temp.sql');
   });
@@ -60,7 +88,11 @@ describe('CodeAgentRunner · varios repos de la HU', () => {
   it('read_files acepta la ruta con el repo delante (REPO:/ruta) y lee del repo correcto', async () => {
     const { runner, workspaces, gateway } = setup();
     const ctx = await ctxFor(runner, workspaces);
-    await runner.executeTool('read_files', { files: [{ path: 'NU0139001_SAF_SQL:/sql_code/table/tbl_account_payable.sql' }] }, ctx);
+    await runner.executeTool(
+      'read_files',
+      { files: [{ path: 'NU0139001_SAF_SQL:/sql_code/table/tbl_account_payable.sql' }] },
+      ctx,
+    );
     const [ref, files] = gateway.readFiles.calls.mostRecent().args;
     expect(ref.repositoryId).toBe('NU0139001_SAF_SQL');
     expect(files[0].path).toBe('/sql_code/table/tbl_account_payable.sql');

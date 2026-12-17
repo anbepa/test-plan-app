@@ -8,9 +8,8 @@ describe('TestCaseRefinerComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [TestCaseRefinerComponent]
-    })
-    .compileComponents();
+      imports: [TestCaseRefinerComponent],
+    }).compileComponents();
 
     fixture = TestBed.createComponent(TestCaseRefinerComponent);
     component = fixture.componentInstance;

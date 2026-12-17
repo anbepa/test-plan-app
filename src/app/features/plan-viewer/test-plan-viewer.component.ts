@@ -4,7 +4,12 @@ import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, HostListene
 
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterLink, NavigationEnd } from '@angular/router';
-import { DatabaseService, DbTestPlanWithRelations, DbTestPlan, DbUserStoryWithRelations } from '@core/database/database.service';
+import {
+  DatabaseService,
+  DbTestPlanWithRelations,
+  DbTestPlan,
+  DbUserStoryWithRelations,
+} from '@core/database/database.service';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ToastService } from '@core/services/toast.service';
 import { HUData, DetailedTestCase } from '@shared/models/hu-data.model';
@@ -23,7 +28,7 @@ import { StaticSectionName, RiskStrategyData } from '@shared/models/general-sect
   standalone: true,
   imports: [FormsModule, RouterLink, ExcelMatrixExporterComponent, ConfirmationModalComponent],
   templateUrl: './test-plan-viewer.component.html',
-  styleUrls: ['./test-plan-viewer.component.css']
+  styleUrls: ['./test-plan-viewer.component.css'],
 })
 export class TestPlanViewerComponent implements OnInit, OnDestroy {
   private databaseService = inject(DatabaseService);
@@ -125,19 +130,17 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       await this.loadTestPlans();
     }
 
-    this.queryParamsSub = this.route.queryParams.subscribe(async params => {
+    this.queryParamsSub = this.route.queryParams.subscribe(async (params) => {
       const id = params['id'];
       if (!id || id === this.selectedTestPlan?.id || id === this.loadingPlanId) return;
-      const testPlan = this.testPlans.find(tp => tp.id === id) || { id };
+      const testPlan = this.testPlans.find((tp) => tp.id === id) || { id };
       this.selectTestPlan(testPlan);
     });
 
     // Detectar cuando vuelves a esta ruta (ej: después de agregar HU desde generator)
     // Esto recarga el plan actual para reflejar cambios
     this.routerEventsSub = this.router.events
-      .pipe(
-        filter(event => event instanceof NavigationEnd)
-      )
+      .pipe(filter((event) => event instanceof NavigationEnd))
       .subscribe(async () => {
         if (this.selectedTestPlan?.id) {
           // Pequeño delay para asegurar que el componente ha terminado de renderizar
@@ -195,7 +198,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     const availableSprints = new Set<string>();
     const availableCells = new Set<string>();
 
-    this.testPlans.forEach(tp => {
+    this.testPlans.forEach((tp) => {
       const normalizedCell = this.normalizeCell(tp.cell_name);
       if (normalizedCell) {
         availableCells.add(normalizedCell);
@@ -220,18 +223,19 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
     if (this.searchQuery.trim()) {
       const query = this.searchQuery.toLowerCase();
-      filtered = filtered.filter(tp =>
-        tp.title?.toLowerCase().includes(query) ||
-        tp.user_stories?.some((us: any) =>
-          us.title?.toLowerCase().includes(query) ||
-          this.normalizeSprint(us.sprint).toLowerCase().includes(query)
-        )
+      filtered = filtered.filter(
+        (tp) =>
+          tp.title?.toLowerCase().includes(query) ||
+          tp.user_stories?.some(
+            (us: any) =>
+              us.title?.toLowerCase().includes(query) || this.normalizeSprint(us.sprint).toLowerCase().includes(query),
+          ),
       );
     }
 
     if (this.selectedSprintFilter && this.selectedSprintFilter !== 'all') {
       const normalizedSelectedSprint = this.normalizeSprint(this.selectedSprintFilter);
-      filtered = filtered.filter(tp => {
+      filtered = filtered.filter((tp) => {
         // Usar main_sprint de la vista o buscar en user_stories si existen (compatibilidad)
         const sprint = (tp as any).main_sprint || this.getMainSprint(tp);
         return this.normalizeSprint(sprint) === normalizedSelectedSprint;
@@ -240,15 +244,11 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
     if (this.selectedCellFilter && this.selectedCellFilter !== 'all') {
       const normalizedSelectedCell = this.normalizeCell(this.selectedCellFilter);
-      filtered = filtered.filter(tp =>
-        this.normalizeCell(tp.cell_name) === normalizedSelectedCell
-      );
+      filtered = filtered.filter((tp) => this.normalizeCell(tp.cell_name) === normalizedSelectedCell);
     }
 
     this.filteredTestPlans = filtered;
-    this.selectedPlanIds = this.selectedPlanIds.filter(id =>
-      this.filteredTestPlans.some(tp => tp.id === id)
-    );
+    this.selectedPlanIds = this.selectedPlanIds.filter((id) => this.filteredTestPlans.some((tp) => tp.id === id));
 
     this.currentPage = 1;
     this.updatePagination();
@@ -325,7 +325,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
   getAvailableSprints(): string[] {
     const sprints = new Set<string>();
-    this.testPlans.forEach(tp => {
+    this.testPlans.forEach((tp) => {
       const mainSprint = (tp as any).main_sprint || this.getMainSprint(tp);
       const normalizedSprint = this.normalizeSprint(mainSprint);
       if (normalizedSprint && normalizedSprint !== 'Sin Sprint') {
@@ -337,7 +337,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
   getAvailableCells(): string[] {
     const cells = new Set<string>();
-    this.testPlans.forEach(tp => {
+    this.testPlans.forEach((tp) => {
       const normalizedCell = this.normalizeCell(tp.cell_name);
       if (normalizedCell) {
         cells.add(normalizedCell);
@@ -361,7 +361,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     }, {});
 
     return Object.keys(sprintCounts).length > 0
-      ? Object.keys(sprintCounts).reduce((a, b) => sprintCounts[a] > sprintCounts[b] ? a : b)
+      ? Object.keys(sprintCounts).reduce((a, b) => (sprintCounts[a] > sprintCounts[b] ? a : b))
       : 'Sin Sprint';
   }
 
@@ -380,35 +380,31 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.selectedPlanIds = this.selectedPlanIds.filter(id => id !== testPlan.id);
+    this.selectedPlanIds = this.selectedPlanIds.filter((id) => id !== testPlan.id);
   }
 
   areAllVisiblePlansSelected(): boolean {
-    const visibleIds = this.paginatedTestPlans
-      .map(tp => tp.id)
-      .filter((id): id is string => !!id);
+    const visibleIds = this.paginatedTestPlans.map((tp) => tp.id).filter((id): id is string => !!id);
 
     if (visibleIds.length === 0) return false;
-    return visibleIds.every(id => this.selectedPlanIds.includes(id));
+    return visibleIds.every((id) => this.selectedPlanIds.includes(id));
   }
 
   onToggleSelectAllVisible(checked: boolean): void {
-    const visibleIds = this.paginatedTestPlans
-      .map(tp => tp.id)
-      .filter((id): id is string => !!id);
+    const visibleIds = this.paginatedTestPlans.map((tp) => tp.id).filter((id): id is string => !!id);
 
     if (!checked) {
-      this.selectedPlanIds = this.selectedPlanIds.filter(id => !visibleIds.includes(id));
+      this.selectedPlanIds = this.selectedPlanIds.filter((id) => !visibleIds.includes(id));
       return;
     }
 
     const currentSelection = new Set(this.selectedPlanIds);
-    visibleIds.forEach(id => currentSelection.add(id));
+    visibleIds.forEach((id) => currentSelection.add(id));
     this.selectedPlanIds = Array.from(currentSelection);
   }
 
   getSelectedPlans(): Partial<DbTestPlanWithRelations>[] {
-    return this.filteredTestPlans.filter(tp => !!tp.id && this.selectedPlanIds.includes(tp.id));
+    return this.filteredTestPlans.filter((tp) => !!tp.id && this.selectedPlanIds.includes(tp.id));
   }
 
   viewSelectedPlan(): void {
@@ -457,9 +453,9 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
   getGroupedTestPlans(): { sprint: string; plans: Partial<DbTestPlanWithRelations>[] }[] {
     const grouped = new Map<string, Partial<DbTestPlanWithRelations>[]>();
 
-    this.paginatedTestPlans.forEach(tp => {
+    this.paginatedTestPlans.forEach((tp) => {
       const mainSprint = (tp as any).main_sprint || this.getMainSprint(tp);
-      
+
       if (!grouped.has(mainSprint)) {
         grouped.set(mainSprint, []);
       }
@@ -503,7 +499,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
           console.error('❌ No se pudo obtener el detalle desde la BD, usando header parcial:', error);
           return cached || (testPlan as DbTestPlanWithRelations);
         }),
-        this.loadRiskStrategyFromDatabase(id)
+        this.loadRiskStrategyFromDatabase(id),
       ]);
 
       if (this.loadingPlanId !== id) return; // el usuario ya eligió otro plan
@@ -587,20 +583,19 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       clearTimeout(this.riskSaveTimer);
       this.riskSaveTimer = null;
     }
-
   }
 
   goToCurrentDetail(): void {
     if (!this.selectedTestPlan?.id) return;
 
     this.router.navigate(['/viewer'], {
-      queryParams: { id: this.selectedTestPlan.id }
+      queryParams: { id: this.selectedTestPlan.id },
     });
   }
 
   toggleHUExpansion(targetHu: HUData): void {
     const shouldExpand = !targetHu.isExpanded;
-    this.huList.forEach(hu => hu.isExpanded = false);
+    this.huList.forEach((hu) => (hu.isExpanded = false));
     targetHu.isExpanded = shouldExpand;
   }
 
@@ -620,30 +615,30 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.selectedHuIds = this.selectedHuIds.filter(id => id !== hu.id);
+    this.selectedHuIds = this.selectedHuIds.filter((id) => id !== hu.id);
   }
 
   areAllVisibleHusSelected(): boolean {
-    const visibleIds = this.paginatedHuList.map(hu => hu.id);
+    const visibleIds = this.paginatedHuList.map((hu) => hu.id);
     if (visibleIds.length === 0) return false;
-    return visibleIds.every(id => this.selectedHuIds.includes(id));
+    return visibleIds.every((id) => this.selectedHuIds.includes(id));
   }
 
   onToggleSelectAllVisibleHus(checked: boolean): void {
-    const visibleIds = this.paginatedHuList.map(hu => hu.id);
+    const visibleIds = this.paginatedHuList.map((hu) => hu.id);
 
     if (!checked) {
-      this.selectedHuIds = this.selectedHuIds.filter(id => !visibleIds.includes(id));
+      this.selectedHuIds = this.selectedHuIds.filter((id) => !visibleIds.includes(id));
       return;
     }
 
     const currentSelection = new Set(this.selectedHuIds);
-    visibleIds.forEach(id => currentSelection.add(id));
+    visibleIds.forEach((id) => currentSelection.add(id));
     this.selectedHuIds = Array.from(currentSelection);
   }
 
   getSelectedHus(): HUData[] {
-    return this.huList.filter(hu => this.selectedHuIds.includes(hu.id));
+    return this.huList.filter((hu) => this.selectedHuIds.includes(hu.id));
   }
 
   canDeleteSelectedHu(): boolean {
@@ -707,13 +702,13 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     this.router.navigate(['/viewer/hu-scenarios'], {
       queryParams: {
         huId: loadedHu.dbUuid || loadedHu.id,
-        testPlanId: this.selectedTestPlan.id
+        testPlanId: this.selectedTestPlan.id,
       },
       state: {
         hu: loadedHu,
         testPlanId: this.selectedTestPlan.id,
-        testPlanTitle: this.testPlanTitle || ''
-      }
+        testPlanTitle: this.testPlanTitle || '',
+      },
     });
   }
 
@@ -729,13 +724,13 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     this.router.navigate(['/viewer/hu-scenarios'], {
       queryParams: {
         huId: loadedHu.dbUuid || loadedHu.id,
-        testPlanId: this.selectedTestPlan?.id || ''
+        testPlanId: this.selectedTestPlan?.id || '',
       },
       state: {
         hu: loadedHu,
         testPlanId: this.selectedTestPlan?.id || '',
-        testPlanTitle: this.testPlanTitle || ''
-      }
+        testPlanTitle: this.testPlanTitle || '',
+      },
     });
   }
 
@@ -747,8 +742,8 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
     this.router.navigate(['/viewer/general-sections', this.selectedTestPlan.id], {
       state: {
-        testPlanTitle: this.testPlanTitle || ''
-      }
+        testPlanTitle: this.testPlanTitle || '',
+      },
     });
   }
 
@@ -760,8 +755,8 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
     this.router.navigate(['/viewer/risk-strategy', this.selectedTestPlan.id], {
       state: {
-        testPlanTitle: this.testPlanTitle || ''
-      }
+        testPlanTitle: this.testPlanTitle || '',
+      },
     });
   }
 
@@ -774,9 +769,10 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
     this.husToDelete = [...selectedHus];
     this.huToDelete = selectedHus[0] || null;
-    this.deleteHuModalMessage = selectedHus.length === 1
-      ? `¿Deseas borrar la HU "${selectedHus[0].id}: ${selectedHus[0].title}"?\n\nEsta acción eliminará también sus casos y pasos.`
-      : `¿Deseas borrar ${selectedHus.length} HUs seleccionadas?\n\nEsta acción eliminará también sus casos y pasos.`;
+    this.deleteHuModalMessage =
+      selectedHus.length === 1
+        ? `¿Deseas borrar la HU "${selectedHus[0].id}: ${selectedHus[0].title}"?\n\nEsta acción eliminará también sus casos y pasos.`
+        : `¿Deseas borrar ${selectedHus.length} HUs seleccionadas?\n\nEsta acción eliminará también sus casos y pasos.`;
     this.isDeleteHuModalOpen = true;
   }
 
@@ -786,7 +782,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     return date.toLocaleDateString('es-ES', {
       year: 'numeric',
       month: '2-digit',
-      day: '2-digit'
+      day: '2-digit',
     });
   }
 
@@ -798,7 +794,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       month: 'long',
       day: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
     });
   }
 
@@ -806,10 +802,12 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     if (!text) return '';
     // Separar por espacios y caracteres especiales, convertir a minúsculas excepto la primera letra
     const words = text.toLowerCase().split(/(\s+|-)/);
-    return words.map((word, index) => {
-      if (index === 0 || !word.trim()) return word;
-      return word.charAt(0).toUpperCase() + word.slice(1);
-    }).join('');
+    return words
+      .map((word, index) => {
+        if (index === 0 || !word.trim()) return word;
+        return word.charAt(0).toUpperCase() + word.slice(1);
+      })
+      .join('');
   }
 
   getUserStoriesCount(testPlan: Partial<DbTestPlanWithRelations>): number {
@@ -823,20 +821,27 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     if ((testPlan as any).test_cases_count !== undefined) {
       return (testPlan as any).test_cases_count;
     }
-    return testPlan.user_stories?.reduce((total: number, us: any) => {
-      return total + (us.test_cases?.length || 0);
-    }, 0) || 0;
+    return (
+      testPlan.user_stories?.reduce((total: number, us: any) => {
+        return total + (us.test_cases?.length || 0);
+      }, 0) || 0
+    );
   }
 
   getTotalStepsCount(testPlan: Partial<DbTestPlanWithRelations>): number {
     if ((testPlan as any).test_case_steps_count !== undefined) {
       return (testPlan as any).test_case_steps_count;
     }
-    return testPlan.user_stories?.reduce((total: number, us: any) => {
-      return total + (us.test_cases?.reduce((tcTotal: number, tc: any) => {
-        return tcTotal + (tc.test_case_steps?.length || 0);
-      }, 0) || 0);
-    }, 0) || 0;
+    return (
+      testPlan.user_stories?.reduce((total: number, us: any) => {
+        return (
+          total +
+          (us.test_cases?.reduce((tcTotal: number, tc: any) => {
+            return tcTotal + (tc.test_case_steps?.length || 0);
+          }, 0) || 0)
+        );
+      }, 0) || 0
+    );
   }
 
   // === EDICIÓN Y REFINAMIENTO CON IA ===
@@ -854,13 +859,13 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
   async openEditModal(hu: HUData): Promise<void> {
     const loadedHu = await this.getHuWithTestCasesLoaded(hu);
-    
+
     // Navegar al componente dedicado de refinamiento
     this.router.navigate(['/refiner'], {
       state: {
         hu: loadedHu,
-        testPlanId: this.selectedTestPlan?.id || ''
-      }
+        testPlanId: this.selectedTestPlan?.id || '',
+      },
     });
   }
 
@@ -890,8 +895,8 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
         teamContent: this.teamContent,
         cellName: this.selectedTestPlan.cell_name || '',
         initialSprint: this.huList[this.huList.length - 1]?.sprint || '',
-        huList: this.huList
-      }
+        huList: this.huList,
+      },
     });
   }
 
@@ -914,9 +919,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const husToDelete = this.husToDelete.length > 0
-      ? [...this.husToDelete]
-      : (this.huToDelete ? [this.huToDelete] : []);
+    const husToDelete = this.husToDelete.length > 0 ? [...this.husToDelete] : this.huToDelete ? [this.huToDelete] : [];
 
     if (husToDelete.length === 0) {
       return;
@@ -939,9 +942,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
 
     const loadingToastId = this.toastService.loading(
-      husToDelete.length === 1
-        ? 'Borrando HU y sincronizando cambios...'
-        : 'Borrando HUs y sincronizando cambios...'
+      husToDelete.length === 1 ? 'Borrando HU y sincronizando cambios...' : 'Borrando HUs y sincronizando cambios...',
     );
     try {
       await this.autoSaveToDatabase(true);
@@ -949,10 +950,11 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       await this.refreshPlanHeaderInList(planId);
       this.toastService.update(loadingToastId, {
         type: 'success',
-        message: husToDelete.length === 1
-          ? `HU "${husToDelete[0].id}" borrada correctamente`
-          : `${husToDelete.length} HUs borradas correctamente`,
-        duration: 4000
+        message:
+          husToDelete.length === 1
+            ? `HU "${husToDelete[0].id}" borrada correctamente`
+            : `${husToDelete.length} HUs borradas correctamente`,
+        duration: 4000,
       });
     } catch (error) {
       this.huList = previousHuList;
@@ -968,28 +970,29 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
       this.toastService.update(loadingToastId, {
         type: 'error',
-        message: husToDelete.length === 1
-          ? 'No se pudo borrar la HU en base de datos'
-          : 'No se pudieron borrar las HUs en base de datos',
-        duration: 5000
+        message:
+          husToDelete.length === 1
+            ? 'No se pudo borrar la HU en base de datos'
+            : 'No se pudieron borrar las HUs en base de datos',
+        duration: 5000,
       });
       console.error('❌ Error al borrar HU:', error);
     }
   }
 
   private syncDetailViewAfterDelete(husToDelete: HUData[]): void {
-    const huIdsToDeleteSet = new Set(husToDelete.map(hu => hu.id));
-    this.huList = this.huList.filter(hu => !huIdsToDeleteSet.has(hu.id));
+    const huIdsToDeleteSet = new Set(husToDelete.map((hu) => hu.id));
+    this.huList = this.huList.filter((hu) => !huIdsToDeleteSet.has(hu.id));
     this.updateHuPagination();
-    this.selectedHuIds = this.selectedHuIds.filter(id => !huIdsToDeleteSet.has(id));
+    this.selectedHuIds = this.selectedHuIds.filter((id) => !huIdsToDeleteSet.has(id));
 
     // Invalidate HuSyncService cache for deleted HUs to avoid stale data appearing
     // in future HUs that may share the same custom id.
-    husToDelete.forEach(hu => this.huSyncService.invalidateHu(hu.id));
+    husToDelete.forEach((hu) => this.huSyncService.invalidateHu(hu.id));
 
     if (this.selectedTestPlan?.user_stories) {
-      this.selectedTestPlan.user_stories = this.selectedTestPlan.user_stories.filter(us => {
-        return !husToDelete.some(removedHu => {
+      this.selectedTestPlan.user_stories = this.selectedTestPlan.user_stories.filter((us) => {
+        return !husToDelete.some((removedHu) => {
           const sameDbId = removedHu.dbUuid && us.id === removedHu.dbUuid;
           const sameCustomId = us.custom_id && us.custom_id === removedHu.id;
           return sameDbId || sameCustomId;
@@ -1002,7 +1005,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     try {
       const freshHeader = await this.databaseService.getTestPlanHeaderById(planId);
       if (freshHeader) {
-        this.testPlans = this.testPlans.map(tp => tp.id === planId ? freshHeader : tp);
+        this.testPlans = this.testPlans.map((tp) => (tp.id === planId ? freshHeader : tp));
       }
     } catch (error) {
       console.warn('⚠️ No se pudo refrescar header del plan, recargando lista completa:', error);
@@ -1020,7 +1023,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
   // === EDICIÓN DE SECCIONES ESTÁTICAS ===
 
-  handleSectionChange(event: { section: StaticSectionName, content: string }): void {
+  handleSectionChange(event: { section: StaticSectionName; content: string }): void {
     switch (event.section) {
       case 'repositoryLink':
         this.repositoryLink = event.content;
@@ -1051,9 +1054,9 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     this.riskStrategyData = {
       ...riskData,
       positiveScenarios: [...riskData.positiveScenarios],
-      alternateScenarios: [...riskData.alternateScenarios]
+      alternateScenarios: [...riskData.alternateScenarios],
     };
-    void this.autoSaveRiskStrategy().catch(error => {
+    void this.autoSaveRiskStrategy().catch((error) => {
       console.warn('⚠️ No se pudo auto-guardar el riesgo:', error);
     });
     this.cdr.detectChanges();
@@ -1075,18 +1078,21 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
 
     const previousRisk = this.riskStrategyData?.probabilidadDe?.trim()
-      ? [`Evento: ${this.riskStrategyData.probabilidadDe.trim()} | Causa: ${(this.riskStrategyData.puedeOcurrir || '').trim()} | Consecuencia: ${(this.riskStrategyData.loQuePodriaOcasionar || '').trim()}`]
+      ? [
+          `Evento: ${this.riskStrategyData.probabilidadDe.trim()} | Causa: ${(this.riskStrategyData.puedeOcurrir || '').trim()} | Consecuencia: ${(this.riskStrategyData.loQuePodriaOcasionar || '').trim()}`,
+        ]
       : [];
-    this.aiService.generateRiskStrategy(huSummary, this.riskScenarioOptions, this.huList.length, previousRisk)
+    this.aiService
+      .generateRiskStrategy(huSummary, this.riskScenarioOptions, this.huList.length, previousRisk)
       .pipe(
         tap((response: any) => {
           this.riskStrategyData = this.mapRiskAiResponse(response);
-          void this.autoSaveRiskStrategy(true).catch(error => {
+          void this.autoSaveRiskStrategy(true).catch((error) => {
             console.warn('⚠️ No se pudo guardar el riesgo generado por IA:', error);
           });
           this.toastService.success('Riesgo para estrategia de pruebas generado con IA');
         }),
-        catchError(err => {
+        catchError((err) => {
           const errorMsg = err?.message || 'Error desconocido al generar riesgo con IA';
           this.errorRiskAI = errorMsg;
           this.toastService.error(`No se pudo generar el riesgo: ${errorMsg}`);
@@ -1095,7 +1101,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
         finalize(() => {
           this.loadingRiskAI = false;
           this.cdr.detectChanges();
-        })
+        }),
       )
       .subscribe();
   }
@@ -1108,22 +1114,22 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
     // Mapeo de nombres de secciones a nombres amigables
     const sectionNameMap: Record<StaticSectionName, string> = {
-      'repositoryLink': 'Repositorio Pruebas VSTS',
-      'outOfScope': 'Fuera del Alcance',
-      'strategy': 'Estrategia',
-      'limitations': 'Limitaciones',
-      'assumptions': 'Supuestos',
-      'team': 'Equipo de Trabajo'
+      repositoryLink: 'Repositorio Pruebas VSTS',
+      outOfScope: 'Fuera del Alcance',
+      strategy: 'Estrategia',
+      limitations: 'Limitaciones',
+      assumptions: 'Supuestos',
+      team: 'Equipo de Trabajo',
     };
 
     // Obtener el contenido existente de la sección
     const existingContentMap: Record<StaticSectionName, string> = {
-      'repositoryLink': this.repositoryLink,
-      'outOfScope': this.outOfScopeContent,
-      'strategy': this.strategyContent,
-      'limitations': this.limitationsContent,
-      'assumptions': this.assumptionsContent,
-      'team': this.teamContent
+      repositoryLink: this.repositoryLink,
+      outOfScope: this.outOfScopeContent,
+      strategy: this.strategyContent,
+      limitations: this.limitationsContent,
+      assumptions: this.assumptionsContent,
+      team: this.teamContent,
     };
 
     const existingContent = existingContentMap[section] || '';
@@ -1136,21 +1142,21 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
     // Mapeo de propiedades de loading y error
     const loadingMap: Record<StaticSectionName, string> = {
-      'repositoryLink': 'loadingRepositoryLinkAI',
-      'outOfScope': 'loadingOutOfScopeAI',
-      'strategy': 'loadingStrategyAI',
-      'limitations': 'loadingLimitationsAI',
-      'assumptions': 'loadingAssumptionsAI',
-      'team': 'loadingTeamAI'
+      repositoryLink: 'loadingRepositoryLinkAI',
+      outOfScope: 'loadingOutOfScopeAI',
+      strategy: 'loadingStrategyAI',
+      limitations: 'loadingLimitationsAI',
+      assumptions: 'loadingAssumptionsAI',
+      team: 'loadingTeamAI',
     };
 
     const errorMap: Record<StaticSectionName, string> = {
-      'repositoryLink': 'errorRepositoryLinkAI',
-      'outOfScope': 'errorOutOfScopeAI',
-      'strategy': 'errorStrategyAI',
-      'limitations': 'errorLimitationsAI',
-      'assumptions': 'errorAssumptionsAI',
-      'team': 'errorTeamAI'
+      repositoryLink: 'errorRepositoryLinkAI',
+      outOfScope: 'errorOutOfScopeAI',
+      strategy: 'errorStrategyAI',
+      limitations: 'errorLimitationsAI',
+      assumptions: 'errorAssumptionsAI',
+      team: 'errorTeamAI',
     };
 
     // Activar loading
@@ -1158,11 +1164,14 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     (this as any)[errorMap[section]] = null;
     this.cdr.detectChanges();
 
-    this.aiService.generateEnhancedStaticSectionContent(sectionName, existingContent, huSummary, this.huList.length)
+    this.aiService
+      .generateEnhancedStaticSectionContent(sectionName, existingContent, huSummary, this.huList.length)
       .pipe(
-        tap(enhancedContent => {
+        tap((enhancedContent) => {
           if (!enhancedContent || enhancedContent.trim() === '') {
-            this.toastService.info(`La sección "${sectionName}" ya está completa. No se sugirieron mejoras adicionales`);
+            this.toastService.info(
+              `La sección "${sectionName}" ya está completa. No se sugirieron mejoras adicionales`,
+            );
             return;
           }
 
@@ -1196,7 +1205,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
           this.cdr.detectChanges();
           this.toastService.success(`Sección "${sectionName}" mejorada con IA exitosamente`);
         }),
-        catchError(err => {
+        catchError((err) => {
           const errorMsg = err?.message || 'Error desconocido al mejorar con IA';
           (this as any)[errorMap[section]] = errorMsg;
           this.toastService.error(`Error al mejorar "${sectionName}": ${errorMsg}`);
@@ -1205,7 +1214,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
         finalize(() => {
           (this as any)[loadingMap[section]] = false;
           this.cdr.detectChanges();
-        })
+        }),
       )
       .subscribe();
   }
@@ -1267,7 +1276,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       `;
 
       hu.detailedTestCases.forEach((tc, index) => {
-        const stepsHtml = tc.steps.map(s => `${s.numero_paso}. ${s.accion}`).join('<br>');
+        const stepsHtml = tc.steps.map((s) => `${s.numero_paso}. ${s.accion}`).join('<br>');
         htmlContent += `
           <tr>
             <td>${hu.id}_CP${index + 1}</td>
@@ -1310,7 +1319,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
         strategy: this.strategyContent,
         limitations: this.limitationsContent,
         assumptions: this.assumptionsContent,
-        team: this.teamContent
+        team: this.teamContent,
       };
 
       await this.databaseService.updateTestPlan(this.selectedTestPlan.id, updates);
@@ -1326,7 +1335,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       strategy: this.strategyContent,
       limitations: this.limitationsContent,
       assumptions: this.assumptionsContent,
-      team: this.teamContent
+      team: this.teamContent,
     };
 
     const userStories: DbUserStoryWithRelations[] = this.huList.map((hu, index) => ({
@@ -1350,14 +1359,14 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
         expected_results: tc.expectedResults || '',
         position: tcIndex + 1,
         test_case_steps: tc.steps
-          .filter(step => step.accion && step.accion.trim() !== '')
+          .filter((step) => step.accion && step.accion.trim() !== '')
           .map((step, stepIndex) => ({
             test_case_id: '',
             step_number: stepIndex + 1,
-            action: step.accion
-          }))
+            action: step.accion,
+          })),
       })),
-      images: []
+      images: [],
     }));
 
     await this.databaseService.smartUpdateTestPlan(this.selectedTestPlan.id, testPlanData, userStories);
@@ -1405,7 +1414,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
     this.autoSaveTimer = setTimeout(() => {
       this.autoSaveTimer = null;
-      this.scheduleAutoSaveProcessing().catch(error => {
+      this.scheduleAutoSaveProcessing().catch((error) => {
         console.error('⚠️ Error en auto-guardado diferido:', error);
       });
     }, 800);
@@ -1439,7 +1448,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
         message: riskSaveWarning
           ? `✅ "${planTitle}" guardado. Riesgos pendientes de persistir en BD`
           : `✅ "${planTitle}" guardado exitosamente`,
-        duration: 4500
+        duration: 4500,
       });
     } catch (error) {
       console.error('❌ Error al guardar:', error);
@@ -1448,7 +1457,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       this.toastService.update(loadingToastId, {
         type: 'error',
         message: 'Error al guardar en la base de datos. Verifica la consola para más detalles',
-        duration: 5000
+        duration: 5000,
       });
     } finally {
       this.savingToDatabase = false;
@@ -1480,9 +1489,12 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
   }
 
   async onConfirmDelete() {
-    const plansToDelete = this.testPlansToDelete.length > 0
-      ? [...this.testPlansToDelete]
-      : (this.testPlanToDelete ? [this.testPlanToDelete] : []);
+    const plansToDelete =
+      this.testPlansToDelete.length > 0
+        ? [...this.testPlansToDelete]
+        : this.testPlanToDelete
+          ? [this.testPlanToDelete]
+          : [];
 
     if (plansToDelete.length === 0) return;
 
@@ -1490,9 +1502,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     this.testPlanToDelete = null;
     this.testPlansToDelete = [];
 
-    const targetIds = plansToDelete
-      .map(plan => plan.id)
-      .filter((id): id is string => !!id);
+    const targetIds = plansToDelete.map((plan) => plan.id).filter((id): id is string => !!id);
 
     if (targetIds.length === 0) {
       this.toastService.error('No se encontró un ID válido para eliminar');
@@ -1504,8 +1514,8 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     const previousSelectedPlanIds = [...this.selectedPlanIds];
     const previousSelectedTestPlan = this.selectedTestPlan;
 
-    this.testPlans = this.testPlans.filter(plan => !plan.id || !targetIds.includes(plan.id));
-    this.selectedPlanIds = this.selectedPlanIds.filter(id => !targetIds.includes(id));
+    this.testPlans = this.testPlans.filter((plan) => !plan.id || !targetIds.includes(plan.id));
+    this.selectedPlanIds = this.selectedPlanIds.filter((id) => !targetIds.includes(id));
     if (this.selectedTestPlan?.id && targetIds.includes(this.selectedTestPlan.id)) {
       this.selectedTestPlan = null;
     }
@@ -1513,7 +1523,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
 
     const loadingToastId = this.toastService.loading(
-      plansToDelete.length === 1 ? 'Eliminando test plan...' : `Eliminando ${plansToDelete.length} test plans...`
+      plansToDelete.length === 1 ? 'Eliminando test plan...' : `Eliminando ${plansToDelete.length} test plans...`,
     );
 
     try {
@@ -1535,25 +1545,27 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
         this.toastService.success(
           deletedIds.length === 1
             ? 'Test plan eliminado exitosamente'
-            : `${deletedIds.length} test plans eliminados exitosamente`
+            : `${deletedIds.length} test plans eliminados exitosamente`,
         );
       } else {
         // Rehidratar estado real desde BD para evitar desalineación
         await this.loadTestPlans(false);
-        this.selectedPlanIds = previousSelectedPlanIds.filter(id => this.testPlans.some(tp => tp.id === id));
+        this.selectedPlanIds = previousSelectedPlanIds.filter((id) => this.testPlans.some((tp) => tp.id === id));
         this.selectedTestPlan = previousSelectedTestPlan?.id
-          ? (targetIds.includes(previousSelectedTestPlan.id) ? null : previousSelectedTestPlan)
+          ? targetIds.includes(previousSelectedTestPlan.id)
+            ? null
+            : previousSelectedTestPlan
           : previousSelectedTestPlan;
 
         this.toastService.warning(
-          `Se eliminaron ${deletedIds.length} de ${targetIds.length} test plans. Revisa permisos/políticas en BD.`
+          `Se eliminaron ${deletedIds.length} de ${targetIds.length} test plans. Revisa permisos/políticas en BD.`,
         );
         return;
       }
 
       // Refrescar desde BD para reflejar estado persistido y contadores correctos
       await this.loadTestPlans(false);
-      this.selectedPlanIds = this.selectedPlanIds.filter(id => !deletedIds.includes(id));
+      this.selectedPlanIds = this.selectedPlanIds.filter((id) => !deletedIds.includes(id));
     } catch (error) {
       console.error('❌ Error:', error);
       this.toastService.dismiss(loadingToastId);
@@ -1640,7 +1652,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       impacto: '',
       probabilidad: '',
       positiveScenarios: ['', ''],
-      alternateScenarios: ['']
+      alternateScenarios: [''],
     };
   }
 
@@ -1662,7 +1674,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       impacto: impactOption,
       probabilidad: probabilityOption,
       positiveScenarios,
-      alternateScenarios
+      alternateScenarios,
     };
   }
 
@@ -1672,7 +1684,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       2: '2 - Bajo',
       3: '3 - Moderado',
       4: '4 - Alto',
-      5: '5 - Crítico'
+      5: '5 - Crítico',
     };
 
     const numeric = Number(value);
@@ -1684,7 +1696,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       25: '25% - Poca posibilidad de ocurrir',
       50: '50% - Puede ocurrir',
       75: '75% - Gran posibilidad de ocurrir',
-      100: '100% - Ocurrido (Issue)'
+      100: '100% - Ocurrido (Issue)',
     };
 
     const numeric = Number(value);
@@ -1693,25 +1705,26 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
   private normalizeScenarioSelection(rawScenarios: unknown, minItems: number, maxItems: number): string[] {
     const aiScenarios = Array.isArray(rawScenarios)
-      ? rawScenarios.map(item => (item ?? '').toString().trim()).filter(Boolean)
+      ? rawScenarios.map((item) => (item ?? '').toString().trim()).filter(Boolean)
       : [];
 
-    const normalizedFromOptions = aiScenarios.map(aiScenario => {
-      const exact = this.riskScenarioOptions.find(option => option === aiScenario);
+    const normalizedFromOptions = aiScenarios.map((aiScenario) => {
+      const exact = this.riskScenarioOptions.find((option) => option === aiScenario);
       if (exact) {
         return exact;
       }
 
-      const partial = this.riskScenarioOptions.find(option =>
-        option.toLowerCase().includes(aiScenario.toLowerCase()) ||
-        aiScenario.toLowerCase().includes(option.toLowerCase())
+      const partial = this.riskScenarioOptions.find(
+        (option) =>
+          option.toLowerCase().includes(aiScenario.toLowerCase()) ||
+          aiScenario.toLowerCase().includes(option.toLowerCase()),
       );
 
       return partial || aiScenario;
     });
 
     const merged = [...normalizedFromOptions];
-    this.riskScenarioOptions.forEach(option => {
+    this.riskScenarioOptions.forEach((option) => {
       if (merged.length >= maxItems) {
         return;
       }
@@ -1745,11 +1758,15 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       impacto: (riskData?.impacto || '').toString().trim(),
       probabilidad: (riskData?.probabilidad || '').toString().trim(),
       positiveScenarios: Array.isArray(riskData?.positiveScenarios)
-        ? riskData.positiveScenarios.map((item: any) => (item ?? '').toString().trim()).filter((item: string) => item.length > 0)
+        ? riskData.positiveScenarios
+            .map((item: any) => (item ?? '').toString().trim())
+            .filter((item: string) => item.length > 0)
         : ['', ''],
       alternateScenarios: Array.isArray(riskData?.alternateScenarios)
-        ? riskData.alternateScenarios.map((item: any) => (item ?? '').toString().trim()).filter((item: string) => item.length > 0)
-        : ['']
+        ? riskData.alternateScenarios
+            .map((item: any) => (item ?? '').toString().trim())
+            .filter((item: string) => item.length > 0)
+        : [''],
     };
 
     while (this.riskStrategyData.positiveScenarios.length < 2) {
@@ -1810,7 +1827,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
 
     this.riskSaveTimer = setTimeout(() => {
       this.riskSaveTimer = null;
-      this.scheduleRiskSaveProcessing().catch(error => {
+      this.scheduleRiskSaveProcessing().catch((error) => {
         console.error('⚠️ Error en auto-guardado diferido de riesgo:', error);
       });
     }, 800);

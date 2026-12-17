@@ -1,4 +1,14 @@
-import { Component, OnInit, OnDestroy, HostListener, ElementRef, ViewChild, inject, input, output } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  OnDestroy,
+  HostListener,
+  ElementRef,
+  ViewChild,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PlanExecution, HUData, TestRun } from '../../models/hu-data.model';
@@ -21,7 +31,7 @@ const UPLOAD_TARGETS: Record<UploadTarget, { label: string; zipPrefix: string; e
   pdf: { label: 'PDF', zipPrefix: 'Evidencia_PDF', ext: '.pdf' },
   excel: { label: 'Excel', zipPrefix: 'Evidencia_Excel', ext: '.xlsx' },
   serenity: { label: 'reporte Serenity', zipPrefix: 'Reporte_Serenity', ext: '.zip' },
-  bundle: { label: 'varios formatos', zipPrefix: 'Evidencia', ext: '' }
+  bundle: { label: 'varios formatos', zipPrefix: 'Evidencia', ext: '' },
 };
 
 @Component({
@@ -29,7 +39,7 @@ const UPLOAD_TARGETS: Record<UploadTarget, { label: string; zipPrefix: string; e
   standalone: true,
   imports: [CommonModule, FormsModule, EvidenceDownloadModalComponent, EvidenceUploadModalComponent],
   templateUrl: './evidence-manager.component.html',
-  styleUrls: ['./evidence-manager.component.css']
+  styleUrls: ['./evidence-manager.component.css'],
 })
 export class EvidenceManagerComponent implements OnInit, OnDestroy {
   private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -47,7 +57,7 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
   readonly planValidated = output<{
     planId: string;
     planTitle: string;
-}>();
+  }>();
 
   /** Referencias a los subcomponentes embebidos (ocultos): reutilizamos su lógica sin duplicarla. */
   @ViewChild('down') down!: EvidenceDownloadModalComponent;
@@ -87,11 +97,13 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
 
   /** ¿Hay alguna operación en curso? Combina los estados de ambos subcomponentes. */
   get isBusy(): boolean {
-    return this.isProcessing
-      || this.isAttachingSerenity
-      || !!this.down?.isDownloading
-      || !!this.up?.isValidating
-      || !!this.up?.isUploading;
+    return (
+      this.isProcessing ||
+      this.isAttachingSerenity ||
+      !!this.down?.isDownloading ||
+      !!this.up?.isValidating ||
+      !!this.up?.isUploading
+    );
   }
 
   /** Formato de descarga que se está generando actualmente (word|pdf|excel|serenity|null). */
@@ -173,7 +185,9 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
     const target = event.target as HTMLElement;
     const wraps = this.hostRef.nativeElement.querySelectorAll('.row-menu-wrap');
     let inside = false;
-    wraps.forEach(w => { if (w.contains(target)) inside = true; });
+    wraps.forEach((w) => {
+      if (w.contains(target)) inside = true;
+    });
     if (!inside) this.activeMenu = null;
   }
 
@@ -189,9 +203,18 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
   }
 
   // ── Descargas (reutilizan la lógica del download-modal) ──
-  downloadWord(): void { this.activeMenu = null; this.down?.downloadWord(); }
-  downloadPDF(): void { this.activeMenu = null; this.down?.downloadPDF(); }
-  downloadExcel(): void { this.activeMenu = null; this.down?.downloadExcel(); }
+  downloadWord(): void {
+    this.activeMenu = null;
+    this.down?.downloadWord();
+  }
+  downloadPDF(): void {
+    this.activeMenu = null;
+    this.down?.downloadPDF();
+  }
+  downloadExcel(): void {
+    this.activeMenu = null;
+    this.down?.downloadExcel();
+  }
 
   // ── Reporte Serenity ──
   /** Generar reporte Serenity (dispatch al pipeline). */
@@ -231,7 +254,7 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
 
   /** Al cambiar el ID del plan, actualiza los nombres por defecto que el usuario no editó. */
   onPlanIdChange(): void {
-    (Object.keys(this.fileNames) as UploadTarget[]).forEach(t => {
+    (Object.keys(this.fileNames) as UploadTarget[]).forEach((t) => {
       if (this.fileNames[t] && !this.editedNames.has(t)) this.fileNames[t] = this.defaultFileName(t);
     });
   }
@@ -271,7 +294,10 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
   private startSerenityPolling(): void {
     this.stopSerenityPolling();
     this.serenityPollTimer = setInterval(async () => {
-      if (!this.serenityReport) { this.stopSerenityPolling(); return; }
+      if (!this.serenityReport) {
+        this.stopSerenityPolling();
+        return;
+      }
       const updated = await this.serenityReportService.checkReportStatus(this.serenityReport.id);
       if (updated) this.serenityReport = updated;
       if (this.serenityReport && this.serenityReport.status !== 'pending') {
@@ -336,7 +362,7 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
         fileName,
         base64,
         validated.planTitle,
-        validated.projectId
+        validated.projectId,
       );
       this.toastService.success(`Reporte Serenity cargado al plan ${validated.planId}`);
     } catch (err: any) {
@@ -355,9 +381,10 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
       await this.attachSerenity();
       return;
     }
-    const formats: OfficeFormats = mode === 'bundle'
-      ? { ...this.bundleFormats }
-      : { docx: mode === 'word', pdf: mode === 'pdf', excel: mode === 'excel' };
+    const formats: OfficeFormats =
+      mode === 'bundle'
+        ? { ...this.bundleFormats }
+        : { docx: mode === 'word', pdf: mode === 'pdf', excel: mode === 'excel' };
     const fileName = this.fileNames[mode];
     this.closeUploadModal();
     await this.publishOfficeFormats(formats, fileName);
@@ -389,8 +416,11 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
   formatSerenityDate(iso: string): string {
     if (!iso) return '—';
     const d = new Date(iso);
-    return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) +
-      ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    return (
+      d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) +
+      ' ' +
+      d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+    );
   }
 
   formatSerenityRelative(iso: string): string {

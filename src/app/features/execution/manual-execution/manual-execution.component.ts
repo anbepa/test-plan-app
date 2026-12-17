@@ -39,7 +39,7 @@ interface HuNode {
   standalone: true,
   imports: [CommonModule, FormsModule, ConfirmationModalComponent],
   templateUrl: './manual-execution.component.html',
-  styleUrls: ['./manual-execution.component.css']
+  styleUrls: ['./manual-execution.component.css'],
 })
 export class ManualExecutionComponent implements OnInit, OnDestroy {
   private router = inject(Router);
@@ -51,7 +51,6 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
   private serenityExport = inject(SerenityExportService);
   private serenityReportService = inject(SerenityReportService);
   private cdr = inject(ChangeDetectorRef);
-
 
   // Test runs data
   testRuns: TestRun[] = [];
@@ -115,7 +114,17 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
   deleteModalMessage = '';
 
   readonly statusOptions: TestRunStatus[] = ['Pending', 'In Progress', 'Completed', 'Failed', 'Blocked'];
-  readonly predefinedTags: string[] = ['Regresión', 'Smoke', 'Funcional', 'Integración', 'UAT', 'E2E', 'Sprint', 'Hotfix', 'Exploratoria'];
+  readonly predefinedTags: string[] = [
+    'Regresión',
+    'Smoke',
+    'Funcional',
+    'Integración',
+    'UAT',
+    'E2E',
+    'Sprint',
+    'Hotfix',
+    'Exploratoria',
+  ];
 
   Math = Math;
 
@@ -159,16 +168,16 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
       let allExecutions: any[] = [];
       try {
         allExecutions = await this.storageService.getAllExecutions();
-        const newRunExecutionIds = new Set(newRuns.map(r => r.executionId).filter(Boolean));
+        const newRunExecutionIds = new Set(newRuns.map((r) => r.executionId).filter(Boolean));
 
         legacyRuns = allExecutions
-          .filter(exec => !newRunExecutionIds.has(exec.id))
-          .map(exec => this.executionToTestRun(exec));
+          .filter((exec) => !newRunExecutionIds.has(exec.id))
+          .map((exec) => this.executionToTestRun(exec));
       } catch (_) {}
 
       // 3. Sync status of test_runs that have an associated execution
       if (allExecutions.length > 0) {
-        const execMap = new Map(allExecutions.map(e => [e.id, e]));
+        const execMap = new Map(allExecutions.map((e) => [e.id, e]));
         for (const run of newRuns) {
           if (run.executionId && execMap.has(run.executionId)) {
             const exec = execMap.get(run.executionId);
@@ -229,7 +238,7 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
       completedTestCases: completedCases,
       executionId: exec.id,
       createdAt: exec.createdAt || Date.now(),
-      updatedAt: exec.updatedAt || Date.now()
+      updatedAt: exec.updatedAt || Date.now(),
     };
   }
 
@@ -251,7 +260,7 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
       completedTestCases: row.completed_test_cases || 0,
       executionId: row.execution_id || undefined,
       createdAt: new Date(row.created_at).getTime(),
-      updatedAt: new Date(row.updated_at).getTime()
+      updatedAt: new Date(row.updated_at).getTime(),
     };
   }
 
@@ -261,7 +270,7 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
     if (data?.session?.user?.id) return data.session.user.id;
 
     // Session might not be ready yet on first navigation, wait briefly and retry
-    await new Promise(r => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 300));
     const { data: retry } = await this.supabaseClient.supabase.auth.getSession();
     if (retry?.session?.user?.id) return retry.session.user.id;
 
@@ -297,14 +306,14 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
       const nodes: PlanNode[] = (result.data || []).map((plan: any) => {
         const stories = [...(plan.user_stories || [])].sort((x: any, y: any) => (x.position ?? 0) - (y.position ?? 0));
         const hus = this.mapperService.mapDbTestPlanToHUList({ ...plan, user_stories: stories });
-        const huNodes: HuNode[] = hus.map(hu => ({
+        const huNodes: HuNode[] = hus.map((hu) => ({
           id: hu.id,
           dbUuid: hu.dbUuid || '',
           title: hu.title,
           hu,
           testPlanId: plan.id || '',
           testPlanTitle: plan.title || '',
-          testCasesCount: hu.testCasesCount || 0
+          testCasesCount: hu.testCasesCount || 0,
         }));
         return {
           id: plan.id || '',
@@ -312,8 +321,8 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
           label: this.shortPlanLabel(plan.title || '', huNodes),
           createdAt: plan.created_at || '',
           // Al buscar, se abren los planes cuyas HUs coinciden para ver el resultado directo.
-          expanded: !!term && (huNodes.some(h => matched.has(h.dbUuid)) || result.data.length <= 3),
-          hus: huNodes
+          expanded: !!term && (huNodes.some((h) => matched.has(h.dbUuid)) || result.data.length <= 3),
+          hus: huNodes,
         };
       });
 
@@ -372,19 +381,20 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
 
     if (this.searchQuery.trim()) {
       const q = this.searchQuery.toLowerCase();
-      runs = runs.filter(r =>
-        r.name.toLowerCase().includes(q) ||
-        r.huTitle.toLowerCase().includes(q) ||
-        r.testPlanTitle.toLowerCase().includes(q) ||
-        r.tags.some(t => t.toLowerCase().includes(q))
+      runs = runs.filter(
+        (r) =>
+          r.name.toLowerCase().includes(q) ||
+          r.huTitle.toLowerCase().includes(q) ||
+          r.testPlanTitle.toLowerCase().includes(q) ||
+          r.tags.some((t) => t.toLowerCase().includes(q)),
       );
     }
 
     if (this.statusFilter !== 'all') {
-      runs = runs.filter(r => r.status === this.statusFilter);
+      runs = runs.filter((r) => r.status === this.statusFilter);
     }
 
-    runs.sort((a, b) => this.sortOrder === 'newest' ? b.createdAt - a.createdAt : a.createdAt - b.createdAt);
+    runs.sort((a, b) => (this.sortOrder === 'newest' ? b.createdAt - a.createdAt : a.createdAt - b.createdAt));
 
     this.filteredRuns = runs;
     this.totalPages = Math.max(1, Math.ceil(runs.length / this.itemsPerPage));
@@ -397,15 +407,36 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
     this.paginatedRuns = this.filteredRuns.slice(start, start + this.itemsPerPage);
   }
 
-  onSearchChange(): void { this.currentPage = 1; this.applyFilters(); }
-  onStatusFilterChange(): void { this.currentPage = 1; this.applyFilters(); }
-  onSortChange(): void { this.applyFilters(); }
+  onSearchChange(): void {
+    this.currentPage = 1;
+    this.applyFilters();
+  }
+  onStatusFilterChange(): void {
+    this.currentPage = 1;
+    this.applyFilters();
+  }
+  onSortChange(): void {
+    this.applyFilters();
+  }
 
   // ── Pagination controls ──
 
-  previousPage(): void { if (this.currentPage > 1) { this.currentPage--; this.paginateRuns(); } }
-  nextPage(): void { if (this.currentPage < this.totalPages) { this.currentPage++; this.paginateRuns(); } }
-  goToPage(page: number): void { this.currentPage = page; this.paginateRuns(); }
+  previousPage(): void {
+    if (this.currentPage > 1) {
+      this.currentPage--;
+      this.paginateRuns();
+    }
+  }
+  nextPage(): void {
+    if (this.currentPage < this.totalPages) {
+      this.currentPage++;
+      this.paginateRuns();
+    }
+  }
+  goToPage(page: number): void {
+    this.currentPage = page;
+    this.paginateRuns();
+  }
 
   getPageNumbers(): number[] {
     const pages: number[] = [];
@@ -457,7 +488,9 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
     }
   }
 
-  removeTag(index: number): void { this.newRunTags.splice(index, 1); }
+  removeTag(index: number): void {
+    this.newRunTags.splice(index, 1);
+  }
 
   togglePredefinedTag(tag: string): void {
     const idx = this.newRunTags.indexOf(tag);
@@ -491,7 +524,11 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
     this.testCaseSelectorSearch = '';
 
     // Lazy load test cases if they are not loaded yet but we know they exist
-    if ((!huNode.hu.detailedTestCases || huNode.hu.detailedTestCases.length === 0) && huNode.hu.testCasesCount && huNode.hu.testCasesCount > 0) {
+    if (
+      (!huNode.hu.detailedTestCases || huNode.hu.detailedTestCases.length === 0) &&
+      huNode.hu.testCasesCount &&
+      huNode.hu.testCasesCount > 0
+    ) {
       try {
         this.isLoadingTestCases = true;
         this.cdr.detectChanges();
@@ -505,9 +542,9 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
             steps: (tc.test_case_steps || []).map((step: any) => ({
               dbId: step.id,
               numero_paso: step.step_number,
-              accion: step.action
+              accion: step.action,
             })),
-            expectedResults: tc.expected_results
+            expectedResults: tc.expected_results,
           }));
         }
       } catch (err) {
@@ -521,7 +558,7 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
 
     // Lo habitual es ejecutar todos los casos: quedan marcados y se pueden desmarcar.
     if (this.selectedHuNode === huNode) {
-      this.newRunSelectedTestCaseIds = this.selectedHuTestCases.map(tc => tc.dbId || tc.title);
+      this.newRunSelectedTestCaseIds = this.selectedHuTestCases.map((tc) => tc.dbId || tc.title);
       if (!this.newRunName.trim()) {
         this.newRunName = `Ejecución HU ${huNode.id}`;
       }
@@ -537,10 +574,7 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
     const cases = this.selectedHuTestCases;
     if (!this.testCaseSelectorSearch.trim()) return cases;
     const q = this.testCaseSelectorSearch.toLowerCase();
-    return cases.filter(tc =>
-      tc.title.toLowerCase().includes(q) ||
-      (tc.dbId && tc.dbId.toLowerCase().includes(q))
-    );
+    return cases.filter((tc) => tc.title.toLowerCase().includes(q) || (tc.dbId && tc.dbId.toLowerCase().includes(q)));
   }
 
   isTestCaseSelected(tc: DetailedTestCase): boolean {
@@ -562,15 +596,15 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
   get selectAllState(): 'all' | 'some' | 'none' {
     const visible = this.filteredTestCasesForSelector;
     if (!visible.length) return 'none';
-    const n = visible.filter(tc => this.isTestCaseSelected(tc)).length;
+    const n = visible.filter((tc) => this.isTestCaseSelected(tc)).length;
     return n === 0 ? 'none' : n === visible.length ? 'all' : 'some';
   }
 
   toggleSelectAllTestCases(): void {
-    const visibleIds = this.filteredTestCasesForSelector.map(tc => tc.dbId || tc.title);
+    const visibleIds = this.filteredTestCasesForSelector.map((tc) => tc.dbId || tc.title);
     if (this.selectAllState === 'all') {
       const hide = new Set(visibleIds);
-      this.newRunSelectedTestCaseIds = this.newRunSelectedTestCaseIds.filter(id => !hide.has(id));
+      this.newRunSelectedTestCaseIds = this.newRunSelectedTestCaseIds.filter((id) => !hide.has(id));
     } else {
       this.newRunSelectedTestCaseIds = Array.from(new Set([...this.newRunSelectedTestCaseIds, ...visibleIds]));
     }
@@ -588,30 +622,26 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
       const userId = await this.getCurrentUserId();
       const hu = this.selectedHuNode.hu;
       const includeAll = this.newRunSelectedTestCaseIds.length === 0;
-      const totalCases = includeAll
-        ? (hu.detailedTestCases?.length || 0)
-        : this.newRunSelectedTestCaseIds.length;
+      const totalCases = includeAll ? hu.detailedTestCases?.length || 0 : this.newRunSelectedTestCaseIds.length;
 
       const runId = 'tr-' + crypto.randomUUID().replace(/-/g, '').substring(0, 12);
 
-      const { error } = await this.supabaseClient.supabase
-        .from('test_runs')
-        .insert({
-          id: runId,
-          user_id: userId,
-          hu_id: hu.dbUuid || hu.id,
-          hu_title: hu.title,
-          test_plan_id: this.selectedHuNode.testPlanId,
-          test_plan_title: this.selectedHuNode.testPlanTitle,
-          name: this.newRunName.trim(),
-          status: this.newRunStatus,
-          notes: this.newRunNotes,
-          tags: this.newRunTags,
-          include_all_test_cases: includeAll,
-          selected_test_case_ids: this.newRunSelectedTestCaseIds,
-          total_test_cases: totalCases,
-          completed_test_cases: 0
-        });
+      const { error } = await this.supabaseClient.supabase.from('test_runs').insert({
+        id: runId,
+        user_id: userId,
+        hu_id: hu.dbUuid || hu.id,
+        hu_title: hu.title,
+        test_plan_id: this.selectedHuNode.testPlanId,
+        test_plan_title: this.selectedHuNode.testPlanTitle,
+        name: this.newRunName.trim(),
+        status: this.newRunStatus,
+        notes: this.newRunNotes,
+        tags: this.newRunTags,
+        include_all_test_cases: includeAll,
+        selected_test_case_ids: this.newRunSelectedTestCaseIds,
+        total_test_cases: totalCases,
+        completed_test_cases: 0,
+      });
 
       if (error) throw error;
 
@@ -629,19 +659,21 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
 
   // ── Selection ──
 
-  isRunSelected(run: TestRun): boolean { return this.selectedRunIds.includes(run.id); }
+  isRunSelected(run: TestRun): boolean {
+    return this.selectedRunIds.includes(run.id);
+  }
 
   areAllVisibleSelected(): boolean {
-    return this.paginatedRuns.length > 0 && this.paginatedRuns.every(r => this.selectedRunIds.includes(r.id));
+    return this.paginatedRuns.length > 0 && this.paginatedRuns.every((r) => this.selectedRunIds.includes(r.id));
   }
 
   onToggleSelectAll(checked: boolean): void {
     if (checked) {
-      const visibleIds = this.paginatedRuns.map(r => r.id);
+      const visibleIds = this.paginatedRuns.map((r) => r.id);
       this.selectedRunIds = [...new Set([...this.selectedRunIds, ...visibleIds])];
     } else {
-      const visibleIds = new Set(this.paginatedRuns.map(r => r.id));
-      this.selectedRunIds = this.selectedRunIds.filter(id => !visibleIds.has(id));
+      const visibleIds = new Set(this.paginatedRuns.map((r) => r.id));
+      this.selectedRunIds = this.selectedRunIds.filter((id) => !visibleIds.has(id));
     }
   }
 
@@ -649,11 +681,13 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
     if (checked) {
       if (!this.selectedRunIds.includes(run.id)) this.selectedRunIds.push(run.id);
     } else {
-      this.selectedRunIds = this.selectedRunIds.filter(id => id !== run.id);
+      this.selectedRunIds = this.selectedRunIds.filter((id) => id !== run.id);
     }
   }
 
-  clearSelection(): void { this.selectedRunIds = []; }
+  clearSelection(): void {
+    this.selectedRunIds = [];
+  }
 
   // ── Actions ──
 
@@ -688,13 +722,13 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
           editingScope: false,
           editingTestCases: false,
           loadingScope: false,
-          errorScope: null
+          errorScope: null,
         };
       }
 
       if (!run.includeAllTestCases && run.selectedTestCaseIds.length > 0 && huForExecution.detailedTestCases) {
         const selectedIds = new Set(run.selectedTestCaseIds);
-        const filteredCases = huForExecution.detailedTestCases.filter(tc => {
+        const filteredCases = huForExecution.detailedTestCases.filter((tc) => {
           const id = tc.dbId || tc.title;
           return selectedIds.has(id);
         });
@@ -709,8 +743,8 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
           testRunId: run.id,
           testRunName: run.name,
           forceNewExecution: !run.executionId,
-          origin: 'manual-execution'
-        }
+          origin: 'manual-execution',
+        },
       });
     } catch (e) {
       console.error('Error in executeRun:', e);
@@ -723,8 +757,7 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
   // ── Serenity Report Export ──
 
   canDownloadReport(run: TestRun): boolean {
-    return !!run.executionId &&
-      (run.status === 'Completed' || run.status === 'Failed' || run.completedTestCases > 0);
+    return !!run.executionId && (run.status === 'Completed' || run.status === 'Failed' || run.completedTestCases > 0);
   }
 
   isGeneratingReport(runId: string): boolean {
@@ -804,9 +837,7 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
   }
 
   get serenityStatusMessage(): string {
-    return this.serenityReportState?.statusMessage
-      || this.serenityReportState?.error
-      || '';
+    return this.serenityReportState?.statusMessage || this.serenityReportState?.error || '';
   }
 
   get serenityProgressPercent(): number {
@@ -815,7 +846,13 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
 
   get showSerenityProgress(): boolean {
     const phase = this.serenityReportState?.phase;
-    return phase === 'hydrating' || phase === 'building' || phase === 'dispatching' || phase === 'polling' || phase === 'downloading';
+    return (
+      phase === 'hydrating' ||
+      phase === 'building' ||
+      phase === 'dispatching' ||
+      phase === 'polling' ||
+      phase === 'downloading'
+    );
   }
 
   confirmDeleteRun(run: TestRun): void {
@@ -825,7 +862,7 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
   }
 
   deleteSelectedRuns(): void {
-    this.runsToDelete = this.testRuns.filter(r => this.selectedRunIds.includes(r.id));
+    this.runsToDelete = this.testRuns.filter((r) => this.selectedRunIds.includes(r.id));
     const count = this.runsToDelete.length;
     this.deleteModalMessage = `¿Estás seguro de que deseas eliminar ${count} ejecución${count !== 1 ? 'es' : ''}? Esta acción no se puede deshacer.`;
     this.showDeleteModal = true;
@@ -845,14 +882,12 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
 
       for (const run of this.runsToDelete) {
         if (run.executionId) {
-          try { await this.storageService.deleteExecution(run.executionId); } catch (_) {}
+          try {
+            await this.storageService.deleteExecution(run.executionId);
+          } catch (_) {}
         }
         try {
-          await this.supabaseClient.supabase
-            .from('test_runs')
-            .delete()
-            .eq('id', run.id)
-            .eq('user_id', userId);
+          await this.supabaseClient.supabase.from('test_runs').delete().eq('id', run.id).eq('user_id', userId);
         } catch (_) {}
       }
 
@@ -877,22 +912,22 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
 
   getStatusClass(status: TestRunStatus): string {
     const map: Record<TestRunStatus, string> = {
-      'Pending': 'status-pending',
+      Pending: 'status-pending',
       'In Progress': 'status-in-progress',
-      'Completed': 'status-completed',
-      'Failed': 'status-failed',
-      'Blocked': 'status-blocked'
+      Completed: 'status-completed',
+      Failed: 'status-failed',
+      Blocked: 'status-blocked',
     };
     return map[status] || 'status-pending';
   }
 
   getStatusLabel(status: TestRunStatus): string {
     const map: Record<TestRunStatus, string> = {
-      'Pending': 'Pendiente',
+      Pending: 'Pendiente',
       'In Progress': 'En Progreso',
-      'Completed': 'Completado',
-      'Failed': 'Fallido',
-      'Blocked': 'Bloqueado'
+      Completed: 'Completado',
+      Failed: 'Fallido',
+      Blocked: 'Bloqueado',
     };
     return map[status] || status;
   }

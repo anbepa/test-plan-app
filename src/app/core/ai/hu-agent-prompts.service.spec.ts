@@ -1,21 +1,38 @@
 import { TestBed } from '@angular/core/testing';
 import { SupabaseClientService } from '../database/supabase-client.service';
-import { DEFAULT_HU_AGENT_PROMPTS, HU_AGENT_PROMPT_LIMITS, HuAgentPromptsService, normalizeHuAgentPrompts } from './hu-agent-prompts.service';
+import {
+  DEFAULT_HU_AGENT_PROMPTS,
+  HU_AGENT_PROMPT_LIMITS,
+  HuAgentPromptsService,
+  normalizeHuAgentPrompts,
+} from './hu-agent-prompts.service';
 
 function fakeDb(row: { prompts: unknown } | null, userId = 'u1') {
   const calls: any[] = [];
   const table = {
-    select: () => table, eq: () => table,
+    select: () => table,
+    eq: () => table,
     maybeSingle: async () => ({ data: row, error: null }),
-    upsert: async (value: any, opts: any) => { calls.push(['upsert', value, opts]); return { error: null }; },
-    delete: () => ({ eq: async (col: string, val: string) => { calls.push(['delete', col, val]); return { error: null }; } }),
+    upsert: async (value: any, opts: any) => {
+      calls.push(['upsert', value, opts]);
+      return { error: null };
+    },
+    delete: () => ({
+      eq: async (col: string, val: string) => {
+        calls.push(['delete', col, val]);
+        return { error: null };
+      },
+    }),
   };
   const supabase = {
     auth: {
       getSession: async () => ({ data: { session: userId ? { user: { id: userId } } : null } }),
       getUser: async () => ({ data: { user: userId ? { id: userId } : null } }),
     },
-    from: (name: string) => { calls.push(['from', name]); return table; },
+    from: (name: string) => {
+      calls.push(['from', name]);
+      return table;
+    },
   };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ providers: [{ provide: SupabaseClientService, useValue: { supabase } }] });
@@ -41,7 +58,8 @@ describe('HuAgentPromptsService', () => {
       { id: 'a', label: '  Mi   prompt ', text: ' Hola ', deep: 1 },
       { id: 'a', label: 'Otro', text: 'Texto' },
       { id: 'b', label: '', text: 'sin nombre' },
-      null, 'x',
+      null,
+      'x',
       ...Array.from({ length: 20 }, (_, i) => ({ label: `P${i}`, text: 't' })),
     ]);
     expect(list[0]).toEqual({ id: 'a', label: 'Mi prompt', text: 'Hola', deep: true });

@@ -160,7 +160,9 @@
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ── Risk card ── */
@@ -280,7 +282,7 @@
 .field-input:focus {
   outline: none;
   border-color: var(--primary-color, var(--color-primary-strong));
-  box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
   background: #fafbfc;
 }
 
@@ -303,7 +305,7 @@
   background: var(--primary-color, var(--color-primary-strong));
   color: #fff;
   border-color: var(--primary-color, var(--color-primary-strong));
-  box-shadow: 0 2px 6px rgba(37,99,235,0.2);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
 }
 
 .copy-btn:disabled {
@@ -551,7 +553,7 @@
   height: auto;
   min-height: 46px;
   resize: none;
-  overflow-y: auto;          /* fallback: si el resize se retrasa, no se corta texto */
+  overflow-y: auto; /* fallback: si el resize se retrasa, no se corta texto */
   scrollbar-width: thin;
   line-height: 1.5;
   font-family: inherit;
@@ -580,9 +582,12 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 0.5rem;
-  color: var(--color-muted-light);                 /* línea fina en gris neutro */
+  color: var(--color-muted-light); /* línea fina en gris neutro */
   cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .copy-icon-btn .icon-copy,
@@ -610,7 +615,7 @@
 }
 
 .copy-icon-btn.copied {
-  color: #16a34a;                 /* verde al confirmar copiado */
+  color: #16a34a; /* verde al confirmar copiado */
 }
 
 .copy-icon-btn:disabled {
@@ -630,7 +635,7 @@
 :host ::ng-deep .floating-action-button,
 :host ::ng-deep .fab,
 :host ::ng-deep .widget-toggle,
-:host ::ng-deep [class*="floating"] {
+:host ::ng-deep [class*='floating'] {
   right: 24px !important;
   margin-right: 12px;
 }

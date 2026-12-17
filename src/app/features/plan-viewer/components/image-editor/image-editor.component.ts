@@ -1,4 +1,14 @@
-import { Component, ViewChild, ElementRef, AfterViewInit, HostListener, DoCheck, OnDestroy, input, output } from '@angular/core';
+import {
+  Component,
+  ViewChild,
+  ElementRef,
+  AfterViewInit,
+  HostListener,
+  DoCheck,
+  OnDestroy,
+  input,
+  output,
+} from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { FABRIC_CDN_URL, loadScript } from '@shared/utils/load-script';
@@ -17,7 +27,7 @@ interface DrawingTool {
   standalone: true,
   imports: [FormsModule],
   templateUrl: './image-editor.component.html',
-  styleUrls: ['./image-editor.component.css']
+  styleUrls: ['./image-editor.component.css'],
 })
 export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   readonly imageBase64 = input<string>('');
@@ -26,7 +36,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   readonly imageSaved = output<{
     base64: string;
     stateJson: string;
-}>();
+  }>();
 
   @ViewChild('canvasContainer') canvasContainerRef!: ElementRef<HTMLDivElement>;
 
@@ -43,7 +53,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   strokeColor = '#FF0000';
   strokeWidth = 3;
 
-  presetColors = ['#FF0000','#FFBE00','#22c55e','#3b82f6','#000000','#FFFFFF'];
+  presetColors = ['#FF0000', '#FFBE00', '#22c55e', '#3b82f6', '#000000', '#FFFFFF'];
 
   drawingTools: DrawingTool[] = [
     { name: 'pen', label: 'Bolígrafo' },
@@ -70,7 +80,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
 
     this.canvas = new fabric.Canvas('fabricCanvas', {
       selection: false,
-      preserveObjectStacking: true
+      preserveObjectStacking: true,
     });
 
     this.setupEvents();
@@ -96,12 +106,12 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
 
   ngDoCheck() {
     if (this.canvas && this.canvas.freeDrawingBrush) {
-      this.canvas.freeDrawingBrush.color = this.selectedTool === 'highlighter'
-        ? this.hexToRgba(this.strokeColor, 0.4)
-        : this.strokeColor;
-      this.canvas.freeDrawingBrush.width = this.selectedTool === 'highlighter'
-        ? this.strokeWidth * 4 // Más grueso para el resaltador
-        : this.strokeWidth;
+      this.canvas.freeDrawingBrush.color =
+        this.selectedTool === 'highlighter' ? this.hexToRgba(this.strokeColor, 0.4) : this.strokeColor;
+      this.canvas.freeDrawingBrush.width =
+        this.selectedTool === 'highlighter'
+          ? this.strokeWidth * 4 // Más grueso para el resaltador
+          : this.strokeWidth;
     }
   }
 
@@ -212,21 +222,22 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   private setupTool() {
-    this.canvas.isDrawingMode = (this.selectedTool === 'pen' || this.selectedTool === 'highlighter');
+    this.canvas.isDrawingMode = this.selectedTool === 'pen' || this.selectedTool === 'highlighter';
     if (this.canvas.isDrawingMode) {
       this.canvas.freeDrawingBrush = new fabric.PencilBrush(this.canvas);
-      this.canvas.freeDrawingBrush.color = this.selectedTool === 'highlighter'
-        ? this.hexToRgba(this.strokeColor, 0.4)
-        : this.strokeColor;
-      this.canvas.freeDrawingBrush.width = this.selectedTool === 'highlighter'
-        ? this.strokeWidth * 4
-        : this.strokeWidth;
+      this.canvas.freeDrawingBrush.color =
+        this.selectedTool === 'highlighter' ? this.hexToRgba(this.strokeColor, 0.4) : this.strokeColor;
+      this.canvas.freeDrawingBrush.width =
+        this.selectedTool === 'highlighter' ? this.strokeWidth * 4 : this.strokeWidth;
     }
 
     if (this.selectedTool === 'eraser') {
       this.canvas.selection = true;
       this.canvas.defaultCursor = 'default';
-      this.canvas.forEachObject((o: any) => { o.selectable = true; o.evented = true; });
+      this.canvas.forEachObject((o: any) => {
+        o.selectable = true;
+        o.evented = true;
+      });
     } else {
       this.canvas.selection = false;
       this.canvas.defaultCursor = 'crosshair';
@@ -259,7 +270,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
           top: this.origY,
           fill: this.strokeColor,
           fontSize: Math.max(14, this.strokeWidth * 6),
-          fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif'
+          fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
         });
         this.canvas.add(text);
         this.canvas.setActiveObject(text);
@@ -279,7 +290,8 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
           stroke: this.strokeColor,
           strokeWidth: this.strokeWidth,
           selectable: false,
-          rx: 4, ry: 4
+          rx: 4,
+          ry: 4,
         });
         this.canvas.add(this.activeShape!);
       } else if (this.selectedTool === 'circle') {
@@ -292,7 +304,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
           strokeWidth: this.strokeWidth,
           selectable: false,
           originX: 'center',
-          originY: 'center'
+          originY: 'center',
         });
         this.canvas.add(this.activeShape!);
       } else if (this.selectedTool === 'line') {
@@ -300,7 +312,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
           stroke: this.strokeColor,
           strokeWidth: this.strokeWidth,
           selectable: false,
-          strokeLineCap: 'round'
+          strokeLineCap: 'round',
         });
         this.canvas.add(this.activeShape!);
       } else if (this.selectedTool === 'arrow') {
@@ -308,7 +320,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
           stroke: this.strokeColor,
           strokeWidth: this.strokeWidth,
           selectable: false,
-          strokeLineCap: 'round'
+          strokeLineCap: 'round',
         });
         this.arrowHead = new fabric.Triangle({
           left: this.origX,
@@ -318,7 +330,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
           fill: this.strokeColor,
           selectable: false,
           originX: 'center',
-          originY: 'center'
+          originY: 'center',
         });
         this.canvas.add(this.arrowLine!, this.arrowHead!);
       }
@@ -331,7 +343,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
       if (this.selectedTool === 'rectangle' && this.activeShape) {
         this.activeShape.set({
           width: Math.abs(pointer.x - this.origX),
-          height: Math.abs(pointer.y - this.origY)
+          height: Math.abs(pointer.y - this.origY),
         });
         if (pointer.x < this.origX) this.activeShape.set({ left: pointer.x });
         if (pointer.y < this.origY) this.activeShape.set({ top: pointer.y });
@@ -347,7 +359,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
         this.arrowHead.set({
           left: pointer.x,
           top: pointer.y,
-          angle: (angle * 180 / Math.PI) + 90
+          angle: (angle * 180) / Math.PI + 90,
         });
       }
       this.canvas.renderAll();

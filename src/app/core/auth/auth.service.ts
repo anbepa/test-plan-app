@@ -4,7 +4,7 @@ import { Session, User } from '@supabase/supabase-js';
 import { SupabaseClientService } from '../database/supabase-client.service';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class AuthService {
   private supabaseClient = inject(SupabaseClientService);
@@ -14,7 +14,7 @@ export class AuthService {
     'guerrillamail.com',
     'mailinator.com',
     'tempmail.com',
-    'yopmail.com'
+    'yopmail.com',
   ]);
   private readonly sessionSubject = new BehaviorSubject<Session | null>(null);
   private readonly userSubject = new BehaviorSubject<User | null>(null);
@@ -73,8 +73,9 @@ export class AuthService {
 
     // Resolución segura: la función RPC retorna NULL si no existe el usuario,
     // lo que produce el mismo error de Supabase que una contraseña incorrecta.
-    const { data: emailData, error: rpcError } = await this.supabaseClient.supabase
-      .rpc('get_email_by_username', { p_username: username.trim().toLowerCase() });
+    const { data: emailData, error: rpcError } = await this.supabaseClient.supabase.rpc('get_email_by_username', {
+      p_username: username.trim().toLowerCase(),
+    });
 
     if (rpcError) {
       throw new Error('No fue posible autenticarte. Intenta de nuevo.');
@@ -86,7 +87,7 @@ export class AuthService {
 
     const { error } = await this.supabaseClient.supabase.auth.signInWithPassword({
       email: resolvedEmail,
-      password
+      password,
     });
 
     if (error) {
@@ -103,7 +104,7 @@ export class AuthService {
     username: string,
     email: string,
     password: string,
-    fullName?: string
+    fullName?: string,
   ): Promise<{ requiresEmailConfirmation: boolean }> {
     const usernameError = this.validateUsername(username);
     if (usernameError) throw new Error(usernameError);
@@ -113,8 +114,9 @@ export class AuthService {
     if (emailError) throw new Error(emailError);
 
     // Verificar disponibilidad del username antes de registrar
-    const { data: available, error: availError } = await this.supabaseClient.supabase
-      .rpc('is_username_available', { p_username: username.trim().toLowerCase() });
+    const { data: available, error: availError } = await this.supabaseClient.supabase.rpc('is_username_available', {
+      p_username: username.trim().toLowerCase(),
+    });
 
     if (availError) {
       throw new Error('Error verificando disponibilidad del nombre de usuario.');
@@ -131,9 +133,9 @@ export class AuthService {
         data: {
           username: username.trim().toLowerCase(),
           full_name: fullName ?? username,
-          display_name: fullName ?? username
-        }
-      }
+          display_name: fullName ?? username,
+        },
+      },
     });
 
     if (error) {
@@ -148,7 +150,7 @@ export class AuthService {
     const normalizedEmail = this.normalizeEmail(email);
     const { error } = await this.supabaseClient.supabase.auth.signInWithPassword({
       email: normalizedEmail,
-      password
+      password,
     });
     if (error) throw error;
   }
@@ -259,7 +261,11 @@ export class AuthService {
     }
 
     const domainLabels = domain.split('.');
-    if (domainLabels.some((label) => !label || label.startsWith('-') || label.endsWith('-') || !/^[a-z0-9-]+$/i.test(label))) {
+    if (
+      domainLabels.some(
+        (label) => !label || label.startsWith('-') || label.endsWith('-') || !/^[a-z0-9-]+$/i.test(label),
+      )
+    ) {
       return 'Ingresa un correo electrónico válido.';
     }
 

@@ -7,7 +7,6 @@ import { RiskMatrixConfig, toRiskMatrixConfig } from './risk-matrix';
 export class PlanSettingsService {
   private supabaseClient = inject(SupabaseClientService);
 
-
   private get db() {
     return this.supabaseClient.supabase;
   }
@@ -22,7 +21,8 @@ export class PlanSettingsService {
     const { data: userData } = await this.db.auth.getUser();
     const userId = userData?.user?.id;
     if (!userId) throw new Error('Sesión inválida. Inicia sesión nuevamente.');
-    const { error } = await this.db.from('user_general_sections')
+    const { error } = await this.db
+      .from('user_general_sections')
       .upsert({ user_id: userId, risk_matrix: config }, { onConflict: 'user_id' });
     if (error) throw new Error(this.explain(error.message));
   }

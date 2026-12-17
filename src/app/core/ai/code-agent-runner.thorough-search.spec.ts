@@ -8,23 +8,38 @@ function setup(hitPath: string | null, appHit = false) {
     searchLimits: () => null,
     search: async (_ref, terms, paths) => {
       searchedPaths.push(...paths);
-      const matches = hitPath && paths.includes(hitPath) ? [{ path: hitPath, line: 42, text: `post('/commission_change/create') // ${terms[0]}` }] : [];
+      const matches =
+        hitPath && paths.includes(hitPath)
+          ? [{ path: hitPath, line: 42, text: `post('/commission_change/create') // ${terms[0]}` }]
+          : [];
       return { searchedFiles: paths.length, matches };
     },
     searchApp: jasmine.createSpy('searchApp').and.callFake(async () => ({
       totalCount: appHit ? 1 : 0,
-      matches: appHit ? [{ repositoryName: 'APP_Front', path: 'src/massive.service.ts', line: 90, text: 'commission_change/create' }] : [],
+      matches: appHit
+        ? [{ repositoryName: 'APP_Front', path: 'src/massive.service.ts', line: 90, text: 'commission_change/create' }]
+        : [],
     })),
   };
   const ref = { project: 'P', repositoryId: 'R', branch: 'feature/x' };
   const session: CodeSession = {
-    primaryRef: ref, workspaces: [], branchDiff: null, treeFiles: files, treeTruncated: false,
-    repoTrees: [{ name: 'APP_ms', ref, files }], rankedFiles: files, changesBlock: '', repoLabel: 'APP_ms',
-    source: 'azure' as any, versionKey: 'v', appScope: { projectId: 'P', repoPrefixes: ['APP_'] },
+    primaryRef: ref,
+    workspaces: [],
+    branchDiff: null,
+    treeFiles: files,
+    treeTruncated: false,
+    repoTrees: [{ name: 'APP_ms', ref, files }],
+    rankedFiles: files,
+    changesBlock: '',
+    repoLabel: 'APP_ms',
+    source: 'azure' as any,
+    versionKey: 'v',
+    appScope: { projectId: 'P', repoPrefixes: ['APP_'] },
   };
   const runner = new CodeAgentRunner(gateway as CodeAgentGateway);
   const events: string[] = [];
-  const search = (terms: string[]) => runner.runTool(session, 'search_code', { terms }, new Set(), (e: any) => events.push(e.message));
+  const search = (terms: string[]) =>
+    runner.runTool(session, 'search_code', { terms }, new Set(), (e: any) => events.push(e.message));
   return { runner, search, searchedPaths, gateway, events };
 }
 

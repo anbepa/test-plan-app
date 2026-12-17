@@ -2,7 +2,13 @@ import { isForcedToolUnsupported } from './code-explorer-agent.service';
 
 describe('isForcedToolUnsupported', () => {
   it('reconoce el rechazo de tool_choice forzado de GitHub Models', () => {
-    const error = { status: 502, error: { message: 'GitHub Models devolvió un error: tool_choice: type "tool" and "any" are not supported for this model.' } };
+    const error = {
+      status: 502,
+      error: {
+        message:
+          'GitHub Models devolvió un error: tool_choice: type "tool" and "any" are not supported for this model.',
+      },
+    };
     expect(isForcedToolUnsupported(error)).toBeTrue();
   });
 

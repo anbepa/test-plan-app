@@ -9,14 +9,17 @@ const sse = (obj: unknown) => `data: ${JSON.stringify(obj)}\n\n`;
 describe('readChatStream (streaming del agente)', () => {
   it('arma el texto y lo va avisando, con el uso de tokens del último trozo', async () => {
     const seen: string[] = [];
-    const result = await readChatStream(pieces(
-      sse({ model: 'deepseek-flash', choices: [{ delta: { content: 'El CP2 ' } }] }),
-      // un evento partido en dos trozos de red
-      'data: {"choices":[{"delta":{"content":"valida el ',
-      'rechazo."}}]}\n\n',
-      sse({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 8, prompt_cache_hit_tokens: 64 } }),
-      'data: [DONE]\n\n',
-    ), (text) => seen.push(text));
+    const result = await readChatStream(
+      pieces(
+        sse({ model: 'deepseek-flash', choices: [{ delta: { content: 'El CP2 ' } }] }),
+        // un evento partido en dos trozos de red
+        'data: {"choices":[{"delta":{"content":"valida el ',
+        'rechazo."}}]}\n\n',
+        sse({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 8, prompt_cache_hit_tokens: 64 } }),
+        'data: [DONE]\n\n',
+      ),
+      (text) => seen.push(text),
+    );
     expect(result.message.content).toBe('El CP2 valida el rechazo.');
     expect(seen[seen.length - 1]).toBe('El CP2 valida el rechazo.');
     expect(result.usage?.prompt_cache_hit_tokens).toBe(64);
@@ -25,14 +28,35 @@ describe('readChatStream (streaming del agente)', () => {
 
   it('reconstruye tool_calls por partes y muestra la respuesta de answer mientras llega', async () => {
     const seen: string[] = [];
-    const result = await readChatStream(pieces(
-      sse({ choices: [{ delta: { reasoning_content: 'Pienso…' } }] }),
-      sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'answer', arguments: '' } }] } }] }),
-      sse({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '{"answer": "Sale de \\u0060tbl' } }] } }] }),
-      sse({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '_receivable\\u0060.\\nL' } }] } }] }),
-      sse({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: 'ínea 2", "sources": ["A.java:3"]}' } }] } }] }),
-      'data: [DONE]\n\n',
-    ), (text) => seen.push(text));
+    const result = await readChatStream(
+      pieces(
+        sse({ choices: [{ delta: { reasoning_content: 'Pienso…' } }] }),
+        sse({
+          choices: [
+            {
+              delta: {
+                tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'answer', arguments: '' } }],
+              },
+            },
+          ],
+        }),
+        sse({
+          choices: [
+            { delta: { tool_calls: [{ index: 0, function: { arguments: '{"answer": "Sale de \\u0060tbl' } }] } },
+          ],
+        }),
+        sse({
+          choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '_receivable\\u0060.\\nL' } }] } }],
+        }),
+        sse({
+          choices: [
+            { delta: { tool_calls: [{ index: 0, function: { arguments: 'ínea 2", "sources": ["A.java:3"]}' } }] } },
+          ],
+        }),
+        'data: [DONE]\n\n',
+      ),
+      (text) => seen.push(text),
+    );
     const call = (result.message.tool_calls as any[])[0];
     expect(call.function.name).toBe('answer');
     expect(JSON.parse(call.function.arguments).sources).toEqual(['A.java:3']);
@@ -43,17 +67,30 @@ describe('readChatStream (streaming del agente)', () => {
 
   it('una herramienta que no es answer no se muestra como borrador', async () => {
     const seen: string[] = [];
-    const result = await readChatStream(pieces(
-      sse({ choices: [{ delta: { content: 'Reviso.' } }] }),
-      sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'search_code', arguments: '{"terms":["x"]}' } }] } }] }),
-      'data: [DONE]\n\n',
-    ), (text) => seen.push(text));
+    const result = await readChatStream(
+      pieces(
+        sse({ choices: [{ delta: { content: 'Reviso.' } }] }),
+        sse({
+          choices: [
+            {
+              delta: {
+                tool_calls: [{ index: 0, id: 'c1', function: { name: 'search_code', arguments: '{"terms":["x"]}' } }],
+              },
+            },
+          ],
+        }),
+        'data: [DONE]\n\n',
+      ),
+      (text) => seen.push(text),
+    );
     expect((result.message.tool_calls as any[])[0].function.name).toBe('search_code');
     expect(seen[seen.length - 1]).toBe('');
   });
 
   it('propaga el error que manda el proxy dentro del stream', async () => {
-    await expectAsync(readChatStream(pieces(sse({ error: true, message: 'Stream interrumpido' })))).toBeRejectedWithError('Stream interrumpido');
+    await expectAsync(
+      readChatStream(pieces(sse({ error: true, message: 'Stream interrumpido' }))),
+    ).toBeRejectedWithError('Stream interrumpido');
   });
 
   it('una respuesta vacía es un error (para caer a la llamada normal)', async () => {
@@ -69,11 +106,15 @@ describe('readChatStream (streaming del agente)', () => {
   });
 
   it('marca la respuesta cortada (máximo de tokens o stream sin terminar) y no la completa', async () => {
-    const cut = await readChatStream(pieces(sse({ choices: [{ delta: { content: 'Hola' }, finish_reason: 'length' }] }), 'data: [DONE]\n\n'));
+    const cut = await readChatStream(
+      pieces(sse({ choices: [{ delta: { content: 'Hola' }, finish_reason: 'length' }] }), 'data: [DONE]\n\n'),
+    );
     expect(cut.truncated).toBeTrue();
     const dropped = await readChatStream(pieces(sse({ choices: [{ delta: { content: 'Hola a me' } }] })));
     expect(dropped.truncated).toBeTrue();
-    const ok = await readChatStream(pieces(sse({ choices: [{ delta: { content: 'Hola' }, finish_reason: 'stop' }] }), 'data: [DONE]\n\n'));
+    const ok = await readChatStream(
+      pieces(sse({ choices: [{ delta: { content: 'Hola' }, finish_reason: 'stop' }] }), 'data: [DONE]\n\n'),
+    );
     expect(ok.truncated).toBeFalse();
   });
 });

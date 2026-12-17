@@ -7,7 +7,7 @@ describe('parseTechContext', () => {
     '',
     '## Flujo de ejecución real',
     '- Disparo: reporte "Temporales" → `GET /api/conciliation-report/xlsx`.',
-    '- Datos a preparar: `schsaf.tbl_bank_drafts_maintenance` (state=\'SUCCESSFUL\')',
+    "- Datos a preparar: `schsaf.tbl_bank_drafts_maintenance` (state='SUCCESSFUL')",
     '  y `schsaf.tbl_maintenance`.',
     '- Consulta de control: `schsaf.view_report_conciliation_temp` filtrando fecha.',
     '',
@@ -39,11 +39,18 @@ describe('parseTechContext', () => {
     expect(model.recipe[0].unverified).toBe(1);
     expect(model.recipe[0].fields.find((field) => field.label === 'Fuente')?.value).toContain('a.sql:10');
     expect(model.equivalences.length).toBe(2);
-    expect(model.equivalences[0]).toEqual(jasmine.objectContaining({ code: 'ME', meaning: 'producto Factoring de ME', confirmed: true }));
+    expect(model.equivalences[0]).toEqual(
+      jasmine.objectContaining({ code: 'ME', meaning: 'producto Factoring de ME', confirmed: true }),
+    );
     expect(model.equivalences[1].confirmed).toBeFalse();
-    expect(model.ruleGroups[0].rules[0]).toEqual(jasmine.objectContaining({
-      id: 'RT-09', change: 'CAMBIO HU', code: '`return LT.contains(x) ?`', source: 'ValidateHolidayUseCase.java:22',
-    }));
+    expect(model.ruleGroups[0].rules[0]).toEqual(
+      jasmine.objectContaining({
+        id: 'RT-09',
+        change: 'CAMBIO HU',
+        code: '`return LT.contains(x) ?`',
+        source: 'ValidateHolidayUseCase.java:22',
+      }),
+    );
     expect(model.lists.map((list) => list.title)).toEqual(['Archivos revisados']);
     expect(model.lists[0].files).toBeTrue();
   });

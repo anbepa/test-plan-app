@@ -1,4 +1,10 @@
-import { CODE_AGENT_PROMPTS, CODE_AGENT_TOOLS, CodeEvidenceSource, DATA_RECIPE_PROMPTS, DATA_RECIPE_TOOLS } from '../config/code-agent-prompts.config';
+import {
+  CODE_AGENT_PROMPTS,
+  CODE_AGENT_TOOLS,
+  CodeEvidenceSource,
+  DATA_RECIPE_PROMPTS,
+  DATA_RECIPE_TOOLS,
+} from '../config/code-agent-prompts.config';
 import type {
   AzureAppSearchResult,
   AzureBranchChange,
@@ -57,13 +63,22 @@ export interface RepoRef {
 
 export interface CodeAgentGateway {
   /** finishTool: herramienta que se fuerza al agotar el presupuesto (por defecto "finish"). */
-  llm(messages: ChatMessage[], options: { tools: unknown[]; forceFinish: boolean; finishTool?: string }): Promise<{ message: ChatMessage; usage?: LlmUsage }>;
+  llm(
+    messages: ChatMessage[],
+    options: { tools: unknown[]; forceFinish: boolean; finishTool?: string },
+  ): Promise<{ message: ChatMessage; usage?: LlmUsage }>;
   getWorkItemChanges(workItemId: number): Promise<WorkItemChanges>;
   getTree(ref: RepoRef, scopePath: string): Promise<AzureRepoTree>;
   readFiles(ref: RepoRef, files: AzureRepoFileRequest[]): Promise<AzureRepoFile[]>;
   search(ref: RepoRef, terms: string[], paths: string[]): Promise<AzureRepoSearchResult>;
   getBranchDiff(ref: RepoRef, baseBranch: string): Promise<AzureBranchDiff>;
-  getFileDiff(ref: RepoRef, change: AzureBranchChange, baseCommit: string, targetCommit: string, segments?: FileDiffSegments): Promise<AzureFileDiff>;
+  getFileDiff(
+    ref: RepoRef,
+    change: AzureBranchChange,
+    baseCommit: string,
+    targetCommit: string,
+    segments?: FileDiffSegments,
+  ): Promise<AzureFileDiff>;
   /**
    * Límites de search_code del origen (opcional). GitHub busca sobre una sola descarga del repo,
    * así que acepta todas las rutas en una llamada; Azure lee archivo por archivo (lotes de 30).
@@ -115,26 +130,102 @@ export const CODE_AGENT_BUDGET = {
 };
 
 const STOPWORDS = new Set([
-  'para', 'como', 'quiero', 'poder', 'desde', 'hasta', 'cuando', 'donde', 'debe', 'deben', 'sistema',
-  'usuario', 'usuarios', 'entonces', 'dado', 'que', 'una', 'uno', 'unos', 'unas', 'este', 'esta', 'estos',
-  'estas', 'con', 'sin', 'por', 'los', 'las', 'del', 'sus', 'mas', 'más', 'sea', 'ser', 'esto', 'cada',
-  'todo', 'todos', 'toda', 'todas', 'otro', 'otra', 'pero', 'tambien', 'también', 'tiene', 'tener', 'hace',
-  'dentro', 'sobre', 'entre', 'mediante', 'según', 'segun', 'pantalla', 'opcion', 'opción', 'campo', 'campos',
-  'requiere', 'requiero', 'realizar', 'manera', 'forma', 'deben', 'debera', 'deberá', 'momento', 'correspondiente',
-  'with', 'that', 'this', 'from', 'when', 'then', 'should', 'user', 'given'
+  'para',
+  'como',
+  'quiero',
+  'poder',
+  'desde',
+  'hasta',
+  'cuando',
+  'donde',
+  'debe',
+  'deben',
+  'sistema',
+  'usuario',
+  'usuarios',
+  'entonces',
+  'dado',
+  'que',
+  'una',
+  'uno',
+  'unos',
+  'unas',
+  'este',
+  'esta',
+  'estos',
+  'estas',
+  'con',
+  'sin',
+  'por',
+  'los',
+  'las',
+  'del',
+  'sus',
+  'mas',
+  'más',
+  'sea',
+  'ser',
+  'esto',
+  'cada',
+  'todo',
+  'todos',
+  'toda',
+  'todas',
+  'otro',
+  'otra',
+  'pero',
+  'tambien',
+  'también',
+  'tiene',
+  'tener',
+  'hace',
+  'dentro',
+  'sobre',
+  'entre',
+  'mediante',
+  'según',
+  'segun',
+  'pantalla',
+  'opcion',
+  'opción',
+  'campo',
+  'campos',
+  'requiere',
+  'requiero',
+  'realizar',
+  'manera',
+  'forma',
+  'deben',
+  'debera',
+  'deberá',
+  'momento',
+  'correspondiente',
+  'with',
+  'that',
+  'this',
+  'from',
+  'when',
+  'then',
+  'should',
+  'user',
+  'given',
 ]);
 
-const SOURCE_HINTS = /(controller|service|handler|validator|validation|rule|usecase|use-case|component|model|entity|dto|repository|adapter|resolver|router|routes|api|command|query|schema|policy|guard|spec|test)/i;
+const SOURCE_HINTS =
+  /(controller|service|handler|validator|validation|rule|usecase|use-case|component|model|entity|dto|repository|adapter|resolver|router|routes|api|command|query|schema|policy|guard|spec|test)/i;
 const TEST_FILE = /(^|\/)(test|tests|__tests__|spec)(\/|$)|\.(spec|test)\.|Test\.(java|kt|cs)$|Tests?\.(cs|py)$/i;
-const BUILD_FILE = /(^|\/)(build\.gradle|settings\.gradle|pom\.xml|package\.json|.*\.csproj|.*\.ya?ml|.*\.properties|dockerfile|.*\.sh)$/i;
+const BUILD_FILE =
+  /(^|\/)(build\.gradle|settings\.gradle|pom\.xml|package\.json|.*\.csproj|.*\.ya?ml|.*\.properties|dockerfile|.*\.sh)$/i;
 
 /** Capa de un archivo cambiado: la HU puede tocar pantalla (front), servicios (back) y base de datos (bd). */
 export type CodeLayer = 'front' | 'back' | 'bd';
 const DB_FILE = /\.sql$|(^|\/)(migrations?|liquibase|flyway|changelog|db|database)\//i;
-const FRONT_FILE = /\.(html|scss|sass|css|less|tsx|jsx|vue|svelte)$|\.(component|page|view|routes|routing|module)\.(ts|js)$|(^|\/)(app\.routes|routes|menu[^/]*)\.(ts|js)$/i;
+const FRONT_FILE =
+  /\.(html|scss|sass|css|less|tsx|jsx|vue|svelte)$|\.(component|page|view|routes|routing|module)\.(ts|js)$|(^|\/)(app\.routes|routes|menu[^/]*)\.(ts|js)$/i;
 const FRONT_REPO = /front|web|portal/i;
 /** Archivos de la pantalla en sí (vista, componente, rutas/menú): de ahí salen los pasos E2E. */
-const FRONT_SCREEN_FILE = /\.html$|\.(component|page|view)\.(ts|js|tsx|jsx)$|\.(tsx|jsx|vue|svelte)$|(routes|routing|menu)[^/]*\.(ts|js)$/i;
+const FRONT_SCREEN_FILE =
+  /\.html$|\.(component|page|view)\.(ts|js|tsx|jsx)$|\.(tsx|jsx|vue|svelte)$|(routes|routing|menu)[^/]*\.(ts|js)$/i;
 
 export function codeLayer(path: string, repoName: string = ''): CodeLayer {
   if (DB_FILE.test(path)) return 'bd';
@@ -231,7 +322,11 @@ export class CodeAgentRunner {
    * siguientes en tandas hasta maxFiles y, si aun así no hay nada, consulta el índice del aplicativo.
    * El generador no la usa (conserva su presupuesto y tiempos).
    */
-  searchOptions: { thorough: boolean; maxFiles: number; fallbackToApp: boolean; maxAppSearches?: number } = { thorough: false, maxFiles: 900, fallbackToApp: false };
+  searchOptions: { thorough: boolean; maxFiles: number; fallbackToApp: boolean; maxAppSearches?: number } = {
+    thorough: false,
+    maxFiles: 900,
+    fallbackToApp: false,
+  };
   /** Repos del aplicativo vistos en search_app (nombre real y rama principal), para leerlos aunque no sean de la HU. */
   private appRepos = new Map<string, { name: string; branch: string }>();
   private appTrees = new Map<string, Promise<string[]>>();
@@ -277,7 +372,14 @@ export class CodeAgentRunner {
       versionKey = target.commitId;
       branchDiff = await this.loadBranchDiff(primaryRef, target.baseBranch, target.scopePath, emit);
       source = branchDiff && branchDiff.changes.length > 0 ? 'branch-diff' : 'full';
-      changesBlock = this.buildBranchChangesSummary(branchDiff, target.baseBranch, this.rankFiles((branchDiff?.changes || []).map((c) => c.path), keywords));
+      changesBlock = this.buildBranchChangesSummary(
+        branchDiff,
+        target.baseBranch,
+        this.rankFiles(
+          (branchDiff?.changes || []).map((c) => c.path),
+          keywords,
+        ),
+      );
     }
 
     // 2) Árbol del repositorio principal (para list_files / search_code).
@@ -292,25 +394,53 @@ export class CodeAgentRunner {
     ]);
     this.changedPaths = Array.from(changedPaths);
     const rankedFiles = [
-      ...this.rankFiles(tree.files.filter((path) => changedPaths.has(path)), keywords),
-      ...this.rankFiles(tree.files.filter((path) => !changedPaths.has(path)), keywords),
+      ...this.rankFiles(
+        tree.files.filter((path) => changedPaths.has(path)),
+        keywords,
+      ),
+      ...this.rankFiles(
+        tree.files.filter((path) => !changedPaths.has(path)),
+        keywords,
+      ),
     ];
 
-    const appScope = resolveAppScope(primaryRef, workspaces.map((ws) => ws.name).concat(input.target?.repositoryName || []));
+    const appScope = resolveAppScope(
+      primaryRef,
+      workspaces.map((ws) => ws.name).concat(input.target?.repositoryName || []),
+    );
     this.appScope = appScope;
     this.appSearches = 0;
-    return { primaryRef, workspaces, branchDiff, treeFiles: tree.files, treeTruncated: !!tree.truncated, repoTrees, rankedFiles, changesBlock, repoLabel, source, versionKey, appScope };
+    return {
+      primaryRef,
+      workspaces,
+      branchDiff,
+      treeFiles: tree.files,
+      treeTruncated: !!tree.truncated,
+      repoTrees,
+      rankedFiles,
+      changesBlock,
+      repoLabel,
+      source,
+      versionKey,
+      appScope,
+    };
   }
 
   /** Ejecuta una herramienta de código (diff_file, read_files, search_code, search_app, list_files) sobre la sesión. */
-  runTool(session: CodeSession, name: string, args: any, filesReviewed: Set<string>, emit: (event: CodeAgentEvent) => void): Promise<string> {
+  runTool(
+    session: CodeSession,
+    name: string,
+    args: any,
+    filesReviewed: Set<string>,
+    emit: (event: CodeAgentEvent) => void,
+  ): Promise<string> {
     return this.executeTool(name, args, { ...session, filesReviewed, emit });
   }
 
   async run(
     input: CodeExplorationInput,
     emit: (event: CodeAgentEvent) => void,
-    isCancelled: () => boolean = () => false
+    isCancelled: () => boolean = () => false,
   ): Promise<CodeAgentResult | null> {
     const startedAt = Date.now();
     this.seenDiffs.clear();
@@ -318,7 +448,19 @@ export class CodeAgentRunner {
     const stats = { llmCalls: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, durationMs: 0 };
     const session = await this.openSession(input, emit);
     if (isCancelled()) return null;
-    const { primaryRef, workspaces, branchDiff, treeFiles, repoTrees, rankedFiles, changesBlock, repoLabel, source, versionKey, appScope } = session;
+    const {
+      primaryRef,
+      workspaces,
+      branchDiff,
+      treeFiles,
+      repoTrees,
+      rankedFiles,
+      changesBlock,
+      repoLabel,
+      source,
+      versionKey,
+      appScope,
+    } = session;
     const tree = { files: treeFiles, truncated: session.treeTruncated };
 
     const messages: ChatMessage[] = [
@@ -331,12 +473,16 @@ export class CodeAgentRunner {
           input.userRequest,
           repoLabel,
           changesBlock,
-          this.buildTreeSummary(rankedFiles, tree.truncated, source === 'changeset')
+          this.buildTreeSummary(rankedFiles, tree.truncated, source === 'changeset'),
         ),
       },
     ];
 
-    const filesReviewed = new Set<string>(workspaces.flatMap((ws) => ws.files.map((file) => file.path)).filter((path) => changesBlock.includes(`=== ${path}`)));
+    const filesReviewed = new Set<string>(
+      workspaces
+        .flatMap((ws) => ws.files.map((file) => file.path))
+        .filter((path) => changesBlock.includes(`=== ${path}`)),
+    );
     // Los diffs precargados ya van en el prompt: no consumen el cupo de archivos que el agente lee con herramientas.
     const preloadedCount = filesReviewed.size;
     let toolOutputChars = 0;
@@ -344,17 +490,21 @@ export class CodeAgentRunner {
     for (let step = 1; step <= CODE_AGENT_BUDGET.maxSteps + 1; step++) {
       if (isCancelled()) return null;
 
-      const overBudget = step > CODE_AGENT_BUDGET.maxSteps
-        || Date.now() - startedAt > CODE_AGENT_BUDGET.maxDurationMs
-        || toolOutputChars > CODE_AGENT_BUDGET.maxToolOutputChars
-        || filesReviewed.size - preloadedCount >= CODE_AGENT_BUDGET.maxFilesRead;
+      const overBudget =
+        step > CODE_AGENT_BUDGET.maxSteps ||
+        Date.now() - startedAt > CODE_AGENT_BUDGET.maxDurationMs ||
+        toolOutputChars > CODE_AGENT_BUDGET.maxToolOutputChars ||
+        filesReviewed.size - preloadedCount >= CODE_AGENT_BUDGET.maxFilesRead;
 
       if (overBudget) {
         messages.push({ role: 'user', content: CODE_AGENT_PROMPTS.FORCE_FINISH });
       }
 
       emit({ type: 'progress', message: overBudget ? 'Sintetizando contexto técnico…' : `Paso ${step}: analizando…` });
-      const { message: reply, usage } = await this.gateway.llm(compactOldToolResults(messages), { tools: CODE_AGENT_TOOLS, forceFinish: overBudget });
+      const { message: reply, usage } = await this.gateway.llm(compactOldToolResults(messages), {
+        tools: CODE_AGENT_TOOLS,
+        forceFinish: overBudget,
+      });
       stats.llmCalls++;
       stats.promptTokens += usage?.prompt_tokens || 0;
       stats.completionTokens += usage?.completion_tokens || 0;
@@ -391,25 +541,47 @@ export class CodeAgentRunner {
             // Una sola vez: la HU cambió la pantalla y el agente no la revisó (los pasos E2E salen de ahí).
             this.frontReminderSent = true;
             emit({ type: 'tool', message: '🖥️ Revisando la pantalla de la HU antes de terminar…' });
-            messages.push({ role: 'tool', tool_call_id: call.id, content: CODE_AGENT_PROMPTS.FRONT_PENDING(
-              pendingScreens.map((path) => (this.frontScreenRepo.get(path) ? `${path} (repo ${this.frontScreenRepo.get(path)})` : path))) });
+            messages.push({
+              role: 'tool',
+              tool_call_id: call.id,
+              content: CODE_AGENT_PROMPTS.FRONT_PENDING(
+                pendingScreens.map((path) =>
+                  this.frontScreenRepo.get(path) ? `${path} (repo ${this.frontScreenRepo.get(path)})` : path,
+                ),
+              ),
+            });
             continue;
           }
           if (context && !overBudget && this.needsRulesReminder(context)) {
-            emit({ type: 'tool', message: '🔁 El contexto no trae reglas del código: se pide revisar los diffs antes de terminar…' });
+            emit({
+              type: 'tool',
+              message: '🔁 El contexto no trae reglas del código: se pide revisar los diffs antes de terminar…',
+            });
             messages.push({ role: 'tool', tool_call_id: call.id, content: CODE_AGENT_PROMPTS_NO_RULES });
             continue;
           }
-          if (context) return this.finalize(context, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
+          if (context)
+            return this.finalize(context, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
         }
 
         const result = overBudget
           ? 'Presupuesto agotado. Llama a finish ahora.'
-          : await this.executeTool(call.function.name, args, { primaryRef, workspaces, branchDiff, treeFiles: tree.files, rankedFiles, repoTrees, filesReviewed, emit, appScope });
+          : await this.executeTool(call.function.name, args, {
+              primaryRef,
+              workspaces,
+              branchDiff,
+              treeFiles: tree.files,
+              rankedFiles,
+              repoTrees,
+              filesReviewed,
+              emit,
+              appScope,
+            });
 
-        const clipped = result.length > CODE_AGENT_BUDGET.maxToolResultChars
-          ? `${result.slice(0, CODE_AGENT_BUDGET.maxToolResultChars)}\n…[resultado truncado]`
-          : result;
+        const clipped =
+          result.length > CODE_AGENT_BUDGET.maxToolResultChars
+            ? `${result.slice(0, CODE_AGENT_BUDGET.maxToolResultChars)}\n…[resultado truncado]`
+            : result;
         toolOutputChars += clipped.length;
         messages.push({ role: 'tool', tool_call_id: call.id, content: clipped });
       }
@@ -449,11 +621,11 @@ export class CodeAgentRunner {
     filesReviewed: Set<string>,
     versionKey: string,
     stats: CodeAgentResult['stats'],
-    startedAt: number
+    startedAt: number,
   ): Promise<CodeAgentResult | null> {
-    let context = validateEquivalences(this.changedPaths.length
-      ? reconcileChangeLabels(agentContext, this.changedPaths, this.seenDiffs)
-      : agentContext);
+    let context = validateEquivalences(
+      this.changedPaths.length ? reconcileChangeLabels(agentContext, this.changedPaths, this.seenDiffs) : agentContext,
+    );
     const judgeFactsSource = context;
     const recipeTask = this.buildDataRecipe(context, input, emit, isCancelled, stats).catch(() => '');
 
@@ -461,10 +633,16 @@ export class CodeAgentRunner {
       emit({ type: 'progress', message: 'Contrastando criterios con el código…' });
       const judgeMessages: ChatMessage[] = [
         { role: 'system', content: CODE_AGENT_PROMPTS.JUDGE_SYSTEM },
-        { role: 'user', content: CODE_AGENT_PROMPTS.JUDGE_USER(input.description, input.acceptanceCriteria, judgeFacts(context)) },
+        {
+          role: 'user',
+          content: CODE_AGENT_PROMPTS.JUDGE_USER(input.description, input.acceptanceCriteria, judgeFacts(context)),
+        },
       ];
-      const verdicts = await Promise.all(Array.from({ length: CODE_AGENT_BUDGET.judgeVotes }, () =>
-        this.gateway.llm(judgeMessages, { tools: [], forceFinish: false }).catch(() => null)));
+      const verdicts = await Promise.all(
+        Array.from({ length: CODE_AGENT_BUDGET.judgeVotes }, () =>
+          this.gateway.llm(judgeMessages, { tools: [], forceFinish: false }).catch(() => null),
+        ),
+      );
       const outputs: string[] = [];
       for (const verdict of verdicts) {
         if (!verdict) continue;
@@ -479,10 +657,18 @@ export class CodeAgentRunner {
         // Con muchos criterios la respuesta completa (Análisis + Cobertura) no alcanza a llegar antes del
         // límite de tiempo: un intento compacto, solo con la cobertura.
         emit({ type: 'progress', message: 'El contraste no respondió a tiempo: se repite en formato compacto…' });
-        const compact = await this.gateway.llm([
-          judgeMessages[0],
-          { role: 'user', content: `${judgeMessages[1].content}\n\nRESPONDE EN FORMATO COMPACTO: omite la sección "## Análisis" y escribe solo "## Cobertura de criterios en el código", con Detalle de máximo 1 línea por criterio.` },
-        ], { tools: [], forceFinish: false }).catch(() => null);
+        const compact = await this.gateway
+          .llm(
+            [
+              judgeMessages[0],
+              {
+                role: 'user',
+                content: `${judgeMessages[1].content}\n\nRESPONDE EN FORMATO COMPACTO: omite la sección "## Análisis" y escribe solo "## Cobertura de criterios en el código", con Detalle de máximo 1 línea por criterio.`,
+              },
+            ],
+            { tools: [], forceFinish: false },
+          )
+          .catch(() => null);
         if (compact?.message?.content) {
           stats.llmCalls++;
           stats.promptTokens += compact.usage?.prompt_tokens || 0;
@@ -493,10 +679,17 @@ export class CodeAgentRunner {
       if (isCancelled()) return null;
       if (!outputs.length) {
         // Lo leído del código sigue siendo útil para generar: se conserva sin la matriz de cobertura.
-        emit({ type: 'tool', message: '⚠️ No fue posible contrastar los criterios con el código: se usa el contexto técnico sin la matriz de cobertura.' });
+        emit({
+          type: 'tool',
+          message:
+            '⚠️ No fue posible contrastar los criterios con el código: se usa el contexto técnico sin la matriz de cobertura.',
+        });
         context = replaceSection(context, 'Receta de datos', await recipeTask);
       } else {
-        context = buildCriteriaContext(replaceSection(context, 'Receta de datos', await recipeTask), mergeJudgeVotes(outputs));
+        context = buildCriteriaContext(
+          replaceSection(context, 'Receta de datos', await recipeTask),
+          mergeJudgeVotes(outputs),
+        );
       }
     } else {
       context = replaceSection(context, 'Receta de datos', await recipeTask);
@@ -514,7 +707,11 @@ export class CodeAgentRunner {
   /** Máximo de archivos que se analizan de una rama elegida a mano (suele traer trabajo de otras HUs). */
   private static readonly MAX_BRANCH_FILES = 60;
 
-  private async loadWorkItemWorkspaces(workItemId: number | undefined, emit: (event: CodeAgentEvent) => void, keywords: string[] = []): Promise<Workspace[]> {
+  private async loadWorkItemWorkspaces(
+    workItemId: number | undefined,
+    emit: (event: CodeAgentEvent) => void,
+    keywords: string[] = [],
+  ): Promise<Workspace[]> {
     if (!workItemId || !Number.isInteger(workItemId) || workItemId <= 0) return [];
     emit({ type: 'progress', message: `Buscando PRs y commits vinculados a la HU ${workItemId}…` });
     try {
@@ -526,22 +723,35 @@ export class CodeAgentRunner {
         group,
       }));
       if (workspaces.length === 0) {
-        emit({ type: 'progress', message: 'La HU no tiene PRs/commits vinculados con código; se usará la rama seleccionada.' });
+        emit({
+          type: 'progress',
+          message: 'La HU no tiene PRs/commits vinculados con código; se usará la rama seleccionada.',
+        });
       }
       if (changes.omitted?.length) {
         const list = changes.omitted.map((pr) => `PR ${pr.prId} (${pr.reason})`).join(', ');
-        emit({ type: 'progress', message: `Se omiten ${changes.omitted.length} PR(s) que no son trabajo de la HU: ${list}.` });
+        emit({
+          type: 'progress',
+          message: `Se omiten ${changes.omitted.length} PR(s) que no son trabajo de la HU: ${list}.`,
+        });
       }
       if (changes.emptyBranches?.length) {
-        const list = changes.emptyBranches.map((branch) => `${branch.repositoryName}:${branch.branch} (${branch.reason})`).join(', ');
+        const list = changes.emptyBranches
+          .map((branch) => `${branch.repositoryName}:${branch.branch} (${branch.reason})`)
+          .join(', ');
         emit({ type: 'progress', message: `Ramas de la HU sin código para analizar: ${list}.` });
       }
       for (const ws of workspaces) {
-        const prs = ws.group.prs.map((pr) => `PR ${pr.id}`).join(', ')
-          || (ws.group.kind === 'branch' ? 'cambios de la rama' : `${ws.group.commits.length} commit(s)`);
-        const also = (ws.group.extraOver ? ` (cambios adicionales a ${ws.group.extraOver})` : '')
-          + (ws.group.alsoMergedInto.length ? ` (también en ${ws.group.alsoMergedInto.join(', ')})` : '');
-        emit({ type: 'progress', message: `${ws.name} → ${ws.group.targetBranch}${also}: ${prs}, ${ws.files.length} archivo(s).` });
+        const prs =
+          ws.group.prs.map((pr) => `PR ${pr.id}`).join(', ') ||
+          (ws.group.kind === 'branch' ? 'cambios de la rama' : `${ws.group.commits.length} commit(s)`);
+        const also =
+          (ws.group.extraOver ? ` (cambios adicionales a ${ws.group.extraOver})` : '') +
+          (ws.group.alsoMergedInto.length ? ` (también en ${ws.group.alsoMergedInto.join(', ')})` : '');
+        emit({
+          type: 'progress',
+          message: `${ws.name} → ${ws.group.targetBranch}${also}: ${prs}, ${ws.files.length} archivo(s).`,
+        });
       }
       return workspaces;
     } catch (error: any) {
@@ -560,26 +770,48 @@ export class CodeAgentRunner {
    * conservan los más parecidos a la HU (descripción y criterios). Los grupos
    * de PRs/commits vinculados nunca se recortan.
    */
-  private limitBranchFiles(group: WorkItemChangeGroup, keywords: string[], emit: (event: CodeAgentEvent) => void): WorkItemChangeGroup['files'] {
+  private limitBranchFiles(
+    group: WorkItemChangeGroup,
+    keywords: string[],
+    emit: (event: CodeAgentEvent) => void,
+  ): WorkItemChangeGroup['files'] {
     const max = CodeAgentRunner.MAX_BRANCH_FILES;
     if (group.kind !== 'branch' || group.files.length <= max) return group.files;
-    const keep = new Set(this.rankFiles(group.files.map((file) => file.path), keywords).slice(0, max));
-    emit({ type: 'tool', message: `⚠️ ${group.repositoryName}:${group.targetBranch} tiene ${group.files.length} archivos cambiados: se analizan los ${max} más relacionados con la HU.` });
+    const keep = new Set(
+      this.rankFiles(
+        group.files.map((file) => file.path),
+        keywords,
+      ).slice(0, max),
+    );
+    emit({
+      type: 'tool',
+      message: `⚠️ ${group.repositoryName}:${group.targetBranch} tiene ${group.files.length} archivos cambiados: se analizan los ${max} más relacionados con la HU.`,
+    });
     return group.files.filter((file) => keep.has(file.path));
   }
 
   /** Precarga los diffs del conjunto de cambios (código primero, luego pruebas, build al final). */
-  private async buildChangesetBlock(workspaces: Workspace[], keywords: string[], emit: (event: CodeAgentEvent) => void): Promise<string> {
+  private async buildChangesetBlock(
+    workspaces: Workspace[],
+    keywords: string[],
+    emit: (event: CodeAgentEvent) => void,
+  ): Promise<string> {
     const multiRepo = workspaces.length > 1;
     const entries = workspaces.flatMap((ws) => ws.files.map((file) => ({ ws, file })));
     const priority = (path: string) => (BUILD_FILE.test(path) ? 2 : TEST_FILE.test(path) ? 1 : 0);
-    const rankedPaths = this.rankFiles(entries.map((entry) => entry.file.path), keywords);
+    const rankedPaths = this.rankFiles(
+      entries.map((entry) => entry.file.path),
+      keywords,
+    );
     const changedSet = new Set(entries.map((entry) => entry.file.path));
     const isScreen = (path: string) => isFrontScreenFile(path, changedSet);
     const screenFirst = (path: string) => (isScreen(path) ? 0 : 1);
-    entries.sort((a, b) => priority(a.file.path) - priority(b.file.path)
-      || screenFirst(a.file.path) - screenFirst(b.file.path)
-      || rankedPaths.indexOf(a.file.path) - rankedPaths.indexOf(b.file.path));
+    entries.sort(
+      (a, b) =>
+        priority(a.file.path) - priority(b.file.path) ||
+        screenFirst(a.file.path) - screenFirst(b.file.path) ||
+        rankedPaths.indexOf(a.file.path) - rankedPaths.indexOf(b.file.path),
+    );
     const layerOf = (entry: { ws: Workspace; file: { path: string } }) => codeLayer(entry.file.path, entry.ws.name);
     const frontScreens = entries.filter((entry) => layerOf(entry) === 'front' && isScreen(entry.file.path));
     this.frontScreenPaths = frontScreens.map((entry) => entry.file.path);
@@ -587,11 +819,15 @@ export class CodeAgentRunner {
     this.frontReminderSent = false;
     this.rulesReminderSent = false;
 
-    emit({ type: 'tool', message: `🧬 Precargando diffs de ${entries.filter((entry) => priority(entry.file.path) < 2).length} archivo(s) de la HU…` });
+    emit({
+      type: 'tool',
+      message: `🧬 Precargando diffs de ${entries.filter((entry) => priority(entry.file.path) < 2).length} archivo(s) de la HU…`,
+    });
     const diffs = await this.mapLimit(entries, CODE_AGENT_BUDGET.diffConcurrency, async ({ ws, file }) => {
       if (priority(file.path) === 2) return null; // build/config: solo se listan
-      return this.gateway.getFileDiff(ws.ref, { path: file.path, changeType: file.changeType }, file.baseCommit, file.targetCommit, file)
-        .catch((error: any) => ({ path: file.path, error: error?.message || 'error' } as AzureFileDiff));
+      return this.gateway
+        .getFileDiff(ws.ref, { path: file.path, changeType: file.changeType }, file.baseCommit, file.targetCommit, file)
+        .catch((error: any) => ({ path: file.path, error: error?.message || 'error' }) as AzureFileDiff);
     });
 
     // Presupuesto repartido por capa: el back no debe dejar fuera la pantalla ni la BD de la HU.
@@ -600,7 +836,7 @@ export class CodeAgentRunner {
         layer: layerOf(entry),
         size: priority(entry.file.path) < 2 && diffs[index]?.diff ? diffs[index]!.diff!.length : 0,
       })),
-      CODE_AGENT_BUDGET.preloadDiffChars
+      CODE_AGENT_BUDGET.preloadDiffChars,
     );
     const listed: string[] = [];
     const inlined: string[] = [];
@@ -610,12 +846,23 @@ export class CodeAgentRunner {
       const diff = diffs[index];
       const layer = layerOf({ ws, file });
       layerCounts.set(layer, (layerCounts.get(layer) || 0) + 1);
-      const kind = priority(file.path) === 2 ? 'build/config' : priority(file.path) === 1 ? 'prueba' : isScreen(file.path) ? 'pantalla' : 'código';
+      const kind =
+        priority(file.path) === 2
+          ? 'build/config'
+          : priority(file.path) === 1
+            ? 'prueba'
+            : isScreen(file.path)
+              ? 'pantalla'
+              : 'código';
       if (diff?.diff) this.rememberDiff(file.path, diff.diff);
       if (diff && diff.diff && preloaded.has(index)) {
-        inlined.push(`=== ${file.path} [${file.changeType}, ${kind}, capa ${layer}${multiRepo ? `, repo ${ws.name}` : ''}; +${diff.added}/-${diff.removed}] ===\n${diff.diff}`);
+        inlined.push(
+          `=== ${file.path} [${file.changeType}, ${kind}, capa ${layer}${multiRepo ? `, repo ${ws.name}` : ''}; +${diff.added}/-${diff.removed}] ===\n${diff.diff}`,
+        );
       } else {
-        listed.push(`- [${file.changeType}, ${kind}, capa ${layer}] ${label}${diff?.error ? ` (diff no disponible: ${diff.error})` : priority(file.path) < 2 ? ' (usa diff_file)' : ''}`);
+        listed.push(
+          `- [${file.changeType}, ${kind}, capa ${layer}] ${label}${diff?.error ? ` (diff no disponible: ${diff.error})` : priority(file.path) < 2 ? ' (usa diff_file)' : ''}`,
+        );
       }
     });
     const layersLine = (['front', 'back', 'bd'] as CodeLayer[])
@@ -623,13 +870,19 @@ export class CodeAgentRunner {
       .map((layer) => `${layer} (${layerCounts.get(layer)} archivo(s))`)
       .join(', ');
 
-    const header = workspaces.map((ws) => {
-      const group = ws.group;
-      const prs = group.prs.map((pr) => `PR ${pr.id} "${pr.title}" (${pr.status}, ${pr.sourceBranch} → ${pr.targetBranch})`);
-      const commits = group.commits.map((commit) => `commit ${commit.sha.slice(0, 8)} "${commit.comment || ''}"`);
-      const extra = group.extraOver ? ` (trae cambios adicionales a los de ${group.extraOver}; sus diffs muestran solo lo adicional)` : '';
-      return `Repositorio ${ws.name} → ${group.targetBranch}${extra}${group.alsoMergedInto.length ? ` (también integrado en ${group.alsoMergedInto.join(', ')})` : ''}:\n${[...prs, ...commits].map((line) => `  - ${line}`).join('\n')}`;
-    }).join('\n');
+    const header = workspaces
+      .map((ws) => {
+        const group = ws.group;
+        const prs = group.prs.map(
+          (pr) => `PR ${pr.id} "${pr.title}" (${pr.status}, ${pr.sourceBranch} → ${pr.targetBranch})`,
+        );
+        const commits = group.commits.map((commit) => `commit ${commit.sha.slice(0, 8)} "${commit.comment || ''}"`);
+        const extra = group.extraOver
+          ? ` (trae cambios adicionales a los de ${group.extraOver}; sus diffs muestran solo lo adicional)`
+          : '';
+        return `Repositorio ${ws.name} → ${group.targetBranch}${extra}${group.alsoMergedInto.length ? ` (también integrado en ${group.alsoMergedInto.join(', ')})` : ''}:\n${[...prs, ...commits].map((line) => `  - ${line}`).join('\n')}`;
+      })
+      .join('\n');
 
     return [
       'CAMBIOS DE CÓDIGO DE LA HU (PRs/commits vinculados en Azure Boards; es exactamente lo que se construyó para esta HU):',
@@ -639,16 +892,20 @@ export class CodeAgentRunner {
         ? `ARCHIVOS DE PANTALLA DE LA HU (revísalos antes de finish; la pantalla nueva solo existe en estos cambios, no en la rama principal que consulta search_app):\n${this.frontScreenPaths.map((path) => `- ${path}`).join('\n')}`
         : '',
       '',
-      inlined.length ? `DIFFS (líneas "+" agregadas, "-" eliminadas, espacios normalizados):\n\n${inlined.join('\n\n')}` : '',
+      inlined.length
+        ? `DIFFS (líneas "+" agregadas, "-" eliminadas, espacios normalizados):\n\n${inlined.join('\n\n')}`
+        : '',
       listed.length ? `\nOTROS ARCHIVOS CAMBIADOS (no precargados):\n${listed.join('\n')}` : '',
-    ].filter(Boolean).join('\n');
+    ]
+      .filter(Boolean)
+      .join('\n');
   }
 
   private async loadBranchDiff(
     ref: RepoRef,
     baseBranch: string,
     scopePath: string,
-    emit: (event: CodeAgentEvent) => void
+    emit: (event: CodeAgentEvent) => void,
   ): Promise<AzureBranchDiff | null> {
     if (!baseBranch || baseBranch === ref.branch) return null;
 
@@ -663,11 +920,14 @@ export class CodeAgentRunner {
         type: 'progress',
         message: diff.changes.length
           ? `La rama tiene ${diff.aheadCount} commit(s) propios y ${diff.changes.length} archivo(s) de código modificados vs ${baseBranch}.`
-          : `La rama no tiene cambios de código propios vs ${baseBranch}; se explorará el código existente.`
+          : `La rama no tiene cambios de código propios vs ${baseBranch}; se explorará el código existente.`,
       });
       return diff;
     } catch (error: any) {
-      emit({ type: 'tool', message: `⚠️ No se pudo comparar con ${baseBranch}: ${error?.error?.message || error?.message || 'error'}. Se explora la rama completa.` });
+      emit({
+        type: 'tool',
+        message: `⚠️ No se pudo comparar con ${baseBranch}: ${error?.error?.message || error?.message || 'error'}. Se explora la rama completa.`,
+      });
       return null;
     }
   }
@@ -686,8 +946,12 @@ export class CodeAgentRunner {
       ...shown.map((path) => `- [${byPath.get(path)?.changeType}] ${path}`),
       diff.changes.length > shown.length ? `…y ${diff.changes.length - shown.length} archivo(s) más.` : '',
       diff.allChangesIncluded ? '' : 'Nota: la lista de cambios es parcial (rama muy grande).',
-      diff.changes.length > 60 ? 'ATENCIÓN: son demasiados archivos para una sola HU; la rama probablemente incluye trabajo ajeno. Prioriza los que coinciden con el vocabulario de la HU.' : '',
-    ].filter(Boolean).join('\n');
+      diff.changes.length > 60
+        ? 'ATENCIÓN: son demasiados archivos para una sola HU; la rama probablemente incluye trabajo ajeno. Prioriza los que coinciden con el vocabulario de la HU.'
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
   }
 
   // ---------------------------------------------------------------------------
@@ -704,7 +968,7 @@ export class CodeAgentRunner {
     input: CodeExplorationInput,
     emit: (event: CodeAgentEvent) => void,
     isCancelled: () => boolean,
-    stats: CodeAgentResult['stats']
+    stats: CodeAgentResult['stats'],
   ): Promise<string> {
     const scope = this.appScope;
     if (!scope || !this.gateway.searchApp) return '';
@@ -727,7 +991,11 @@ export class CodeAgentRunner {
       if (isCancelled()) return '';
       const overBudget = step > maxSteps;
       if (overBudget) messages.push({ role: 'user', content: DATA_RECIPE_PROMPTS.FORCE_FINISH });
-      const { message: reply, usage } = await this.gateway.llm(messages, { tools: DATA_RECIPE_TOOLS, forceFinish: overBudget, finishTool: 'finish_recipe' });
+      const { message: reply, usage } = await this.gateway.llm(messages, {
+        tools: DATA_RECIPE_TOOLS,
+        forceFinish: overBudget,
+        finishTool: 'finish_recipe',
+      });
       stats.llmCalls++;
       stats.promptTokens += usage?.prompt_tokens || 0;
       stats.completionTokens += usage?.completion_tokens || 0;
@@ -748,8 +1016,10 @@ export class CodeAgentRunner {
           if (overBudget) {
             result = 'Presupuesto agotado. Llama a finish_recipe ahora.';
           } else if (call.function.name === 'search_app') {
-            const terms: string[] = (Array.isArray(args.terms) ? args.terms : [args.terms]).map(String)
-              .filter((term: string) => term.trim().length >= 3 && !searched.has(term.toLowerCase())).slice(0, 4);
+            const terms: string[] = (Array.isArray(args.terms) ? args.terms : [args.terms])
+              .map(String)
+              .filter((term: string) => term.trim().length >= 3 && !searched.has(term.toLowerCase()))
+              .slice(0, 4);
             terms.forEach((term) => searched.add(term.toLowerCase()));
             if (!terms.length) {
               result = 'Esos términos ya se buscaron o son muy cortos: usa otros o llama a finish_recipe.';
@@ -757,10 +1027,14 @@ export class CodeAgentRunner {
               emit({ type: 'tool', message: `🧪 Buscando “${terms.join(', ')}”` });
               const found = await this.searchAppCached(scope.projectId, scope.repoPrefixes, terms);
               found.matches.forEach((match) => match.branch && branches.set(match.repositoryName, match.branch));
-              result = (found.matches.length
-                ? found.matches.map((match) => `${match.repositoryName}:${match.path}:${match.line}: ${match.text}`).join('\n')
-                : found.limitedTerms.length < terms.length ? 'Sin coincidencias en los repos del aplicativo.' : '')
-                + limitedNotice(found.limitedTerms);
+              result =
+                (found.matches.length
+                  ? found.matches
+                      .map((match) => `${match.repositoryName}:${match.path}:${match.line}: ${match.text}`)
+                      .join('\n')
+                  : found.limitedTerms.length < terms.length
+                    ? 'Sin coincidencias en los repos del aplicativo.'
+                    : '') + limitedNotice(found.limitedTerms);
             }
           } else if (call.function.name === 'read_app_file') {
             const repo = String(args.repo || '');
@@ -773,9 +1047,11 @@ export class CodeAgentRunner {
               const end = Number(args.end_line) || start + 120;
               const [file] = await this.gateway.readFiles(
                 { project: scope.projectId, repositoryId: repo, branch: branches.get(repo) || 'trunk' },
-                [{ path, startLine: start, endLine: Math.min(end, start + 200) }]
+                [{ path, startLine: start, endLine: Math.min(end, start + 200) }],
               );
-              result = file?.error ? `ERROR: ${file.error}` : `=== ${repo}:${path} (líneas ${file?.startLine}-${file?.endLine}) ===\n${file?.content || ''}`;
+              result = file?.error
+                ? `ERROR: ${file.error}`
+                : `=== ${repo}:${path} (líneas ${file?.startLine}-${file?.endLine}) ===\n${file?.content || ''}`;
             }
           } else {
             result = `Herramienta desconocida: ${call.function.name}`;
@@ -786,7 +1062,10 @@ export class CodeAgentRunner {
         messages.push({
           role: 'tool',
           tool_call_id: call.id,
-          content: result.length > CODE_AGENT_BUDGET.maxToolResultChars ? `${result.slice(0, CODE_AGENT_BUDGET.maxToolResultChars)}\n…[resultado truncado]` : result,
+          content:
+            result.length > CODE_AGENT_BUDGET.maxToolResultChars
+              ? `${result.slice(0, CODE_AGENT_BUDGET.maxToolResultChars)}\n…[resultado truncado]`
+              : result,
         });
       }
     }
@@ -806,11 +1085,11 @@ export class CodeAgentRunner {
       filesReviewed: Set<string>;
       emit: (event: CodeAgentEvent) => void;
       appScope: AppScope | null;
-    }
+    },
   ): Promise<string> {
     const { emit, filesReviewed } = ctx;
     // Otro repo del aplicativo (no es de la HU): se lee su rama principal.
-    const external = (name === 'read_files' || name === 'list_files') ? this.externalAppRepo(args, ctx) : null;
+    const external = name === 'read_files' || name === 'list_files' ? this.externalAppRepo(args, ctx) : null;
     if (external) return this.runExternalTool(name, args, external, ctx);
     // Rutas con el repo delante ("REPO:/ruta", como las muestran list_files/search_code con varios repos).
     const repoFromPath = this.splitRepoPaths(args, ctx.workspaces);
@@ -824,7 +1103,13 @@ export class CodeAgentRunner {
           const wsFile = workspace?.files.find((file) => file.path.toLowerCase() === requested);
           if (wsFile) {
             emit({ type: 'tool', message: `🧬 Diff de ${wsFile.path.split('/').pop()}` });
-            const fileDiff = await this.gateway.getFileDiff(ref, { path: wsFile.path, changeType: wsFile.changeType }, wsFile.baseCommit, wsFile.targetCommit, wsFile);
+            const fileDiff = await this.gateway.getFileDiff(
+              ref,
+              { path: wsFile.path, changeType: wsFile.changeType },
+              wsFile.baseCommit,
+              wsFile.targetCommit,
+              wsFile,
+            );
             if (fileDiff.error) return `=== ${wsFile.path} ===\nERROR: ${fileDiff.error}`;
             filesReviewed.add(wsFile.path);
             if (fileDiff.diff) this.rememberDiff(wsFile.path, fileDiff.diff);
@@ -835,7 +1120,12 @@ export class CodeAgentRunner {
             return 'Ese archivo no está en los cambios de la HU. Usa read_files para leerlo completo.';
           }
           emit({ type: 'tool', message: `🧬 Diff de ${change.path.split('/').pop()} (${change.changeType})` });
-          const fileDiff = await this.gateway.getFileDiff(ref, change, ctx.branchDiff.commonCommit, ctx.branchDiff.targetCommit);
+          const fileDiff = await this.gateway.getFileDiff(
+            ref,
+            change,
+            ctx.branchDiff.commonCommit,
+            ctx.branchDiff.targetCommit,
+          );
           if (fileDiff.error) return `=== ${change.path} ===\nERROR: ${fileDiff.error}`;
           filesReviewed.add(change.path);
           if (fileDiff.diff) this.rememberDiff(change.path, fileDiff.diff);
@@ -847,10 +1137,19 @@ export class CodeAgentRunner {
           const contains = String(args.contains || '').toLowerCase();
           const trees = this.treesFor(ctx.repoTrees, args.repo || repoFromPath);
           const multi = ctx.repoTrees.length > 1;
-          const matches = trees.flatMap((repoTree) => repoTree.files
-            .filter((path) => (!prefix || path.toLowerCase().startsWith(prefix)) && (!contains || path.toLowerCase().includes(contains)))
-            .map((path) => (multi ? `${repoTree.name}:${path}` : path)));
-          emit({ type: 'tool', message: `📂 Listando ${prefix || '/'}${contains ? ` (“${contains}”)` : ''}${trees.length > 1 ? ` en ${trees.length} repos` : multi ? ` en ${trees[0]?.name}` : ''}: ${matches.length} archivos` });
+          const matches = trees.flatMap((repoTree) =>
+            repoTree.files
+              .filter(
+                (path) =>
+                  (!prefix || path.toLowerCase().startsWith(prefix)) &&
+                  (!contains || path.toLowerCase().includes(contains)),
+              )
+              .map((path) => (multi ? `${repoTree.name}:${path}` : path)),
+          );
+          emit({
+            type: 'tool',
+            message: `📂 Listando ${prefix || '/'}${contains ? ` (“${contains}”)` : ''}${trees.length > 1 ? ` en ${trees.length} repos` : multi ? ` en ${trees[0]?.name}` : ''}: ${matches.length} archivos`,
+          });
           const shown = matches.slice(0, 150);
           return shown.length
             ? `${shown.join('\n')}${matches.length > shown.length ? `\n…y ${matches.length - shown.length} más (acota con path_prefix/contains)` : ''}`
@@ -858,7 +1157,10 @@ export class CodeAgentRunner {
         }
 
         case 'search_code': {
-          const terms: string[] = (Array.isArray(args.terms) ? args.terms : [args.terms]).map(String).filter(Boolean).slice(0, 8);
+          const terms: string[] = (Array.isArray(args.terms) ? args.terms : [args.terms])
+            .map(String)
+            .filter(Boolean)
+            .slice(0, 8);
           const prefix = this.normalizePrefix(args.path_prefix);
           const trees = this.treesFor(ctx.repoTrees, args.repo || repoFromPath);
           const multi = ctx.repoTrees.length > 1;
@@ -869,11 +1171,23 @@ export class CodeAgentRunner {
             pool: prefix ? repoTree.files.filter((path) => path.toLowerCase().startsWith(prefix)) : repoTree.files,
           }));
           const poolSize = pools.reduce((sum, item) => sum + item.pool.length, 0);
-          const limits = this.gateway.searchLimits?.() || { batchSize: CODE_AGENT_BUDGET.searchBatchSize, maxFiles: CODE_AGENT_BUDGET.maxSearchFiles };
-          const perRepo = Math.max(limits.batchSize === CODE_AGENT_BUDGET.searchBatchSize ? CODE_AGENT_BUDGET.searchBatchSize : 1, Math.floor(limits.maxFiles / Math.max(1, pools.length)));
-          const plan = pools.map(({ repoTree, pool }) => ({ repoTree, files: this.rankFiles(pool, normalizedTerms).slice(0, perRepo) }));
+          const limits = this.gateway.searchLimits?.() || {
+            batchSize: CODE_AGENT_BUDGET.searchBatchSize,
+            maxFiles: CODE_AGENT_BUDGET.maxSearchFiles,
+          };
+          const perRepo = Math.max(
+            limits.batchSize === CODE_AGENT_BUDGET.searchBatchSize ? CODE_AGENT_BUDGET.searchBatchSize : 1,
+            Math.floor(limits.maxFiles / Math.max(1, pools.length)),
+          );
+          const plan = pools.map(({ repoTree, pool }) => ({
+            repoTree,
+            files: this.rankFiles(pool, normalizedTerms).slice(0, perRepo),
+          }));
           const candidateCount = plan.reduce((sum, item) => sum + item.files.length, 0);
-          emit({ type: 'tool', message: `🔎 Buscando “${terms.join(', ')}” en ${candidateCount} archivos${plan.length > 1 ? ` de ${plan.length} repos` : ''}` });
+          emit({
+            type: 'tool',
+            message: `🔎 Buscando “${terms.join(', ')}” en ${candidateCount} archivos${plan.length > 1 ? ` de ${plan.length} repos` : ''}`,
+          });
           if (candidateCount === 0) return 'No hay archivos candidatos para buscar.';
           // El backend lee hasta 30 archivos por llamada: se reparte en lotes paralelos.
           const runBatches = async (tiers: { repoTree: RepoTree; files: string[] }[]) => {
@@ -883,9 +1197,20 @@ export class CodeAgentRunner {
                 batches.push({ ref: repoTree.ref, name: repoTree.name, files: files.slice(i, i + limits.batchSize) });
               }
             }
-            const results = await Promise.all(batches.map((batch) => this.gateway.search(batch.ref, terms, batch.files)
-              .then((result) => ({ ...result, matches: result.matches.map((match) => ({ ...match, path: multi ? `${batch.name}:${match.path}` : match.path })) }))
-              .catch(() => ({ searchedFiles: 0, matches: [] as AzureRepoSearchResult['matches'] }))));
+            const results = await Promise.all(
+              batches.map((batch) =>
+                this.gateway
+                  .search(batch.ref, terms, batch.files)
+                  .then((result) => ({
+                    ...result,
+                    matches: result.matches.map((match) => ({
+                      ...match,
+                      path: multi ? `${batch.name}:${match.path}` : match.path,
+                    })),
+                  }))
+                  .catch(() => ({ searchedFiles: 0, matches: [] as AzureRepoSearchResult['matches'] })),
+              ),
+            );
             return {
               searched: results.reduce((sum, result) => sum + result.searchedFiles, 0),
               matches: results.flatMap((result) => result.matches),
@@ -895,11 +1220,16 @@ export class CodeAgentRunner {
 
           // Búsqueda ampliada: los siguientes archivos por afinidad, en tandas, hasta encontrar algo o llegar al tope.
           if (!matches.length && this.searchOptions.thorough) {
-            const ranked = pools.map(({ repoTree, pool }) => ({ repoTree, files: this.rankFiles(pool, normalizedTerms) }));
+            const ranked = pools.map(({ repoTree, pool }) => ({
+              repoTree,
+              files: this.rankFiles(pool, normalizedTerms),
+            }));
             const step = Math.max(perRepo, 1);
             let offset = perRepo;
             while (!matches.length && searched < Math.min(poolSize, this.searchOptions.maxFiles)) {
-              const tier = ranked.map(({ repoTree, files }) => ({ repoTree, files: files.slice(offset, offset + step) })).filter((item) => item.files.length);
+              const tier = ranked
+                .map(({ repoTree, files }) => ({ repoTree, files: files.slice(offset, offset + step) }))
+                .filter((item) => item.files.length);
               if (!tier.length) break;
               const count = tier.reduce((sum, item) => sum + item.files.length, 0);
               emit({ type: 'tool', message: `🔎 Ampliando la búsqueda a ${count} archivos más (ya van ${searched})` });
@@ -910,21 +1240,27 @@ export class CodeAgentRunner {
             }
           }
           matches = matches.slice(0, CODE_AGENT_BUDGET.maxSearchMatches);
-          const coverage = searched < poolSize
-            ? `Búsqueda PARCIAL: ${searched} de ${poolSize} archivos (los más afines por nombre); que no aparezca no prueba que no exista.`
-            : `Búsqueda completa: ${searched} archivos.`;
+          const coverage =
+            searched < poolSize
+              ? `Búsqueda PARCIAL: ${searched} de ${poolSize} archivos (los más afines por nombre); que no aparezca no prueba que no exista.`
+              : `Búsqueda completa: ${searched} archivos.`;
 
           // Sin nada en la rama de la HU: índice de texto completo del aplicativo (rama principal de cada repo).
           let appBlock = '';
           if (!matches.length && this.searchOptions.fallbackToApp && ctx.appScope && this.gateway.searchApp) {
             const appTerms = terms.filter((term) => term.trim().length >= 3).slice(0, 4);
             if (appTerms.length) {
-              emit({ type: 'tool', message: `🌐 Sin resultados en la rama: buscando “${appTerms.join(', ')}” en todo el aplicativo` });
+              emit({
+                type: 'tool',
+                message: `🌐 Sin resultados en la rama: buscando “${appTerms.join(', ')}” en todo el aplicativo`,
+              });
               try {
                 const app = await this.searchAppCached(ctx.appScope.projectId, ctx.appScope.repoPrefixes, appTerms);
                 appBlock = app.matches.length
-                  ? `\nEn el índice del aplicativo (rama principal de cada repo; puede diferir de la rama de la HU), ${app.matches.length} coincidencia(s):\n`
-                    + app.matches.map((match) => `${match.repositoryName}:${match.path}:${match.line}: ${match.text}`).join('\n')
+                  ? `\nEn el índice del aplicativo (rama principal de cada repo; puede diferir de la rama de la HU), ${app.matches.length} coincidencia(s):\n` +
+                    app.matches
+                      .map((match) => `${match.repositoryName}:${match.path}:${match.line}: ${match.text}`)
+                      .join('\n')
                   : '\nTampoco hay coincidencias en el índice del aplicativo.';
               } catch {
                 appBlock = '';
@@ -947,34 +1283,52 @@ export class CodeAgentRunner {
             .filter((file: { path: string }) => file.path);
           if (requested.length === 0) return 'Debes indicar al menos un archivo en "files".';
 
-          emit({ type: 'tool', message: `📄 Leyendo ${requested.map((file: { path: string }) => file.path.split('/').pop()).join(', ')}` });
+          emit({
+            type: 'tool',
+            message: `📄 Leyendo ${requested.map((file: { path: string }) => file.path.split('/').pop()).join(', ')}`,
+          });
           const files = await this.gateway.readFiles(ref, requested);
-          return files.map((file) => {
-            if (file.error) return `=== ${file.path} ===\nERROR: ${file.error}`;
-            filesReviewed.add(file.path);
-            const header = `=== ${file.path} (líneas ${file.startLine}-${file.endLine} de ${file.totalLines}${file.truncated ? ', truncado' : ''}) ===`;
-            return `${header}\n${file.content}`;
-          }).join('\n\n');
+          return files
+            .map((file) => {
+              if (file.error) return `=== ${file.path} ===\nERROR: ${file.error}`;
+              filesReviewed.add(file.path);
+              const header = `=== ${file.path} (líneas ${file.startLine}-${file.endLine} de ${file.totalLines}${file.truncated ? ', truncado' : ''}) ===`;
+              return `${header}\n${file.content}`;
+            })
+            .join('\n\n');
         }
 
         case 'finish':
           return 'El argumento "technical_context" llegó vacío. Vuelve a llamar a finish con el contexto técnico completo.';
 
         case 'search_app': {
-          const terms: string[] = (Array.isArray(args.terms) ? args.terms : [args.terms]).map(String).filter((term: string) => term.trim().length >= 3).slice(0, 4);
-          if (!ctx.appScope || !this.gateway.searchApp) return 'La búsqueda en el aplicativo no está disponible; usa search_code.';
+          const terms: string[] = (Array.isArray(args.terms) ? args.terms : [args.terms])
+            .map(String)
+            .filter((term: string) => term.trim().length >= 3)
+            .slice(0, 4);
+          if (!ctx.appScope || !this.gateway.searchApp)
+            return 'La búsqueda en el aplicativo no está disponible; usa search_code.';
           if (!terms.length) return 'Indica al menos un término de 3 o más caracteres.';
           if (++this.appSearches > (this.searchOptions.maxAppSearches ?? CODE_AGENT_BUDGET.maxAppSearches)) {
             return 'Límite de búsquedas en el aplicativo alcanzado. Lo que no encontraste márcalo "no verificable en el repositorio" y llama a finish.';
           }
-          emit({ type: 'tool', message: `🌐 Buscando “${terms.join(', ')}” en los repos ${ctx.appScope.repoPrefixes.join(', ')}*` });
+          emit({
+            type: 'tool',
+            message: `🌐 Buscando “${terms.join(', ')}” en los repos ${ctx.appScope.repoPrefixes.join(', ')}*`,
+          });
           const result = await this.searchAppCached(ctx.appScope.projectId, ctx.appScope.repoPrefixes, terms);
-          if (result.limitedTerms.length) emit({ type: 'tool', message: `⏳ GitHub limitó la búsqueda de: ${result.limitedTerms.join(', ')}` });
-          return (result.matches.length
-            ? `${result.totalCount} coincidencia(s) en el aplicativo (rama principal de cada repo); se muestran ${result.matches.length}:\n`
-              + result.matches.map((match) => `${match.repositoryName}:${match.path}:${match.line}: ${match.text}`).join('\n')
-            : result.limitedTerms.length < terms.length ? 'Sin coincidencias en los repos del aplicativo.' : '')
-            + limitedNotice(result.limitedTerms);
+          if (result.limitedTerms.length)
+            emit({ type: 'tool', message: `⏳ GitHub limitó la búsqueda de: ${result.limitedTerms.join(', ')}` });
+          return (
+            (result.matches.length
+              ? `${result.totalCount} coincidencia(s) en el aplicativo (rama principal de cada repo); se muestran ${result.matches.length}:\n` +
+                result.matches
+                  .map((match) => `${match.repositoryName}:${match.path}:${match.line}: ${match.text}`)
+                  .join('\n')
+              : result.limitedTerms.length < terms.length
+                ? 'Sin coincidencias en los repos del aplicativo.'
+                : '') + limitedNotice(result.limitedTerms)
+          );
         }
 
         default:
@@ -991,7 +1345,11 @@ export class CodeAgentRunner {
    * search_app con memoria por término dentro de la corrida: un término ya buscado (por el agente o la receta)
    * no se vuelve a pedir a GitHub. Los términos que GitHub no dejó buscar no se guardan, para reintentarlos.
    */
-  private async searchAppCached(projectId: string, repoPrefixes: string[], terms: string[]): Promise<{ totalCount: number; matches: AzureAppSearchResult['matches']; limitedTerms: string[] }> {
+  private async searchAppCached(
+    projectId: string,
+    repoPrefixes: string[],
+    terms: string[],
+  ): Promise<{ totalCount: number; matches: AzureAppSearchResult['matches']; limitedTerms: string[] }> {
     const key = (term: string) => `${projectId}|${repoPrefixes.join(',')}|${term.trim().toLowerCase()}`;
     const pending = terms.filter((term) => !this.appSearchCache.has(key(term)));
     let totalCount = 0;
@@ -1004,7 +1362,10 @@ export class CodeAgentRunner {
       for (const term of pending) {
         if (limited.has(term.toLowerCase())) continue;
         const lower = term.trim().toLowerCase();
-        this.appSearchCache.set(key(term), found.matches.filter((match) => match.text.toLowerCase().includes(lower)));
+        this.appSearchCache.set(
+          key(term),
+          found.matches.filter((match) => match.text.toLowerCase().includes(lower)),
+        );
       }
     }
     const seen = new Set<string>();
@@ -1013,30 +1374,53 @@ export class CodeAgentRunner {
       for (const match of this.appSearchCache.get(key(term)) || []) {
         const id = `${match.repositoryName}|${match.path}|${match.line}`;
         this.rememberAppRepo(match.repositoryName, match.branch);
-        if (!seen.has(id)) { seen.add(id); matches.push(match); }
+        if (!seen.has(id)) {
+          seen.add(id);
+          matches.push(match);
+        }
       }
     }
-    return { totalCount: Math.max(totalCount, matches.length), matches: matches.slice(0, CODE_AGENT_BUDGET.maxSearchMatches), limitedTerms };
+    return {
+      totalCount: Math.max(totalCount, matches.length),
+      matches: matches.slice(0, CODE_AGENT_BUDGET.maxSearchMatches),
+      limitedTerms,
+    };
   }
 
   /** Árbol de cada repo de la HU (el principal ya descargado; los demás en paralelo). */
-  private async loadRepoTrees(workspaces: Workspace[], primaryFiles: string[], keywords: string[], primaryRef: RepoRef): Promise<RepoTree[]> {
+  private async loadRepoTrees(
+    workspaces: Workspace[],
+    primaryFiles: string[],
+    keywords: string[],
+    primaryRef: RepoRef,
+  ): Promise<RepoTree[]> {
     const byName = new Map<string, Workspace>();
-    workspaces.forEach((ws) => { if (!byName.has(ws.name)) byName.set(ws.name, ws); });
+    workspaces.forEach((ws) => {
+      if (!byName.has(ws.name)) byName.set(ws.name, ws);
+    });
     const list = Array.from(byName.values());
     if (list.length <= 1) {
       // Sin cambios de la HU (repo y rama elegidos a mano) se busca en el repo principal.
       return [{ name: list[0]?.name || '', ref: list[0]?.ref || primaryRef, files: primaryFiles }];
     }
-    return Promise.all(list.map(async (ws, index) => ({
-      name: ws.name,
-      ref: ws.ref,
-      files: this.rankFiles(index === 0 ? primaryFiles : (await this.gateway.getTree(ws.ref, '/').catch(() => ({ files: [] as string[] }))).files, keywords),
-    })));
+    return Promise.all(
+      list.map(async (ws, index) => ({
+        name: ws.name,
+        ref: ws.ref,
+        files: this.rankFiles(
+          index === 0
+            ? primaryFiles
+            : (await this.gateway.getTree(ws.ref, '/').catch(() => ({ files: [] as string[] }))).files,
+          keywords,
+        ),
+      })),
+    );
   }
 
   private treesFor(trees: RepoTree[], repo: unknown): RepoTree[] {
-    const wanted = String(repo || '').trim().toLowerCase();
+    const wanted = String(repo || '')
+      .trim()
+      .toLowerCase();
     const match = wanted ? trees.filter((tree) => tree.name.toLowerCase() === wanted) : [];
     return match.length ? match : trees;
   }
@@ -1053,19 +1437,28 @@ export class CodeAgentRunner {
    * Si read_files/list_files apuntan a un repo del aplicativo que no es de la HU (por "repo" o por el prefijo
    * "REPO:/ruta" que muestra search_app), devuelve ese repo y deja las rutas sin el prefijo.
    */
-  private externalAppRepo(args: any, ctx: { workspaces: Workspace[]; appScope: AppScope | null }): { name: string; ref: RepoRef } | null {
+  private externalAppRepo(
+    args: any,
+    ctx: { workspaces: Workspace[]; appScope: AppScope | null },
+  ): { name: string; ref: RepoRef } | null {
     const scope = ctx.appScope;
     if (!scope || !args) return null;
     const isWorkspace = (repo: string) => ctx.workspaces.some((ws) => ws.name.toLowerCase() === repo.toLowerCase());
-    const prefixOf = (value: unknown) => (typeof value === 'string' ? value.match(/^([A-Za-z0-9_.-]{3,}):(\/?[^:]*?)(?::\d+(?:-\d+)?)?$/) : null);
+    const prefixOf = (value: unknown) =>
+      typeof value === 'string' ? value.match(/^([A-Za-z0-9_.-]{3,}):(\/?[^:]*?)(?::\d+(?:-\d+)?)?$/) : null;
     let candidate = String(args.repo || '').trim();
     if (!candidate) {
-      const first = prefixOf(args.path) || prefixOf(args.path_prefix) || (Array.isArray(args.files) ? prefixOf(args.files[0]?.path) : null);
+      const first =
+        prefixOf(args.path) ||
+        prefixOf(args.path_prefix) ||
+        (Array.isArray(args.files) ? prefixOf(args.files[0]?.path) : null);
       candidate = first ? first[1] : '';
     }
     if (!candidate || isWorkspace(candidate)) return null;
     const known = this.appRepos.get(candidate.toLowerCase());
-    const inScope = scope.repoPrefixes.some((prefix) => candidate.toLowerCase().startsWith(String(prefix).toLowerCase()));
+    const inScope = scope.repoPrefixes.some((prefix) =>
+      candidate.toLowerCase().startsWith(String(prefix).toLowerCase()),
+    );
     if (!known && !inScope) return null;
     const name = known?.name || candidate;
     const strip = (value: unknown) => {
@@ -1076,12 +1469,20 @@ export class CodeAgentRunner {
     args.repo = name;
     args.path = strip(args.path);
     args.path_prefix = strip(args.path_prefix);
-    if (Array.isArray(args.files)) args.files = args.files.map((file: any) => (file && typeof file === 'object' ? { ...file, path: strip(file.path) } : file));
+    if (Array.isArray(args.files))
+      args.files = args.files.map((file: any) =>
+        file && typeof file === 'object' ? { ...file, path: strip(file.path) } : file,
+      );
     return { name, ref: { project: scope.projectId, repositoryId: name, branch: known?.branch || 'HEAD' } };
   }
 
   /** read_files y list_files sobre un repo del aplicativo fuera de la HU (rama principal). */
-  private async runExternalTool(name: string, args: any, repo: { name: string; ref: RepoRef }, ctx: { filesReviewed: Set<string>; emit: (event: CodeAgentEvent) => void }): Promise<string> {
+  private async runExternalTool(
+    name: string,
+    args: any,
+    repo: { name: string; ref: RepoRef },
+    ctx: { filesReviewed: Set<string>; emit: (event: CodeAgentEvent) => void },
+  ): Promise<string> {
     const { emit, filesReviewed } = ctx;
     try {
       if (name === 'list_files') {
@@ -1089,11 +1490,26 @@ export class CodeAgentRunner {
         const contains = String(args.contains || '').toLowerCase();
         const key = repo.name.toLowerCase();
         if (!this.appTrees.has(key)) {
-          this.appTrees.set(key, this.gateway.getTree(repo.ref, '/').then((tree) => tree.files).catch((error) => { this.appTrees.delete(key); throw error; }));
+          this.appTrees.set(
+            key,
+            this.gateway
+              .getTree(repo.ref, '/')
+              .then((tree) => tree.files)
+              .catch((error) => {
+                this.appTrees.delete(key);
+                throw error;
+              }),
+          );
         }
         const files = await this.appTrees.get(key)!;
-        const matches = files.filter((path) => (!prefix || path.toLowerCase().startsWith(prefix)) && (!contains || path.toLowerCase().includes(contains)));
-        emit({ type: 'tool', message: `📂 Listando ${repo.name}:${prefix || '/'}${contains ? ` (“${contains}”)` : ''}: ${matches.length} archivos` });
+        const matches = files.filter(
+          (path) =>
+            (!prefix || path.toLowerCase().startsWith(prefix)) && (!contains || path.toLowerCase().includes(contains)),
+        );
+        emit({
+          type: 'tool',
+          message: `📂 Listando ${repo.name}:${prefix || '/'}${contains ? ` (“${contains}”)` : ''}: ${matches.length} archivos`,
+        });
         const shown = matches.slice(0, 150).map((path) => `${repo.name}:${path}`);
         return shown.length
           ? `${shown.join('\n')}${matches.length > shown.length ? `\n…y ${matches.length - shown.length} más (acota con path_prefix/contains)` : ''}`
@@ -1101,17 +1517,26 @@ export class CodeAgentRunner {
       }
       const requested = (Array.isArray(args.files) ? args.files : [])
         .slice(0, 6)
-        .map((file: any) => ({ path: String(file?.path || ''), startLine: Number(file?.start_line) || undefined, endLine: Number(file?.end_line) || undefined }))
+        .map((file: any) => ({
+          path: String(file?.path || ''),
+          startLine: Number(file?.start_line) || undefined,
+          endLine: Number(file?.end_line) || undefined,
+        }))
         .filter((file: { path: string }) => file.path);
       if (requested.length === 0) return 'Debes indicar al menos un archivo en "files".';
-      emit({ type: 'tool', message: `📄 Leyendo ${repo.name}: ${requested.map((file: { path: string }) => file.path.split('/').pop()).join(', ')}` });
+      emit({
+        type: 'tool',
+        message: `📄 Leyendo ${repo.name}: ${requested.map((file: { path: string }) => file.path.split('/').pop()).join(', ')}`,
+      });
       const files = await this.gateway.readFiles(repo.ref, requested);
       const branch = repo.ref.branch === 'HEAD' ? 'rama principal' : `rama ${repo.ref.branch}`;
-      return files.map((file) => {
-        if (file.error) return `=== ${repo.name}:${file.path} ===\nERROR: ${file.error}`;
-        filesReviewed.add(`${repo.name}:${file.path}`);
-        return `=== ${repo.name}:${file.path} (${branch}, líneas ${file.startLine}-${file.endLine} de ${file.totalLines}${file.truncated ? ', truncado' : ''}) ===\n${file.content}`;
-      }).join('\n\n');
+      return files
+        .map((file) => {
+          if (file.error) return `=== ${repo.name}:${file.path} ===\nERROR: ${file.error}`;
+          filesReviewed.add(`${repo.name}:${file.path}`);
+          return `=== ${repo.name}:${file.path} (${branch}, líneas ${file.startLine}-${file.endLine} de ${file.totalLines}${file.truncated ? ', truncado' : ''}) ===\n${file.content}`;
+        })
+        .join('\n\n');
     } catch (error: any) {
       const message = error?.error?.message || error?.message || 'Error desconocido';
       emit({ type: 'tool', message: `⚠️ ${name} en ${repo.name}: ${message}` });
@@ -1137,13 +1562,18 @@ export class CodeAgentRunner {
     };
     args.path = strip(args.path);
     args.path_prefix = strip(args.path_prefix);
-    if (Array.isArray(args.files)) args.files = args.files.map((file: any) => (file && typeof file === 'object' ? { ...file, path: strip(file.path) } : file));
+    if (Array.isArray(args.files))
+      args.files = args.files.map((file: any) =>
+        file && typeof file === 'object' ? { ...file, path: strip(file.path) } : file,
+      );
     return found;
   }
 
   private resolveWorkspace(workspaces: Workspace[], repo: unknown): Workspace | undefined {
     if (workspaces.length === 0) return undefined;
-    const wanted = String(repo || '').trim().toLowerCase();
+    const wanted = String(repo || '')
+      .trim()
+      .toLowerCase();
     return (wanted && workspaces.find((ws) => ws.name.toLowerCase() === wanted)) || workspaces[0];
   }
 
@@ -1169,7 +1599,13 @@ export class CodeAgentRunner {
   }
 
   private normalizePath(path: unknown): string {
-    return ('/' + String(path || '').trim().replace(/^[^:/]+:(?=\/)/, '').replace(/^\/+/, '')).toLowerCase();
+    return (
+      '/' +
+      String(path || '')
+        .trim()
+        .replace(/^[^:/]+:(?=\/)/, '')
+        .replace(/^\/+/, '')
+    ).toLowerCase();
   }
 
   private normalizePrefix(prefix: unknown): string {
@@ -1202,9 +1638,7 @@ export class CodeAgentRunner {
       if (SOURCE_HINTS.test(path)) score += 0.5;
       return { path, score, index };
     });
-    return scored
-      .sort((a, b) => b.score - a.score || a.index - b.index)
-      .map((item) => item.path);
+    return scored.sort((a, b) => b.score - a.score || a.index - b.index).map((item) => item.path);
   }
 
   private buildTreeSummary(rankedFiles: string[], truncated: boolean, compact: boolean): string {
@@ -1260,28 +1694,38 @@ export function reconcileChangeLabels(context: string, changedPaths: string[], d
     return changedPaths.find((path) => (path.toLowerCase().split('/').pop() || '').endsWith(name));
   };
 
-  return context.split('\n').map((line) => {
-    if (!/^\s*[-*]\s*\[RT-\d+\]\s*\(CAMBIO HU\)/.test(line)) return line;
-    const source = line.match(/\bFuentes?:\s*(.*)$/i)?.[1] || '';
-    const refs = [...source.matchAll(/([\w./…-]+\.[a-z]{2,10}):([\d,\s–-]+)/gi)];
-    if (!refs.length) return line;
+  return context
+    .split('\n')
+    .map((line) => {
+      if (!/^\s*[-*]\s*\[RT-\d+\]\s*\(CAMBIO HU\)/.test(line)) return line;
+      const source = line.match(/\bFuentes?:\s*(.*)$/i)?.[1] || '';
+      const refs = [...source.matchAll(/([\w./…-]+\.[a-z]{2,10}):([\d,\s–-]+)/gi)];
+      if (!refs.length) return line;
 
-    let lastFile = '';
-    const touchesChange = refs.some(([, file, ranges]) => {
-      lastFile = file.replace(/^…|\.{3}/g, '').split('/').pop() || file;
-      const path = findChanged(lastFile);
-      if (!path) return false;
-      const lines = changedLines(path);
-      if (!lines) return true; // archivo cambiado sin diff visto: no se puede descartar
-      return ranges.split(',').some((range) => {
-        const [from, to = from] = range.trim().split(/[–-]/).map((n) => Number(n));
-        if (!from) return false;
-        for (let n = from; n <= (to || from); n++) if (lines.has(n)) return true;
-        return false;
+      let lastFile = '';
+      const touchesChange = refs.some(([, file, ranges]) => {
+        lastFile =
+          file
+            .replace(/^…|\.{3}/g, '')
+            .split('/')
+            .pop() || file;
+        const path = findChanged(lastFile);
+        if (!path) return false;
+        const lines = changedLines(path);
+        if (!lines) return true; // archivo cambiado sin diff visto: no se puede descartar
+        return ranges.split(',').some((range) => {
+          const [from, to = from] = range
+            .trim()
+            .split(/[–-]/)
+            .map((n) => Number(n));
+          if (!from) return false;
+          for (let n = from; n <= (to || from); n++) if (lines.has(n)) return true;
+          return false;
+        });
       });
-    });
-    return touchesChange ? line : line.replace('(CAMBIO HU)', '(EXISTENTE)');
-  }).join('\n');
+      return touchesChange ? line : line.replace('(CAMBIO HU)', '(EXISTENTE)');
+    })
+    .join('\n');
 }
 
 /** Números de línea agregados (±1), junto a eliminadas, y los de las eliminadas en el archivo base. */
@@ -1292,12 +1736,19 @@ function collectChangedLines(diff: string): Set<number> {
   for (const raw of diff.split('\n')) {
     // Las citas de líneas eliminadas suelen usar la numeración del archivo base.
     const removed = raw.match(/^-\s*base\s+(\d+)\|/);
-    if (removed) { changed.add(Number(removed[1])); pendingRemoval = true; continue; }
+    if (removed) {
+      changed.add(Number(removed[1]));
+      pendingRemoval = true;
+      continue;
+    }
     const match = raw.match(/^([+ ])\s*(\d+)\|/);
     if (!match) continue;
     const lineNumber = Number(match[2]);
     if (match[1] === '+') [lineNumber - 1, lineNumber, lineNumber + 1].forEach((n) => changed.add(n));
-    if (pendingRemoval) { [previous, lineNumber].forEach((n) => n && changed.add(n)); pendingRemoval = false; }
+    if (pendingRemoval) {
+      [previous, lineNumber].forEach((n) => n && changed.add(n));
+      pendingRemoval = false;
+    }
     previous = lineNumber;
   }
   return changed;
@@ -1324,18 +1775,23 @@ export function validateEquivalences(context: string): string {
   const target = sections.find((item) => /equivalencias de códigos/i.test(item.title));
   if (!target?.body) return context;
 
-  const body = target.body.split('\n').flatMap(splitCompoundEquivalence).map((line) => {
-    const match = line.match(EQUIVALENCE_LINE);
-    if (!match || /no confirmad/i.test(match[3])) return line;
-    const evidence = (match[4].match(/`[^`]+`/g) || []).join(' ');
-    // Del código se exige todo; del significado, números y códigos (no siglas cortas como "ME").
-    const meaningTokens = (match[3].match(CODE_TOKEN) || []).filter((token) => /\d/.test(token) || token.length >= 4);
-    const missing = [...new Set([...(match[2].match(CODE_TOKEN) || []), ...meaningTokens])]
-      .filter((token) => !new RegExp(`(^|[^A-Za-z0-9_])${token}([^A-Za-z0-9_]|$)`).test(evidence));
-    if (evidence && !missing.length) return line;
-    const reason = evidence ? `la evidencia citada no contiene ${missing.join(', ')}` : 'sin evidencia literal';
-    return `${match[1]}${match[2].trim()} = no confirmada (${reason}).`;
-  }).join('\n');
+  const body = target.body
+    .split('\n')
+    .flatMap(splitCompoundEquivalence)
+    .map((line) => {
+      const match = line.match(EQUIVALENCE_LINE);
+      if (!match || /no confirmad/i.test(match[3])) return line;
+      const evidence = (match[4].match(/`[^`]+`/g) || []).join(' ');
+      // Del código se exige todo; del significado, números y códigos (no siglas cortas como "ME").
+      const meaningTokens = (match[3].match(CODE_TOKEN) || []).filter((token) => /\d/.test(token) || token.length >= 4);
+      const missing = [...new Set([...(match[2].match(CODE_TOKEN) || []), ...meaningTokens])].filter(
+        (token) => !new RegExp(`(^|[^A-Za-z0-9_])${token}([^A-Za-z0-9_]|$)`).test(evidence),
+      );
+      if (evidence && !missing.length) return line;
+      const reason = evidence ? `la evidencia citada no contiene ${missing.join(', ')}` : 'sin evidencia literal';
+      return `${match[1]}${match[2].trim()} = no confirmada (${reason}).`;
+    })
+    .join('\n');
 
   return context.replace(target.body, body);
 }
@@ -1356,7 +1812,11 @@ function splitCompoundEquivalence(line: string): string[] {
 
 /** Solo las líneas con forma de receta ("- Dato: … | …"). */
 export function recipeLines(text: string): string {
-  return text.split('\n').map((line) => line.trim()).filter((line) => /^[-*]\s*Dato:.*\|/i.test(line)).join('\n');
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^[-*]\s*Dato:.*\|/i.test(line))
+    .join('\n');
 }
 
 /** Reemplaza el cuerpo de una sección (o la agrega tras el flujo); sin cuerpo nuevo, no cambia nada. */
@@ -1365,15 +1825,22 @@ export function replaceSection(context: string, title: string, body: string): st
   const sections = splitSections(context);
   const index = sections.findIndex((item) => item.title.toLowerCase() === title.toLowerCase());
   if (index >= 0) sections[index] = { title: sections[index].title, body };
-  else sections.splice(Math.max(sections.findIndex((item) => /flujo de ejecución/i.test(item.title)) + 1, 0), 0, { title, body });
-  return sections.map((item) => item.title ? `## ${item.title}\n${item.body}` : item.body).join('\n\n');
+  else
+    sections.splice(Math.max(sections.findIndex((item) => /flujo de ejecución/i.test(item.title)) + 1, 0), 0, {
+      title,
+      body,
+    });
+  return sections.map((item) => (item.title ? `## ${item.title}\n${item.body}` : item.body)).join('\n\n');
 }
 
 export function splitSections(text: string): { title: string; body: string }[] {
-  return text.split(/\n(?=##\s)/).map((chunk) => {
-    const match = chunk.match(/^##\s*([^\n]*)\n?([\s\S]*)$/);
-    return match ? { title: match[1].trim(), body: match[2].trim() } : { title: '', body: chunk.trim() };
-  }).filter((section) => section.title || section.body);
+  return text
+    .split(/\n(?=##\s)/)
+    .map((chunk) => {
+      const match = chunk.match(/^##\s*([^\n]*)\n?([\s\S]*)$/);
+      return match ? { title: match[1].trim(), body: match[2].trim() } : { title: '', body: chunk.trim() };
+    })
+    .filter((section) => section.title || section.body);
 }
 
 const section = (sections: { title: string; body: string }[], name: RegExp) =>
@@ -1383,7 +1850,9 @@ const section = (sections: { title: string; body: string }[], name: RegExp) =>
 export function judgeFacts(agentContext: string): string {
   const sections = splitSections(agentContext);
   return sections
-    .filter((item) => /flujo de ejecución|equivalencias de códigos|reglas del código|búsquedas sin resultado/i.test(item.title))
+    .filter((item) =>
+      /flujo de ejecución|equivalencias de códigos|reglas del código|búsquedas sin resultado/i.test(item.title),
+    )
     .map((item) => `## ${item.title}\n${item.body}`)
     .join('\n\n');
 }
@@ -1395,19 +1864,22 @@ export function judgeFacts(agentContext: string): string {
 export function buildCriteriaContext(agentContext: string, judgeOutput: string): string {
   const sections = splitSections(agentContext);
   const rules = new Map<string, { tag: string; text: string; source: string }>();
-  section(sections, /reglas del código/i).split('\n').forEach((line) => {
-    const match = line.match(RULE_LINE);
-    if (!match) return;
-    const source = match[3].match(/\bFuentes?:\s*(.*)$/i)?.[1]?.trim() || '';
-    const text = match[3]
-      .replace(/\s*\bFuentes?:.*$/i, '')
-      .replace(/\s*C[oó]digo:\s*`[^`]*`\.?/i, '')
-      .trim();
-    rules.set(match[1], { tag: match[2], text, source });
-  });
+  section(sections, /reglas del código/i)
+    .split('\n')
+    .forEach((line) => {
+      const match = line.match(RULE_LINE);
+      if (!match) return;
+      const source = match[3].match(/\bFuentes?:\s*(.*)$/i)?.[1]?.trim() || '';
+      const text = match[3]
+        .replace(/\s*\bFuentes?:.*$/i, '')
+        .replace(/\s*C[oó]digo:\s*`[^`]*`\.?/i, '')
+        .trim();
+      rules.set(match[1], { tag: match[2], text, source });
+    });
 
   const used = new Set<string>();
-  const coverage = judgeOutput.split('\n')
+  const coverage = judgeOutput
+    .split('\n')
     .filter((line) => /^\s*[-*]\s*\[CA-\d+\]/.test(line))
     .map((line) => {
       const refs = line.match(/\bReglas?:\s*([^\n]*)$/i)?.[1] || '';
@@ -1440,7 +1912,9 @@ export function buildCriteriaContext(agentContext: string, judgeOutput: string):
     keep(/datos de prueba/i, 'Datos de prueba sugeridos'),
     keep(/hallazgos para el diseño/i, 'Hallazgos para el diseño de pruebas'),
     keep(/archivos revisados/i, 'Archivos revisados'),
-  ].filter(Boolean).join('\n\n');
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 const STATUS_SEVERITY = ['PARCIAL', 'DIFERENTE', 'SIN EVIDENCIA', 'IMPLEMENTADO'];
@@ -1466,15 +1940,28 @@ export function compactOldToolResults(messages: ChatMessage[]): ChatMessage[] {
   return messages.map((m, i) => {
     const content = typeof m.content === 'string' ? m.content : '';
     if (!old.has(i) || content.length <= OLD_TOOL_RESULT_CHARS) return m;
-    return { ...m, content: `${content.slice(0, OLD_TOOL_RESULT_CHARS)}\n…[resultado anterior recortado; vuelve a pedirlo si lo necesitas]` };
+    return {
+      ...m,
+      content: `${content.slice(0, OLD_TOOL_RESULT_CHARS)}\n…[resultado anterior recortado; vuelve a pedirlo si lo necesitas]`,
+    };
   });
 }
 
 export function mergeJudgeVotes(outputs: string[]): string {
-  const parsed = outputs.map((output) => {
-    const lines = output.split('\n').filter((line) => CA_STATUS.test(line));
-    return { lines, statuses: new Map(lines.map((line) => { const m = line.match(CA_STATUS)!; return [m[2], m[3]] as [string, string]; })) };
-  }).filter((vote) => vote.lines.length);
+  const parsed = outputs
+    .map((output) => {
+      const lines = output.split('\n').filter((line) => CA_STATUS.test(line));
+      return {
+        lines,
+        statuses: new Map(
+          lines.map((line) => {
+            const m = line.match(CA_STATUS)!;
+            return [m[2], m[3]] as [string, string];
+          }),
+        ),
+      };
+    })
+    .filter((vote) => vote.lines.length);
   if (!parsed.length) return outputs[0] || '';
 
   // Solo votan los veredictos con el número de criterios más frecuente.
@@ -1486,30 +1973,44 @@ export function mergeJudgeVotes(outputs: string[]): string {
   const majority = new Map<string, string>();
   for (const id of voters[0].statuses.keys()) {
     const tally = new Map<string, number>();
-    voters.forEach((vote) => { const status = vote.statuses.get(id); if (status) tally.set(status, (tally.get(status) || 0) + 1); });
-    const best = [...tally.entries()].sort((a, b) => b[1] - a[1] || STATUS_SEVERITY.indexOf(a[0]) - STATUS_SEVERITY.indexOf(b[0]))[0];
+    voters.forEach((vote) => {
+      const status = vote.statuses.get(id);
+      if (status) tally.set(status, (tally.get(status) || 0) + 1);
+    });
+    const best = [...tally.entries()].sort(
+      (a, b) => b[1] - a[1] || STATUS_SEVERITY.indexOf(a[0]) - STATUS_SEVERITY.indexOf(b[0]),
+    )[0];
     majority.set(id, best[0]);
   }
 
-  const agreement = (vote: typeof voters[number]) => [...majority].filter(([id, status]) => vote.statuses.get(id) === status).length;
+  const agreement = (vote: (typeof voters)[number]) =>
+    [...majority].filter(([id, status]) => vote.statuses.get(id) === status).length;
   const base = voters.reduce((best, vote) => (agreement(vote) > agreement(best) ? vote : best));
-  return ['## Cobertura de criterios en el código', ...base.lines.map((line) => {
-    const id = line.match(CA_STATUS)![2];
-    return line.replace(CA_STATUS, `$1${majority.get(id)}`);
-  })].join('\n');
+  return [
+    '## Cobertura de criterios en el código',
+    ...base.lines.map((line) => {
+      const id = line.match(CA_STATUS)![2];
+      return line.replace(CA_STATUS, `$1${majority.get(id)}`);
+    }),
+  ].join('\n');
 }
 
 /** Proyecto y prefijos de los repos del aplicativo a partir de los repos analizados. */
 function resolveAppScope(primaryRef: RepoRef, repoNames: string[]): AppScope | null {
-  const prefixes = Array.from(new Set(repoNames.map((name) => name.match(/^([A-Za-z0-9]+)_/)?.[1]).filter((prefix): prefix is string => !!prefix)))
-    .map((prefix) => `${prefix}_`);
+  const prefixes = Array.from(
+    new Set(
+      repoNames.map((name) => name.match(/^([A-Za-z0-9]+)_/)?.[1]).filter((prefix): prefix is string => !!prefix),
+    ),
+  ).map((prefix) => `${prefix}_`);
   return primaryRef.project && prefixes.length ? { projectId: primaryRef.project, repoPrefixes: prefixes } : null;
 }
 
 /** Aviso para la IA cuando GitHub no dejó buscar algunos términos: no son "no encontrados". */
 export function limitedNotice(limitedTerms: string[]): string {
   if (!limitedTerms.length) return '';
-  return `\nBÚSQUEDA NO DISPONIBLE para: ${limitedTerms.join(', ')} (GitHub limitó las búsquedas de código por minuto). `
-    + 'NO concluyas que no existen ni los marques "no verificable en el repositorio": anótalos como "pendiente de verificar (búsqueda limitada)" '
-    + 'o búscalos con otros términos más adelante.';
+  return (
+    `\nBÚSQUEDA NO DISPONIBLE para: ${limitedTerms.join(', ')} (GitHub limitó las búsquedas de código por minuto). ` +
+    'NO concluyas que no existen ni los marques "no verificable en el repositorio": anótalos como "pendiente de verificar (búsqueda limitada)" ' +
+    'o búscalos con otros términos más adelante.'
+  );
 }

@@ -8,20 +8,20 @@ export interface RiskScenarioSource {
 /** Escenarios ("HU - título") que se ofrecen a la IA al generar riesgos. */
 export function buildScenarioOptionsForRisk(huList: RiskScenarioSource[]): string[] {
   const scenarios = huList
-    .flatMap(hu => {
+    .flatMap((hu) => {
       const detailed = (hu.detailedTestCases || [])
-        .map(tc => tc.title?.trim())
+        .map((tc) => tc.title?.trim())
         .filter((title): title is string => Boolean(title));
 
       if (detailed.length > 0) {
-        return detailed.map(title => `${hu.id} - ${title}`);
+        return detailed.map((title) => `${hu.id} - ${title}`);
       }
 
       return (hu.generatedTestCaseTitles || '')
         .split(/\r?\n|\|/)
-        .map(line => line.trim())
+        .map((line) => line.trim())
         .filter(Boolean)
-        .map(title => `${hu.id} - ${title}`);
+        .map((title) => `${hu.id} - ${title}`);
     })
     .filter(Boolean);
 

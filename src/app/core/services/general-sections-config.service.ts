@@ -38,7 +38,7 @@ export interface GeneralSectionsSaveResult {
  *    (clave anterior) para no perder su configuración.
  */
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class GeneralSectionsConfigService {
   private authService = inject(AuthService);
@@ -51,8 +51,9 @@ export class GeneralSectionsConfigService {
 
   private readonly defaults: GeneralSectionsConfig = {
     repositoryLink: 'https://dev.azure.com/YOUR_ORG/YOUR_PROJECT/_git/NU0139001_SAF_MR_Test - Repos (visualstudio.com)',
-    teamContent: 'Dueño del Producto – Bancolombia: Diego Fernando Giraldo Hincapie\nAnalista de Desarrollo – Pragma: Eddy Johana Cristancho\nAnalista de Desarrollo: Luis Alfredo Chuscano Remolina\nAnalista de Desarrollo: Kevin David Cuadros Estupinan\nAnalista de Pruebas – TCS: Gabriel Ernesto Montoya Henao\nAnalista de Pruebas – TCS: Andrés Antonio Bernal Padilla',
-    planTitleTemplate: DEFAULT_PLAN_TITLE_TEMPLATE
+    teamContent:
+      'Dueño del Producto – Bancolombia: Diego Fernando Giraldo Hincapie\nAnalista de Desarrollo – Pragma: Eddy Johana Cristancho\nAnalista de Desarrollo: Luis Alfredo Chuscano Remolina\nAnalista de Desarrollo: Kevin David Cuadros Estupinan\nAnalista de Pruebas – TCS: Gabriel Ernesto Montoya Henao\nAnalista de Pruebas – TCS: Andrés Antonio Bernal Padilla',
+    planTitleTemplate: DEFAULT_PLAN_TITLE_TEMPLATE,
   };
 
   private readonly configSubject = new BehaviorSubject<GeneralSectionsConfig>(this.getDefaults());
@@ -97,7 +98,7 @@ export class GeneralSectionsConfigService {
     const updated = this.normalize({
       repositoryLink: config.repositoryLink ?? current.repositoryLink,
       teamContent: config.teamContent ?? current.teamContent,
-      planTitleTemplate: config.planTitleTemplate ?? current.planTitleTemplate
+      planTitleTemplate: config.planTitleTemplate ?? current.planTitleTemplate,
     });
 
     const userId = this.currentUserId;
@@ -116,9 +117,9 @@ export class GeneralSectionsConfigService {
           user_id: userId,
           repository_link: updated.repositoryLink,
           team_content: updated.teamContent,
-          plan_title_template: updated.planTitleTemplate
+          plan_title_template: updated.planTitleTemplate,
         },
-        { onConflict: 'user_id' }
+        { onConflict: 'user_id' },
       )
       .select('updated_at')
       .maybeSingle();
@@ -170,7 +171,7 @@ export class GeneralSectionsConfigService {
         const config = this.normalize({
           repositoryLink: (data as any).repository_link,
           teamContent: (data as any).team_content,
-          planTitleTemplate: (data as any).plan_title_template
+          planTitleTemplate: (data as any).plan_title_template,
         });
         this.configSubject.next(config);
         this.metaSubject.next({ source: 'database', updatedAt: (data as any).updated_at ?? null });
@@ -189,7 +190,7 @@ export class GeneralSectionsConfigService {
     return {
       repositoryLink: (config.repositoryLink || '').trim() || this.defaults.repositoryLink,
       teamContent: (config.teamContent || '').trim() || this.defaults.teamContent,
-      planTitleTemplate: (config.planTitleTemplate || '').trim() || this.defaults.planTitleTemplate
+      planTitleTemplate: (config.planTitleTemplate || '').trim() || this.defaults.planTitleTemplate,
     };
   }
 
@@ -216,6 +217,8 @@ export class GeneralSectionsConfigService {
     if (typeof window === 'undefined' || !window.localStorage) return;
     try {
       localStorage.setItem(this.CACHE_PREFIX + userId, JSON.stringify(config));
-    } catch { /* cuota llena o modo privado: se ignora */ }
+    } catch {
+      /* cuota llena o modo privado: se ignora */
+    }
   }
 }

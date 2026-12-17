@@ -1,4 +1,9 @@
-import { DEFAULT_PLAN_TITLE_TEMPLATE, PLAN_TITLE_PLACEHOLDERS, buildPlanTitle, validatePlanTitleTemplate } from '@shared/utils/plan-title';
+import {
+  DEFAULT_PLAN_TITLE_TEMPLATE,
+  PLAN_TITLE_PLACEHOLDERS,
+  buildPlanTitle,
+  validatePlanTitleTemplate,
+} from '@shared/utils/plan-title';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -15,7 +20,11 @@ import {
 } from '@shared/models/github-models.model';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
 import { ToastService } from '@core/services/toast.service';
-import { GeneralSectionsConfig, GeneralSectionsConfigService, GeneralSectionsMeta } from '@core/services/general-sections-config.service';
+import {
+  GeneralSectionsConfig,
+  GeneralSectionsConfigService,
+  GeneralSectionsMeta,
+} from '@core/services/general-sections-config.service';
 import { CellsConfigService } from '@core/services/cells-config.service';
 import { AzureReposService } from '@core/integrations/azure-repos.service';
 import { CodeIndexPlan, GithubCodeConnection } from '@shared/models/code-agent.model';
@@ -23,14 +32,19 @@ import { firstValueFrom } from 'rxjs';
 import { PlanSettingsService } from '@core/plan/plan-settings.service';
 import { EMPTY_RISK_MATRIX, RiskMatrixConfig } from '@core/plan/risk-matrix';
 import { ActivatedRoute } from '@angular/router';
-import { HU_AGENT_PROMPT_LIMITS, HuAgentPrompt, HuAgentPromptsService, newPromptId } from '@core/ai/hu-agent-prompts.service';
+import {
+  HU_AGENT_PROMPT_LIMITS,
+  HuAgentPrompt,
+  HuAgentPromptsService,
+  newPromptId,
+} from '@core/ai/hu-agent-prompts.service';
 
 @Component({
   selector: 'app-configuracion',
   standalone: true,
   imports: [CommonModule, FormsModule, ConfirmationModalComponent],
   templateUrl: './configuracion.component.html',
-  styleUrl: './configuracion.component.css'
+  styleUrl: './configuracion.component.css',
 })
 export class ConfiguracionComponent implements OnInit, OnDestroy {
   private azureService = inject(AzureDevOpsIntegrationService);
@@ -83,9 +97,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
   loadingGithubModels = false;
 
   // ── Estado del Device Flow OAuth ──
-  githubConnecting = false;          // true mientras dura el flujo de autorización
-  githubUserCode = '';               // código que el usuario debe pegar en GitHub
-  githubVerificationUri = '';        // URL de GitHub para autorizar
+  githubConnecting = false; // true mientras dura el flujo de autorización
+  githubUserCode = ''; // código que el usuario debe pegar en GitHub
+  githubVerificationUri = ''; // URL de GitHub para autorizar
   private githubPollSub: Subscription | null = null;
   private githubDeviceCode = '';
 
@@ -100,7 +114,10 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
   disconnectConfirmTitle = 'Confirmar desconexión';
   disconnectConfirmMessage = '¿Estás seguro de que deseas desconectar esta integración?';
 
-  accordionOpen: Record<'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts', boolean> = {
+  accordionOpen: Record<
+    'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts',
+    boolean
+  > = {
     azure: true,
     risk: false,
     githubCode: false,
@@ -220,7 +237,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
   async loadRiskMatrix(): Promise<void> {
     try {
       this.riskMatrix = await this.planSettings.loadRiskMatrix();
-    } catch { /* sin parámetros guardados */ }
+    } catch {
+      /* sin parámetros guardados */
+    }
   }
 
   async saveRiskMatrix(): Promise<void> {
@@ -259,7 +278,10 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     // Desde el chat del agente ("Editar") se llega con ?seccion=prompts.
     if (this.route.snapshot.queryParamMap.get('seccion') === 'prompts') {
       this.toggleSection('prompts');
-      setTimeout(() => document.getElementById('toggle-prompts')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+      setTimeout(
+        () => document.getElementById('toggle-prompts')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        100,
+      );
     }
   }
 
@@ -271,8 +293,11 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
   toggleSection(section: 'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts'): void {
     const shouldOpen = !this.accordionOpen[section];
 
-    (Object.keys(this.accordionOpen) as Array<'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts'>)
-      .forEach((key) => this.accordionOpen[key] = false);
+    (
+      Object.keys(this.accordionOpen) as Array<
+        'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts'
+      >
+    ).forEach((key) => (this.accordionOpen[key] = false));
 
     this.accordionOpen[section] = shouldOpen;
   }
@@ -289,11 +314,14 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
 
   /** Copia el código del Device Flow al portapapeles y muestra confirmación. */
   copyDeviceCode(): void {
-    if (!this.githubUserCode) { return; }
-    navigator.clipboard?.writeText(this.githubUserCode)
+    if (!this.githubUserCode) {
+      return;
+    }
+    navigator.clipboard
+      ?.writeText(this.githubUserCode)
       .then(() => {
         this.deviceCodeCopied = true;
-        setTimeout(() => this.deviceCodeCopied = false, 2000);
+        setTimeout(() => (this.deviceCodeCopied = false), 2000);
       })
       .catch(() => this.toastService.error('No se pudo copiar el código.'));
   }
@@ -314,13 +342,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
       case 'azure':
         return this.connection ? this.connection.organization : 'Sin configurar';
       case 'githubCode':
-        return this.githubCode
-          ? this.githubCode.owner
-          : 'Sin configurar';
+        return this.githubCode ? this.githubCode.owner : 'Sin configurar';
       case 'github':
-        return this.githubConnection
-          ? (this.githubEnabled ? 'Activo como proveedor' : 'Inactivo')
-          : 'Sin conectar';
+        return this.githubConnection ? (this.githubEnabled ? 'Activo como proveedor' : 'Inactivo') : 'Sin conectar';
       case 'global':
         return `${this.teamRows.length} integrante${this.teamRows.length === 1 ? '' : 's'}`;
       case 'cells':
@@ -337,7 +361,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
   fetchGithubCode(): void {
     this.codeReposService.getGithubConnection().subscribe({
       next: (connection) => this.applyGithubCode(connection),
-      error: () => { this.githubCode = null; }
+      error: () => {
+        this.githubCode = null;
+      },
     });
   }
 
@@ -346,7 +372,10 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     this.githubCodeOwner = connection?.owner || this.githubCodeOwner;
     this.githubCodeFilter = connection ? connection.repoFilter : this.githubCodeFilter;
     if (!this.indexPrefix && connection?.repoFilter) {
-      const app = connection.repoFilter.split(',')[0].trim().match(/^([A-Za-z0-9]+)_/);
+      const app = connection.repoFilter
+        .split(',')[0]
+        .trim()
+        .match(/^([A-Za-z0-9]+)_/);
       if (app) this.indexPrefix = `${app[1]}_`;
     }
   }
@@ -376,12 +405,18 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
       return;
     }
     this.githubCodeBusy = true;
-    this.codeReposService.saveGithubConnection({
-      owner,
-      repoFilter: this.githubCodeFilter.trim(),
-      token: this.githubCodeToken.trim() || undefined,
-      enabled: true,
-    }).pipe(finalize(() => { this.githubCodeBusy = false; }))
+    this.codeReposService
+      .saveGithubConnection({
+        owner,
+        repoFilter: this.githubCodeFilter.trim(),
+        token: this.githubCodeToken.trim() || undefined,
+        enabled: true,
+      })
+      .pipe(
+        finalize(() => {
+          this.githubCodeBusy = false;
+        }),
+      )
       .subscribe({
         next: (connection) => {
           this.applyGithubCode(connection);
@@ -392,16 +427,22 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         },
         error: (error) => {
           this.githubCodeError = error?.error?.message || 'No se pudo validar la conexión de GitHub.';
-        }
+        },
       });
   }
 
   private get indexPrefixes(): string[] {
-    return this.indexPrefix.split(',').map((prefix) => prefix.trim()).filter(Boolean);
+    return this.indexPrefix
+      .split(',')
+      .map((prefix) => prefix.trim())
+      .filter(Boolean);
   }
 
   async checkCodeIndex(): Promise<void> {
-    if (!this.indexPrefixes.length) { this.indexError = 'Indica el prefijo de los repos del aplicativo (p. ej. NU0139001_).'; return; }
+    if (!this.indexPrefixes.length) {
+      this.indexError = 'Indica el prefijo de los repos del aplicativo (p. ej. NU0139001_).';
+      return;
+    }
     this.indexBusy = true;
     this.indexError = null;
     this.indexProgress = 'Revisando el índice…';
@@ -434,22 +475,33 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     }
     this.indexBusy = false;
     await this.checkCodeIndex();
-    this.indexProgress = `Listo en ${Math.round((Date.now() - started) / 1000)} s: ${pending.length - failed.length} repo(s) indexado(s)`
-      + (failed.length ? `; con error: ${failed.join(', ')}` : '') + '.';
+    this.indexProgress =
+      `Listo en ${Math.round((Date.now() - started) / 1000)} s: ${pending.length - failed.length} repo(s) indexado(s)` +
+      (failed.length ? `; con error: ${failed.join(', ')}` : '') +
+      '.';
   }
 
   disconnectGithubCode(): void {
     this.githubCodeInfo = null;
     this.githubCodeError = null;
     this.githubCodeBusy = true;
-    this.codeReposService.disconnectGithub().pipe(finalize(() => { this.githubCodeBusy = false; }))
+    this.codeReposService
+      .disconnectGithub()
+      .pipe(
+        finalize(() => {
+          this.githubCodeBusy = false;
+        }),
+      )
       .subscribe({
         next: () => {
           this.githubCode = null;
           this.githubCodeToken = '';
-          this.githubCodeInfo = 'Conexión de GitHub eliminada: el generador no podrá leer el código de las HU hasta que la configures de nuevo.';
+          this.githubCodeInfo =
+            'Conexión de GitHub eliminada: el generador no podrá leer el código de las HU hasta que la configures de nuevo.';
         },
-        error: (error) => { this.githubCodeError = error?.error?.message || 'No se pudo desconectar GitHub.'; }
+        error: (error) => {
+          this.githubCodeError = error?.error?.message || 'No se pudo desconectar GitHub.';
+        },
       });
   }
 
@@ -479,8 +531,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     }
 
     this.savingConnection = true;
-    this.azureService.saveConnection({ organization, personalAccessToken: pat })
-      .pipe(finalize(() => this.savingConnection = false))
+    this.azureService
+      .saveConnection({ organization, personalAccessToken: pat })
+      .pipe(finalize(() => (this.savingConnection = false)))
       .subscribe({
         next: (connection) => {
           this.applyConnection(connection);
@@ -491,7 +544,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         error: (error: unknown) => {
           this.errorMessage = this.getErrorMessage(error);
           this.toastService.error(this.errorMessage);
-        }
+        },
       });
   }
 
@@ -506,8 +559,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     }
 
     this.validatingConnection = true;
-    this.azureService.validateConnection(organization)
-      .pipe(finalize(() => this.validatingConnection = false))
+    this.azureService
+      .validateConnection(organization)
+      .pipe(finalize(() => (this.validatingConnection = false)))
       .subscribe({
         next: (connection) => {
           this.applyConnection(connection);
@@ -517,7 +571,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         error: (error: unknown) => {
           this.errorMessage = this.getErrorMessage(error);
           this.toastService.error(this.errorMessage);
-        }
+        },
       });
   }
 
@@ -532,8 +586,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     }
 
     this.disconnectingConnection = true;
-    this.azureService.disconnectConnection(organization)
-      .pipe(finalize(() => this.disconnectingConnection = false))
+    this.azureService
+      .disconnectConnection(organization)
+      .pipe(finalize(() => (this.disconnectingConnection = false)))
       .subscribe({
         next: () => {
           this.connection = null;
@@ -545,20 +600,26 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         error: (error: unknown) => {
           this.errorMessage = this.getErrorMessage(error);
           this.toastService.error(this.errorMessage);
-        }
+        },
       });
   }
 
   // ── GitHub Models (Copilot) — Device Flow OAuth ─────────────────────
   get isGithubBusy(): boolean {
-    return this.loadingGithub || this.githubConnecting || this.validatingGithub
-      || this.disconnectingGithub || this.loadingGithubModels;
+    return (
+      this.loadingGithub ||
+      this.githubConnecting ||
+      this.validatingGithub ||
+      this.disconnectingGithub ||
+      this.loadingGithubModels
+    );
   }
 
   private fetchGithubConnection(): void {
     this.loadingGithub = true;
-    this.githubModelsService.getConnection()
-      .pipe(finalize(() => this.loadingGithub = false))
+    this.githubModelsService
+      .getConnection()
+      .pipe(finalize(() => (this.loadingGithub = false)))
       .subscribe({
         next: (connection) => {
           this.applyGithubConnection(connection);
@@ -570,7 +631,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         },
         error: (error: unknown) => {
           this.githubErrorMessage = this.getErrorMessage(error, 'No se pudo cargar la conexión de GitHub Models.');
-        }
+        },
       });
   }
 
@@ -604,7 +665,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         this.githubConnecting = false;
         this.githubErrorMessage = this.getErrorMessage(error, 'No se pudo iniciar la conexión con GitHub.');
         this.toastService.error(this.githubErrorMessage);
-      }
+      },
     });
   }
 
@@ -613,7 +674,11 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     let periodMs = Math.max(intervalSeconds, 1) * 1000;
 
     const scheduleNext = () => {
-      this.githubPollSub = timer(periodMs).subscribe(() => this.pollOnce(deadline, scheduleNext, (ms) => { periodMs = ms; }));
+      this.githubPollSub = timer(periodMs).subscribe(() =>
+        this.pollOnce(deadline, scheduleNext, (ms) => {
+          periodMs = ms;
+        }),
+      );
     };
     scheduleNext();
   }
@@ -626,37 +691,39 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.githubModelsService.devicePoll(this.githubDeviceCode, {
-      enabled: this.githubEnabled,
-      selectedModel: this.githubSelectedModel || undefined,
-    }).subscribe({
-      next: (result) => {
-        if (result.pending) {
-          // GitHub pide reducir el ritmo del polling.
-          if (result.slowDown) {
-            setPeriod(7000);
+    this.githubModelsService
+      .devicePoll(this.githubDeviceCode, {
+        enabled: this.githubEnabled,
+        selectedModel: this.githubSelectedModel || undefined,
+      })
+      .subscribe({
+        next: (result) => {
+          if (result.pending) {
+            // GitHub pide reducir el ritmo del polling.
+            if (result.slowDown) {
+              setPeriod(7000);
+            }
+            scheduleNext();
+            return;
           }
-          scheduleNext();
-          return;
-        }
-        // Autorizado: token guardado y conexión establecida.
-        this.stopGithubPolling();
-        this.githubConnecting = false;
-        this.githubUserCode = '';
-        this.githubVerificationUri = '';
-        this.applyGithubConnection(result.connection ?? null);
-        this.githubInfoMessage = 'Conexión de GitHub Models establecida correctamente.';
-        this.toastService.success('Conectado con GitHub Copilot.');
-        this.syncGithubProviderState();
-        this.loadGithubModels();
-      },
-      error: (error: unknown) => {
-        this.stopGithubPolling();
-        this.githubConnecting = false;
-        this.githubErrorMessage = this.getErrorMessage(error, 'No se pudo completar la autorización con GitHub.');
-        this.toastService.error(this.githubErrorMessage);
-      }
-    });
+          // Autorizado: token guardado y conexión establecida.
+          this.stopGithubPolling();
+          this.githubConnecting = false;
+          this.githubUserCode = '';
+          this.githubVerificationUri = '';
+          this.applyGithubConnection(result.connection ?? null);
+          this.githubInfoMessage = 'Conexión de GitHub Models establecida correctamente.';
+          this.toastService.success('Conectado con GitHub Copilot.');
+          this.syncGithubProviderState();
+          this.loadGithubModels();
+        },
+        error: (error: unknown) => {
+          this.stopGithubPolling();
+          this.githubConnecting = false;
+          this.githubErrorMessage = this.getErrorMessage(error, 'No se pudo completar la autorización con GitHub.');
+          this.toastService.error(this.githubErrorMessage);
+        },
+      });
   }
 
   private stopGithubPolling(): void {
@@ -677,8 +744,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     this.githubErrorMessage = null;
 
     this.validatingGithub = true;
-    this.githubModelsService.validateConnection()
-      .pipe(finalize(() => this.validatingGithub = false))
+    this.githubModelsService
+      .validateConnection()
+      .pipe(finalize(() => (this.validatingGithub = false)))
       .subscribe({
         next: (connection) => {
           this.applyGithubConnection(connection);
@@ -689,25 +757,26 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         error: (error: unknown) => {
           this.githubErrorMessage = this.getErrorMessage(error, 'No se pudo validar la conexión de GitHub Models.');
           this.toastService.error(this.githubErrorMessage);
-        }
+        },
       });
   }
 
   loadGithubModels(): void {
     this.loadingGithubModels = true;
-    this.githubModelsService.listModels()
-      .pipe(finalize(() => this.loadingGithubModels = false))
+    this.githubModelsService
+      .listModels()
+      .pipe(finalize(() => (this.loadingGithubModels = false)))
       .subscribe({
         next: (response) => {
           this.githubModels = response?.models ?? [];
           // Si el modelo seleccionado ya no existe en el catálogo, resetear.
-          if (this.githubSelectedModel && !this.githubModels.some(m => m.id === this.githubSelectedModel)) {
+          if (this.githubSelectedModel && !this.githubModels.some((m) => m.id === this.githubSelectedModel)) {
             this.githubSelectedModel = this.githubModels[0]?.id ?? '';
           }
         },
         error: (error: unknown) => {
           this.githubErrorMessage = this.getErrorMessage(error, 'No se pudo obtener el catálogo de modelos de GitHub.');
-        }
+        },
       });
   }
 
@@ -727,11 +796,12 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     }
 
     this.loadingGithub = true;
-    this.githubModelsService.updatePreferences({
-      enabled: this.githubEnabled,
-      selectedModel: this.githubSelectedModel || undefined
-    })
-      .pipe(finalize(() => this.loadingGithub = false))
+    this.githubModelsService
+      .updatePreferences({
+        enabled: this.githubEnabled,
+        selectedModel: this.githubSelectedModel || undefined,
+      })
+      .pipe(finalize(() => (this.loadingGithub = false)))
       .subscribe({
         next: (connection) => {
           this.applyGithubConnection(connection);
@@ -741,7 +811,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         error: (error: unknown) => {
           this.githubErrorMessage = this.getErrorMessage(error, 'No se pudieron actualizar las preferencias.');
           this.toastService.error(this.githubErrorMessage);
-        }
+        },
       });
   }
 
@@ -765,8 +835,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     this.stopGithubPolling();
 
     this.disconnectingGithub = true;
-    this.githubModelsService.disconnectConnection()
-      .pipe(finalize(() => this.disconnectingGithub = false))
+    this.githubModelsService
+      .disconnectConnection()
+      .pipe(finalize(() => (this.disconnectingGithub = false)))
       .subscribe({
         next: () => {
           this.githubConnection = null;
@@ -787,7 +858,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         error: (error: unknown) => {
           this.githubErrorMessage = this.getErrorMessage(error, 'No se pudo desconectar GitHub Models.');
           this.toastService.error(this.githubErrorMessage);
-        }
+        },
       });
   }
 
@@ -798,7 +869,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     }
     this.githubConnection = {
       ...connection,
-      updatedAt: (connection as GitHubModelsConnectionView).updatedAt ?? connection.lastValidatedAt
+      updatedAt: (connection as GitHubModelsConnectionView).updatedAt ?? connection.lastValidatedAt,
     };
     this.githubEnabled = !!connection.enabled;
     this.githubSelectedModel = connection.selectedModel ?? this.githubSelectedModel;
@@ -847,7 +918,8 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
       this.disconnectConfirmMessage = '¿Deseas desconectar la integración de Azure DevOps?';
     } else {
       this.disconnectConfirmTitle = 'Desconectar GitHub Models';
-      this.disconnectConfirmMessage = '¿Deseas desconectar la integración de GitHub Models? Se volverá a DeepSeek como proveedor por defecto.';
+      this.disconnectConfirmMessage =
+        '¿Deseas desconectar la integración de GitHub Models? Se volverá a DeepSeek como proveedor por defecto.';
     }
     this.isDisconnectConfirmOpen = true;
   }
@@ -886,9 +958,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     }
     return raw
       .split(/\r?\n/)
-      .map(line => line.trim())
+      .map((line) => line.trim())
       .filter(Boolean)
-      .map(line => {
+      .map((line) => {
         const idx = line.lastIndexOf(':');
         if (idx === -1) {
           return { role: line, name: '' };
@@ -899,9 +971,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
 
   private serializeTeamRows(): string {
     return this.teamRows
-      .map(r => ({ role: (r.role || '').trim(), name: (r.name || '').trim() }))
-      .filter(r => r.role || r.name)
-      .map(r => (r.name ? `${r.role}: ${r.name}` : r.role))
+      .map((r) => ({ role: (r.role || '').trim(), name: (r.name || '').trim() }))
+      .filter((r) => r.role || r.name)
+      .map((r) => (r.name ? `${r.role}: ${r.name}` : r.role))
       .join('\n');
   }
 
@@ -928,7 +1000,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     return JSON.stringify({
       repo: this.repositoryLink.trim(),
       team: this.serializeTeamRows(),
-      title: this.planTitleTemplate.trim()
+      title: this.planTitleTemplate.trim(),
     });
   }
 
@@ -986,7 +1058,11 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
 
     this.savingGeneral = true;
     try {
-      const result = await this.generalSectionsConfigService.saveConfig({ repositoryLink, teamContent, planTitleTemplate });
+      const result = await this.generalSectionsConfigService.saveConfig({
+        repositoryLink,
+        teamContent,
+        planTitleTemplate,
+      });
       this.applyGeneralConfig(result.config);
       if (result.savedToDatabase) {
         this.generalInfoMessage = 'Parámetros guardados en tu cuenta.';
@@ -1015,7 +1091,7 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
       this.generalSectionsConfigService.config$.subscribe((config) => {
         if (!this.generalDirty && !this.savingGeneral) this.applyGeneralConfig(config);
       }),
-      this.generalSectionsConfigService.meta$.subscribe((meta) => this.generalMeta = meta)
+      this.generalSectionsConfigService.meta$.subscribe((meta) => (this.generalMeta = meta)),
     );
   }
 
@@ -1025,12 +1101,14 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     this.cellRows = cells.length ? [...cells] : this.cellsConfigService.getDefaults();
     // Refrescar cuando el servicio actualice (login / carga desde BD).
     // Se guarda en generalSubs para cancelarla en ngOnDestroy (cells$ nunca completa).
-    this.generalSubs.push(this.cellsConfigService.cells$.subscribe((list) => {
-      // Solo reflejamos cambios externos si el usuario no está editando manualmente.
-      if (!this.savingCells) {
-        this.cellRows = list.length ? [...list] : this.cellsConfigService.getDefaults();
-      }
-    }));
+    this.generalSubs.push(
+      this.cellsConfigService.cells$.subscribe((list) => {
+        // Solo reflejamos cambios externos si el usuario no está editando manualmente.
+        if (!this.savingCells) {
+          this.cellRows = list.length ? [...list] : this.cellsConfigService.getDefaults();
+        }
+      }),
+    );
   }
 
   addCellRow(): void {
@@ -1069,7 +1147,8 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     }
 
     this.savingCells = true;
-    this.cellsConfigService.saveForCurrentUser(cells)
+    this.cellsConfigService
+      .saveForCurrentUser(cells)
       .then((saved) => {
         this.cellRows = [...saved];
         this.cellsInfoMessage = 'Lista de células guardada correctamente.';
@@ -1098,7 +1177,8 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     this.cellsErrorMessage = null;
 
     this.savingCells = true;
-    this.cellsConfigService.resetForCurrentUser()
+    this.cellsConfigService
+      .resetForCurrentUser()
       .then((defaults) => {
         this.cellRows = [...defaults];
         this.cellsInfoMessage = 'Lista restaurada a los valores por defecto.';
@@ -1115,8 +1195,9 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
 
   private fetchConnection(): void {
     this.loadingConnection = true;
-    this.azureService.getConnection(this.organization)
-      .pipe(finalize(() => this.loadingConnection = false))
+    this.azureService
+      .getConnection(this.organization)
+      .pipe(finalize(() => (this.loadingConnection = false)))
       .subscribe({
         next: (connection) => {
           this.connection = connection;
@@ -1126,14 +1207,14 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
         },
         error: (error: unknown) => {
           this.errorMessage = this.getErrorMessage(error);
-        }
+        },
       });
   }
 
   private applyConnection(connection: AzureDevOpsConnectionResponse): void {
     this.connection = {
       ...connection,
-      updatedAt: connection.lastValidatedAt
+      updatedAt: connection.lastValidatedAt,
     };
     this.organization = connection.organization;
   }

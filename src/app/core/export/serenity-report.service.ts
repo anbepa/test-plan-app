@@ -65,10 +65,7 @@ export class SerenityReportService {
     return 'azure';
   }
 
-  async generateReport(
-    run: TestRun,
-    options: { autoDetectBackend?: boolean } = {}
-  ): Promise<void> {
+  async generateReport(run: TestRun, options: { autoDetectBackend?: boolean } = {}): Promise<void> {
     if (this.state.phase === 'polling' || this.state.phase === 'dispatching') return;
 
     try {
@@ -90,8 +87,10 @@ export class SerenityReportService {
         throw new Error('No se encontro la ejecucion en la base de datos.');
       }
 
-      const totalEvidence = execution.testCases.reduce((sum, tc) =>
-        sum + tc.steps.reduce((s, step) => s + (step.evidences?.length || 0), 0), 0);
+      const totalEvidence = execution.testCases.reduce(
+        (sum, tc) => sum + tc.steps.reduce((s, step) => s + (step.evidences?.length || 0), 0),
+        0,
+      );
 
       this.state = {
         phase: 'hydrating',
@@ -213,16 +212,18 @@ export class SerenityReportService {
 
       const oneHourAgo = Date.now() - 60 * 60 * 1000;
       const stale = files
-        .filter(f => {
+        .filter((f) => {
           const created = f.created_at ? new Date(f.created_at).getTime() : 0;
           return created > 0 && created < oneHourAgo;
         })
-        .map(f => `${folder}/${f.name}`);
+        .map((f) => `${folder}/${f.name}`);
 
       if (stale.length) {
         await this.supabaseClient.supabase.storage.from('execution-evidence').remove(stale);
       }
-    } catch { /* no-op */ }
+    } catch {
+      /* no-op */
+    }
   }
 
   /** Elimina el bundle temporal de Storage una vez terminado (o si falla). */
@@ -232,15 +233,15 @@ export class SerenityReportService {
     this.bundlePath = null;
     try {
       await this.supabaseClient.supabase.storage.from('execution-evidence').remove([path]);
-    } catch { /* no-op */ }
+    } catch {
+      /* no-op */
+    }
   }
 
   private async dispatchAzure(bundlePath: string, headers: HttpHeaders, executionId?: string): Promise<void> {
     let startResult: any;
     try {
-      startResult = await firstValueFrom(
-        this.http.post<any>(this.azApiUrl, { bundlePath, executionId }, { headers })
-      );
+      startResult = await firstValueFrom(this.http.post<any>(this.azApiUrl, { bundlePath, executionId }, { headers }));
     } catch (err: any) {
       // Mostrar el mensaje del servidor (p. ej. PAT vencido) y no el genérico
       // "Http failure response … 502".
@@ -285,9 +286,7 @@ export class SerenityReportService {
       }
 
       const headers = await this.buildAuthHeaders();
-      const result = await firstValueFrom(
-        this.http.get<any>(`${this.azApiUrl}?${params.toString()}`, { headers })
-      );
+      const result = await firstValueFrom(this.http.get<any>(`${this.azApiUrl}?${params.toString()}`, { headers }));
 
       if (result.status === 'done') {
         this.stopPolling();
@@ -321,7 +320,11 @@ export class SerenityReportService {
           notStarted: 'Release en cola...',
           inProgress: 'Release en ejecución...',
         };
-        this.state = { ...this.state, phase: 'polling', statusMessage: phaseLabels[result.phase] || 'Release en progreso...' };
+        this.state = {
+          ...this.state,
+          phase: 'polling',
+          statusMessage: phaseLabels[result.phase] || 'Release en progreso...',
+        };
       } else {
         this.stopPolling();
         this.state = { ...this.state, phase: 'error', error: result.message || 'Estado desconocido' };
@@ -361,8 +364,16 @@ export class SerenityReportService {
     document.body.removeChild(a);
   }
 
-  stopPolling(): void { if (this.pollTimer) { clearInterval(this.pollTimer); this.pollTimer = null; } }
-  reset(): void { this.stopPolling(); this.state = { phase: 'idle' }; }
+  stopPolling(): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+  reset(): void {
+    this.stopPolling();
+    this.state = { phase: 'idle' };
+  }
 
   /**
    * Enlace vigente para descargar el reporte. El guardado lo firma el pipeline con
@@ -373,8 +384,11 @@ export class SerenityReportService {
     if (report?.id) {
       try {
         const headers = await this.buildAuthHeaders();
-        const res = await firstValueFrom(this.http.get<{ url?: string }>(
-          `${this.azApiUrl}?action=sign&reportId=${encodeURIComponent(report.id)}`, { headers }));
+        const res = await firstValueFrom(
+          this.http.get<{ url?: string }>(`${this.azApiUrl}?action=sign&reportId=${encodeURIComponent(report.id)}`, {
+            headers,
+          }),
+        );
         if (res?.url) return res.url;
       } catch (err: any) {
         if (err?.status === 404 || err?.status === 410) {
@@ -413,8 +427,8 @@ export class SerenityReportService {
         name: r.name || '',
         generatedAt: r.created_at,
         backend: r.backend as SerenityBackend,
-        status: r.artifact_download_url ? 'completed' : (r.status || 'pending'),
-        progress: r.artifact_download_url ? 100 : (r.progress || 0),
+        status: r.artifact_download_url ? 'completed' : r.status || 'pending',
+        progress: r.artifact_download_url ? 100 : r.progress || 0,
         executionId: r.execution_id || undefined,
         artifactDownloadUrl: r.artifact_download_url || undefined,
         releaseUrl: r.release_url || undefined,
@@ -440,8 +454,8 @@ export class SerenityReportService {
         name: r.name || '',
         generatedAt: r.created_at,
         backend: r.backend as SerenityBackend,
-        status: r.artifact_download_url ? 'completed' : (r.status || 'pending'),
-        progress: r.artifact_download_url ? 100 : (r.progress || 0),
+        status: r.artifact_download_url ? 'completed' : r.status || 'pending',
+        progress: r.artifact_download_url ? 100 : r.progress || 0,
         executionId: r.execution_id || undefined,
         artifactDownloadUrl: r.artifact_download_url || undefined,
         releaseUrl: r.release_url || undefined,
@@ -457,9 +471,8 @@ export class SerenityReportService {
       const userId = data.user?.id;
       if (!userId) return;
 
-      await this.supabaseClient.supabase
-        .from('serenity_report_results')
-        .upsert({
+      await this.supabaseClient.supabase.from('serenity_report_results').upsert(
+        {
           id: record.id,
           user_id: userId,
           execution_id: record.executionId || null,
@@ -469,8 +482,12 @@ export class SerenityReportService {
           progress: record.progress,
           artifact_download_url: record.artifactDownloadUrl || null,
           release_url: record.releaseUrl || null,
-        }, { onConflict: 'id' });
-    } catch (_) { /* no-op */ }
+        },
+        { onConflict: 'id' },
+      );
+    } catch (_) {
+      /* no-op */
+    }
   }
 
   async removeFromHistory(id: string, executionId?: string): Promise<void> {
@@ -490,6 +507,8 @@ export class SerenityReportService {
       }
 
       await query;
-    } catch (_) { /* no-op */ }
+    } catch (_) {
+      /* no-op */
+    }
   }
 }

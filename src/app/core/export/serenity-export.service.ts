@@ -3,9 +3,18 @@ import { ExecutionStorageService } from '../database/execution-storage-supabase.
 import { PlanExecution, TestRun, TestCaseExecution } from '@shared/models/hu-data.model';
 
 /** A single step inside a Gherkin scenario. */
-interface BundleStep { keyword: string; text: string; }
+interface BundleStep {
+  keyword: string;
+  text: string;
+}
 /** A Gherkin scenario derived from a manual test case. */
-interface BundleScenario { name: string; type: string; tags: string[]; description?: string[]; steps: BundleStep[]; }
+interface BundleScenario {
+  name: string;
+  type: string;
+  tags: string[];
+  description?: string[];
+  steps: BundleStep[];
+}
 
 /**
  * Advertencias que la IA antepone a las precondiciones ("⚠ Implementación
@@ -20,9 +29,15 @@ const WARNING_TAGS: { pattern: RegExp; tag: string }[] = [
   { pattern: /^riesgo de regresi[oó]n/i, tag: '@regresion' },
 ];
 /** One evidence file carried inline as a base64 data URL. */
-interface BundleEvidence { name: string; base64: string; }
+interface BundleEvidence {
+  name: string;
+  base64: string;
+}
 /** Lightweight evidence ref (no base64) for the metadata-only bundle. */
-interface BundleEvidenceRef { name: string; ext: string; }
+interface BundleEvidenceRef {
+  name: string;
+  ext: string;
+}
 
 /**
  * Converts a manual PlanExecution (test cases + steps + evidences stored in
@@ -39,7 +54,6 @@ interface BundleEvidenceRef { name: string; ext: string; }
 @Injectable({ providedIn: 'root' })
 export class SerenityExportService {
   private storage = inject(ExecutionStorageService);
-
 
   /** Builds and triggers the browser download of the Serenity bundle JSON. */
   async downloadBundle(run: TestRun): Promise<void> {
@@ -85,7 +99,7 @@ export class SerenityExportService {
     execution: PlanExecution,
     run: TestRun,
     maxWidth: number = 1600,
-    quality: number = 0.85
+    quality: number = 0.85,
   ): Promise<any> {
     // 1) Build full bundle (convert handles all naming consistently)
     const fullBundle = this.convert(execution, run);
@@ -93,7 +107,7 @@ export class SerenityExportService {
     // 2) Compress each evidence. Only rename if compression succeeds.
     const renameMap = new Map<string, string>();
 
-    for (const ev of (fullBundle.evidences || [])) {
+    for (const ev of fullBundle.evidences || []) {
       if (!ev.base64) continue;
       const oldName = ev.name;
       const isJpg = oldName.toLowerCase().endsWith('.jpg') || oldName.toLowerCase().endsWith('.jpeg');
@@ -116,8 +130,10 @@ export class SerenityExportService {
         const stepResult: any = r;
         const origNames: string[] = Array.isArray(stepResult.evidences)
           ? stepResult.evidences
-          : (stepResult.evidence ? [stepResult.evidence] : []);
-        const patchedNames = origNames.map(n => renameMap.get(n) || n);
+          : stepResult.evidence
+            ? [stepResult.evidence]
+            : [];
+        const patchedNames = origNames.map((n) => renameMap.get(n) || n);
         stepResult.evidences = patchedNames;
         if (patchedNames.length > 0) stepResult.evidence = patchedNames[0];
       }
@@ -127,7 +143,7 @@ export class SerenityExportService {
   }
 
   /**
-    * Compress an image: resize to maxWidth, re-encode as JPEG at given quality.
+   * Compress an image: resize to maxWidth, re-encode as JPEG at given quality.
    * Uses Canvas API — must run in browser context.
    */
   private compressImage(dataUrl: string, maxWidth: number, quality: number): Promise<string> {
@@ -144,7 +160,10 @@ export class SerenityExportService {
         canvas.width = w;
         canvas.height = h;
         const ctx = canvas.getContext('2d');
-        if (!ctx) { resolve(dataUrl); return; }
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
         ctx.drawImage(img, 0, 0, w, h);
         resolve(canvas.toDataURL('image/jpeg', quality));
       };
@@ -265,9 +284,10 @@ export class SerenityExportService {
           // Las tablas (CSV) se dibujan como imagen: así aparecen en el reporte
           // como cualquier captura, sin depender de que el convertidor del
           // pipeline soporte tablas de datos de Gherkin.
-          const dataUrl = ev.type === 'csv'
-            ? this.renderTableImage(ev.tabularData, ev.csvConfig?.hasHeader !== false, ev.rowColors, ev.description)
-            : (ev.base64Data || ev.originalBase64);
+          const dataUrl =
+            ev.type === 'csv'
+              ? this.renderTableImage(ev.tabularData, ev.csvConfig?.hasHeader !== false, ev.rowColors, ev.description)
+              : ev.base64Data || ev.originalBase64;
           if (dataUrl && (ev.type === 'image' || ev.type === 'csv')) {
             const ext = this.extFromDataUrl(dataUrl);
             const name = `ev-${sIdx}-${i}-${evIdx}.${ext}`;
@@ -311,12 +331,11 @@ export class SerenityExportService {
         if (!scenarioTags.includes(w.tag)) scenarioTags.push(w.tag);
       }
       const scenario: BundleScenario = { name: scenarioName, type: 'Scenario', tags: scenarioTags, steps };
-      if (warnings.length) scenario.description = warnings.map(w => w.text);
+      if (warnings.length) scenario.description = warnings.map((w) => w.text);
       scenarios.push(scenario);
-      const warningNote = warnings.map(w => w.text).join(' ');
+      const warningNote = warnings.map((w) => w.text).join(' ');
       results[scenarioName] = { steps: stepResults, notes: [warningNote, tc.notes || ''].filter(Boolean).join(' · ') };
     });
-
 
     const huLine = execution.huTitle ? `HU: ${execution.huTitle}` : '';
 
@@ -349,9 +368,9 @@ export class SerenityExportService {
     if (!text) return [];
     return String(text)
       .split(/\r?\n/)
-      .map(l => l.replace(/^\s*[-*•·]\s*/, '')) // quitar viñetas al inicio
-      .map(l => this.oneLine(l))
-      .filter(l => l.length > 0);
+      .map((l) => l.replace(/^\s*[-*•·]\s*/, '')) // quitar viñetas al inicio
+      .map((l) => this.oneLine(l))
+      .filter((l) => l.length > 0);
   }
 
   /**
@@ -370,7 +389,7 @@ export class SerenityExportService {
         const text = (end >= 0 ? body.slice(0, end + 1) : body).trim();
         line = (end >= 0 ? body.slice(end + 1) : '').trim();
         if (!text) break;
-        const tag = WARNING_TAGS.find(w => w.pattern.test(text))?.tag || '@advertencia';
+        const tag = WARNING_TAGS.find((w) => w.pattern.test(text))?.tag || '@advertencia';
         warnings.push({ text: `⚠ ${text}`, tag });
       }
       if (line) rest.push(line);
@@ -382,22 +401,34 @@ export class SerenityExportService {
    * Dibuja una evidencia tabular como PNG (encabezado, colores de fila y hasta
    * 40 filas). Devuelve '' si no hay datos o no hay canvas (fuera del navegador).
    */
-  private renderTableImage(rows: any[][] | undefined, hasHeader: boolean, rowColors?: string[], title?: string): string {
+  private renderTableImage(
+    rows: any[][] | undefined,
+    hasHeader: boolean,
+    rowColors?: string[],
+    title?: string,
+  ): string {
     if (!rows?.length || typeof document === 'undefined') return '';
-    const MAX_ROWS = 40, MAX_CELL = 48, FONT = 13, PAD = 8, ROW_H = 24;
+    const MAX_ROWS = 40,
+      MAX_CELL = 48,
+      FONT = 13,
+      PAD = 8,
+      ROW_H = 24;
     const cell = (v: unknown) => {
-      const t = String(v ?? '').replace(/\s+/g, ' ').trim();
+      const t = String(v ?? '')
+        .replace(/\s+/g, ' ')
+        .trim();
       return t.length > MAX_CELL ? t.slice(0, MAX_CELL - 1) + '…' : t;
     };
-    const shown = rows.slice(0, MAX_ROWS).map(r => (Array.isArray(r) ? r : [r]).map(cell));
+    const shown = rows.slice(0, MAX_ROWS).map((r) => (Array.isArray(r) ? r : [r]).map(cell));
     const hidden = rows.length - shown.length;
-    const cols = Math.max(...shown.map(r => r.length));
+    const cols = Math.max(...shown.map((r) => r.length));
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (!ctx) return '';
     ctx.font = `${FONT}px Arial, sans-serif`;
     const widths = Array.from({ length: cols }, (_, c) =>
-      Math.min(360, Math.max(48, ...shown.map(r => ctx.measureText(r[c] || '').width + PAD * 2))));
+      Math.min(360, Math.max(48, ...shown.map((r) => ctx.measureText(r[c] || '').width + PAD * 2))),
+    );
     const titleH = title ? 30 : 0;
     const footH = hidden > 0 ? 26 : 0;
     canvas.width = Math.ceil(widths.reduce((a, b) => a + b, 0)) + 2;
@@ -413,7 +444,7 @@ export class SerenityExportService {
     shown.forEach((r, ri) => {
       const y = titleH + ri * ROW_H;
       const isHeader = hasHeader && ri === 0;
-      const bg = isHeader ? '#1f6f43' : (rowColors?.[ri] || (ri % 2 ? '#f9fafb' : '#ffffff'));
+      const bg = isHeader ? '#1f6f43' : rowColors?.[ri] || (ri % 2 ? '#f9fafb' : '#ffffff');
       ctx.fillStyle = bg;
       ctx.fillRect(1, y, canvas.width - 2, ROW_H);
       let x = 1;
@@ -479,15 +510,20 @@ export class SerenityExportService {
   }
 
   private oneLine(s: string): string {
-    return (s || '').replace(/[\t\r\n]+/g, ' ').replace(/#/g, '').replace(/\s{2,}/g, ' ').trim();
+    return (s || '')
+      .replace(/[\t\r\n]+/g, ' ')
+      .replace(/#/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
   }
 
   private fileName(run: TestRun): string {
-    const safe = (run.name || 'reporte')
-      .toLowerCase()
-      .replace(/[^\w\-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40) || 'reporte';
+    const safe =
+      (run.name || 'reporte')
+        .toLowerCase()
+        .replace(/[^\w\-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40) || 'reporte';
     return `serenity-${safe}.json`;
   }
 }

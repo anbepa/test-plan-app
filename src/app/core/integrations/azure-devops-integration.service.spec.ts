@@ -15,30 +15,27 @@ describe('AzureDevOpsIntegrationService', () => {
           data: {
             session: {
               access_token: 'mock-token',
-              expires_at: Math.floor(Date.now() / 1000) + 3600
-            }
-          }
+              expires_at: Math.floor(Date.now() / 1000) + 3600,
+            },
+          },
         }),
         refreshSession: jasmine.createSpy('refreshSession').and.resolveTo({
           data: {
             session: {
               access_token: 'refreshed-token',
-              expires_at: Math.floor(Date.now() / 1000) + 3600
-            }
+              expires_at: Math.floor(Date.now() / 1000) + 3600,
+            },
           },
-          error: null
-        })
-      }
-    }
+          error: null,
+        }),
+      },
+    },
   };
 
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
-      providers: [
-        AzureDevOpsIntegrationService,
-        { provide: SupabaseClientService, useValue: supabaseMock }
-      ]
+      providers: [AzureDevOpsIntegrationService, { provide: SupabaseClientService, useValue: supabaseMock }],
     });
 
     service = TestBed.inject(AzureDevOpsIntegrationService);
@@ -62,7 +59,7 @@ describe('AzureDevOpsIntegrationService', () => {
       organization: 'GrupoBancolombia',
       status: 'connected',
       tokenHint: '••••C123',
-      lastValidatedAt: new Date().toISOString()
+      lastValidatedAt: new Date().toISOString(),
     });
     flushMicrotasks();
   }));
@@ -81,7 +78,7 @@ describe('AzureDevOpsIntegrationService', () => {
       nodeName: 'BRAINSTORM',
       sprint: 'Sprint 249',
       description: 'Desc',
-      acceptanceCriteria: 'Crit'
+      acceptanceCriteria: 'Crit',
     });
     flushMicrotasks();
   }));

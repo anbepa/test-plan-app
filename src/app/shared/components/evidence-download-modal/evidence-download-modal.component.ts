@@ -11,7 +11,7 @@ import { SerenityReportService } from '@core/export/serenity-report.service';
   standalone: true,
   imports: [CommonModule],
   templateUrl: './evidence-download-modal.component.html',
-  styleUrl: './evidence-download-modal.component.css'
+  styleUrl: './evidence-download-modal.component.css',
 })
 export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   private exportService = inject(ExportService);
@@ -38,7 +38,6 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   serenityStatusMessage = '';
   private serenityStatusTimer: any = null;
 
-
   get effectiveTestRun(): TestRun | null {
     const testRun = this.testRun();
     if (testRun) return testRun;
@@ -61,12 +60,16 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       totalTestCases: 0,
       completedTestCases: 0,
       createdAt: Date.now(),
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
     } as TestRun;
   }
 
   async ngOnInit(): Promise<void> {
-    try { this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution()?.id)).length; } catch { this.serenityHistoryCount = 0; }
+    try {
+      this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution()?.id)).length;
+    } catch {
+      this.serenityHistoryCount = 0;
+    }
     this.serenityDispatched = false;
   }
 
@@ -99,14 +102,10 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
 
     try {
-      await this.exportService.exportExecutionToDOCX(
-        execution,
-        this.huData(),
-        (current, total) => {
-          this.downloadProgressPercent = Math.round((current / total) * 100);
-          this.cdr.detectChanges();
-        }
-      );
+      await this.exportService.exportExecutionToDOCX(execution, this.huData(), (current, total) => {
+        this.downloadProgressPercent = Math.round((current / total) * 100);
+        this.cdr.detectChanges();
+      });
       this.toastService.success('Documento Word descargado exitosamente');
     } catch (error: any) {
       console.error('Error downloading Word:', error);
@@ -134,14 +133,10 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
 
     try {
-      await this.exportService.exportExecutionToPDF(
-        execution,
-        this.huData(),
-        (current, total) => {
-          this.downloadProgressPercent = Math.round((current / total) * 100);
-          this.cdr.detectChanges();
-        }
-      );
+      await this.exportService.exportExecutionToPDF(execution, this.huData(), (current, total) => {
+        this.downloadProgressPercent = Math.round((current / total) * 100);
+        this.cdr.detectChanges();
+      });
       this.toastService.success('Documento PDF descargado exitosamente');
     } catch (error: any) {
       console.error('Error downloading PDF:', error);
@@ -169,14 +164,10 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
 
     try {
-      await this.exportService.exportExecutionToXLSX(
-        execution,
-        this.huData(),
-        (current, total) => {
-          this.downloadProgressPercent = Math.round((current / total) * 100);
-          this.cdr.detectChanges();
-        }
-      );
+      await this.exportService.exportExecutionToXLSX(execution, this.huData(), (current, total) => {
+        this.downloadProgressPercent = Math.round((current / total) * 100);
+        this.cdr.detectChanges();
+      });
       this.toastService.success('Documento Excel descargado exitosamente');
     } catch (error: any) {
       console.error('Error downloading Excel:', error);

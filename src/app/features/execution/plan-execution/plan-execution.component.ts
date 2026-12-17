@@ -1,4 +1,13 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef, ChangeDetectorRef, HostListener, inject } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  OnDestroy,
+  ViewChild,
+  ElementRef,
+  ChangeDetectorRef,
+  HostListener,
+  inject,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -7,7 +16,14 @@ import { ImageEditorComponent } from '@features/plan-viewer/components/image-edi
 import { DataEditorComponent } from '@features/plan-viewer/components/data-editor/data-editor.component';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { EvidenceManagerComponent } from '@shared/components/evidence-manager/evidence-manager.component';
-import { HUData, PlanExecution, AssetEvidence, ExecutionStep, DetailedTestCase, TestCaseExecution } from '@shared/models/hu-data.model';
+import {
+  HUData,
+  PlanExecution,
+  AssetEvidence,
+  ExecutionStep,
+  DetailedTestCase,
+  TestCaseExecution,
+} from '@shared/models/hu-data.model';
 import { ExecutionStorageService } from '@core/database/execution-storage-supabase.service';
 import { DatabaseService } from '@core/database/database.service';
 import { ToastService } from '@core/services/toast.service';
@@ -23,9 +39,16 @@ import { ExecutionPlanSyncService } from '@core/services/execution-plan-sync.ser
 @Component({
   selector: 'app-plan-execution',
   standalone: true,
-  imports: [CommonModule, FormsModule, ImageEditorComponent, DataEditorComponent, ConfirmationModalComponent, EvidenceManagerComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    ImageEditorComponent,
+    DataEditorComponent,
+    ConfirmationModalComponent,
+    EvidenceManagerComponent,
+  ],
   templateUrl: './plan-execution.component.html',
-  styleUrls: ['./plan-execution.component.css']
+  styleUrls: ['./plan-execution.component.css'],
 })
 export class PlanExecutionComponent implements OnInit, OnDestroy {
   private router = inject(Router);
@@ -86,7 +109,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
     this.actionsMenuPos = {
       top: openUpwards ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6,
-      left: rect.right
+      left: rect.right,
     };
     this.openActionsMenuId = testCaseId;
   }
@@ -147,8 +170,8 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   isHydratingEvidence = false;
   /** Estado de progreso de exportación DOCX */
   isExporting = false;
-  exportProgress = 0;      // casos procesados
-  exportTotal = 0;         // total de casos
+  exportProgress = 0; // casos procesados
+  exportTotal = 0; // total de casos
   /** Estado de exportación PDF */
   isExportingPdf = false;
   /** Estado de generacion de reporte Serenity remoto */
@@ -188,7 +211,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
   get filteredTestCases(): TestCaseExecution[] {
     if (!this.execution) return [];
-    return this.execution.testCases.filter(tc => {
+    return this.execution.testCases.filter((tc) => {
       const matchesStatus = this.statusFilter === 'all' || this.getTestCaseStatus(tc) === this.statusFilter;
       const matchesSearch = !this.searchQuery || tc.title.toLowerCase().includes(this.searchQuery.toLowerCase());
       return matchesStatus && matchesSearch;
@@ -280,143 +303,141 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       const hasExplicitNavigationTarget = !!(state?.testRunId || state?.executionId || state?.hu);
 
       if (state?.hu || restoredContext) {
-      if (state?.hu) {
-        this.hu = state.hu as HUData;
-        this.testPlanId = state.testPlanId || '';
-        this.testPlanTitle = state.testPlanTitle || '';
-        this.origin = state.origin || 'test-runs';
-        this.testRunId = state.testRunId || '';
-      } else if (restoredContext) {
-        this.testPlanId = restoredContext.testPlanId;
-        this.testPlanTitle = restoredContext.testPlanTitle;
-        this.origin = restoredContext.origin || 'test-runs';
-        this.testRunId = restoredContext.testRunId || '';
-      }
-
-      const forceNew = state?.forceNewExecution === true;
-
-      // Determinación de la ejecución a cargar
-      if (forceNew && this.hu) {
-        // New test run: create a fresh execution from scratch
-        await this.createNewExecution();
-        if (this.execution) {
-          this.storageService.setActiveExecutionId(this.execution.id);
-          // Link execution back to the test run
-          if (state?.testRunId) {
-            this.linkExecutionToTestRun(state.testRunId, this.execution.id);
-          }
+        if (state?.hu) {
+          this.hu = state.hu as HUData;
+          this.testPlanId = state.testPlanId || '';
+          this.testPlanTitle = state.testPlanTitle || '';
+          this.origin = state.origin || 'test-runs';
+          this.testRunId = state.testRunId || '';
+        } else if (restoredContext) {
+          this.testPlanId = restoredContext.testPlanId;
+          this.testPlanTitle = restoredContext.testPlanTitle;
+          this.origin = restoredContext.origin || 'test-runs';
+          this.testRunId = restoredContext.testRunId || '';
         }
-      } else {
-        // --- 1. Intentar cargar por executionId explícito de navegación ---
-        const navigationExecutionId = typeof state?.executionId === 'string' ? state.executionId : '';
-        if (navigationExecutionId) {
-          const directExec = await this.storageService.getExecution(navigationExecutionId);
-          if (directExec) {
-            this.execution = directExec;
+
+        const forceNew = state?.forceNewExecution === true;
+
+        // Determinación de la ejecución a cargar
+        if (forceNew && this.hu) {
+          // New test run: create a fresh execution from scratch
+          await this.createNewExecution();
+          if (this.execution) {
             this.storageService.setActiveExecutionId(this.execution.id);
+            // Link execution back to the test run
+            if (state?.testRunId) {
+              this.linkExecutionToTestRun(state.testRunId, this.execution.id);
+            }
           }
-        }
-
-        // --- 2. Si no hay destino explícito, usar executionId del contexto restaurado ---
-        if (!this.execution && !hasExplicitNavigationTarget && restoredContext?.executionId) {
-          const directExec = await this.storageService.getExecution(restoredContext.executionId);
-          if (directExec) {
-            this.execution = directExec;
-            this.storageService.setActiveExecutionId(this.execution.id);
-          }
-        }
-
-        // --- 3. Si no se cargó, intentar resolver desde testRunId ---
-        if (!this.execution && this.testRunId) {
-          let executionIdToLoad = this.testRunId;
-
-          // Si el ID no empieza por 'exec_', asumimos que es un ID de la tabla 'test_runs'
-          if (!this.testRunId.startsWith('exec_')) {
-            try {
-              const { data: runData } = await this.storageService['supabaseClient'].supabase
-                .from('test_runs')
-                .select('execution_id')
-                .eq('id', this.testRunId)
-                .single();
-
-              if (runData?.execution_id) {
-                executionIdToLoad = runData.execution_id;
-              }
-            } catch (e) {
-              console.error('Error al obtener execution_id del test_run:', e);
+        } else {
+          // --- 1. Intentar cargar por executionId explícito de navegación ---
+          const navigationExecutionId = typeof state?.executionId === 'string' ? state.executionId : '';
+          if (navigationExecutionId) {
+            const directExec = await this.storageService.getExecution(navigationExecutionId);
+            if (directExec) {
+              this.execution = directExec;
+              this.storageService.setActiveExecutionId(this.execution.id);
             }
           }
 
-          const directExecution = await this.storageService.getExecution(executionIdToLoad);
-          if (directExecution) {
-            this.execution = directExecution;
-            this.storageService.setActiveExecutionId(this.execution.id);
+          // --- 2. Si no hay destino explícito, usar executionId del contexto restaurado ---
+          if (!this.execution && !hasExplicitNavigationTarget && restoredContext?.executionId) {
+            const directExec = await this.storageService.getExecution(restoredContext.executionId);
+            if (directExec) {
+              this.execution = directExec;
+              this.storageService.setActiveExecutionId(this.execution.id);
+            }
+          }
+
+          // --- 3. Si no se cargó, intentar resolver desde testRunId ---
+          if (!this.execution && this.testRunId) {
+            let executionIdToLoad = this.testRunId;
+
+            // Si el ID no empieza por 'exec_', asumimos que es un ID de la tabla 'test_runs'
+            if (!this.testRunId.startsWith('exec_')) {
+              try {
+                const { data: runData } = await this.storageService['supabaseClient'].supabase
+                  .from('test_runs')
+                  .select('execution_id')
+                  .eq('id', this.testRunId)
+                  .single();
+
+                if (runData?.execution_id) {
+                  executionIdToLoad = runData.execution_id;
+                }
+              } catch (e) {
+                console.error('Error al obtener execution_id del test_run:', e);
+              }
+            }
+
+            const directExecution = await this.storageService.getExecution(executionIdToLoad);
+            if (directExecution) {
+              this.execution = directExecution;
+              this.storageService.setActiveExecutionId(this.execution.id);
+            }
+          }
+
+          // --- 4. Fallback: buscar por HU ID (último recurso) ---
+          if (!this.execution) {
+            const huId = this.hu?.id || restoredContext?.huId || '';
+            const allExecutions = await this.storageService.getExecutionsByHU(huId);
+
+            if (allExecutions.length > 0) {
+              const existingExecutions = allExecutions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+              this.execution = existingExecutions[0];
+              this.storageService.setActiveExecutionId(this.execution.id);
+            }
+          }
+
+          // Garantizar que this.hu esté poblado para la reconciliación
+          if (this.execution && (!this.hu || !this.hu.detailedTestCases || this.hu.detailedTestCases.length === 0)) {
+            this.hu = this.buildHuFromExecution(this.execution);
+          }
+
+          // Si aún no hay ejecución, crear una nueva
+          if (!this.execution && this.hu) {
+            await this.createNewExecution();
           }
         }
 
-        // --- 4. Fallback: buscar por HU ID (último recurso) ---
-        if (!this.execution) {
-          const huId = this.hu?.id || restoredContext?.huId || '';
-          const allExecutions = await this.storageService.getExecutionsByHU(huId);
+        const canRestoreSelectionFromContext =
+          !!restoredContext &&
+          (!hasExplicitNavigationTarget ||
+            (!!this.execution?.id && restoredContext.executionId === this.execution.id) ||
+            (!!this.testRunId && restoredContext.testRunId === this.testRunId));
 
-          if (allExecutions.length > 0) {
-            const existingExecutions = allExecutions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-            this.execution = existingExecutions[0];
-            this.storageService.setActiveExecutionId(this.execution.id);
-          }
+        if (canRestoreSelectionFromContext && restoredContext) {
+          this.activeTestCaseIndex = restoredContext.activeTestCaseIndex;
+          this.activeStepIndex = restoredContext.activeStepIndex;
+        }
+        this.normalizeActiveSelection();
+
+        // Skip HU sync when execution was created with a filtered subset of test cases
+        if (!forceNew) {
+          // AWAIT para evitar condición de carrera con el debounce de saveExecution
+          await this.applyLatestHuSnapshot();
         }
 
-        // Garantizar que this.hu esté poblado para la reconciliación
-        if (this.execution && (!this.hu || !this.hu.detailedTestCases || this.hu.detailedTestCases.length === 0)) {
-          this.hu = this.buildHuFromExecution(this.execution);
+        // Registrar timestamp DESPUÉS de cargar para que subscribeToHuUpdates
+        // ignore el emit inmediato del BehaviorSubject (que es la versión stale de hu-scenarios)
+        this.componentLoadedAt = Date.now();
+        if (!forceNew) {
+          this.subscribeToHuUpdates();
         }
 
-        // Si aún no hay ejecución, crear una nueva
-        if (!this.execution && this.hu) {
-          await this.createNewExecution();
-        }
+        this.persistExecutionContext();
+
+        await this.updateStats();
+        // Show UI immediately — images load progressively in background
+        this.isLoading = false;
+        this.cdr.markForCheck();
+
+        // Lazy load: build storage index once, then load only current step images
+        this.storageService.buildStorageIndex().then(() => this.hydrateCurrentStep());
+      } else {
+        this.toastService.warning('No se encontró la HU seleccionada');
+        this.goBack();
       }
-
-      const canRestoreSelectionFromContext =
-        !!restoredContext &&
-        (
-          !hasExplicitNavigationTarget ||
-          (!!this.execution?.id && restoredContext.executionId === this.execution.id) ||
-          (!!this.testRunId && restoredContext.testRunId === this.testRunId)
-        );
-
-      if (canRestoreSelectionFromContext && restoredContext) {
-        this.activeTestCaseIndex = restoredContext.activeTestCaseIndex;
-        this.activeStepIndex = restoredContext.activeStepIndex;
-      }
-      this.normalizeActiveSelection();
-
-      // Skip HU sync when execution was created with a filtered subset of test cases
-      if (!forceNew) {
-        // AWAIT para evitar condición de carrera con el debounce de saveExecution
-        await this.applyLatestHuSnapshot();
-      }
-
-      // Registrar timestamp DESPUÉS de cargar para que subscribeToHuUpdates
-      // ignore el emit inmediato del BehaviorSubject (que es la versión stale de hu-scenarios)
-      this.componentLoadedAt = Date.now();
-      if (!forceNew) {
-        this.subscribeToHuUpdates();
-      }
-
-      this.persistExecutionContext();
-
-      await this.updateStats();
-      // Show UI immediately — images load progressively in background
-      this.isLoading = false;
-      this.cdr.markForCheck();
-
-      // Lazy load: build storage index once, then load only current step images
-      this.storageService.buildStorageIndex().then(() => this.hydrateCurrentStep());
-    } else {
-      this.toastService.warning('No se encontró la HU seleccionada');
-      this.goBack();
-    }
     } catch (error) {
       console.error('Error en ngOnInit:', error);
       this.isLoading = false;
@@ -435,26 +456,22 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
   isTestCaseFullyCompleted(testCase: TestCaseExecution): boolean {
     if (!testCase?.steps?.length) return false;
-    return testCase.steps.every(step => step.status === 'completed');
+    return testCase.steps.every((step) => step.status === 'completed');
   }
 
   getTestCaseStatus(testCase: TestCaseExecution): 'pending' | 'in-progress' | 'completed' | 'failed' {
     if (!testCase?.steps?.length) return 'pending';
     const steps = testCase.steps;
-    if (steps.every(s => s.status === 'completed')) return 'completed';
-    if (steps.some(s => s.status === 'failed')) return 'failed';
-    if (steps.some(s => s.status === 'in-progress' || s.status === 'completed')) return 'in-progress';
+    if (steps.every((s) => s.status === 'completed')) return 'completed';
+    if (steps.some((s) => s.status === 'failed')) return 'failed';
+    if (steps.some((s) => s.status === 'in-progress' || s.status === 'completed')) return 'in-progress';
     return 'pending';
   }
 
   private async createNewExecution(): Promise<void> {
     if (!this.hu?.detailedTestCases) return;
 
-    this.execution = this.storageService.createPlanExecution(
-      this.hu.id,
-      this.hu.title,
-      this.hu.detailedTestCases
-    );
+    this.execution = this.storageService.createPlanExecution(this.hu.id, this.hu.title, this.hu.detailedTestCases);
 
     // Almacenar el UUID de la base de datos para facilitar re-sincronizaciones
     if (this.hu.dbUuid) {
@@ -489,24 +506,22 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
       const tcs = this.execution.testCases || [];
       const total = tcs.length;
-      const completed = tcs.filter(tc => tc.status === 'completed').length;
-      const hasFailed = tcs.some(tc => tc.status === 'failed');
+      const completed = tcs.filter((tc) => tc.status === 'completed').length;
+      const hasFailed = tcs.some((tc) => tc.status === 'failed');
       const allDone = total > 0 && completed === total;
-      const hasInProgress = tcs.some(tc => tc.status === 'in-progress');
+      const hasInProgress = tcs.some((tc) => tc.status === 'in-progress');
 
       let status = 'Pending';
       if (allDone) status = hasFailed ? 'Failed' : 'Completed';
       else if (hasInProgress || completed > 0) status = 'In Progress';
 
       // Detectar si el ID es un test_run_id o un execution_id y filtrar en consecuencia
-      let query = this.storageService['supabaseClient'].supabase
-        .from('test_runs')
-        .update({
-          status,
-          completed_test_cases: completed,
-          total_test_cases: total,
-          updated_at: new Date().toISOString()
-        });
+      let query = this.storageService['supabaseClient'].supabase.from('test_runs').update({
+        status,
+        completed_test_cases: completed,
+        total_test_cases: total,
+        updated_at: new Date().toISOString(),
+      });
 
       if (this.testRunId.startsWith('exec_')) {
         query = query.eq('execution_id', this.testRunId);
@@ -560,7 +575,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       this.execution.id,
       this.currentTestCase.testCaseId,
       this.currentStep.stepId,
-      status
+      status,
     );
 
     this.currentStep.status = status;
@@ -580,7 +595,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   private async updateTestCaseStatusIfAllStepsCompleted(testCase: TestCaseExecution): Promise<void> {
     if (!testCase || !testCase.steps || testCase.steps.length === 0) return;
 
-    const allStepsCompleted = testCase.steps.every(step => step.status === 'completed');
+    const allStepsCompleted = testCase.steps.every((step) => step.status === 'completed');
     if (allStepsCompleted && testCase.status !== 'completed') {
       testCase.status = 'completed';
       testCase.completedAt = Date.now();
@@ -592,7 +607,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       }
 
       // Pequeño delay para asegurar que BD actualizó
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Forzar change detection en zona segura
       this.cdr.markForCheck();
@@ -744,7 +759,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
             originalBase64: base64,
             naturalWidth: img.naturalWidth,
             naturalHeight: img.naturalHeight,
-            timestamp: Date.now()
+            timestamp: Date.now(),
           };
 
           this.currentStep!.evidences.push(newImage);
@@ -862,11 +877,13 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
               // Check if it's a date column but came as a number (Excel serial date)
               const isDateCol = header.includes('date') || header.includes('_at');
 
-              if (isDateCol && cell > 30000) { // Likely an Excel serial date
+              if (isDateCol && cell > 30000) {
+                // Likely an Excel serial date
                 cell = new Date(Math.round((cell - 25569) * 86400 * 1000));
               } else {
                 // NO format for account_number, nit, product_id, transactional_id, id_reference
-                const isIdOrCode = header.includes('account') ||
+                const isIdOrCode =
+                  header.includes('account') ||
                   header === 'nit' ||
                   header.includes('product_id') ||
                   header.includes('id_reference') ||
@@ -901,7 +918,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
           type: 'csv',
           tabularData: formattedData,
           csvConfig: { hasHeader: true, delimiter: ',' },
-          timestamp: Date.now()
+          timestamp: Date.now(),
         };
 
         this.currentStep!.evidences.push(newAsset);
@@ -928,10 +945,10 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     event.target.value = '';
   }
 
-  async onDataSaved(result: { data: any[][], hasHeader: boolean, rowColors?: string[] }): Promise<void> {
+  async onDataSaved(result: { data: any[][]; hasHeader: boolean; rowColors?: string[] }): Promise<void> {
     if (!this.currentStep || !this.selectedImage) return;
 
-    const assetIndex = this.currentStep.evidences.findIndex(a => a.id === this.selectedImage!.id);
+    const assetIndex = this.currentStep.evidences.findIndex((a) => a.id === this.selectedImage!.id);
     if (assetIndex >= 0) {
       const asset = this.currentStep.evidences[assetIndex];
       asset.tabularData = result.data;
@@ -950,7 +967,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     }
   }
 
-  async onImageSaved(data: { base64: string, stateJson: string }): Promise<void> {
+  async onImageSaved(data: { base64: string; stateJson: string }): Promise<void> {
     if (!this.currentStep || !this.execution) return;
 
     this.loadingText = 'Guardando cambios de la imagen... por favor espera';
@@ -964,7 +981,8 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         if (imageIndex >= 0) {
           const updatedImage = this.currentStep.evidences[imageIndex];
           updatedImage.base64Data = data.base64;
-          updatedImage.originalBase64 = updatedImage.originalBase64 || this.pendingOriginalBase64 || updatedImage.base64Data;
+          updatedImage.originalBase64 =
+            updatedImage.originalBase64 || this.pendingOriginalBase64 || updatedImage.base64Data;
           updatedImage.editorStateJson = data.stateJson;
           updatedImage.description = this.pendingImageDescription.trim() || updatedImage.description;
           updatedImage.timestamp = Date.now();
@@ -983,7 +1001,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
           description: this.pendingImageDescription.trim() || undefined,
           naturalWidth: this.pendingImageNaturalWidth,
           naturalHeight: this.pendingImageNaturalHeight,
-          timestamp: Date.now()
+          timestamp: Date.now(),
         };
         this.currentStep.evidences.push(newImage);
         await this.storageService.saveImage(newImage);
@@ -1057,15 +1075,11 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       this.exportTotal = this.execution.testCases.length;
       this.cdr.markForCheck();
 
-      await this.exportService.exportExecutionToDOCX(
-        this.execution,
-        this.hu,
-        (current, total) => {
-          this.exportProgress = current;
-          this.exportTotal = total;
-          this.cdr.markForCheck();
-        }
-      );
+      await this.exportService.exportExecutionToDOCX(this.execution, this.hu, (current, total) => {
+        this.exportProgress = current;
+        this.exportTotal = total;
+        this.cdr.markForCheck();
+      });
 
       this.toastService.success('Ejecución exportada a DOCX exitosamente');
     } catch (error) {
@@ -1087,15 +1101,11 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       this.exportTotal = this.execution.testCases.length;
       this.cdr.markForCheck();
 
-      await this.exportService.exportExecutionToPDF(
-        this.execution,
-        this.hu,
-        (current, total) => {
-          this.exportProgress = current;
-          this.exportTotal = total;
-          this.cdr.markForCheck();
-        }
-      );
+      await this.exportService.exportExecutionToPDF(this.execution, this.hu, (current, total) => {
+        this.exportProgress = current;
+        this.exportTotal = total;
+        this.cdr.markForCheck();
+      });
 
       this.toastService.success('Ejecución exportada a PDF exitosamente');
     } catch (error) {
@@ -1229,25 +1239,28 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     if (!step?.evidences?.length) return;
 
     const hasMissingImages = step.evidences.some(
-      ev => ev.id && (
-        ev.type === 'csv'
-          ? (!ev.tabularData && !this.storageService.getCachedImage(ev.id))
-          : (!ev.base64Data && !this.storageService.getCachedImage(ev.id))
-      )
+      (ev) =>
+        ev.id &&
+        (ev.type === 'csv'
+          ? !ev.tabularData && !this.storageService.getCachedImage(ev.id)
+          : !ev.base64Data && !this.storageService.getCachedImage(ev.id)),
     );
     if (!hasMissingImages) return;
 
     this.isHydratingEvidence = true;
     this.cdr.detectChanges();
 
-    this.storageService.hydrateStepEvidence(step.evidences).then(hydrated => {
-      step.evidences = hydrated;
-      this.isHydratingEvidence = false;
-      this.cdr.detectChanges();
-    }).catch(() => {
-      this.isHydratingEvidence = false;
-      this.cdr.detectChanges();
-    });
+    this.storageService
+      .hydrateStepEvidence(step.evidences)
+      .then((hydrated) => {
+        step.evidences = hydrated;
+        this.isHydratingEvidence = false;
+        this.cdr.detectChanges();
+      })
+      .catch(() => {
+        this.isHydratingEvidence = false;
+        this.cdr.detectChanges();
+      });
   }
 
   private async syncExecutionImagesToStorage(): Promise<void> {
@@ -1255,7 +1268,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
     for (const testCase of this.execution.testCases) {
       for (const step of testCase.steps) {
-        for (const evidence of (step.evidences || [])) {
+        for (const evidence of step.evidences || []) {
           await this.storageService.saveImage(evidence);
         }
       }
@@ -1265,11 +1278,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   async startFreshExecution(): Promise<void> {
     if (!this.hu?.detailedTestCases) return;
 
-    this.execution = this.storageService.createPlanExecution(
-      this.hu.id,
-      this.hu.title,
-      this.hu.detailedTestCases
-    );
+    this.execution = this.storageService.createPlanExecution(this.hu.id, this.hu.title, this.hu.detailedTestCases);
     this.storageService.setActiveExecutionId(this.execution.id);
     await this.storageService.saveExecution(this.execution);
 
@@ -1317,8 +1326,8 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     let executedSteps = 0;
     let totalImages = 0;
 
-    this.execution.testCases.forEach(tc => {
-      tc.steps.forEach(step => {
+    this.execution.testCases.forEach((tc) => {
+      tc.steps.forEach((step) => {
         totalSteps++;
         if (step.status === 'completed' || step.status === 'failed') executedSteps++;
         totalImages += (step.evidences || []).length;
@@ -1330,7 +1339,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       totalSteps,
       completedSteps: executedSteps,
       completionPercentage: totalSteps > 0 ? (executedSteps / totalSteps) * 100 : 0,
-      totalImages
+      totalImages,
     };
 
     this.cdr.detectChanges();
@@ -1343,10 +1352,11 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     let latestHu = this.huSyncService.getLatestHu(this.hu.id);
 
     // 2. Si no hay datos detallados o faltan IDs de BD, forzar descarga desde la base de datos (Fuente de Verdad)
-    const hasDetailedData = latestHu &&
-                            latestHu.detailedTestCases &&
-                            latestHu.detailedTestCases.length > 0 &&
-                            latestHu.detailedTestCases.every(tc => !!tc.dbId);
+    const hasDetailedData =
+      latestHu &&
+      latestHu.detailedTestCases &&
+      latestHu.detailedTestCases.length > 0 &&
+      latestHu.detailedTestCases.every((tc) => !!tc.dbId);
 
     if (!hasDetailedData) {
       try {
@@ -1364,7 +1374,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
               originalInput: {
                 generationMode: fullHuDb.generation_mode || 'text',
                 description: fullHuDb.description || '',
-                acceptanceCriteria: fullHuDb.acceptance_criteria || ''
+                acceptanceCriteria: fullHuDb.acceptance_criteria || '',
               },
               detailedTestCases: (fullHuDb.test_cases || []).map((tc: any) => ({
                 dbId: tc.id,
@@ -1373,10 +1383,10 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
                 steps: (tc.test_case_steps || []).map((step: any) => ({
                   dbId: step.id,
                   numero_paso: step.step_number,
-                  accion: step.action
+                  accion: step.action,
                 })),
-                expectedResults: tc.expected_results
-              }))
+                expectedResults: tc.expected_results,
+              })),
             };
 
             // Si el execution no tenía el UUID, asignárselo ahora
@@ -1403,12 +1413,14 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     if (!this.hu?.id) return;
 
     this.huSyncSubscription?.unsubscribe();
-    this.huSyncSubscription = this.huSyncService.watchHuWithTimestamp(this.hu.id).subscribe(async ({ hu: updatedHu, updatedAt }) => {
-      // Ignorar emits que ocurrieron ANTES de que este componente terminara de cargar
-      // (el BehaviorSubject emite inmediatamente el último valor al suscribirse)
-      if (updatedAt <= this.componentLoadedAt) return;
-      await this.applyHuChanges(updatedHu, true);
-    });
+    this.huSyncSubscription = this.huSyncService
+      .watchHuWithTimestamp(this.hu.id)
+      .subscribe(async ({ hu: updatedHu, updatedAt }) => {
+        // Ignorar emits que ocurrieron ANTES de que este componente terminara de cargar
+        // (el BehaviorSubject emite inmediatamente el último valor al suscribirse)
+        if (updatedAt <= this.componentLoadedAt) return;
+        await this.applyHuChanges(updatedHu, true);
+      });
   }
 
   private async applyHuChanges(updatedHu: HUData, notify: boolean): Promise<void> {
@@ -1436,13 +1448,13 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       }
       return;
     }
-    
+
     // Si llegamos aquí, es porque la ejecución AÚN no tiene casos (recién creada o en blanco).
     // En este caso excepcional sí copiamos la estructura inicial de la HU.
     this.execution.huTitle = updatedHu.title;
     this.execution.testCases = await this.reconcileExecutionWithHu(
       this.execution.testCases,
-      updatedHu.detailedTestCases || []
+      updatedHu.detailedTestCases || [],
     );
 
     this.execution.updatedAt = Date.now();
@@ -1454,19 +1466,18 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
   private async reconcileExecutionWithHu(
     currentCases: TestCaseExecution[],
-    updatedCases: DetailedTestCase[]
+    updatedCases: DetailedTestCase[],
   ): Promise<TestCaseExecution[]> {
     const evidenceIdsToKeep = new Set<string>();
     const reconciledCases: TestCaseExecution[] = [];
 
     // Asegurar que las listas de eliminados existen
     const deletedDbIds = new Set(this.execution?.deletedTestCaseDbIds || []);
-    const deletedTitles = new Set((this.execution?.deletedTestCaseTitles || []).map(t => t.toLowerCase().trim()));
-
+    const deletedTitles = new Set((this.execution?.deletedTestCaseTitles || []).map((t) => t.toLowerCase().trim()));
 
     // Mapear casos actuales por dbId y por título para búsquedas rápidas
-    const currentByDbId = new Map(currentCases.filter(c => !!c.dbId).map(c => [c.dbId!, c]));
-    const currentByTitle = new Map(currentCases.map(c => [c.title.trim().toLowerCase(), c]));
+    const currentByDbId = new Map(currentCases.filter((c) => !!c.dbId).map((c) => [c.dbId!, c]));
+    const currentByTitle = new Map(currentCases.map((c) => [c.title.trim().toLowerCase(), c]));
 
     for (let tcIndex = 0; tcIndex < (updatedCases || []).length; tcIndex++) {
       const tc = updatedCases[tcIndex];
@@ -1496,8 +1507,8 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
       // IMPORTANTE: Si la ejecución ya tiene casos y NO encontramos este caso del HU en ella
       if (!currentTc && currentCases.length > 0) {
-        const titleExistsSomewhere = currentCases.some(c => c.title.trim().toLowerCase() === normalizedTcTitle);
-        const dbIdExistsSomewhere = tc.dbId && currentCases.some(c => c.dbId === tc.dbId);
+        const titleExistsSomewhere = currentCases.some((c) => c.title.trim().toLowerCase() === normalizedTcTitle);
+        const dbIdExistsSomewhere = tc.dbId && currentCases.some((c) => c.dbId === tc.dbId);
 
         if (!titleExistsSomewhere && !dbIdExistsSomewhere && (tc.dbId || tcIndex < currentCases.length)) {
           continue;
@@ -1517,11 +1528,11 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
           notes: matchedStep?.notes || '',
           evidences: matchedStep?.evidences || [],
           evidenceColumns: matchedStep?.evidenceColumns,
-          evidenceRows: matchedStep?.evidenceRows
+          evidenceRows: matchedStep?.evidenceRows,
         };
 
         if (stepResult.evidences) {
-          stepResult.evidences.forEach(ev => evidenceIdsToKeep.add(ev.id));
+          stepResult.evidences.forEach((ev) => evidenceIdsToKeep.add(ev.id));
         }
 
         return stepResult;
@@ -1537,16 +1548,16 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         startedAt: currentTc?.startedAt,
         completedAt: currentTc?.completedAt,
         notes: currentTc?.notes,
-        status: currentTc?.status || 'pending'
+        status: currentTc?.status || 'pending',
       });
     }
 
     // Ahora, identificar evidencias huérfanas
     const orphanedEvidenceIds: string[] = [];
-    currentCases.forEach(tc => {
-      tc.steps.forEach(step => {
+    currentCases.forEach((tc) => {
+      tc.steps.forEach((step) => {
         if (step.evidences) {
-          step.evidences.forEach(ev => {
+          step.evidences.forEach((ev) => {
             if (!evidenceIdsToKeep.has(ev.id)) {
               orphanedEvidenceIds.push(ev.id);
             }
@@ -1557,7 +1568,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
     // Limpiar evidencias huérfanas en segundo plano si hay alguna
     if (orphanedEvidenceIds.length > 0) {
-      void this.storageService.cleanupOrphanedImages(orphanedEvidenceIds).catch(err => {
+      void this.storageService.cleanupOrphanedImages(orphanedEvidenceIds).catch((err) => {
         console.error('❌ Error limpiando evidencias huérfanas:', err);
       });
     }
@@ -1570,7 +1581,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
     // 1. Coincidencia por dbId
     if (targetStep.dbId) {
-      const byDbId = currentSteps.find(s => s.dbId === targetStep.dbId);
+      const byDbId = currentSteps.find((s) => s.dbId === targetStep.dbId);
       if (byDbId) return byDbId;
     }
 
@@ -1582,7 +1593,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     if (byAction) return byAction;
 
     // 3. Coincidencia difusa
-    const fuzzyMatch = currentSteps.find(step => {
+    const fuzzyMatch = currentSteps.find((step) => {
       const stepAction = normalize(step.accion);
       return stepAction.includes(targetAction) || targetAction.includes(stepAction);
     });
@@ -1617,8 +1628,11 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   formatSerenityDate(iso: string): string {
     if (!iso) return '—';
     const d = new Date(iso);
-    return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) +
-      ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    return (
+      d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) +
+      ' ' +
+      d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+    );
   }
 
   /**
@@ -1685,7 +1699,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   /** Descarga el reporte Serenity (.zip) más reciente generado. */
   async downloadLatestSerenityZip(): Promise<void> {
     await this.loadHistory();
-    const latest = this.serenityHistory.find(r => r.artifactDownloadUrl);
+    const latest = this.serenityHistory.find((r) => r.artifactDownloadUrl);
     if (!latest) {
       this.toastService.warning('Aún no hay un reporte Serenity generado');
       await this.openSerenityHistoryModal();
@@ -1713,7 +1727,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   private startSerenityHistoryPolling(): void {
     this.stopSerenityHistoryPolling();
     this.serenityHistoryPollTimer = setInterval(async () => {
-      const pending = this.serenityHistory.filter(r => r.status === 'pending' && !r.artifactDownloadUrl);
+      const pending = this.serenityHistory.filter((r) => r.status === 'pending' && !r.artifactDownloadUrl);
       if (pending.length === 0) {
         this.stopSerenityHistoryPolling();
         return;
@@ -1738,7 +1752,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   async checkReportStatus(id: string): Promise<void> {
     const updated = await this.serenityReportService.checkReportStatus(id);
     if (updated) {
-      const idx = this.serenityHistory.findIndex(r => r.id === id);
+      const idx = this.serenityHistory.findIndex((r) => r.id === id);
       if (idx >= 0) this.serenityHistory[idx] = updated;
       else this.serenityHistory.unshift(updated);
     }
@@ -1747,7 +1761,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
   async removeFromHistory(id: string): Promise<void> {
     await this.serenityReportService.removeFromHistory(id, this.execution?.id);
-    this.serenityHistory = this.serenityHistory.filter(r => r.id !== id);
+    this.serenityHistory = this.serenityHistory.filter((r) => r.id !== id);
   }
 
   startAttachToPlan(reportId: string): void {
@@ -1757,13 +1771,16 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     }
     this.attachingReportId = reportId;
     this.attachPlanIdInput = this.lastValidatedPlanId || '';
-    const report = this.serenityHistory.find(r => r.id === reportId);
+    const report = this.serenityHistory.find((r) => r.id === reportId);
     this.attachFileNameInput = this.buildDefaultAttachFileName(report);
     this.isAttaching = false;
   }
 
   private buildDefaultAttachFileName(report: SerenityReportRecord | undefined): string {
-    const baseName = (report?.name || 'Reporte_Serenity').replace(/\.[^/.]+$/, '').replace(/[^\w\-]+/g, '_').slice(0, 60);
+    const baseName = (report?.name || 'Reporte_Serenity')
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[^\w\-]+/g, '_')
+      .slice(0, 60);
     return `${baseName}.zip`;
   }
 
@@ -1780,7 +1797,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   }
 
   getAttachingReport(): SerenityReportRecord | undefined {
-    return this.serenityHistory.find(r => r.id === this.attachingReportId);
+    return this.serenityHistory.find((r) => r.id === this.attachingReportId);
   }
 
   /** Abre en Azure DevOps el plan al que se publicó la evidencia desde el historial. */
@@ -1812,7 +1829,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         fileName,
         base64,
         validated.planTitle,
-        validated.projectId
+        validated.projectId,
       );
 
       this.toastService.success('Evidencia publicada en el plan de pruebas');
@@ -1856,8 +1873,8 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         state: {
           hu: this.hu,
           testPlanId: this.testPlanId,
-          testPlanTitle: this.testPlanTitle
-        }
+          testPlanTitle: this.testPlanTitle,
+        },
       });
     }
   }
@@ -1867,17 +1884,20 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     if (!huId) return;
 
     try {
-      localStorage.setItem(this.EXEC_CONTEXT_KEY, JSON.stringify({
-        huId,
-        testPlanId: this.testPlanId,
-        testPlanTitle: this.testPlanTitle,
-        executionId: this.execution?.id || '',
-        activeTestCaseIndex: this.activeTestCaseIndex,
-        activeStepIndex: this.activeStepIndex,
-        origin: this.origin,
-        testRunId: this.testRunId,
-        updatedAt: Date.now()
-      }));
+      localStorage.setItem(
+        this.EXEC_CONTEXT_KEY,
+        JSON.stringify({
+          huId,
+          testPlanId: this.testPlanId,
+          testPlanTitle: this.testPlanTitle,
+          executionId: this.execution?.id || '',
+          activeTestCaseIndex: this.activeTestCaseIndex,
+          activeStepIndex: this.activeStepIndex,
+          origin: this.origin,
+          testRunId: this.testRunId,
+          updatedAt: Date.now(),
+        }),
+      );
     } catch {
       // no-op
     }
@@ -1908,7 +1928,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         activeTestCaseIndex: Number.isFinite(parsed.activeTestCaseIndex) ? parsed.activeTestCaseIndex : 0,
         activeStepIndex: Number.isFinite(parsed.activeStepIndex) ? parsed.activeStepIndex : 0,
         origin: parsed.origin || 'test-runs',
-        testRunId: parsed.testRunId || ''
+        testRunId: parsed.testRunId || '',
       };
     } catch {
       return null;
@@ -1924,7 +1944,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       originalInput: {
         generationMode: 'text',
         description: '',
-        acceptanceCriteria: ''
+        acceptanceCriteria: '',
       },
       detailedTestCases: (execution.testCases || []).map((tc) => ({
         dbId: tc.dbId,
@@ -1933,10 +1953,10 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         steps: (tc.steps || []).map((step) => ({
           dbId: step.dbId,
           numero_paso: step.numero_paso,
-          accion: step.accion
+          accion: step.accion,
         })),
-        expectedResults: tc.expectedResults
-      }))
+        expectedResults: tc.expectedResults,
+      })),
     };
   }
 
@@ -1993,7 +2013,9 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         ev.base64Data = loaded.base64Data;
         ev.originalBase64 = loaded.originalBase64 || loaded.base64Data;
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     this.isHydratingEvidence = false;
     this.cdr.markForCheck();
   }
@@ -2014,7 +2036,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     if (!this.execution) return;
     const tc = this.execution.testCases[tcIndex];
     if (!tc) return;
-    tc.steps.forEach(s => s.status = status);
+    tc.steps.forEach((s) => (s.status = status));
     tc.status = status;
     this.execution.updatedAt = Date.now();
     await this.fastSaveExecutionState();
@@ -2026,7 +2048,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   // ── Summary / stat helpers ──
   getCountByStatus(status: string): number {
     if (!this.execution) return 0;
-    return this.execution.testCases.filter(tc => this.getTestCaseStatus(tc) === status).length;
+    return this.execution.testCases.filter((tc) => this.getTestCaseStatus(tc) === status).length;
   }
 
   getOverallCompletion(): number {
@@ -2062,10 +2084,14 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   getExecutionStatusLabel(): string {
     const s = this.getExecutionStatus();
     switch (s) {
-      case 'completed': return 'Completado';
-      case 'failed': return 'Fallido';
-      case 'in-progress': return 'En Progreso';
-      default: return 'Pendiente';
+      case 'completed':
+        return 'Completado';
+      case 'failed':
+        return 'Fallido';
+      case 'in-progress':
+        return 'En Progreso';
+      default:
+        return 'Pendiente';
     }
   }
 
@@ -2081,23 +2107,30 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       failRate: total ? Math.round((failed / total) * 100) : 0,
       executed: passed + failed,
       inProgress,
-      pending
+      pending,
     };
   }
 
   formatDate(timestamp: number | string | undefined): string {
     if (!timestamp) return '—';
     const d = new Date(timestamp);
-    return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) +
-      ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    return (
+      d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) +
+      ' ' +
+      d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+    );
   }
 
   getStatusDisplayLabel(status: string): string {
     switch (status) {
-      case 'completed': return 'Completado';
-      case 'failed': return 'Falló';
-      case 'in-progress': return 'En Progreso';
-      default: return 'Pendiente';
+      case 'completed':
+        return 'Completado';
+      case 'failed':
+        return 'Falló';
+      case 'in-progress':
+        return 'En Progreso';
+      default:
+        return 'Pendiente';
     }
   }
 
@@ -2113,9 +2146,9 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     try {
       // 1. Collect all evidence IDs inside this test case to delete them from storage
       const evidenceIds: string[] = [];
-      this.testCaseToDelete.steps.forEach(step => {
+      this.testCaseToDelete.steps.forEach((step) => {
         if (step.evidences) {
-          step.evidences.forEach(ev => evidenceIds.push(ev.id));
+          step.evidences.forEach((ev) => evidenceIds.push(ev.id));
         }
       });
 
@@ -2141,9 +2174,10 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       }
 
       // 4. Remove from local execution object
-      const index = this.execution.testCases.findIndex(tc =>
-        (this.testCaseToDelete?.dbId && tc.dbId === this.testCaseToDelete.dbId) ||
-        tc.testCaseId === this.testCaseToDelete?.testCaseId
+      const index = this.execution.testCases.findIndex(
+        (tc) =>
+          (this.testCaseToDelete?.dbId && tc.dbId === this.testCaseToDelete.dbId) ||
+          tc.testCaseId === this.testCaseToDelete?.testCaseId,
       );
 
       if (index >= 0) {
@@ -2254,14 +2288,14 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
     // Cleanup evidence from storage
     if (step.evidences && step.evidences.length > 0) {
-      const evidenceIds = step.evidences.map(ev => ev.id);
+      const evidenceIds = step.evidences.map((ev) => ev.id);
       await this.storageService.cleanupOrphanedImages(evidenceIds);
     }
 
     tc.steps.splice(stepIndex, 1);
 
     // Re-number steps
-    tc.steps.forEach((s, idx) => s.numero_paso = idx + 1);
+    tc.steps.forEach((s, idx) => (s.numero_paso = idx + 1));
 
     if (this.activeTestCaseIndex === tcIndex && this.activeStepIndex >= tc.steps.length) {
       this.activeStepIndex = tc.steps.length - 1;
@@ -2283,17 +2317,20 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   }
 
   async onStepDrop(tcIndex: number, targetStepIndex: number): Promise<void> {
-    if (this.draggedTestCaseIndex !== tcIndex ||
-        this.draggedStepIndex === null ||
-        this.draggedStepIndex === targetStepIndex ||
-        !this.execution) return;
+    if (
+      this.draggedTestCaseIndex !== tcIndex ||
+      this.draggedStepIndex === null ||
+      this.draggedStepIndex === targetStepIndex ||
+      !this.execution
+    )
+      return;
 
     const tc = this.execution.testCases[tcIndex];
     const movedStep = tc.steps.splice(this.draggedStepIndex, 1)[0];
     tc.steps.splice(targetStepIndex, 0, movedStep);
 
     // Re-number
-    tc.steps.forEach((s, idx) => s.numero_paso = idx + 1);
+    tc.steps.forEach((s, idx) => (s.numero_paso = idx + 1));
 
     this.activeStepIndex = targetStepIndex;
     this.draggedStepIndex = null;
@@ -2307,9 +2344,10 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
   /** Genera un identificador único (con fallback si crypto.randomUUID no existe). */
   private generateLocalId(prefix: string): string {
-    const rand = (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
-      ? crypto.randomUUID()
-      : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const rand =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     return `${prefix}_${rand}`;
   }
 
@@ -2330,7 +2368,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       accion: 'Nuevo paso',
       status: 'pending',
       notes: '',
-      evidences: []
+      evidences: [],
     };
 
     tc.steps.push(newStep);
@@ -2365,9 +2403,9 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
           accion: 'Nuevo paso',
           status: 'pending',
           notes: '',
-          evidences: []
-        }
-      ]
+          evidences: [],
+        },
+      ],
     };
 
     this.execution.testCases.push(newTestCase);
@@ -2400,7 +2438,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     this.scenarioDetailsDraft = {
       title: tc.title || '',
       preconditions: tc.preconditions || '',
-      expectedResults: tc.expectedResults || ''
+      expectedResults: tc.expectedResults || '',
     };
     this.showScenarioDetailsModal = true;
   }
@@ -2439,15 +2477,15 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   }
 
   get planSyncSelectedCount(): number {
-    return (this.planSyncPreview?.changes || []).filter(c => c.selected).length;
+    return (this.planSyncPreview?.changes || []).filter((c) => c.selected).length;
   }
 
   planSyncCount(kind: SyncChange['kind']): number {
-    return (this.planSyncPreview?.changes || []).filter(c => c.kind === kind).length;
+    return (this.planSyncPreview?.changes || []).filter((c) => c.kind === kind).length;
   }
 
   syncFieldLabels(change: SyncChange): string {
-    return change.fields.map(f => f.label).join(', ');
+    return change.fields.map((f) => f.label).join(', ');
   }
 
   syncChangeKey(change: SyncChange): string {
@@ -2460,7 +2498,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   }
 
   setAllSyncChanges(selected: boolean): void {
-    (this.planSyncPreview?.changes || []).forEach(c => c.selected = selected);
+    (this.planSyncPreview?.changes || []).forEach((c) => (c.selected = selected));
   }
 
   async openPlanSync(): Promise<void> {
@@ -2497,7 +2535,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
 
   async applyPlanSync(): Promise<void> {
     if (!this.execution || !this.planSyncPreview || this.isApplyingPlanSync) return;
-    const selected = this.planSyncPreview.changes.filter(c => c.selected);
+    const selected = this.planSyncPreview.changes.filter((c) => c.selected);
     if (selected.length === 0) {
       this.toastService.warning('Selecciona al menos un cambio para sincronizar');
       return;
@@ -2512,7 +2550,12 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
 
     try {
-      const { applied, failures, updatedHu } = await this.planSyncService.apply(this.execution, huUuid, selected, this.hu);
+      const { applied, failures, updatedHu } = await this.planSyncService.apply(
+        this.execution,
+        huUuid,
+        selected,
+        this.hu,
+      );
       if (updatedHu) {
         // Notificar a otras vistas abiertas (detalle del plan / escenarios de la HU)
         this.huSyncService.publishHuUpdate(updatedHu, this.testPlanId, 'execution');

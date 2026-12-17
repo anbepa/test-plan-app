@@ -8,12 +8,21 @@ function fakeDb(initial: any[]) {
   const rows = initial.map((r) => ({ ...r }));
   const db = {
     rows,
-    auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }), getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
+    auth: {
+      getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }),
+      getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }),
+    },
     from: () => ({
-      select: () => ({ in: async (_col: string, keys: string[]) => ({ data: rows.filter((r) => keys.includes(r.hu_key)), error: null }) }),
+      select: () => ({
+        in: async (_col: string, keys: string[]) => ({
+          data: rows.filter((r) => keys.includes(r.hu_key)),
+          error: null,
+        }),
+      }),
       upsert: async (row: any) => {
         const found = rows.find((r) => r.user_id === row.user_id && r.hu_key === row.hu_key);
-        if (found) Object.assign(found, row); else rows.push({ ...row });
+        if (found) Object.assign(found, row);
+        else rows.push({ ...row });
         return { error: null };
       },
     }),
@@ -22,8 +31,19 @@ function fakeDb(initial: any[]) {
 }
 
 describe('HuAgentService · memoria por HU y por plan', () => {
-  const base = { user_id: 'u1', hu_key: '8104789', technical_context: '[RT-01] Router.java', notes: ['Hecho del código'], messages: [{ role: 'user', content: 'antiguo' }], code_source: { workItemId: 8104789 } };
-  const planA = { user_id: 'u1', hu_key: '8104789#plan-a', messages: [{ role: 'user', content: 'Pregunta del plan A' }] };
+  const base = {
+    user_id: 'u1',
+    hu_key: '8104789',
+    technical_context: '[RT-01] Router.java',
+    notes: ['Hecho del código'],
+    messages: [{ role: 'user', content: 'antiguo' }],
+    code_source: { workItemId: 8104789 },
+  };
+  const planA = {
+    user_id: 'u1',
+    hu_key: '8104789#plan-a',
+    messages: [{ role: 'user', content: 'Pregunta del plan A' }],
+  };
 
   function service(db: any): HuAgentService {
     TestBed.resetTestingModule();

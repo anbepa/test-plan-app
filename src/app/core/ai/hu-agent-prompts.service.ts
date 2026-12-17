@@ -15,7 +15,8 @@ export interface HuAgentPrompt {
 
 export const HU_AGENT_PROMPT_LIMITS = { maxPrompts: 12, maxLabel: 40, maxText: 4000 };
 
-const NO_CHANGES = 'Usa nombres reales del código y marca "(no verificado)" lo que no confirmes (triggers, jobs, contenido de vistas, otros sistemas). No propongas cambios a la matriz.';
+const NO_CHANGES =
+  'Usa nombres reales del código y marca "(no verificado)" lo que no confirmes (triggers, jobs, contenido de vistas, otros sistemas). No propongas cambios a la matriz.';
 
 /** Los 4 prompts con los que arranca cada usuario (y los que restaura "Restaurar predeterminados"). */
 export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
@@ -58,9 +59,10 @@ export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
     id: 'default-clean-data',
     label: 'Quitar data de prueba',
     deep: false,
-    text: 'Sin cambiar la lógica de los escenarios, quita la data de prueba (radicados, NIT, nombres, números de factura, fechas, '
-      + 'plantillas, celdas y filas) de las precondiciones y de los pasos de todos los escenarios, para dejarlos más directos. '
-      + 'No toques títulos ni resultados esperados. Déjalo como propuesta.',
+    text:
+      'Sin cambiar la lógica de los escenarios, quita la data de prueba (radicados, NIT, nombres, números de factura, fechas, ' +
+      'plantillas, celdas y filas) de las precondiciones y de los pasos de todos los escenarios, para dejarlos más directos. ' +
+      'No toques títulos ni resultados esperados. Déjalo como propuesta.',
   },
 ];
 
@@ -72,8 +74,13 @@ export function normalizeHuAgentPrompts(value: unknown): HuAgentPrompt[] {
   for (const raw of value) {
     if (!raw || typeof raw !== 'object') continue;
     const item = raw as Partial<HuAgentPrompt>;
-    const label = String(item.label ?? '').replace(/\s+/g, ' ').trim().slice(0, HU_AGENT_PROMPT_LIMITS.maxLabel);
-    const text = String(item.text ?? '').trim().slice(0, HU_AGENT_PROMPT_LIMITS.maxText);
+    const label = String(item.label ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, HU_AGENT_PROMPT_LIMITS.maxLabel);
+    const text = String(item.text ?? '')
+      .trim()
+      .slice(0, HU_AGENT_PROMPT_LIMITS.maxText);
     if (!label || !text) continue;
     let id = String(item.id ?? '').trim() || newPromptId();
     while (seen.has(id)) id = newPromptId();
@@ -112,21 +119,29 @@ export class HuAgentPromptsService {
     if (!force && this.loadedFor === userId) return this.subject.value;
     if (!force && this.inFlight) return this.inFlight;
     this.inFlight = (async () => {
-      const { data, error } = await this.db.from('hu_agent_prompts').select('prompts').eq('user_id', userId).maybeSingle();
+      const { data, error } = await this.db
+        .from('hu_agent_prompts')
+        .select('prompts')
+        .eq('user_id', userId)
+        .maybeSingle();
       if (error) {
         console.warn('No se pudieron cargar los prompts del agente:', error.message);
         return this.subject.value;
       }
       this.loadedFor = userId;
       return this.publish(data ? normalizeHuAgentPrompts(data.prompts) : DEFAULT_HU_AGENT_PROMPTS);
-    })().finally(() => { this.inFlight = null; });
+    })().finally(() => {
+      this.inFlight = null;
+    });
     return this.inFlight;
   }
 
   async save(prompts: HuAgentPrompt[]): Promise<HuAgentPrompt[]> {
     const clean = normalizeHuAgentPrompts(prompts);
     const userId = await this.userId();
-    const { error } = await this.db.from('hu_agent_prompts').upsert({ user_id: userId, prompts: clean }, { onConflict: 'user_id' });
+    const { error } = await this.db
+      .from('hu_agent_prompts')
+      .upsert({ user_id: userId, prompts: clean }, { onConflict: 'user_id' });
     if (error) throw new Error(error.message);
     this.loadedFor = userId;
     return this.publish(clean);

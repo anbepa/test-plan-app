@@ -1,4 +1,3 @@
-
 import { Component, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -15,7 +14,10 @@ import { AuthService } from '../auth.service';
         <section class="auth-hero">
           <span class="eyebrow">Test Plan Manager</span>
           <h1>Generador de planes de prueba</h1>
-          <p class="subtitle">Agiliza la generación de planes de prueba y el diseño de escenarios con IA, alineados con las buenas prácticas de ISTQB.</p>
+          <p class="subtitle">
+            Agiliza la generación de planes de prueba y el diseño de escenarios con IA, alineados con las buenas
+            prácticas de ISTQB.
+          </p>
 
           <div class="hero-points">
             <div class="hero-point">
@@ -37,11 +39,12 @@ import { AuthService } from '../auth.service';
           <div class="auth-card-header">
             <span class="auth-badge">Acceso seguro</span>
             <h2>Iniciar sesión</h2>
-            <p class="auth-description">Ingresa tu nombre de usuario y contraseña para acceder a tu espacio de trabajo.</p>
+            <p class="auth-description">
+              Ingresa tu nombre de usuario y contraseña para acceder a tu espacio de trabajo.
+            </p>
           </div>
 
           <form class="auth-form" (ngSubmit)="submitLogin()">
-
             <label>
               Nombre de usuario
               <div class="input-with-prefix">
@@ -55,7 +58,8 @@ import { AuthService } from '../auth.service';
                   autocapitalize="none"
                   spellcheck="false"
                   maxlength="20"
-                  required />
+                  required
+                />
               </div>
             </label>
 
@@ -68,7 +72,8 @@ import { AuthService } from '../auth.service';
                 placeholder="••••••••"
                 minlength="8"
                 autocomplete="current-password"
-                required />
+                required
+              />
             </label>
 
             <button type="submit" class="primary-btn" [disabled]="loading">
@@ -77,16 +82,16 @@ import { AuthService } from '../auth.service';
           </form>
 
           @if (errorMessage) {
-<p class="message error">{{ errorMessage }}</p>
-}
+            <p class="message error">{{ errorMessage }}</p>
+          }
           @if (successMessage) {
-<p class="message success">{{ successMessage }}</p>
-}
+            <p class="message success">{{ successMessage }}</p>
+          }
         </section>
       </div>
     </section>
   `,
-  styleUrls: ['./auth-ui.component.css']
+  styleUrls: ['./auth-ui.component.css'],
 })
 export class AuthUiComponent {
   private authService = inject(AuthService);
@@ -103,13 +108,11 @@ export class AuthUiComponent {
   password = '';
 
   constructor() {
-    this.authService.user$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((user) => {
-        if (user) {
-          void this.navigateAfterAuth();
-        }
-      });
+    this.authService.user$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((user) => {
+      if (user) {
+        void this.navigateAfterAuth();
+      }
+    });
   }
 
   async submitLogin(): Promise<void> {

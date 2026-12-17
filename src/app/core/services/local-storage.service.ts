@@ -15,7 +15,7 @@ export interface TestPlanState {
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class LocalStorageService {
   private readonly STORAGE_KEY = 'testPlanState';
@@ -40,15 +40,15 @@ export class LocalStorageService {
     if (!this.hasStoredState()) {
       return null;
     }
-    
+
     try {
       const stored = localStorage.getItem(this.STORAGE_KEY);
       if (!stored) return null;
-      
+
       const state: TestPlanState = JSON.parse(stored);
       return {
         huCount: state.huList?.length || 0,
-        lastUpdated: state.lastUpdated || 'Desconocido'
+        lastUpdated: state.lastUpdated || 'Desconocido',
       };
     } catch (error) {
       console.error('Error al obtener info del estado guardado:', error);
@@ -63,11 +63,11 @@ export class LocalStorageService {
     if (!this.hasStoredState()) {
       return null;
     }
-    
+
     try {
       const stored = localStorage.getItem(this.STORAGE_KEY);
       if (!stored) return null;
-      
+
       return JSON.parse(stored) as TestPlanState;
     } catch (error) {
       console.error('Error al cargar el estado desde localStorage:', error);
@@ -82,11 +82,11 @@ export class LocalStorageService {
     if (typeof window === 'undefined' || !window.localStorage) {
       return;
     }
-    
+
     try {
       const stateWithTimestamp = {
         ...state,
-        lastUpdated: new Date().toISOString()
+        lastUpdated: new Date().toISOString(),
       };
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(stateWithTimestamp));
     } catch (error) {
@@ -101,7 +101,7 @@ export class LocalStorageService {
     if (typeof window === 'undefined' || !window.localStorage) {
       return;
     }
-    
+
     try {
       localStorage.removeItem(this.STORAGE_KEY);
     } catch (error) {
@@ -117,12 +117,12 @@ export class LocalStorageService {
       const dataStr = JSON.stringify(state, null, 2);
       const dataBlob = new Blob([dataStr], { type: 'application/json' });
       const url = URL.createObjectURL(dataBlob);
-      
+
       const link = document.createElement('a');
       link.href = url;
       link.download = `test-plan-backup-${new Date().toISOString().split('T')[0]}.json`;
       link.click();
-      
+
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Error al exportar el estado:', error);
@@ -136,15 +136,15 @@ export class LocalStorageService {
     try {
       const text = await file.text();
       const state = JSON.parse(text) as TestPlanState;
-      
+
       // Validar que tenga la estructura correcta
       if (!state || typeof state.testPlanTitle === 'undefined') {
         return null;
       }
-      
+
       // Guardar el estado importado
       this.autoSaveTestPlanState(state);
-      
+
       return state;
     } catch (error) {
       console.error('Error al importar el estado:', error);
@@ -159,14 +159,14 @@ export class LocalStorageService {
     if (typeof window === 'undefined' || !window.localStorage) {
       return '0 KB';
     }
-    
+
     try {
       const stored = localStorage.getItem(this.STORAGE_KEY);
       if (!stored) return '0 KB';
-      
+
       const bytes = new Blob([stored]).size;
       const kb = bytes / 1024;
-      
+
       if (kb < 1024) {
         return `${kb.toFixed(2)} KB`;
       } else {

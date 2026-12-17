@@ -3,7 +3,10 @@ import { applyPalette, exportableSvg, renderMermaidDiagrams, repairMermaid } fro
 
 describe('Diagramas del agente', () => {
   let root: HTMLElement;
-  beforeEach(() => { root = document.createElement('div'); document.body.appendChild(root); });
+  beforeEach(() => {
+    root = document.createElement('div');
+    document.body.appendChild(root);
+  });
   afterEach(() => root.remove());
 
   it('el markdown deja el bloque mermaid listo para dibujar y escapa su contenido', () => {
@@ -14,22 +17,24 @@ describe('Diagramas del agente', () => {
   });
 
   it('dibuja un flowchart y un sequenceDiagram como SVG y conserva el código', async () => {
-    root.innerHTML = renderAgentMarkdown([
-      '```mermaid',
-      'flowchart TD',
-      '  A["Usuario carga el Excel"] --> B["POST /commission_change/create"]',
-      '  B --> C{"¿Producto con comisión?"}',
-      '  C -->|"sí"| D["tbl_maintenance_commission_change"]',
-      '  C -->|"no"| E["Rechazado (no verificado)"]',
-      '```',
-      '```mermaid',
-      'sequenceDiagram',
-      '  participant F as Front Angular',
-      '  participant S as ms_maintenance',
-      '  F->>S: POST /commission_change/create',
-      '  S-->>F: 200 OK',
-      '```',
-    ].join('\n'));
+    root.innerHTML = renderAgentMarkdown(
+      [
+        '```mermaid',
+        'flowchart TD',
+        '  A["Usuario carga el Excel"] --> B["POST /commission_change/create"]',
+        '  B --> C{"¿Producto con comisión?"}',
+        '  C -->|"sí"| D["tbl_maintenance_commission_change"]',
+        '  C -->|"no"| E["Rechazado (no verificado)"]',
+        '```',
+        '```mermaid',
+        'sequenceDiagram',
+        '  participant F as Front Angular',
+        '  participant S as ms_maintenance',
+        '  F->>S: POST /commission_change/create',
+        '  S-->>F: 200 OK',
+        '```',
+      ].join('\n'),
+    );
     const drawn = await renderMermaidDiagrams(root);
     expect(drawn).toBe(2);
     expect(root.querySelectorAll('.md-diagram-svg svg').length).toBe(2);
@@ -96,37 +101,39 @@ describe('Diagramas del agente', () => {
   });
 
   it('dibuja el lenguaje visual del agente (subgraph, cilindros, colores, <br/>, alt) con botones de descarga', async () => {
-    root.innerHTML = renderAgentMarkdown([
-      '### Mapa E2E',
-      '```mermaid',
-      'flowchart TD',
-      '  U["Pantalla carga<br/>archivo Excel"]:::ui --> S1',
-      '  subgraph S1["ms_maintenance"]',
-      '    V1{"¿NIT existe?<br/>tbl_cliente.nit"}',
-      '  end',
-      '  T1[("tbl_cliente")]:::db',
-      '  V1 -.->|"lee"| T1',
-      '  V1 -->|"sí · CP1"| OK["Creado<br/>estado = PENDIENTE"]:::ok',
-      '  V1 -->|"no"| E1["Rechazado<br/>msg: NIT no existe"]:::err',
-      '  OK ==>|"INSERT"| T2[("tbl_solicitud")]:::db',
-      '  E1 -.-> W["Job de reproceso (no verificado)"]:::warn',
-      '```',
-      '```mermaid',
-      'sequenceDiagram',
-      '  autonumber',
-      '  participant F as Pantalla',
-      '  participant DB as BD',
-      '  F->>DB: SELECT tbl_cliente (nit, estado)',
-      '  alt NIT existe',
-      '    F->>DB: INSERT tbl_solicitud (nit, valor)',
-      '    Note over DB: estado = PENDIENTE',
-      '  else NIT no existe',
-      '    DB-->>F: error NIT no existe',
-      '  end',
-      '```',
-      '### Fuentes',
-      '- V1 → repo/src/Validador.java:42',
-    ].join('\n'));
+    root.innerHTML = renderAgentMarkdown(
+      [
+        '### Mapa E2E',
+        '```mermaid',
+        'flowchart TD',
+        '  U["Pantalla carga<br/>archivo Excel"]:::ui --> S1',
+        '  subgraph S1["ms_maintenance"]',
+        '    V1{"¿NIT existe?<br/>tbl_cliente.nit"}',
+        '  end',
+        '  T1[("tbl_cliente")]:::db',
+        '  V1 -.->|"lee"| T1',
+        '  V1 -->|"sí · CP1"| OK["Creado<br/>estado = PENDIENTE"]:::ok',
+        '  V1 -->|"no"| E1["Rechazado<br/>msg: NIT no existe"]:::err',
+        '  OK ==>|"INSERT"| T2[("tbl_solicitud")]:::db',
+        '  E1 -.-> W["Job de reproceso (no verificado)"]:::warn',
+        '```',
+        '```mermaid',
+        'sequenceDiagram',
+        '  autonumber',
+        '  participant F as Pantalla',
+        '  participant DB as BD',
+        '  F->>DB: SELECT tbl_cliente (nit, estado)',
+        '  alt NIT existe',
+        '    F->>DB: INSERT tbl_solicitud (nit, valor)',
+        '    Note over DB: estado = PENDIENTE',
+        '  else NIT no existe',
+        '    DB-->>F: error NIT no existe',
+        '  end',
+        '```',
+        '### Fuentes',
+        '- V1 → repo/src/Validador.java:42',
+      ].join('\n'),
+    );
     expect(await renderMermaidDiagrams(root, 'diagrama-hu-81#04')).toBe(2);
     expect(root.querySelectorAll('[data-state="error"]').length).toBe(0);
     expect(root.querySelectorAll('.md-diagram-png').length).toBe(2);
@@ -138,26 +145,29 @@ describe('Diagramas del agente', () => {
 
     // Los dos (flowchart y secuencia) deben poder convertirse en PNG.
     for (const figure of Array.from(root.querySelectorAll('.md-diagram-svg'))) {
-    const exported = exportableSvg(figure.innerHTML);
-    expect(new DOMParser().parseFromString(exported.markup, 'image/svg+xml').querySelector('parsererror')).toBeNull();
-    expect(exported.width).toBeGreaterThan(100);
-    expect(exported.markup).toContain('xmlns="http://www.w3.org/2000/svg"');
-    expect(exported.markup).not.toMatch(/font-family:\s*inherit/);
-    // Se puede convertir en imagen (paso previo al PNG).
-    const image = new Image();
-    await new Promise<void>((resolve, reject) => {
-      image.onload = () => resolve(); image.onerror = () => reject(new Error('svg no carga como imagen'));
-      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(exported.markup)}`;
-    });
-    const canvas = document.createElement('canvas');
-    canvas.width = exported.width; canvas.height = exported.height;
-    canvas.getContext('2d')!.drawImage(image, 0, 0);
-    expect(canvas.toDataURL('image/png').length).toBeGreaterThan(1000);
+      const exported = exportableSvg(figure.innerHTML);
+      expect(new DOMParser().parseFromString(exported.markup, 'image/svg+xml').querySelector('parsererror')).toBeNull();
+      expect(exported.width).toBeGreaterThan(100);
+      expect(exported.markup).toContain('xmlns="http://www.w3.org/2000/svg"');
+      expect(exported.markup).not.toMatch(/font-family:\s*inherit/);
+      // Se puede convertir en imagen (paso previo al PNG).
+      const image = new Image();
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error('svg no carga como imagen'));
+        image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(exported.markup)}`;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = exported.width;
+      canvas.height = exported.height;
+      canvas.getContext('2d')!.drawImage(image, 0, 0);
+      expect(canvas.toDataURL('image/png').length).toBeGreaterThan(1000);
     }
   });
 
   it('acepta color en un subgraph (subgraph X[...]:::ui) pasándolo a "class X ui"', async () => {
-    const code = 'flowchart TD\n  subgraph FD["Front (no verificado)"]:::ui\n    FE["form.component.ts"]:::ui\n  end\n  FE --> B["API"]';
+    const code =
+      'flowchart TD\n  subgraph FD["Front (no verificado)"]:::ui\n    FE["form.component.ts"]:::ui\n  end\n  FE --> B["API"]';
     const fixed = applyPalette(code);
     expect(fixed).toContain('  subgraph FD["Front (no verificado)"]\n');
     expect(fixed).toContain('class FD ui');
@@ -167,7 +177,8 @@ describe('Diagramas del agente', () => {
   });
 
   it('dibuja un sequenceDiagram real del agente con ";" dentro de una nota', async () => {
-    const code = "sequenceDiagram\n  autonumber\n  participant P as Pantalla\n  participant H as CommissionChangeHandler\n  participant XL as CommissionChangeFile\n  participant UC as CreateCommissionChangeUseCase\n  participant V as ValidateInvoiceCountsUseCase\n  participant DB as BD schsaf\n\n  P->>H: POST multipart con los parts file y request\n  H->>XL: validateFileRows bytes del excel\n  XL->>XL: hoja 0, solo filas con rowNum mayor a 9, col 2 debe ser ME, col 11 contra regex de coma y max 2 decimales, sin datos en las demas columnas 0 a 11\n  alt formato invalido\n    XL-->>P: ExcelException EMPTY_FILE, DUPLICATE_INVOICE_COMMISSION, ERROR_FORMAT_NUMERIC, PRODUCT_NOT_ME, FILE_LOAD_ERROR o FILE_NOT_PROPERLY_COMPLETED\n  else filas validas\n    XL-->>H: lista de CommissionChangeModel factura, NIT, porcentaje\n    H->>UC: prepareCommissionChange con el archivo y el Maintenance del request\n    UC->>V: validateTotalInvoicesForDisbursement\n    V->>DB: SELECT con CTE sobre tbl_foreign_currency_invoice x3, INNER JOIN tbl_financing_request_header y tbl_products_modalities\n    DB-->>V: invoice_number, financing_request_id, uploaded_invoice_count, total_invoice_count, acronym_product\n    alt alguna factura no esta en BD\n      V-->>P: MaintenanceException ERROR_MESSAGE_INVOICE_COUNT, rollback sin INSERT\n    else algun acronym fuera de DFFCS IMFSC IMFSR\n      V-->>P: MaintenanceException PRODUCT_NOT_GENERATE_COMMISSION, rollback sin INSERT\n    else uploaded no es igual a total del radicado\n      V-->>P: MaintenanceException ERROR_MESSAGE_INVOICE_COUNT, rollback sin INSERT\n    else porcentajes distintos en un mismo financing_request_id\n      V-->>P: MaintenanceException COMMISSION_RATE_MUST_MATCH, rollback sin INSERT\n    else todo valido\n      UC->>DB: SELECT de CxC y cliente, tbl_foreign_currency_invoice JOIN tbl_receivable JOIN tbl_client con description LIKE %Comisión%\n      Note over DB: receivable.state debe ser CREATED o la fila queda invalida\n      UC->>DB: INSERT tbl_maintenance\n      Note over DB: state = PENDING_VALIDATIONS, table_reference = MAINTENANCE_COMMISSION_CHANGE, is_massive = true, executer_user del token\n      UC->>DB: INSERT en bloque en tbl_maintenance_commission_change\n      Note over DB: una fila por factura, isValid true y process_state CREATED si pasa; WRONG_VALIDATED e isValid false si NIT, CxC o estado no cuadran\n      UC->>DB: save con el estado final del tbl_maintenance\n      UC-->>P: HTTP 200 con el Maintenance\n    end\n  end";
+    const code =
+      'sequenceDiagram\n  autonumber\n  participant P as Pantalla\n  participant H as CommissionChangeHandler\n  participant XL as CommissionChangeFile\n  participant UC as CreateCommissionChangeUseCase\n  participant V as ValidateInvoiceCountsUseCase\n  participant DB as BD schsaf\n\n  P->>H: POST multipart con los parts file y request\n  H->>XL: validateFileRows bytes del excel\n  XL->>XL: hoja 0, solo filas con rowNum mayor a 9, col 2 debe ser ME, col 11 contra regex de coma y max 2 decimales, sin datos en las demas columnas 0 a 11\n  alt formato invalido\n    XL-->>P: ExcelException EMPTY_FILE, DUPLICATE_INVOICE_COMMISSION, ERROR_FORMAT_NUMERIC, PRODUCT_NOT_ME, FILE_LOAD_ERROR o FILE_NOT_PROPERLY_COMPLETED\n  else filas validas\n    XL-->>H: lista de CommissionChangeModel factura, NIT, porcentaje\n    H->>UC: prepareCommissionChange con el archivo y el Maintenance del request\n    UC->>V: validateTotalInvoicesForDisbursement\n    V->>DB: SELECT con CTE sobre tbl_foreign_currency_invoice x3, INNER JOIN tbl_financing_request_header y tbl_products_modalities\n    DB-->>V: invoice_number, financing_request_id, uploaded_invoice_count, total_invoice_count, acronym_product\n    alt alguna factura no esta en BD\n      V-->>P: MaintenanceException ERROR_MESSAGE_INVOICE_COUNT, rollback sin INSERT\n    else algun acronym fuera de DFFCS IMFSC IMFSR\n      V-->>P: MaintenanceException PRODUCT_NOT_GENERATE_COMMISSION, rollback sin INSERT\n    else uploaded no es igual a total del radicado\n      V-->>P: MaintenanceException ERROR_MESSAGE_INVOICE_COUNT, rollback sin INSERT\n    else porcentajes distintos en un mismo financing_request_id\n      V-->>P: MaintenanceException COMMISSION_RATE_MUST_MATCH, rollback sin INSERT\n    else todo valido\n      UC->>DB: SELECT de CxC y cliente, tbl_foreign_currency_invoice JOIN tbl_receivable JOIN tbl_client con description LIKE %Comisión%\n      Note over DB: receivable.state debe ser CREATED o la fila queda invalida\n      UC->>DB: INSERT tbl_maintenance\n      Note over DB: state = PENDING_VALIDATIONS, table_reference = MAINTENANCE_COMMISSION_CHANGE, is_massive = true, executer_user del token\n      UC->>DB: INSERT en bloque en tbl_maintenance_commission_change\n      Note over DB: una fila por factura, isValid true y process_state CREATED si pasa; WRONG_VALIDATED e isValid false si NIT, CxC o estado no cuadran\n      UC->>DB: save con el estado final del tbl_maintenance\n      UC-->>P: HTTP 200 con el Maintenance\n    end\n  end';
     root.innerHTML = renderAgentMarkdown('```mermaid\n' + code + '\n```');
     expect(await renderMermaidDiagrams(root)).toBe(1);
     expect(root.querySelector('.md-diagram')!.getAttribute('data-state')).toBe('done');

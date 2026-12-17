@@ -57,7 +57,10 @@ Respuesta:
 FORMATO
 {"groups":[{"title":"encabezado o vacío","criteria":[{"id":"CA-01","text":"…","options":["…"],"note":""}],"summaries":[{"text":"…","covers":["CA-01"]}]}],"definitions":[{"term":"…","text":"…"}]}`;
 
-export const AGENT_CRITERIA_USER = (description: string, acceptanceCriteria: string): string => `HISTORIA DE USUARIO (contexto, no es criterio):
+export const AGENT_CRITERIA_USER = (
+  description: string,
+  acceptanceCriteria: string,
+): string => `HISTORIA DE USUARIO (contexto, no es criterio):
 ${description?.trim() || 'No proporcionada.'}
 
 CRITERIOS DE ACEPTACIÓN TAL COMO LOS ESCRIBIÓ EL FUNCIONAL:

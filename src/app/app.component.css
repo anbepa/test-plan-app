@@ -26,8 +26,9 @@
   z-index: 1000;
   display: flex;
   flex-direction: column;
-  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-              transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
 }
 
@@ -68,17 +69,19 @@
   padding: 6px 0;
   transition: opacity 0.2s ease;
 }
-.app-logo:hover { opacity: 0.8; }
+.app-logo:hover {
+  opacity: 0.8;
+}
 
 .logo-svg-wrap {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  filter: drop-shadow(0 2px 8px rgba(0,113,227,0.28));
+  filter: drop-shadow(0 2px 8px rgba(0, 113, 227, 0.28));
   transition: filter 0.2s;
 }
 .app-logo:hover .logo-svg-wrap {
-  filter: drop-shadow(0 4px 14px rgba(0,113,227,0.45));
+  filter: drop-shadow(0 4px 14px rgba(0, 113, 227, 0.45));
 }
 
 .logo-text-block {
@@ -122,11 +125,11 @@
   justify-content: center;
   border-radius: 12px;
   transition: background 0.2s;
-  filter: drop-shadow(0 2px 8px rgba(0,113,227,0.28));
+  filter: drop-shadow(0 2px 8px rgba(0, 113, 227, 0.28));
 }
 .logo-compact:hover .logo-isotipo {
-  background: rgba(0,113,227,.06);
-  filter: drop-shadow(0 4px 14px rgba(0,113,227,0.45));
+  background: rgba(0, 113, 227, 0.06);
+  filter: drop-shadow(0 4px 14px rgba(0, 113, 227, 0.45));
 }
 
 /* Mobile header logo */
@@ -517,7 +520,9 @@
 .submenu-arrow {
   width: 16px;
   height: 16px;
-  transition: transform 0.2s ease, opacity 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease;
   opacity: 1;
 }
 
@@ -728,7 +733,9 @@
     /* Evita que la sombra del sidebar cerrado asome por el borde izquierdo */
     box-shadow: none;
     visibility: hidden;
-    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0.3s;
+    transition:
+      transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 0s linear 0.3s;
   }
 
   .sidebar.open {
@@ -919,7 +926,9 @@
 }
 
 /* Animación suave para íconos */
-.menu-icon, .menu-toggle-icon, .logo-icon {
+.menu-icon,
+.menu-toggle-icon,
+.logo-icon {
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -1060,7 +1069,9 @@
   stroke-width: 2.2;
 }
 
-.logout-label { display: none !important; }
+.logout-label {
+  display: none !important;
+}
 
 .sidebar.collapsed .user-meta {
   display: none;
@@ -1219,7 +1230,7 @@
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  background: rgba(255,255,255,0.75);
+  background: rgba(255, 255, 255, 0.75);
   border: 1px solid var(--color-border);
   border-radius: 10px;
   cursor: pointer;
@@ -1230,7 +1241,7 @@
 .recent-plan-item:hover {
   background: #fff;
   border-color: #3b82f6;
-  box-shadow: 0 1px 6px rgba(59,130,246,.12);
+  box-shadow: 0 1px 6px rgba(59, 130, 246, 0.12);
 }
 .recent-plan-icon {
   flex-shrink: 0;
@@ -1259,12 +1270,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(59,111,160,.1);
+  background: rgba(59, 111, 160, 0.1);
   border-radius: 10px;
   transition: background 0.2s;
 }
 .logo-compact:hover .logo-isotipo {
-  background: rgba(59,111,160,.18);
+  background: rgba(59, 111, 160, 0.18);
 }
 
 @keyframes onboardingFadeIn {
@@ -1296,5 +1307,9 @@
 
 /* Móvil: botón de cerrar sesión con área táctil de 40 px */
 @media (max-width: 640px) {
-  .logout-btn { width: 40px !important; height: 40px !important; min-height: 40px !important; }
+  .logout-btn {
+    width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+  }
 }

@@ -15,7 +15,7 @@ import { Subscription } from 'rxjs';
   standalone: true,
   imports: [CommonModule, FormsModule, ConfirmationModalComponent],
   templateUrl: './test-runs.component.html',
-  styleUrls: ['./test-runs.component.css']
+  styleUrls: ['./test-runs.component.css'],
 })
 export class TestRunsComponent implements OnInit, OnDestroy {
   private router = inject(Router);
@@ -100,11 +100,14 @@ export class TestRunsComponent implements OnInit, OnDestroy {
 
   private saveContext(): void {
     try {
-      sessionStorage.setItem(this.CONTEXT_KEY, JSON.stringify({
-        hu: this.hu,
-        testPlanId: this.testPlanId,
-        testPlanTitle: this.testPlanTitle
-      }));
+      sessionStorage.setItem(
+        this.CONTEXT_KEY,
+        JSON.stringify({
+          hu: this.hu,
+          testPlanId: this.testPlanId,
+          testPlanTitle: this.testPlanTitle,
+        }),
+      );
     } catch (_) {}
   }
 
@@ -128,8 +131,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   }
 
   @HostListener('document:click')
-  onDocumentClick(): void {
-  }
+  onDocumentClick(): void {}
 
   // ── Data Loading ──
 
@@ -154,18 +156,22 @@ export class TestRunsComponent implements OnInit, OnDestroy {
         if (!error && data) {
           newRuns = data.map((row: any) => this.rowToTestRun(row));
         }
-      } catch (_) { /* table might not exist yet */ }
+      } catch (_) {
+        /* table might not exist yet */
+      }
 
       // 2. Load legacy executions from plan_executions
       let legacyRuns: TestRun[] = [];
       try {
         const executions = await this.storageService.getExecutionsByHU(this.hu.id);
-        const newRunExecutionIds = new Set(newRuns.map(r => r.executionId).filter(Boolean));
+        const newRunExecutionIds = new Set(newRuns.map((r) => r.executionId).filter(Boolean));
 
         legacyRuns = executions
-          .filter(exec => !newRunExecutionIds.has(exec.id))
-          .map(exec => this.executionToTestRun(exec));
-      } catch (_) { /* ignore */ }
+          .filter((exec) => !newRunExecutionIds.has(exec.id))
+          .map((exec) => this.executionToTestRun(exec));
+      } catch (_) {
+        /* ignore */
+      }
 
       this.testRuns = [...newRuns, ...legacyRuns];
       this.applyFilters();
@@ -207,7 +213,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
       completedTestCases: completedCases,
       executionId: exec.id,
       createdAt: exec.createdAt || Date.now(),
-      updatedAt: exec.updatedAt || Date.now()
+      updatedAt: exec.updatedAt || Date.now(),
     };
   }
 
@@ -229,7 +235,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
       completedTestCases: row.completed_test_cases || 0,
       executionId: row.execution_id || undefined,
       createdAt: new Date(row.created_at).getTime(),
-      updatedAt: new Date(row.updated_at).getTime()
+      updatedAt: new Date(row.updated_at).getTime(),
     };
   }
 
@@ -248,18 +254,19 @@ export class TestRunsComponent implements OnInit, OnDestroy {
 
     if (this.searchQuery.trim()) {
       const q = this.searchQuery.toLowerCase();
-      runs = runs.filter(r =>
-        r.name.toLowerCase().includes(q) ||
-        r.id.toLowerCase().includes(q) ||
-        r.tags.some(t => t.toLowerCase().includes(q))
+      runs = runs.filter(
+        (r) =>
+          r.name.toLowerCase().includes(q) ||
+          r.id.toLowerCase().includes(q) ||
+          r.tags.some((t) => t.toLowerCase().includes(q)),
       );
     }
 
     if (this.statusFilter !== 'all') {
-      runs = runs.filter(r => r.status === this.statusFilter);
+      runs = runs.filter((r) => r.status === this.statusFilter);
     }
 
-    runs.sort((a, b) => this.sortOrder === 'newest' ? b.createdAt - a.createdAt : a.createdAt - b.createdAt);
+    runs.sort((a, b) => (this.sortOrder === 'newest' ? b.createdAt - a.createdAt : a.createdAt - b.createdAt));
 
     this.filteredRuns = runs;
     this.totalPages = Math.max(1, Math.ceil(runs.length / this.itemsPerPage));
@@ -382,7 +389,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   get filteredTestCasesForSelector(): DetailedTestCase[] {
     if (!this.testCaseSelectorSearch.trim()) return this.testCases;
     const q = this.testCaseSelectorSearch.toLowerCase();
-    return this.testCases.filter(tc => tc.title.toLowerCase().includes(q));
+    return this.testCases.filter((tc) => tc.title.toLowerCase().includes(q));
   }
 
   isTestCaseSelected(tc: DetailedTestCase): boolean {
@@ -401,7 +408,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   }
 
   selectAllTestCases(): void {
-    this.newRunSelectedTestCaseIds = this.filteredTestCasesForSelector.map(tc => tc.dbId || tc.title);
+    this.newRunSelectedTestCaseIds = this.filteredTestCasesForSelector.map((tc) => tc.dbId || tc.title);
   }
 
   getTestCaseShortId(tc: DetailedTestCase, index: number): string {
@@ -417,28 +424,24 @@ export class TestRunsComponent implements OnInit, OnDestroy {
     try {
       const userId = await this.getCurrentUserId();
       const runId = 'tr-' + crypto.randomUUID().replace(/-/g, '').substring(0, 12);
-      const totalCases = this.newRunIncludeAll
-        ? this.testCases.length
-        : this.newRunSelectedTestCaseIds.length;
+      const totalCases = this.newRunIncludeAll ? this.testCases.length : this.newRunSelectedTestCaseIds.length;
 
-      const { error } = await this.supabaseClient.supabase
-        .from('test_runs')
-        .insert({
-          id: runId,
-          user_id: userId,
-          hu_id: this.hu.id,
-          hu_title: this.hu.title,
-          test_plan_id: this.testPlanId,
-          test_plan_title: this.testPlanTitle,
-          name: this.newRunName.trim(),
-          status: this.newRunStatus,
-          notes: this.newRunNotes,
-          tags: this.newRunTags,
-          include_all_test_cases: this.newRunIncludeAll,
-          selected_test_case_ids: this.newRunSelectedTestCaseIds,
-          total_test_cases: totalCases,
-          completed_test_cases: 0
-        });
+      const { error } = await this.supabaseClient.supabase.from('test_runs').insert({
+        id: runId,
+        user_id: userId,
+        hu_id: this.hu.id,
+        hu_title: this.hu.title,
+        test_plan_id: this.testPlanId,
+        test_plan_title: this.testPlanTitle,
+        name: this.newRunName.trim(),
+        status: this.newRunStatus,
+        notes: this.newRunNotes,
+        tags: this.newRunTags,
+        include_all_test_cases: this.newRunIncludeAll,
+        selected_test_case_ids: this.newRunSelectedTestCaseIds,
+        total_test_cases: totalCases,
+        completed_test_cases: 0,
+      });
 
       if (error) throw error;
 
@@ -461,16 +464,16 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   }
 
   areAllVisibleSelected(): boolean {
-    return this.paginatedRuns.length > 0 && this.paginatedRuns.every(r => this.selectedRunIds.includes(r.id));
+    return this.paginatedRuns.length > 0 && this.paginatedRuns.every((r) => this.selectedRunIds.includes(r.id));
   }
 
   onToggleSelectAll(checked: boolean): void {
     if (checked) {
-      const visibleIds = this.paginatedRuns.map(r => r.id);
+      const visibleIds = this.paginatedRuns.map((r) => r.id);
       this.selectedRunIds = [...new Set([...this.selectedRunIds, ...visibleIds])];
     } else {
-      const visibleIds = new Set(this.paginatedRuns.map(r => r.id));
-      this.selectedRunIds = this.selectedRunIds.filter(id => !visibleIds.has(id));
+      const visibleIds = new Set(this.paginatedRuns.map((r) => r.id));
+      this.selectedRunIds = this.selectedRunIds.filter((id) => !visibleIds.has(id));
     }
   }
 
@@ -478,7 +481,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
     if (checked) {
       if (!this.selectedRunIds.includes(run.id)) this.selectedRunIds.push(run.id);
     } else {
-      this.selectedRunIds = this.selectedRunIds.filter(id => id !== run.id);
+      this.selectedRunIds = this.selectedRunIds.filter((id) => id !== run.id);
     }
   }
 
@@ -495,7 +498,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
     let huForExecution = this.hu;
     if (!run.includeAllTestCases && run.selectedTestCaseIds.length > 0 && this.hu.detailedTestCases) {
       const selectedIds = new Set(run.selectedTestCaseIds);
-      const filteredCases = this.hu.detailedTestCases.filter(tc => {
+      const filteredCases = this.hu.detailedTestCases.filter((tc) => {
         const id = tc.dbId || tc.title;
         return selectedIds.has(id);
       });
@@ -509,8 +512,8 @@ export class TestRunsComponent implements OnInit, OnDestroy {
         testPlanTitle: this.testPlanTitle,
         testRunId: run.id,
         testRunName: run.name,
-        forceNewExecution: !run.executionId
-      }
+        forceNewExecution: !run.executionId,
+      },
     });
   }
 
@@ -521,7 +524,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   }
 
   deleteSelectedRuns(): void {
-    this.runsToDelete = this.testRuns.filter(r => this.selectedRunIds.includes(r.id));
+    this.runsToDelete = this.testRuns.filter((r) => this.selectedRunIds.includes(r.id));
     const count = this.runsToDelete.length;
     this.deleteModalMessage = `¿Estás seguro de que deseas eliminar ${count} ejecución${count !== 1 ? 'es' : ''}? Esta acción no se puede deshacer.`;
     this.showDeleteModal = true;
@@ -548,11 +551,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
         }
         // Delete from test_runs table (may not exist for legacy runs)
         try {
-          await this.supabaseClient.supabase
-            .from('test_runs')
-            .delete()
-            .eq('id', run.id)
-            .eq('user_id', userId);
+          await this.supabaseClient.supabase.from('test_runs').delete().eq('id', run.id).eq('user_id', userId);
         } catch (_) {}
       }
 
@@ -577,22 +576,22 @@ export class TestRunsComponent implements OnInit, OnDestroy {
 
   getStatusClass(status: TestRunStatus): string {
     const map: Record<TestRunStatus, string> = {
-      'Pending': 'status-pending',
+      Pending: 'status-pending',
       'In Progress': 'status-in-progress',
-      'Completed': 'status-completed',
-      'Failed': 'status-failed',
-      'Blocked': 'status-blocked'
+      Completed: 'status-completed',
+      Failed: 'status-failed',
+      Blocked: 'status-blocked',
     };
     return map[status] || 'status-pending';
   }
 
   getStatusLabel(status: TestRunStatus): string {
     const map: Record<TestRunStatus, string> = {
-      'Pending': 'Pendiente',
+      Pending: 'Pendiente',
       'In Progress': 'En Progreso',
-      'Completed': 'Completado',
-      'Failed': 'Fallido',
-      'Blocked': 'Bloqueado'
+      Completed: 'Completado',
+      Failed: 'Fallido',
+      Blocked: 'Bloqueado',
     };
     return map[status] || status;
   }
@@ -636,13 +635,13 @@ export class TestRunsComponent implements OnInit, OnDestroy {
     this.router.navigate(['/viewer/hu-scenarios'], {
       queryParams: {
         huId: this.hu.dbUuid || this.hu.id,
-        testPlanId: this.testPlanId
+        testPlanId: this.testPlanId,
       },
       state: {
         hu: this.hu,
         testPlanId: this.testPlanId,
-        testPlanTitle: this.testPlanTitle
-      }
+        testPlanTitle: this.testPlanTitle,
+      },
     });
   }
 }

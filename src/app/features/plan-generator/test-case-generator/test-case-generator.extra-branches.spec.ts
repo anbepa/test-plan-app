@@ -32,7 +32,10 @@ describe('TestCaseGeneratorComponent · ramas agregadas a mano', () => {
 
   it('usa la rama destino que la HU ya tiene en ese repositorio como base', () => {
     const component = createComponent();
-    component.codeHuChanges = { workItemId: 1, groups: [{ repositoryId: 'repo-1', targetBranch: 'current', files: [{ path: 'a.java' }] } as any] } as any;
+    component.codeHuChanges = {
+      workItemId: 1,
+      groups: [{ repositoryId: 'repo-1', targetBranch: 'current', files: [{ path: 'a.java' }] } as any],
+    } as any;
     component.codeBranch = 'feature/a';
     expect(component.extraBaseBranch).toBe('current');
   });
@@ -56,7 +59,14 @@ describe('TestCaseGeneratorComponent · ramas agregadas a mano', () => {
     component.codeBranch = 'feature/a';
     component.addExtraTarget();
     expect(component.codeExtraTargets.length).toBe(1);
-    expect(component.codeExtraTargets[0]).toEqual(jasmine.objectContaining({ repositoryId: 'repo-1', branch: 'feature/a', baseBranch: 'trunk', repositoryName: 'NU_ms_maintenance' }));
+    expect(component.codeExtraTargets[0]).toEqual(
+      jasmine.objectContaining({
+        repositoryId: 'repo-1',
+        branch: 'feature/a',
+        baseBranch: 'trunk',
+        repositoryName: 'NU_ms_maintenance',
+      }),
+    );
     expect(component.codeBranch).toBe('');
     expect(component.isCodeTargetReady).toBeTrue();
 

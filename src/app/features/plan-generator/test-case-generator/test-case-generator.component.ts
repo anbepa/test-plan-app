@@ -1,16 +1,42 @@
 import { CriterionDoubt as AgentCriterionDoubt, applyDoubtsToScenarios } from '@core/ai/criteria-doubts';
-import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '@core/ai/scenario-generation';
+import {
+  parseStreamResult,
+  coverageRepairRequest,
+  casesCoveringGap,
+  withTechnicalReference,
+} from '@core/ai/scenario-generation';
 import { RouterLink } from '@angular/router';
-import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, PLATFORM_ID, Input, ChangeDetectorRef, inject, output } from '@angular/core';
+import {
+  Component,
+  HostListener,
+  NgZone,
+  OnInit,
+  OnDestroy,
+  ViewChild,
+  ElementRef,
+  PLATFORM_ID,
+  Input,
+  ChangeDetectorRef,
+  inject,
+  output,
+} from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { DetailedTestCase as OriginalDetailedTestCase, TestCaseStep, HUData as OriginalHUData, GenerationMode } from '@shared/models/hu-data.model';
+import {
+  DetailedTestCase as OriginalDetailedTestCase,
+  TestCaseStep,
+  HUData as OriginalHUData,
+  GenerationMode,
+} from '@shared/models/hu-data.model';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ToastService } from '@core/services/toast.service';
 import { catchError, filter, finalize, tap } from 'rxjs/operators';
 import { Observable, of, forkJoin, Subscription, firstValueFrom } from 'rxjs';
 import { saveAs } from 'file-saver';
-import { TestCaseEditorComponent, UIDetailedTestCase as EditorUIDetailedTestCase } from '../test-case-editor/test-case-editor.component';
+import {
+  TestCaseEditorComponent,
+  UIDetailedTestCase as EditorUIDetailedTestCase,
+} from '../test-case-editor/test-case-editor.component';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { AzureDevOpsIntegrationService } from '@core/integrations/azure-devops-integration.service';
 import { AzureDevOpsImportedUserStory } from '@shared/models/azure-devops.model';
@@ -20,7 +46,19 @@ import { CodeExplorerAgentService } from '@core/ai/code-explorer-agent.service';
 import { CriteriaNormalizerService } from '@core/ai/criteria-normalizer.service';
 import { criteriaIds, uncoveredCriteria } from '@core/ai/criteria-normalizer';
 import { HuAgentService } from '@core/ai/hu-agent.service';
-import { AzureRepoBranch, AzureRepoProject, AzureRepository, CodeExplorationInput, ContextSource, GithubCodeConnection, ExtraCodeTarget, CriterionCodeStatus, WorkItemChangeGroup, WorkItemChanges, changeGroupKey } from '@shared/models/code-agent.model';
+import {
+  AzureRepoBranch,
+  AzureRepoProject,
+  AzureRepository,
+  CodeExplorationInput,
+  ContextSource,
+  GithubCodeConnection,
+  ExtraCodeTarget,
+  CriterionCodeStatus,
+  WorkItemChangeGroup,
+  WorkItemChanges,
+  changeGroupKey,
+} from '@shared/models/code-agent.model';
 
 interface CoverageRow {
   id: string;
@@ -57,7 +95,11 @@ interface FlowStep {
 }
 
 const FLOW_STATUS_LABELS: Record<FlowStepStatus, string> = {
-  pending: 'Pendiente', running: 'En curso', done: 'Listo', stale: 'Desactualizado', optional: 'Opcional'
+  pending: 'Pendiente',
+  running: 'En curso',
+  done: 'Listo',
+  stale: 'Desactualizado',
+  optional: 'Opcional',
 };
 
 /** Pasos que se resumen en una línea al completarse (el contexto técnico se revisa antes de generar). */
@@ -66,9 +108,17 @@ const COLLAPSIBLE_STEPS: FlowStepId[] = ['hu', 'criteria', 'code'];
 @Component({
   selector: 'app-test-case-generator',
   standalone: true,
-  imports: [FormsModule, CommonModule, RouterLink, TestCaseEditorComponent, ConfirmationModalComponent, MarkdownLitePipe, TechContextViewComponent],
+  imports: [
+    FormsModule,
+    CommonModule,
+    RouterLink,
+    TestCaseEditorComponent,
+    ConfirmationModalComponent,
+    MarkdownLitePipe,
+    TechContextViewComponent,
+  ],
   templateUrl: './test-case-generator.component.html',
-  styleUrls: ['./test-case-generator.component.css']
+  styleUrls: ['./test-case-generator.component.css'],
 })
 export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   private aiService = inject(AiUnifiedService);
@@ -106,7 +156,11 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
   // ---- Fuente de contexto: criterios y/o código fuente (Azure Repos) ----
   readonly contextSourceOptions: { value: ContextSource; label: string; hint: string }[] = [
-    { value: 'criteria-code', label: 'Criterios + código', hint: 'Usa los criterios y el código de la HU para casos más precisos.' },
+    {
+      value: 'criteria-code',
+      label: 'Criterios + código',
+      hint: 'Usa los criterios y el código de la HU para casos más precisos.',
+    },
     { value: 'criteria', label: 'Solo criterios', hint: 'Usa solo la HU y sus criterios de aceptación.' },
   ];
   /** El usuario eligió el modo a mano: no se cambia solo. */
@@ -181,7 +235,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   // ---- Flujo de trabajo: HU → criterios → código → contexto técnico → generación ----
 
   get flowSteps(): FlowStep[] {
-    const ids: FlowStepId[] = this.usesCodeContext ? ['hu', 'criteria', 'code', 'context', 'generate'] : ['hu', 'criteria', 'generate'];
+    const ids: FlowStepId[] = this.usesCodeContext
+      ? ['hu', 'criteria', 'code', 'context', 'generate']
+      : ['hu', 'criteria', 'generate'];
     return ids.map((id, index) => {
       const { title, status, summary } = this.describeFlowStep(id);
       return { id, num: index + 1, title, status, statusLabel: FLOW_STATUS_LABELS[status], summary };
@@ -195,21 +251,48 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   private describeFlowStep(id: FlowStepId): { title: string; status: FlowStepStatus; summary: string } {
     switch (id) {
       case 'hu': {
-        const ready = !!(this.currentHuId.trim() && this.currentHuTitle.trim() && this.currentDescription.trim() && this.cellName && this.currentSprint.trim());
+        const ready = !!(
+          this.currentHuId.trim() &&
+          this.currentHuTitle.trim() &&
+          this.currentDescription.trim() &&
+          this.cellName &&
+          this.currentSprint.trim()
+        );
         return {
           title: 'Historia de usuario',
           status: this.azureImportLoading ? 'running' : ready ? 'done' : 'pending',
-          summary: this.azureImportLoading ? 'Importando desde Azure…'
-            : ready ? [this.currentHuId.trim(), this.currentHuTitle.trim(), this.cellName, this.currentSprint.trim()].join(' · ')
-            : this.currentHuId.trim() ? `HU ${this.currentHuId.trim()}` : 'Importa o escribe la HU'
+          summary: this.azureImportLoading
+            ? 'Importando desde Azure…'
+            : ready
+              ? [this.currentHuId.trim(), this.currentHuTitle.trim(), this.cellName, this.currentSprint.trim()].join(
+                  ' · ',
+                )
+              : this.currentHuId.trim()
+                ? `HU ${this.currentHuId.trim()}`
+                : 'Importa o escribe la HU',
         };
       }
       case 'criteria': {
         const raw = this.currentAcceptanceCriteria.trim();
-        if (this.normalizingCriteria) return { title: 'Criterios', status: 'running', summary: 'Interpretando criterios…' };
-        if (!raw) return { title: 'Criterios', status: this.contextSource === 'code' ? 'optional' : 'pending', summary: this.contextSource === 'code' ? 'El código define las reglas' : 'Sin criterios' };
-        if (this.needsCriteriaNormalization) return { title: 'Criterios', status: this.normalizedCriteria ? 'stale' : 'pending', summary: 'Se interpretan al salir del campo' };
-        return { title: 'Criterios', status: 'done', summary: this.normalizedCriteriaCount ? `${this.normalizedCriteriaCount} criterios` : 'Listos' };
+        if (this.normalizingCriteria)
+          return { title: 'Criterios', status: 'running', summary: 'Interpretando criterios…' };
+        if (!raw)
+          return {
+            title: 'Criterios',
+            status: this.contextSource === 'code' ? 'optional' : 'pending',
+            summary: this.contextSource === 'code' ? 'El código define las reglas' : 'Sin criterios',
+          };
+        if (this.needsCriteriaNormalization)
+          return {
+            title: 'Criterios',
+            status: this.normalizedCriteria ? 'stale' : 'pending',
+            summary: 'Se interpretan al salir del campo',
+          };
+        return {
+          title: 'Criterios',
+          status: 'done',
+          summary: this.normalizedCriteriaCount ? `${this.normalizedCriteriaCount} criterios` : 'Listos',
+        };
       }
       case 'code': {
         const loading = this.codeLoadingHuChanges || this.codeLoadingTarget;
@@ -217,34 +300,60 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         const extras = this.codeExtraTargets.length + (this.pendingExtraTarget ? 1 : 0);
         if (this.usesHuChangeset) {
           const groups = this.codeHuChangeGroups.filter((group) => this.isChangeGroupSelected(group));
-          summary = `${groups.length} repo(s) · ${groups.reduce((total, group) => total + group.files.length, 0)} archivos`
-            + (extras ? ` · +${extras} rama(s) agregada(s)` : '');
+          summary =
+            `${groups.length} repo(s) · ${groups.reduce((total, group) => total + group.files.length, 0)} archivos` +
+            (extras ? ` · +${extras} rama(s) agregada(s)` : '');
         } else if (extras > 0) {
-          summary = `${extras} rama(s) elegida(s)` + (this.hasHuChangeset && !this.codeManualOverride ? ' · sin repos de la HU' : '');
+          summary =
+            `${extras} rama(s) elegida(s)` +
+            (this.hasHuChangeset && !this.codeManualOverride ? ' · sin repos de la HU' : '');
         } else if (this.isManualCodeTargetReady) {
           const repo = this.codeRepositories.find((r) => r.id === this.codeRepositoryId)?.name;
           summary = repo ? `${repo} · rama ${this.codeBranch}` : `Rama ${this.codeBranch}`;
         }
-        return { title: 'Código de la HU', status: loading ? 'running' : this.isCodeTargetReady ? 'done' : 'pending', summary: loading ? (this.codeLoadingHuChanges ? 'Buscando PRs y commits…' : 'Cargando repositorios…') : summary };
+        return {
+          title: 'Código de la HU',
+          status: loading ? 'running' : this.isCodeTargetReady ? 'done' : 'pending',
+          summary: loading
+            ? this.codeLoadingHuChanges
+              ? 'Buscando PRs y commits…'
+              : 'Cargando repositorios…'
+            : summary,
+        };
       }
       case 'context': {
-        if (this.codeExploring) return { title: 'Contexto técnico', status: 'running', summary: 'El agente está explorando…' };
-        if (!this.codeContextText.trim()) return { title: 'Contexto técnico', status: 'pending', summary: 'Se explora al generar si no lo haces antes' };
-        if (this.isCodeContextStale) return { title: 'Contexto técnico', status: 'stale', summary: 'Los criterios cambiaron' };
-        return { title: 'Contexto técnico', status: 'done', summary: this.codeCoverageRows.length ? `${this.codeCoverageRows.length} criterios evaluados` : 'Listo para generar' };
+        if (this.codeExploring)
+          return { title: 'Contexto técnico', status: 'running', summary: 'El agente está explorando…' };
+        if (!this.codeContextText.trim())
+          return {
+            title: 'Contexto técnico',
+            status: 'pending',
+            summary: 'Se explora al generar si no lo haces antes',
+          };
+        if (this.isCodeContextStale)
+          return { title: 'Contexto técnico', status: 'stale', summary: 'Los criterios cambiaron' };
+        return {
+          title: 'Contexto técnico',
+          status: 'done',
+          summary: this.codeCoverageRows.length
+            ? `${this.codeCoverageRows.length} criterios evaluados`
+            : 'Listo para generar',
+        };
       }
       case 'generate':
         return {
           title: 'Generar matriz',
           status: this.loadingScope || this.loadingScenarios ? 'running' : 'pending',
-          summary: this.loadingScope || this.loadingScenarios ? 'Generando escenarios…' : 'Revisa y genera'
+          summary: this.loadingScope || this.loadingScenarios ? 'Generando escenarios…' : 'Revisa y genera',
         };
     }
   }
 
   /** El contexto técnico se exploró con otros criterios o descripción. */
   get isCodeContextStale(): boolean {
-    return !!this.codeContextText.trim() && !!this.codeContextBasis && this.codeContextBasis !== this.currentCodeContextBasis;
+    return (
+      !!this.codeContextText.trim() && !!this.codeContextBasis && this.codeContextBasis !== this.currentCodeContextBasis
+    );
   }
 
   private get currentCodeContextBasis(): string {
@@ -268,17 +377,21 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   scrollToFlowStep(id: FlowStepId): void {
     if (this.isStepCollapsed(id)) this.toggleStep(id);
     setTimeout(() => {
-      this.elRef.nativeElement.querySelector(`#flow-step-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      this.elRef.nativeElement
+        .querySelector(`#flow-step-${id}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
 
   /** Un paso completado se resume en una línea, salvo que el usuario lo abra o esté escribiendo en él. */
   isStepCollapsed(id: FlowStepId): boolean {
-    return COLLAPSIBLE_STEPS.includes(id)
-      && this.flowStep(id)?.status === 'done'
-      && !this.openedSteps.has(id)
-      && this.focusedStep !== id
-      && !this.flowNotices[id];
+    return (
+      COLLAPSIBLE_STEPS.includes(id) &&
+      this.flowStep(id)?.status === 'done' &&
+      !this.openedSteps.has(id) &&
+      this.focusedStep !== id &&
+      !this.flowNotices[id]
+    );
   }
 
   /** ¿El paso admite el botón Editar / Contraer? */
@@ -353,7 +466,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
    * él (los radios y botones "no hacían nada"). Solo se vuelve a la zona de
    * Angular cuando hay que contraer un paso.
    */
-  private readonly onPointerDownOutside = () => { this.pointerIsDown = true; };
+  private readonly onPointerDownOutside = () => {
+    this.pointerIsDown = true;
+  };
   private readonly onPointerUpOutside = () => {
     this.pointerIsDown = false;
     if (this.pendingFocusOutStep) this.ngZone.run(() => this.onDocumentPointerUp());
@@ -400,7 +515,8 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     if (!this.currentHuTitle) blockers.push({ label: 'título', step: 'hu' });
     if (!this.currentSprint) blockers.push({ label: 'sprint', step: 'hu' });
     if (!this.currentDescription) blockers.push({ label: 'descripción', step: 'hu' });
-    if (this.contextSource !== 'code' && !this.currentAcceptanceCriteria) blockers.push({ label: 'criterios de aceptación', step: 'criteria' });
+    if (this.contextSource !== 'code' && !this.currentAcceptanceCriteria)
+      blockers.push({ label: 'criterios de aceptación', step: 'criteria' });
     if (this.usesCodeContext && !this.isCodeTargetReady) blockers.push({ label: 'código a analizar', step: 'code' });
     return blockers;
   }
@@ -412,8 +528,13 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     if (criteria.status === 'done') parts.push(criteria.summary);
     if (this.usesCodeContext) {
       parts.push(this.flowStep('code').summary);
-      parts.push(this.codeExploring ? 'el agente está explorando el código…'
-        : this.codeContextText.trim() ? 'contexto técnico listo' : 'el código se explora automáticamente (1–3 min)');
+      parts.push(
+        this.codeExploring
+          ? 'el agente está explorando el código…'
+          : this.codeContextText.trim()
+            ? 'contexto técnico listo'
+            : 'el código se explora automáticamente (1–3 min)',
+      );
     }
     return parts.join(' · ');
   }
@@ -439,7 +560,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   get effectiveCriteria(): string {
     if (this.contextSource === 'criteria') return this.currentAcceptanceCriteria;
     const raw = this.currentAcceptanceCriteria.trim();
-    return raw && this.normalizedCriteriaFor === raw && this.normalizedCriteria.trim() ? this.normalizedCriteria.trim() : this.currentAcceptanceCriteria;
+    return raw && this.normalizedCriteriaFor === raw && this.normalizedCriteria.trim()
+      ? this.normalizedCriteria.trim()
+      : this.currentAcceptanceCriteria;
   }
 
   get normalizedCriteriaCount(): number {
@@ -458,7 +581,10 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     if (!this.needsCriteriaNormalization || this.normalizingCriteria) return;
     const raw = this.currentAcceptanceCriteria.trim();
     if (this.normalizedCriteria.trim()) {
-      this.setFlowNotice('criteria', 'Cambiaron los criterios originales: la lista de criterios a cubrir se volvió a interpretar y reemplaza la anterior (incluidas tus ediciones).');
+      this.setFlowNotice(
+        'criteria',
+        'Cambiaron los criterios originales: la lista de criterios a cubrir se volvió a interpretar y reemplaza la anterior (incluidas tus ediciones).',
+      );
     }
     this.normalizingCriteria = true;
     this.normalizedCriteriaEditing = false;
@@ -492,13 +618,19 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   }
 
   get hasHuChangeset(): boolean {
-    return String(this.codeHuChanges?.workItemId) === String(this.currentHuId).trim()
-      && !!this.codeHuChanges?.groups.some((group) => group.files.length > 0);
+    return (
+      String(this.codeHuChanges?.workItemId) === String(this.currentHuId).trim() &&
+      !!this.codeHuChanges?.groups.some((group) => group.files.length > 0)
+    );
   }
 
   /** Se analizan los PRs/commits de la HU (no la rama elegida a mano) y hay al menos un repo marcado. */
   get usesHuChangeset(): boolean {
-    return this.hasHuChangeset && !this.codeManualOverride && this.codeHuChangeGroups.some((group) => this.isChangeGroupSelected(group));
+    return (
+      this.hasHuChangeset &&
+      !this.codeManualOverride &&
+      this.codeHuChangeGroups.some((group) => this.isChangeGroupSelected(group))
+    );
   }
 
   /** Vista previa activa: la HU tiene cambios y no se eligió rama a mano (aunque se desmarquen todos). */
@@ -538,7 +670,8 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
    * "current"); y si no, la principal del repositorio.
    */
   get extraBaseBranch(): string {
-    const exists = (name: string | undefined) => !!name && name !== this.codeBranch && this.codeBranches.some((b) => b.name === name);
+    const exists = (name: string | undefined) =>
+      !!name && name !== this.codeBranch && this.codeBranches.some((b) => b.name === name);
     if (exists(this.codeBaseBranchChoice)) return this.codeBaseBranchChoice;
     const huBase = this.codeHuChangeGroups.find((group) => group.repositoryId === this.codeRepositoryId)?.targetBranch;
     if (exists(huBase)) return huBase as string;
@@ -602,7 +735,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     // Se sugiere el proyecto donde se desarrolló la HU (lo más común es agregar otro repositorio del mismo).
     if (!this.codeProject) {
       const primary = this.codeHuChangeGroups[0];
-      const project = this.codeProjects.find((p) => p.id === primary?.projectId) || (this.codeProjects.length === 1 ? this.codeProjects[0] : undefined);
+      const project =
+        this.codeProjects.find((p) => p.id === primary?.projectId) ||
+        (this.codeProjects.length === 1 ? this.codeProjects[0] : undefined);
       if (project) this.onCodeProjectChange(project.name);
     }
     this.cdr.markForCheck();
@@ -641,7 +776,12 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   /** La HU se consultó y no tiene PRs/commits con archivos. */
   /** Repo y rama a mano: solo después de buscar el código de la HU (sin resultado) o si el usuario lo eligió. */
   get showsManualPicker(): boolean {
-    return this.huHasNoChangeset || this.codeManualOverride || this.isManualCodeTargetReady || this.codeExtraTargets.length > 0;
+    return (
+      this.huHasNoChangeset ||
+      this.codeManualOverride ||
+      this.isManualCodeTargetReady ||
+      this.codeExtraTargets.length > 0
+    );
   }
 
   get huHasNoChangeset(): boolean {
@@ -674,7 +814,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       { key: 'IMPLEMENTADO', label: 'Implementados', css: 'is-ok' },
       { key: 'PARCIAL', label: 'Parciales', css: 'is-partial' },
       { key: 'DIFERENTE', label: 'Diferentes', css: 'is-diff' },
-      { key: 'SIN EVIDENCIA', label: 'Sin evidencia', css: 'is-missing' }
+      { key: 'SIN EVIDENCIA', label: 'Sin evidencia', css: 'is-missing' },
     ];
     const lines = this.codeContextText.split('\n').filter((line) => /\[CA-\d+\]/.test(line));
     return statuses
@@ -682,7 +822,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         key: status.key as CriterionCodeStatus,
         label: status.label,
         css: status.css,
-        count: lines.filter((line) => new RegExp(`→\\s*${status.key}\\b`, 'i').test(line)).length
+        count: lines.filter((line) => new RegExp(`→\\s*${status.key}\\b`, 'i').test(line)).length,
       }))
       .filter((item) => item.count > 0);
   }
@@ -693,16 +833,34 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   /** Matriz CA del contexto técnico (memoizada: el selector no se re-renderiza en cada ciclo). */
   get codeCoverageRows(): CoverageRow[] {
     if (this.coverageCache.text !== this.codeContextText) {
-      const rows = this.codeContextText.split('\n').map((line) => {
-        const match = line.match(/^\s*[-*]\s*\[(CA-\d+)\]\s*"?(.*?)"?\s*→\s*(IMPLEMENTADO|PARCIAL|DIFERENTE|SIN EVIDENCIA)\b\.?\s*(.*)$/i);
-        if (!match) return null;
-        const detail = match[4].replace(/^Detalle:\s*/i, '').replace(/\s*\(?\bFuentes?:.*$/i, '').trim();
-        const detailParts = detail.split(/(`[^`]+`)/).filter(Boolean)
-          .map((part) => part.startsWith('`') && part.endsWith('`') && part.length > 1
-            ? { text: part.slice(1, -1), code: true }
-            : { text: part, code: false });
-        return { id: match[1], criterion: match[2], status: match[3].toUpperCase() as CriterionCodeStatus, detail, detailParts };
-      }).filter((row): row is CoverageRow => !!row);
+      const rows = this.codeContextText
+        .split('\n')
+        .map((line) => {
+          const match = line.match(
+            /^\s*[-*]\s*\[(CA-\d+)\]\s*"?(.*?)"?\s*→\s*(IMPLEMENTADO|PARCIAL|DIFERENTE|SIN EVIDENCIA)\b\.?\s*(.*)$/i,
+          );
+          if (!match) return null;
+          const detail = match[4]
+            .replace(/^Detalle:\s*/i, '')
+            .replace(/\s*\(?\bFuentes?:.*$/i, '')
+            .trim();
+          const detailParts = detail
+            .split(/(`[^`]+`)/)
+            .filter(Boolean)
+            .map((part) =>
+              part.startsWith('`') && part.endsWith('`') && part.length > 1
+                ? { text: part.slice(1, -1), code: true }
+                : { text: part, code: false },
+            );
+          return {
+            id: match[1],
+            criterion: match[2],
+            status: match[3].toUpperCase() as CriterionCodeStatus,
+            detail,
+            detailParts,
+          };
+        })
+        .filter((row): row is CoverageRow => !!row);
       this.coverageCache = { text: this.codeContextText, rows };
     }
     return this.coverageCache.rows;
@@ -731,7 +889,12 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   }
 
   coverageStatusCss(status: CriterionCodeStatus): string {
-    return { 'IMPLEMENTADO': 'md-status-ok', 'PARCIAL': 'md-status-partial', 'DIFERENTE': 'md-status-diff', 'SIN EVIDENCIA': 'md-status-none' }[status];
+    return {
+      IMPLEMENTADO: 'md-status-ok',
+      PARCIAL: 'md-status-partial',
+      DIFERENTE: 'md-status-diff',
+      'SIN EVIDENCIA': 'md-status-none',
+    }[status];
   }
 
   /** Pasa a edición y ajusta la altura del textarea cuando ya es visible. */
@@ -767,7 +930,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       huId: this.currentHuId,
       huTitle: this.currentHuTitle,
       huDescription: this.currentDescription,
-      acceptanceCriteria: this.currentAcceptanceCriteria
+      acceptanceCriteria: this.currentAcceptanceCriteria,
     };
   }
 
@@ -798,7 +961,8 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
   isCancelModalOpen: boolean = false;
   cancelModalTitle: string = 'Cancelar generación';
-  cancelModalMessage: string = '¿Deseas guardar esta HU antes de cancelar? Si no guardas, se perderán los casos de prueba generados.';
+  cancelModalMessage: string =
+    '¿Deseas guardar esta HU antes de cancelar? Si no guardas, se perderán los casos de prueba generados.';
 
   @ViewChild('huForm') huFormDirective!: NgForm;
 
@@ -860,7 +1024,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   get aiProgressMessage(): string {
     const id = this.currentHuId ? `${this.currentHuId} · ` : '';
     const title = this.currentHuTitle
-      ? (this.currentHuTitle.length > 50 ? this.currentHuTitle.slice(0, 50) + '…' : this.currentHuTitle)
+      ? this.currentHuTitle.length > 50
+        ? this.currentHuTitle.slice(0, 50) + '…'
+        : this.currentHuTitle
       : 'Procesando solicitud…';
     return `${id}${title}`;
   }
@@ -871,13 +1037,13 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     const generationSteps = [
       'Analizando descripción y criterios de aceptación…',
       shortTech ? `Generando escenarios con técnica ${shortTech}…` : 'Generando escenarios de prueba…',
-      'Validando resultados…'
+      'Validando resultados…',
     ];
 
     const refinementSteps = [
       'Leyendo casos de prueba actuales…',
       shortTech ? `Refinando casos con técnica ${shortTech}…` : 'Aplicando ajustes solicitados…',
-      'Validando escenarios…'
+      'Validando escenarios…',
     ];
 
     const steps = this.componentState === 'editingForRefinement' ? refinementSteps : generationSteps;
@@ -926,7 +1092,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
     setTimeout(() => {
       const textareas = document.querySelectorAll('.test-case-steps-table textarea.table-input');
-      textareas.forEach(ta => this.autoGrowTextarea(ta as HTMLTextAreaElement));
+      textareas.forEach((ta) => this.autoGrowTextarea(ta as HTMLTextAreaElement));
     }, 0);
   }
 
@@ -935,7 +1101,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       'Equivalent Partitioning': 'Partición Equiv.',
       'Boundary Value Analysis': 'Val. Límite',
       'Decision Table Testing': 'Tabla Decisión',
-      'State Transition Testing': 'Trans. Estado'
+      'State Transition Testing': 'Trans. Estado',
     };
     return map[technique] || '';
   }
@@ -986,7 +1152,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
           currentHuId: '',
           currentHuTitle: '',
           currentDescription: '',
-          currentAcceptanceCriteria: ''
+          currentAcceptanceCriteria: '',
         });
         this.huFormDirective.form.updateValueAndValidity();
       }
@@ -1022,12 +1188,13 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       this.loadHuCodeChanges(numericId);
     }
 
-    this.azureDevOpsIntegrationService.importUserStory(numericId)
+    this.azureDevOpsIntegrationService
+      .importUserStory(numericId)
       .pipe(
         finalize(() => {
           this.azureImportLoading = false;
           this.cdr.markForCheck();
-        })
+        }),
       )
       .subscribe({
         next: (importedHu: AzureDevOpsImportedUserStory) => {
@@ -1038,7 +1205,10 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
           this.currentDescription = importedHu.description || '';
           this.currentAcceptanceCriteria = importedHu.acceptanceCriteria || '';
           if (previousCriteria && previousCriteria !== this.currentAcceptanceCriteria.trim()) {
-            this.setFlowNotice('criteria', `Se reemplazaron los criterios por los de la HU ${importedHu.id} importada desde Azure.`);
+            this.setFlowNotice(
+              'criteria',
+              `Se reemplazaron los criterios por los de la HU ${importedHu.id} importada desde Azure.`,
+            );
           }
           this.criteriaEditing = !this.currentAcceptanceCriteria.trim();
           this.refreshNormalizedCriteria();
@@ -1064,7 +1234,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
           this.azureImportErrorMessage = this.getAzureImportErrorMessage(error);
           this.azureImportSuccessMessage = null;
           this.toastService.error(this.azureImportErrorMessage);
-        }
+        },
       });
   }
 
@@ -1106,7 +1276,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   /** Ajusta la altura de los textareas del formulario inicial (descripcion, criterios, contexto). */
   public autoGrowFormTextareas(): void {
     const ids = ['tcCurrentDescription', 'tcCurrentAcceptanceCriteria', 'tcCodeContext'];
-    ids.forEach(id => {
+    ids.forEach((id) => {
       const ta = this.elRef.nativeElement.querySelector(`#${id}`) as HTMLTextAreaElement | null;
       if (ta) this.autoGrowTextarea(ta);
     });
@@ -1132,16 +1302,19 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   }
 
   private autoGrowTextareasInCardByIndex(tcIndex: number): void {
-    if (!this.generatedHUData || !this.generatedHUData.detailedTestCases ||
+    if (
+      !this.generatedHUData ||
+      !this.generatedHUData.detailedTestCases ||
       !this.generatedHUData.detailedTestCases[tcIndex] ||
-      !this.generatedHUData.detailedTestCases[tcIndex].isExpanded) {
+      !this.generatedHUData.detailedTestCases[tcIndex].isExpanded
+    ) {
       return;
     }
     const cardId = `test-case-card-${this.generatedHUData.id || 'temp'}-${tcIndex}`;
     const cardElement = this.elRef.nativeElement.querySelector(`#${cardId}`);
     if (cardElement) {
       const textareas = cardElement.querySelectorAll(
-        '.form-group textarea.form-control, .test-case-steps-table textarea.table-input'
+        '.form-group textarea.form-control, .test-case-steps-table textarea.table-input',
       );
       textareas.forEach((ta: HTMLTextAreaElement) => {
         if (ta.offsetParent !== null) {
@@ -1166,20 +1339,20 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
             if (!cleanText) return null;
             return {
               numero_paso: index + 1,
-              accion: cleanText
+              accion: cleanText,
             };
           }
 
           if (step && typeof step === 'object') {
             const action = normalizeAction(
-              step.accion ?? step.action ?? step.paso ?? step.step ?? step.description ?? step.descripcion
+              step.accion ?? step.action ?? step.paso ?? step.step ?? step.description ?? step.descripcion,
             );
             if (!action) return null;
-            const stepNumber = Number(step.numero_paso ?? step.step_number ?? step.number ?? (index + 1));
+            const stepNumber = Number(step.numero_paso ?? step.step_number ?? step.number ?? index + 1);
 
             return {
               numero_paso: Number.isFinite(stepNumber) && stepNumber > 0 ? stepNumber : index + 1,
-              accion: action
+              accion: action,
             };
           }
 
@@ -1189,7 +1362,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
       return normalized.map((step, index) => ({
         numero_paso: index + 1,
-        accion: step.accion
+        accion: step.accion,
       }));
     };
 
@@ -1201,7 +1374,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     if (typeof rawSteps === 'string') {
       const lines = rawSteps
         .split(/\r?\n|;+/)
-        .map(line => line.trim())
+        .map((line) => line.trim())
         .filter(Boolean);
 
       if (lines.length > 0) {
@@ -1215,7 +1388,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         return parsed.length > 0 ? parsed : [{ numero_paso: 1, accion: 'Paso no descrito' }];
       }
 
-      const values = Object.values(rawSteps).filter(v => typeof v === 'string' || typeof v === 'object');
+      const values = Object.values(rawSteps).filter((v) => typeof v === 'string' || typeof v === 'object');
       if (values.length > 0) {
         const parsed = fromArray(values);
         return parsed.length > 0 ? parsed : [{ numero_paso: 1, accion: 'Paso no descrito' }];
@@ -1233,7 +1406,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   get codeHuLimitedNote(): string {
     if (!this.codeHuLimitedUntil) return '';
     const date = new Date(this.codeHuLimitedUntil);
-    const when = isNaN(date.getTime()) ? 'en unos minutos' : `hacia las ${date.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`;
+    const when = isNaN(date.getTime())
+      ? 'en unos minutos'
+      : `hacia las ${date.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`;
     return `GitHub limitó algunas consultas: puede faltar código de la HU. Vuelve a importarla ${when}.`;
   }
 
@@ -1242,7 +1417,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   }
 
   get githubCodeMissing(): boolean {
-    return this.githubCodeChecked && (!this.githubCodeConnection || this.githubCodeConnection.status === 'disconnected');
+    return (
+      this.githubCodeChecked && (!this.githubCodeConnection || this.githubCodeConnection.status === 'disconnected')
+    );
   }
 
   /** El código de la HU se lee solo de GitHub: se consulta la conexión para avisar si falta. */
@@ -1253,7 +1430,12 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         this.githubCodeConnection = connection;
         this.githubCodeChecked = true;
         // Con GitHub configurado, el flujo principal es "Criterios + código".
-        if (connection && connection.status === 'connected' && !this.contextSourceTouched && this.contextSource === 'criteria') {
+        if (
+          connection &&
+          connection.status === 'connected' &&
+          !this.contextSourceTouched &&
+          this.contextSource === 'criteria'
+        ) {
           this.onContextSourceChange('criteria-code', false);
         }
         this.cdr.markForCheck();
@@ -1261,14 +1443,17 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       error: () => {
         this.githubCodeChecked = true;
         this.cdr.markForCheck();
-      }
+      },
     });
   }
 
   /** Al cambiar de HU, la rama y los cambios de la HU anterior no deben quedar seleccionados. */
   private resetCodeTargetForNewHu(): void {
     if (this.codeHuChanges || this.isManualCodeTargetReady) {
-      this.setFlowNotice('code', 'Cambiaste de HU: se descartó el código de la HU anterior y se buscan los PRs y commits de la nueva.');
+      this.setFlowNotice(
+        'code',
+        'Cambiaste de HU: se descartó el código de la HU anterior y se buscan los PRs y commits de la nueva.',
+      );
     }
     this.clearCodeContext('cambiaste de HU');
     this.codeHuChanges = null;
@@ -1292,7 +1477,11 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     this.clearCodeContext('cambiaste el origen del código');
     const primary = this.codeHuChangeGroups[0];
     if (primary && !this.isManualCodeTargetReady) {
-      this.preselectCodeTarget(primary.projectId, primary.repositoryId, primary.sourceBranches[0] || primary.targetBranch);
+      this.preselectCodeTarget(
+        primary.projectId,
+        primary.repositoryId,
+        primary.sourceBranches[0] || primary.targetBranch,
+      );
     }
   }
 
@@ -1327,8 +1516,14 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   loadCodeProjects(): void {
     this.codeLoadingTarget = true;
     this.codeTargetError = null;
-    this.azureReposService.listProjects()
-      .pipe(finalize(() => { this.codeLoadingTarget = false; this.cdr.markForCheck(); }))
+    this.azureReposService
+      .listProjects()
+      .pipe(
+        finalize(() => {
+          this.codeLoadingTarget = false;
+          this.cdr.markForCheck();
+        }),
+      )
       .subscribe({
         next: (projects) => {
           this.codeProjects = projects;
@@ -1336,7 +1531,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
             this.onCodeProjectChange(projects[0].name);
           }
         },
-        error: (error) => this.codeTargetError = this.getCodeErrorMessage(error)
+        error: (error) => (this.codeTargetError = this.getCodeErrorMessage(error)),
       });
   }
 
@@ -1351,8 +1546,14 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
     this.codeLoadingTarget = true;
     this.codeTargetError = null;
-    this.azureReposService.listRepositories(project)
-      .pipe(finalize(() => { this.codeLoadingTarget = false; this.cdr.markForCheck(); }))
+    this.azureReposService
+      .listRepositories(project)
+      .pipe(
+        finalize(() => {
+          this.codeLoadingTarget = false;
+          this.cdr.markForCheck();
+        }),
+      )
       .subscribe({
         next: (repositories) => {
           this.codeRepositories = repositories;
@@ -1363,7 +1564,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
             this.onCodeRepositoryChange(repositories[0].id);
           }
         },
-        error: (error) => this.codeTargetError = this.getCodeErrorMessage(error)
+        error: (error) => (this.codeTargetError = this.getCodeErrorMessage(error)),
       });
   }
 
@@ -1379,16 +1580,24 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     if (repository) this.azureReposService.warmAppIndex([repository.name]);
     this.codeLoadingTarget = true;
     this.codeTargetError = null;
-    this.azureReposService.listBranches(this.codeProject, repositoryId)
-      .pipe(finalize(() => { this.codeLoadingTarget = false; this.cdr.markForCheck(); }))
+    this.azureReposService
+      .listBranches(this.codeProject, repositoryId)
+      .pipe(
+        finalize(() => {
+          this.codeLoadingTarget = false;
+          this.cdr.markForCheck();
+        }),
+      )
       .subscribe({
         next: (branches) => {
           this.codeBranches = branches;
-          const wanted = [preferredBranch, repository?.defaultBranch].find((name) => name && branches.some((b) => b.name === name));
+          const wanted = [preferredBranch, repository?.defaultBranch].find(
+            (name) => name && branches.some((b) => b.name === name),
+          );
           this.codeBranch = wanted || '';
           this.scheduleAutoExplore();
         },
-        error: (error) => this.codeTargetError = this.getCodeErrorMessage(error)
+        error: (error) => (this.codeTargetError = this.getCodeErrorMessage(error)),
       });
   }
 
@@ -1405,8 +1614,14 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     this.codeLinkedBranchHint = null;
     this.codeLoadingHuChanges = true;
     const isCurrent = () => String(workItemId) === String(this.currentHuId).trim();
-    this.azureReposService.getWorkItemChanges(workItemId)
-      .pipe(finalize(() => { if (isCurrent()) this.codeLoadingHuChanges = false; this.cdr.markForCheck(); }))
+    this.azureReposService
+      .getWorkItemChanges(workItemId)
+      .pipe(
+        finalize(() => {
+          if (isCurrent()) this.codeLoadingHuChanges = false;
+          this.cdr.markForCheck();
+        }),
+      )
       .subscribe({
         next: (changes) => {
           if (!isCurrent()) return;
@@ -1423,9 +1638,12 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         error: (error) => {
           if (!isCurrent()) return;
           // Límite de GitHub: no es "la HU no tiene código"; se avisa y no se reintenta.
-          if (error?.status === 429) { this.codeTargetError = this.getCodeErrorMessage(error); return; }
+          if (error?.status === 429) {
+            this.codeTargetError = this.getCodeErrorMessage(error);
+            return;
+          }
           this.suggestLinkedBranch(workItemId);
-        }
+        },
       });
   }
 
@@ -1437,13 +1655,14 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         if (links.length === 0 || String(workItemId) !== String(this.currentHuId).trim()) return;
         const link = links[0];
         await this.preselectCodeTarget(link.projectId, link.repositoryId, link.branch);
-        this.codeLinkedBranchHint = links.length > 1
-          ? `La HU tiene ${links.length} ramas con su ID en GitHub; se preseleccionó "${link.branch}".`
-          : `Rama con el ID de la HU en GitHub preseleccionada: "${link.branch}".`;
+        this.codeLinkedBranchHint =
+          links.length > 1
+            ? `La HU tiene ${links.length} ramas con su ID en GitHub; se preseleccionó "${link.branch}".`
+            : `Rama con el ID de la HU en GitHub preseleccionada: "${link.branch}".`;
         this.cdr.markForCheck();
       },
       // Sugerencia opcional: si falla, el usuario elige manualmente.
-      error: () => { }
+      error: () => {},
     });
   }
 
@@ -1456,7 +1675,14 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     if (this.autoExploreTimer) clearTimeout(this.autoExploreTimer);
     this.autoExploreTimer = setTimeout(() => {
       this.autoExploreTimer = null;
-      if (!this.usesCodeContext || !this.isCodeTargetReady || this.codeContextText.trim() || this.loadingScenarios || this.loadingScope) return;
+      if (
+        !this.usesCodeContext ||
+        !this.isCodeTargetReady ||
+        this.codeContextText.trim() ||
+        this.loadingScenarios ||
+        this.loadingScope
+      )
+        return;
       if (!this.currentDescription.trim() || !this.currentHuId.trim()) return;
       if (!this.autoExploreArmed) return;
       // Si cambió el código a analizar mientras exploraba, se reinicia con la nueva selección.
@@ -1490,28 +1716,36 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     const validHuId = Number.isInteger(workItemId) && workItemId > 0;
     // Ramas agregadas a mano (más la selección completa que aún no se pulsó "Agregar").
     const pending = this.pendingExtraTarget;
-    const extraTargets = [...this.codeExtraTargets, ...(pending && !this.isExtraTargetDuplicate(pending.repositoryId, pending.branch) ? [pending] : [])];
+    const extraTargets = [
+      ...this.codeExtraTargets,
+      ...(pending && !this.isExtraTargetDuplicate(pending.repositoryId, pending.branch) ? [pending] : []),
+    ];
     // Con ramas agregadas se analiza el conjunto; una sola rama manual sin vínculos sigue el flujo clásico.
-    const combined = validHuId && (this.codeExtraTargets.length > 0 || (this.usesHuChangeset && extraTargets.length > 0));
+    const combined =
+      validHuId && (this.codeExtraTargets.length > 0 || (this.usesHuChangeset && extraTargets.length > 0));
     const useHuChanges = this.hasHuChangeset && !this.codeManualOverride;
     const explorationInput: CodeExplorationInput = {
       workItemId: (this.usesHuChangeset || combined) && validHuId ? workItemId : undefined,
-      excludedGroups: useHuChanges && (this.usesHuChangeset || combined) ? Array.from(this.codeExcludedGroups) : undefined,
+      excludedGroups:
+        useHuChanges && (this.usesHuChangeset || combined) ? Array.from(this.codeExcludedGroups) : undefined,
       extraTargets: combined ? extraTargets : undefined,
       ignoreWorkItemGroups: combined && !useHuChanges ? true : undefined,
-      target: this.usesHuChangeset || combined || !this.isManualCodeTargetReady ? null : {
-        project: this.codeProject,
-        repositoryId: this.codeRepositoryId,
-        repositoryName: repository?.name || this.codeRepositoryId,
-        branch: this.codeBranch,
-        commitId: this.codeSelectedCommit,
-        scopePath: '/',
-        baseBranch: this.extraBaseBranch
-      },
+      target:
+        this.usesHuChangeset || combined || !this.isManualCodeTargetReady
+          ? null
+          : {
+              project: this.codeProject,
+              repositoryId: this.codeRepositoryId,
+              repositoryName: repository?.name || this.codeRepositoryId,
+              branch: this.codeBranch,
+              commitId: this.codeSelectedCommit,
+              scopePath: '/',
+              baseBranch: this.extraBaseBranch,
+            },
       mode: this.contextSource,
       description: this.currentDescription,
       acceptanceCriteria: this.effectiveCriteria,
-      userRequest: ''
+      userRequest: '',
     };
     const huKey = this.currentHuId.trim();
     this.codeAgentSub = this.codeExplorerAgent.explore(explorationInput).subscribe({
@@ -1521,8 +1755,19 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
           this.codeContextText = event.context;
           // Memoria del agente de la HU: el chat de "Ver escenarios" parte de este contexto (no de cero).
           const { workItemId, excludedGroups, extraTargets, ignoreWorkItemGroups, target, mode } = explorationInput;
-          this.huAgent?.saveTechnicalContext(huKey, event.context, { workItemId, excludedGroups, extraTargets, ignoreWorkItemGroups, target, mode }, event.filesReviewed || [])
-            ?.catch((error) => console.warn('[HU_AGENT] No se guardó el contexto técnico en la memoria de la HU:', error?.message || error));
+          this.huAgent
+            ?.saveTechnicalContext(
+              huKey,
+              event.context,
+              { workItemId, excludedGroups, extraTargets, ignoreWorkItemGroups, target, mode },
+              event.filesReviewed || [],
+            )
+            ?.catch((error) =>
+              console.warn(
+                '[HU_AGENT] No se guardó el contexto técnico en la memoria de la HU:',
+                error?.message || error,
+              ),
+            );
           this.codeFilesReviewed = event.filesReviewed || [];
           this.codeContextBasis = this.currentCodeContextBasis;
           this.codeContextEditing = false;
@@ -1540,7 +1785,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
         setTimeout(() => this.autoGrowFormTextareas(), 0);
         if (this.codeContextText.trim() && onDone) onDone();
-      }
+      },
     });
   }
 
@@ -1560,7 +1805,10 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     this.autoExploreArmed = true;
     this.scheduleAutoExplore();
     if (reason && this.codeContextText.trim()) {
-      this.setFlowNotice('context', `Se descartó el contexto técnico porque ${reason}. Se vuelve a explorar automáticamente.`);
+      this.setFlowNotice(
+        'context',
+        `Se descartó el contexto técnico porque ${reason}. Se vuelve a explorar automáticamente.`,
+      );
     }
     this.codeContextBasis = '';
     this.codeContextText = '';
@@ -1579,32 +1827,47 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     // En modo "Repositorio + rama" los criterios son opcionales: el código es la fuente principal.
     const criteriaMissing = this.contextSource !== 'code' && !this.currentAcceptanceCriteria;
     const codeTargetMissing = this.usesCodeContext && !this.isCodeTargetReady;
-    return !this.currentHuId || !this.currentDescription || criteriaMissing || codeTargetMissing || commonRequired || this.codeExploring;
+    return (
+      !this.currentHuId ||
+      !this.currentDescription ||
+      criteriaMissing ||
+      codeTargetMissing ||
+      commonRequired ||
+      this.codeExploring
+    );
   }
 
-  private parseFileNameForSorting(fileName: string): { main: number, sub: number } {
+  private parseFileNameForSorting(fileName: string): { main: number; sub: number } {
     const nameWithoutExtension = fileName.substring(0, fileName.lastIndexOf('.')) || fileName;
-    const parts = nameWithoutExtension.split(/[^0-9]+/g).filter(Boolean).map(p => parseInt(p, 10));
+    const parts = nameWithoutExtension
+      .split(/[^0-9]+/g)
+      .filter(Boolean)
+      .map((p) => parseInt(p, 10));
     return {
       main: parts.length > 0 && !isNaN(parts[0]) ? parts[0] : Infinity,
-      sub: parts.length > 1 && !isNaN(parts[1]) ? parts[1] : (parts.length > 0 && !isNaN(parts[0]) ? 0 : Infinity)
+      sub: parts.length > 1 && !isNaN(parts[1]) ? parts[1] : parts.length > 0 && !isNaN(parts[0]) ? 0 : Infinity,
     };
   }
 
-
-
   generateIdFromTitle(title: string, mode: GenerationMode): string {
     if (!title || !mode) return '';
-    const prefix = "HU_";
-    const sanitizedTitle = title.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^\w-]+/g, '');
+    const prefix = 'HU_';
+    const sanitizedTitle = title
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '_')
+      .replace(/[^\w-]+/g, '');
     return `${prefix}${sanitizedTitle.substring(0, 20)}_${Date.now().toString().slice(-4)}`;
   }
 
   generateInitialHuAndCases(): void {
-    this.formError = null; this.errorScope = null; this.errorScenarios = null;
+    this.formError = null;
+    this.errorScope = null;
+    this.errorScenarios = null;
     if (this.isFormInvalidForGeneration()) {
-      this.formError = "Por favor, completa todos los campos requeridos.";
-      this.huFormDirective?.form.markAllAsTouched(); return;
+      this.formError = 'Por favor, completa todos los campos requeridos.';
+      this.huFormDirective?.form.markAllAsTouched();
+      return;
     }
     // Con código como fuente: si aún no hay contexto técnico, el agente explora
     // primero y al terminar continúa automáticamente con la generación.
@@ -1628,15 +1891,18 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
         codeContext: codeContext || undefined,
         contextSource: codeContext ? this.contextSource : undefined,
       },
-      id: this.currentHuId.trim(), title: this.currentHuTitle.trim(), sprint: this.currentSprint.trim(),
+      id: this.currentHuId.trim(),
+      title: this.currentHuTitle.trim(),
+      sprint: this.currentSprint.trim(),
       generatedScope: '',
       detailedTestCases: [],
       generatedTestCaseTitles: '',
       refinementTechnique: this.currentSelectedTechnique || this.AUTO_TECHNIQUE,
       refinementContext: '',
       editingScope: false,
-      loadingScope: false, errorScope: null,
-      isScopeDetailsOpen: this.currentGenerationMode === 'text'
+      loadingScope: false,
+      errorScope: null,
+      isScopeDetailsOpen: this.currentGenerationMode === 'text',
     };
     this.generatedHUData = huData;
     this.refinementTechnique = this.currentSelectedTechnique || this.AUTO_TECHNIQUE;
@@ -1650,80 +1916,92 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       this.streamingContent = '';
       this.startAiProgress();
 
-
       let coverageRepair: Promise<void> | null = null;
-      this.aiStreamSub = this.aiService.generateTestCasesSmartStream(
-        huData.originalInput.description!,
-        huData.originalInput.acceptanceCriteria!,
-        this.currentSelectedTechnique || this.AUTO_TECHNIQUE,
-        '',
-        codeContext,
-        this.contextSource
-      ).subscribe({
-        next: (event: any) => {
-          this.streamingReasoning = event.reasoning || '';
-          this.streamingContent = event.content || '';
-          this.cdr.detectChanges();
+      this.aiStreamSub = this.aiService
+        .generateTestCasesSmartStream(
+          huData.originalInput.description!,
+          huData.originalInput.acceptanceCriteria!,
+          this.currentSelectedTechnique || this.AUTO_TECHNIQUE,
+          '',
+          codeContext,
+          this.contextSource,
+        )
+        .subscribe({
+          next: (event: any) => {
+            this.streamingReasoning = event.reasoning || '';
+            this.streamingContent = event.content || '';
+            this.cdr.detectChanges();
 
-          if (event.done) {
-            // Parsear el JSON completo una vez terminado el stream
-            const result = parseStreamResult(event.content);
-            if (result && result.testCases && this.generatedHUData) {
-              this.generatedHUData.generatedScope = result.scope || 'Scope no generado';
+            if (event.done) {
+              // Parsear el JSON completo una vez terminado el stream
+              const result = parseStreamResult(event.content);
+              if (result && result.testCases && this.generatedHUData) {
+                this.generatedHUData.generatedScope = result.scope || 'Scope no generado';
 
-              const rawTestCases = result.testCases || [];
-              this.generatedHUData.detailedTestCases = applyDoubtsToScenarios(this.criteriaDoubts, rawTestCases.map((tc: any, index: number) => this.toUiTestCase(tc, index === 0)));
+                const rawTestCases = result.testCases || [];
+                this.generatedHUData.detailedTestCases = applyDoubtsToScenarios(
+                  this.criteriaDoubts,
+                  rawTestCases.map((tc: any, index: number) => this.toUiTestCase(tc, index === 0)),
+                );
 
-              this.generatedHUData.generatedTestCaseTitles = this.formatSimpleScenarioTitles(
-                rawTestCases.map((tc: any) => tc.title)
-              );
-              this.criteriaCoverageGap = uncoveredCriteria(huData.originalInput.acceptanceCriteria || '', rawTestCases, codeContext);
-              if (this.criteriaCoverageGap.length && this.contextSource !== 'criteria') {
-                coverageRepair = this.repairCoverage(huData, codeContext);
+                this.generatedHUData.generatedTestCaseTitles = this.formatSimpleScenarioTitles(
+                  rawTestCases.map((tc: any) => tc.title),
+                );
+                this.criteriaCoverageGap = uncoveredCriteria(
+                  huData.originalInput.acceptanceCriteria || '',
+                  rawTestCases,
+                  codeContext,
+                );
+                if (this.criteriaCoverageGap.length && this.contextSource !== 'criteria') {
+                  coverageRepair = this.repairCoverage(huData, codeContext);
+                }
+              } else {
+                console.error(
+                  '[GENERATION] Stream finalizado sin casos parseables. Longitud content:',
+                  (event.content || '').length,
+                );
+                this.errorScenarios =
+                  'La respuesta de la IA llegó incompleta o con formato inválido. Vuelve a intentar la generación.';
               }
-            } else {
-              console.error('[GENERATION] Stream finalizado sin casos parseables. Longitud content:', (event.content || '').length);
-              this.errorScenarios = 'La respuesta de la IA llegó incompleta o con formato inválido. Vuelve a intentar la generación.';
             }
-          }
-        },
-        error: (e: any) => {
-          console.error('[GENERATION] Error en streaming:', e);
-          this.loadingScenarios = false;
-          this.streamingReasoning = '';
-          this.streamingContent = '';
-          this.errorScope = 'Error durante la generación.';
-          this.errorScenarios = 'Error durante la generación.';
-          this.stopAiProgress();
-          this.cdr.detectChanges();
-        },
-        complete: async () => {
-          if (coverageRepair) await coverageRepair;
-          this.stopAiProgress();
-          this.isAcceptancePhase = true;
-          this.acceptedScenarioIndices = [];
-          this.cdr.detectChanges();
+          },
+          error: (e: any) => {
+            console.error('[GENERATION] Error en streaming:', e);
+            this.loadingScenarios = false;
+            this.streamingReasoning = '';
+            this.streamingContent = '';
+            this.errorScope = 'Error durante la generación.';
+            this.errorScenarios = 'Error durante la generación.';
+            this.stopAiProgress();
+            this.cdr.detectChanges();
+          },
+          complete: async () => {
+            if (coverageRepair) await coverageRepair;
+            this.stopAiProgress();
+            this.isAcceptancePhase = true;
+            this.acceptedScenarioIndices = [];
+            this.cdr.detectChanges();
 
-          // Animar la aceptación secuencial de cada escenario
-          const totalCases = this.generatedHUData?.detailedTestCases?.length || 0;
-          if (totalCases > 0) {
-            const delay = Math.min(400, 2000 / totalCases); // max 2s total
-            let idx = 0;
-            const acceptInterval = setInterval(() => {
-              this.acceptedScenarioIndices = [...this.acceptedScenarioIndices, idx];
-              this.cdr.detectChanges();
-              idx++;
-              if (idx >= totalCases) {
-                clearInterval(acceptInterval);
-                // Breve pausa final antes de transicionar
-                setTimeout(() => this.finalizeAfterAcceptance(), 500);
-              }
-            }, delay);
-          } else {
-            this.finalizeAfterAcceptance();
-          }
-        }
-      });
+            // Animar la aceptación secuencial de cada escenario
+            const totalCases = this.generatedHUData?.detailedTestCases?.length || 0;
+            if (totalCases > 0) {
+              const delay = Math.min(400, 2000 / totalCases); // max 2s total
+              let idx = 0;
+              const acceptInterval = setInterval(() => {
+                this.acceptedScenarioIndices = [...this.acceptedScenarioIndices, idx];
+                this.cdr.detectChanges();
+                idx++;
+                if (idx >= totalCases) {
+                  clearInterval(acceptInterval);
+                  // Breve pausa final antes de transicionar
+                  setTimeout(() => this.finalizeAfterAcceptance(), 500);
+                }
+              }, delay);
+            } else {
+              this.finalizeAfterAcceptance();
+            }
+          },
+        });
     }
   }
 
@@ -1735,8 +2013,10 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     const rest = withTechnicalReference(tc, this.contextSource);
     return {
       ...rest,
-      steps: this.normalizeSteps(rest.steps ?? rest.stepByStep ?? rest.step_by_step ?? rest.pasoAPaso ?? rest.pasos ?? rest.procedure),
-      isExpanded
+      steps: this.normalizeSteps(
+        rest.steps ?? rest.stepByStep ?? rest.step_by_step ?? rest.pasoAPaso ?? rest.pasos ?? rest.procedure,
+      ),
+      isExpanded,
     };
   }
 
@@ -1748,17 +2028,38 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     const gap = [...this.criteriaCoverageGap];
     const current = this.generatedHUData?.detailedTestCases || [];
     if (!gap.length || !this.generatedHUData) return;
-    const request = coverageRepairRequest(gap, current.map((tc) => tc.title));
+    const request = coverageRepairRequest(
+      gap,
+      current.map((tc) => tc.title),
+    );
     try {
-      const event: any = await firstValueFrom(this.aiService.generateTestCasesSmartStream(
-        huData.originalInput.description!, huData.originalInput.acceptanceCriteria!,
-        this.currentSelectedTechnique || this.AUTO_TECHNIQUE, request, codeContext, this.contextSource
-      ).pipe(filter((e: any) => !!e?.done)));
+      const event: any = await firstValueFrom(
+        this.aiService
+          .generateTestCasesSmartStream(
+            huData.originalInput.description!,
+            huData.originalInput.acceptanceCriteria!,
+            this.currentSelectedTechnique || this.AUTO_TECHNIQUE,
+            request,
+            codeContext,
+            this.contextSource,
+          )
+          .pipe(filter((e: any) => !!e?.done)),
+      );
       const result = parseStreamResult(event?.content || '');
       const added = casesCoveringGap(result?.testCases, gap);
       if (!added.length || !this.generatedHUData) return;
-      this.generatedHUData.detailedTestCases = [...current, ...applyDoubtsToScenarios(this.criteriaDoubts, added.map((tc: any) => this.toUiTestCase(tc)))];
-      this.criteriaCoverageGap = uncoveredCriteria(huData.originalInput.acceptanceCriteria || '', this.generatedHUData.detailedTestCases, codeContext);
+      this.generatedHUData.detailedTestCases = [
+        ...current,
+        ...applyDoubtsToScenarios(
+          this.criteriaDoubts,
+          added.map((tc: any) => this.toUiTestCase(tc)),
+        ),
+      ];
+      this.criteriaCoverageGap = uncoveredCriteria(
+        huData.originalInput.acceptanceCriteria || '',
+        this.generatedHUData.detailedTestCases,
+        codeContext,
+      );
     } catch (error) {
       console.warn('[GENERATION] No se pudo completar la cobertura automáticamente:', error);
     }
@@ -1773,7 +2074,11 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       });
       this.cdr.detectChanges();
       setTimeout(() => {
-        if (this.generatedHUData && this.generatedHUData.detailedTestCases.length > 0 && this.generatedHUData.detailedTestCases[0].isExpanded) {
+        if (
+          this.generatedHUData &&
+          this.generatedHUData.detailedTestCases.length > 0 &&
+          this.generatedHUData.detailedTestCases[0].isExpanded
+        ) {
           this.autoGrowTextareasInCardByIndex(0);
         }
       }, 0);
@@ -1791,15 +2096,15 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
   refineHuCasesWithAI(): void {
     if (!this.generatedHUData) {
-      this.formError = "No hay datos generados para refinar.";
+      this.formError = 'No hay datos generados para refinar.';
       return;
     }
     this.refinementTechnique = this.refinementTechnique || this.AUTO_TECHNIQUE;
-    this.generatedHUData.detailedTestCases.forEach(tc => {
+    this.generatedHUData.detailedTestCases.forEach((tc) => {
       if (tc.steps) {
-        tc.steps.forEach(step => {
+        tc.steps.forEach((step) => {
           if (!step.accion || step.accion.trim() === '') {
-            step.accion = "Acción no definida por el usuario.";
+            step.accion = 'Acción no definida por el usuario.';
           }
         });
       }
@@ -1813,80 +2118,81 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     this.startAiProgress();
 
     // Preparar casos para envío (quitar propiedades UI)
-    const casesToRefine = this.generatedHUData.detailedTestCases.map(uiTc => {
+    const casesToRefine = this.generatedHUData.detailedTestCases.map((uiTc) => {
       const { isExpanded, ...originalTc } = uiTc;
       return originalTc as OriginalDetailedTestCase;
     });
-    this.aiService.refineTestCasesDirectStream(
-      this.generatedHUData.originalInput,
-      casesToRefine,
-      this.refinementTechnique || this.AUTO_TECHNIQUE,
-      this.userRefinementContext
-    ).subscribe({
-      next: (event: any) => {
-        this.streamingReasoning = event.reasoning || '';
-        this.streamingContent = event.content || '';
-        this.cdr.detectChanges();
+    this.aiService
+      .refineTestCasesDirectStream(
+        this.generatedHUData.originalInput,
+        casesToRefine,
+        this.refinementTechnique || this.AUTO_TECHNIQUE,
+        this.userRefinementContext,
+      )
+      .subscribe({
+        next: (event: any) => {
+          this.streamingReasoning = event.reasoning || '';
+          this.streamingContent = event.content || '';
+          this.cdr.detectChanges();
 
-        if (event.done) {
-          const result = parseStreamResult(event.content);
-          if (result && result.testCases && this.generatedHUData) {
-            const existingExpansionStates = new Map<string, boolean>();
-            this.generatedHUData.detailedTestCases.forEach(existingTc => {
-              existingExpansionStates.set(existingTc.title, existingTc.isExpanded || false);
-            });
+          if (event.done) {
+            const result = parseStreamResult(event.content);
+            if (result && result.testCases && this.generatedHUData) {
+              const existingExpansionStates = new Map<string, boolean>();
+              this.generatedHUData.detailedTestCases.forEach((existingTc) => {
+                existingExpansionStates.set(existingTc.title, existingTc.isExpanded || false);
+              });
 
-            this.generatedHUData.detailedTestCases = result.testCases.map((tc: any, index: number) => {
-              const detailedTc: UIDetailedTestCase = {
-                ...tc,
-                steps: this.normalizeSteps(
-                  tc.steps ?? tc.stepByStep ?? tc.step_by_step ?? tc.pasoAPaso ?? tc.pasos ?? tc.procedure
-                ),
-                isExpanded: existingExpansionStates.get(tc.title) || (index === 0)
-              };
-              return detailedTc;
-            });
+              this.generatedHUData.detailedTestCases = result.testCases.map((tc: any, index: number) => {
+                const detailedTc: UIDetailedTestCase = {
+                  ...tc,
+                  steps: this.normalizeSteps(
+                    tc.steps ?? tc.stepByStep ?? tc.step_by_step ?? tc.pasoAPaso ?? tc.pasos ?? tc.procedure,
+                  ),
+                  isExpanded: existingExpansionStates.get(tc.title) || index === 0,
+                };
+                return detailedTc;
+              });
 
-            this.generatedHUData.generatedTestCaseTitles = this.formatSimpleScenarioTitles(
-              result.testCases.map((tc: any) => tc.title)
-            );
+              this.generatedHUData.generatedTestCaseTitles = this.formatSimpleScenarioTitles(
+                result.testCases.map((tc: any) => tc.title),
+              );
+            }
           }
-        }
-      },
-      error: (e: any) => {
-        console.error('[REFINEMENT] Error en streaming:', e);
-        this.loadingScenarios = false;
-        this.streamingReasoning = '';
-        this.streamingContent = '';
-        this.stopAiProgress();
-        this.formError = 'Error durante el refinamiento.';
-        this.cdr.detectChanges();
-      },
-      complete: () => {
-        this.loadingScenarios = false;
-        this.streamingReasoning = '';
-        this.streamingContent = '';
-        this.stopAiProgress();
-        this.componentState = 'editingForRefinement';
-        this.cdr.detectChanges();
-        setTimeout(() => {
-          if (this.generatedHUData && this.generatedHUData.detailedTestCases) {
-            this.generatedHUData.detailedTestCases.forEach((tc, index) => {
-              if (tc.isExpanded) {
-                this.autoGrowTextareasInCardByIndex(index);
-              }
-            });
-          }
-        }, 0);
-      }
-    });
+        },
+        error: (e: any) => {
+          console.error('[REFINEMENT] Error en streaming:', e);
+          this.loadingScenarios = false;
+          this.streamingReasoning = '';
+          this.streamingContent = '';
+          this.stopAiProgress();
+          this.formError = 'Error durante el refinamiento.';
+          this.cdr.detectChanges();
+        },
+        complete: () => {
+          this.loadingScenarios = false;
+          this.streamingReasoning = '';
+          this.streamingContent = '';
+          this.stopAiProgress();
+          this.componentState = 'editingForRefinement';
+          this.cdr.detectChanges();
+          setTimeout(() => {
+            if (this.generatedHUData && this.generatedHUData.detailedTestCases) {
+              this.generatedHUData.detailedTestCases.forEach((tc, index) => {
+                if (tc.isExpanded) {
+                  this.autoGrowTextareasInCardByIndex(index);
+                }
+              });
+            }
+          }, 0);
+        },
+      });
   }
 
   cancelRefinementEditing(): void {
     this.componentState = 'previewingGenerated';
     this.cdr.detectChanges();
   }
-
 
   // Handlers para el nuevo componente TestCaseEditor
   handleRefineWithAI(event: { technique: string; context: string }): void {
@@ -1920,10 +2226,12 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
   handleCancelGeneration() {
     // Si hay datos generados, preguntar si quiere guardarlos
-    if (this.generatedHUData &&
+    if (
+      this.generatedHUData &&
       this.generatedHUData.detailedTestCases &&
       this.generatedHUData.detailedTestCases.length > 0 &&
-      !this.generatedHUData.detailedTestCases[0].title.startsWith('Error')) {
+      !this.generatedHUData.detailedTestCases[0].title.startsWith('Error')
+    ) {
       this.cancelModalMessage = `¿Deseas guardar la HU "${this.generatedHUData.title}" antes de cancelar? Si no guardas, se perderán los casos de prueba generados.`;
       this.isCancelModalOpen = true;
     } else {
@@ -1970,7 +2278,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   deleteTestCaseStep(testCase: UIDetailedTestCase, stepIndex: number): void {
     if (testCase.steps) {
       testCase.steps.splice(stepIndex, 1);
-      testCase.steps.forEach((step: TestCaseStep, idx: number) => step.numero_paso = idx + 1);
+      testCase.steps.forEach((step: TestCaseStep, idx: number) => (step.numero_paso = idx + 1));
       this.cdr.detectChanges();
     }
   }
@@ -2008,16 +2316,22 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   }
 
   onTestCaseStepDrop(event: DragEvent, targetStep: TestCaseStep | undefined, testCase: UIDetailedTestCase): void {
-    event.preventDefault(); this.dragOverTestCaseStepId = null;
-    document.querySelectorAll('.test-case-steps-table tbody tr[style*="opacity: 0.4"]')
-      .forEach(el => (el as HTMLElement).style.opacity = '1');
+    event.preventDefault();
+    this.dragOverTestCaseStepId = null;
+    document
+      .querySelectorAll('.test-case-steps-table tbody tr[style*="opacity: 0.4"]')
+      .forEach((el) => ((el as HTMLElement).style.opacity = '1'));
     if (!this.draggedTestCaseStep || !testCase.steps) {
-      this.draggedTestCaseStep = null; return;
+      this.draggedTestCaseStep = null;
+      return;
     }
     const fromIndex = testCase.steps.indexOf(this.draggedTestCaseStep);
     let toIndex = -1;
     if (targetStep) {
-      if (this.draggedTestCaseStep === targetStep) { this.draggedTestCaseStep = null; return; }
+      if (this.draggedTestCaseStep === targetStep) {
+        this.draggedTestCaseStep = null;
+        return;
+      }
       toIndex = testCase.steps.indexOf(targetStep);
     } else {
       toIndex = testCase.steps.length;
@@ -2029,35 +2343,36 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       } else {
         testCase.steps.push(itemToMove);
       }
-      testCase.steps.forEach((s: TestCaseStep, i: number) => s.numero_paso = i + 1);
+      testCase.steps.forEach((s: TestCaseStep, i: number) => (s.numero_paso = i + 1));
       this.cdr.detectChanges();
     }
     this.draggedTestCaseStep = null;
   }
 
   onTestCaseStepDragEnd(event: DragEvent): void {
-    document.querySelectorAll('.test-case-steps-table tbody tr[style*="opacity: 0.4"]')
-      .forEach(el => (el as HTMLElement).style.opacity = '1');
-    this.draggedTestCaseStep = null; this.dragOverTestCaseStepId = null;
+    document
+      .querySelectorAll('.test-case-steps-table tbody tr[style*="opacity: 0.4"]')
+      .forEach((el) => ((el as HTMLElement).style.opacity = '1'));
+    this.draggedTestCaseStep = null;
+    this.dragOverTestCaseStepId = null;
   }
 
   /**
- * Guarda la HU actual individualmente (sin salir del formulario)
- * Este método permite acumular múltiples HUs antes de confirmar el plan completo
- */
+   * Guarda la HU actual individualmente (sin salir del formulario)
+   * Este método permite acumular múltiples HUs antes de confirmar el plan completo
+   */
   saveCurrentHU() {
-    if (this.generatedHUData &&
+    if (
+      this.generatedHUData &&
       this.generatedHUData.detailedTestCases &&
       this.generatedHUData.detailedTestCases.length > 0 &&
-      !this.generatedHUData.detailedTestCases[0].title.startsWith('Error')) {
-
+      !this.generatedHUData.detailedTestCases[0].title.startsWith('Error')
+    ) {
       // Preparar datos usando el mismo método que confirmAndEmitHUDataToPlan
       const dataToEmit: OriginalHUData = this.prepareHUDataForEmit();
 
-
       // Emitir al padre para que acumule en memoria
       this.huSaved.emit(dataToEmit);
-
 
       // Nota: El toast de confirmación se muestra en el componente padre (test-plan-generator)
       // para evitar duplicados
@@ -2091,7 +2406,6 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       // Preparar datos de la HU actual
       const dataToEmit: OriginalHUData = this.prepareHUDataForEmit();
 
-
       // Emitir al padre - esto guardará la HU y creará el plan con toasts
       this.huGenerated.emit(dataToEmit);
 
@@ -2099,14 +2413,12 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       setTimeout(() => {
         this.resetToInitialForm();
       }, 500);
-
     } else {
       // Si no hay HU actual, mostrar mensaje
       console.warn('[WARNING] No hay HU generada para añadir al plan');
 
       // Si hay HUs guardadas previamente, el plan se puede crear igual
       if (this.accumulatedHUsCount > 0) {
-
         // Emitir evento vacío para indicar que se debe crear el plan con las HUs existentes
         this.huGenerated.emit({} as any);
 
@@ -2127,27 +2439,27 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   private prepareHUDataForEmit(): OriginalHUData {
     const dataToEmit: OriginalHUData = {
       ...this.generatedHUData!,
-      detailedTestCases: (this.generatedHUData!.detailedTestCases || []).map(uiTc => {
-        uiTc.title = (uiTc.title || "").trim() || "Caso de prueba sin título";
-        uiTc.preconditions = (uiTc.preconditions || "").trim() || "N/A";
-        uiTc.expectedResults = (uiTc.expectedResults || "").trim() || "N/A";
+      detailedTestCases: (this.generatedHUData!.detailedTestCases || []).map((uiTc) => {
+        uiTc.title = (uiTc.title || '').trim() || 'Caso de prueba sin título';
+        uiTc.preconditions = (uiTc.preconditions || '').trim() || 'N/A';
+        uiTc.expectedResults = (uiTc.expectedResults || '').trim() || 'N/A';
         if (uiTc.steps) {
-          uiTc.steps.forEach(step => {
-            step.accion = (step.accion || "").trim() || "Acción no definida.";
+          uiTc.steps.forEach((step) => {
+            step.accion = (step.accion || '').trim() || 'Acción no definida.';
           });
         } else {
-          uiTc.steps = [{ numero_paso: 1, accion: "Pasos no definidos." }];
+          uiTc.steps = [{ numero_paso: 1, accion: 'Pasos no definidos.' }];
         }
         if (uiTc.steps.length === 0) {
-          uiTc.steps.push({ numero_paso: 1, accion: "Pasos no definidos." });
+          uiTc.steps.push({ numero_paso: 1, accion: 'Pasos no definidos.' });
         }
         const { isExpanded, ...originalTc } = uiTc;
         return originalTc as OriginalDetailedTestCase;
-      })
+      }),
     };
 
     dataToEmit.generatedTestCaseTitles = this.formatSimpleScenarioTitles(
-      (dataToEmit.detailedTestCases || []).map(tc => tc.title)
+      (dataToEmit.detailedTestCases || []).map((tc) => tc.title),
     );
 
     dataToEmit.originalInput.selectedTechnique = dataToEmit.originalInput.selectedTechnique || this.AUTO_TECHNIQUE;
@@ -2160,24 +2472,40 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   }
 
   exportExecutionMatrixLocal(): void {
-    if (!this.generatedHUData || !this.generatedHUData.detailedTestCases || this.generatedHUData.detailedTestCases.length === 0 || this.generatedHUData.detailedTestCases.some(tc => tc.title.startsWith("Error") || tc.title === "Información Insuficiente" || tc.title === "Imágenes no interpretables o técnica no aplicable" || tc.title === "Refinamiento no posible con el contexto actual")) {
+    if (
+      !this.generatedHUData ||
+      !this.generatedHUData.detailedTestCases ||
+      this.generatedHUData.detailedTestCases.length === 0 ||
+      this.generatedHUData.detailedTestCases.some(
+        (tc) =>
+          tc.title.startsWith('Error') ||
+          tc.title === 'Información Insuficiente' ||
+          tc.title === 'Imágenes no interpretables o técnica no aplicable' ||
+          tc.title === 'Refinamiento no posible con el contexto actual',
+      )
+    ) {
       this.toastService.warning('No hay casos de prueba válidos para exportar o los casos generados indican un error');
       return;
     }
     const hu = this.generatedHUData;
-    const csvHeader = ["ID Caso", "Escenario de Prueba", "Precondiciones", "Paso a Paso", "Resultado Esperado"];
+    const csvHeader = ['ID Caso', 'Escenario de Prueba', 'Precondiciones', 'Paso a Paso', 'Resultado Esperado'];
     const csvRows = hu.detailedTestCases.map((tc, index) => {
-      const stepsString = Array.isArray(tc.steps) ? tc.steps.map(step => `${step.numero_paso}. ${step.accion}`).join('\n') : 'Pasos no disponibles.';
+      const stepsString = Array.isArray(tc.steps)
+        ? tc.steps.map((step) => `${step.numero_paso}. ${step.accion}`).join('\n')
+        : 'Pasos no disponibles.';
       return [
         `"${(hu.id + '_CP' + (index + 1)).replace(/"/g, '""')}"`,
-        `"${(tc.title || "").replace(/"/g, '""')}"`,
-        `"${(tc.preconditions || "").replace(/"/g, '""')}"`,
+        `"${(tc.title || '').replace(/"/g, '""')}"`,
+        `"${(tc.preconditions || '').replace(/"/g, '""')}"`,
         `"${stepsString.replace(/"/g, '""')}"`,
-        `"${(tc.expectedResults || "").replace(/"/g, '""')}"`
+        `"${(tc.expectedResults || '').replace(/"/g, '""')}"`,
       ];
     });
-    const csvFullContent = [csvHeader.join(','), ...csvRows.map(row => row.join(','))].join('\r\n');
-    saveAs(new Blob(["\uFEFF" + csvFullContent], { type: 'text/csv;charset=utf-8;' }), `MatrizEjecucion_${hu.id}_${new Date().toISOString().split('T')[0]}.csv`);
+    const csvFullContent = [csvHeader.join(','), ...csvRows.map((row) => row.join(','))].join('\r\n');
+    saveAs(
+      new Blob(['\uFEFF' + csvFullContent], { type: 'text/csv;charset=utf-8;' }),
+      `MatrizEjecucion_${hu.id}_${new Date().toISOString().split('T')[0]}.csv`,
+    );
   }
 
   downloadTemplate(os: 'mac' | 'windows'): void {

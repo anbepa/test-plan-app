@@ -3,11 +3,23 @@ import { Observable } from 'rxjs';
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
 import { ChatMessage, CodeAgentRunner, CodeSession } from './code-agent-runner';
-import { HuAgentAnswer, HuAgentEvent, HuAgentHu, HuAgentMemory, HuAgentRunner, HuChatTurn, HuCodeAccess, mergeNotes } from './hu-agent-runner';
+import {
+  HuAgentAnswer,
+  HuAgentEvent,
+  HuAgentHu,
+  HuAgentMemory,
+  HuAgentRunner,
+  HuChatTurn,
+  HuCodeAccess,
+  mergeNotes,
+} from './hu-agent-runner';
 import { CodeExplorationInput } from '@shared/models/code-agent.model';
 
 /** Cómo el generador llegó al código de la HU: se reutiliza para leerlo en vivo desde el chat. */
-export type HuCodeSource = Pick<CodeExplorationInput, 'workItemId' | 'excludedGroups' | 'extraTargets' | 'ignoreWorkItemGroups' | 'target' | 'mode'>;
+export type HuCodeSource = Pick<
+  CodeExplorationInput,
+  'workItemId' | 'excludedGroups' | 'extraTargets' | 'ignoreWorkItemGroups' | 'target' | 'mode'
+>;
 
 export interface HuAgentRecord extends HuAgentMemory {
   codeSource: HuCodeSource | null;
@@ -28,7 +40,6 @@ export class HuAgentService {
   private supabaseClient = inject(SupabaseClientService);
   private codeAgent = inject(CodeExplorerAgentService);
 
-
   private get db() {
     return this.supabaseClient.supabase;
   }
@@ -38,16 +49,25 @@ export class HuAgentService {
    * chatKey: la HU dentro de un plan (conversación y propuestas sobre ESA matriz). Si no se da, es la HU.
    */
   async load(huKey: string, chatKey = huKey): Promise<HuAgentRecord> {
-    const empty: HuAgentRecord = { technicalContext: '', notes: [], history: [], codeSource: null, filesReviewed: [], contextUpdatedAt: null };
+    const empty: HuAgentRecord = {
+      technicalContext: '',
+      notes: [],
+      history: [],
+      codeSource: null,
+      filesReviewed: [],
+      contextUpdatedAt: null,
+    };
     if (!huKey.trim()) return empty;
     const keys = Array.from(new Set([huKey.trim(), chatKey.trim()].filter(Boolean)));
-    const { data, error } = await this.db.from('hu_agent_memory')
+    const { data, error } = await this.db
+      .from('hu_agent_memory')
       .select('hu_key, technical_context, code_source, files_reviewed, notes, messages, context_updated_at')
       .in('hu_key', keys);
     if (error) throw new Error(error.message);
     const base = (data || []).find((row: any) => row.hu_key === huKey.trim());
     const chat = (data || []).find((row: any) => row.hu_key === chatKey.trim());
-    const source = base?.code_source && Object.keys(base.code_source).length ? base.code_source as HuCodeSource : null;
+    const source =
+      base?.code_source && Object.keys(base.code_source).length ? (base.code_source as HuCodeSource) : null;
     return {
       technicalContext: base?.technical_context || '',
       notes: Array.isArray(base?.notes) ? base.notes : [],
@@ -59,29 +79,45 @@ export class HuAgentService {
   }
 
   /** El generador guarda aquí el contexto técnico apenas el agente de código termina. */
-  async saveTechnicalContext(huKey: string, technicalContext: string, codeSource: HuCodeSource, filesReviewed: string[]): Promise<void> {
+  async saveTechnicalContext(
+    huKey: string,
+    technicalContext: string,
+    codeSource: HuCodeSource,
+    filesReviewed: string[],
+  ): Promise<void> {
     if (!huKey.trim() || !technicalContext.trim()) return;
     const userId = await this.userId();
-    const { error } = await this.db.from('hu_agent_memory').upsert({
-      user_id: userId,
-      hu_key: huKey.trim(),
-      technical_context: technicalContext,
-      code_source: codeSource,
-      files_reviewed: filesReviewed.slice(0, 200),
-      context_updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_id,hu_key' });
+    const { error } = await this.db.from('hu_agent_memory').upsert(
+      {
+        user_id: userId,
+        hu_key: huKey.trim(),
+        technical_context: technicalContext,
+        code_source: codeSource,
+        files_reviewed: filesReviewed.slice(0, 200),
+        context_updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,hu_key' },
+    );
     if (error) throw new Error(error.message);
   }
 
   async saveConversation(huKey: string, history: HuChatTurn[], notes: string[], chatKey = huKey): Promise<void> {
     const userId = await this.userId();
     // La matriz propuesta solo se guarda mientras la propuesta está pendiente.
-    const messages = history.slice(-MAX_STORED_TURNS).map((turn) => turn.proposal && turn.proposal.status !== 'pending'
-      ? { ...turn, proposal: { ...turn.proposal, cases: undefined } }
-      : turn);
-    const rows = chatKey.trim() === huKey.trim()
-      ? [{ user_id: userId, hu_key: huKey.trim(), messages, notes }]
-      : [{ user_id: userId, hu_key: huKey.trim(), notes }, { user_id: userId, hu_key: chatKey.trim(), messages }];
+    const messages = history
+      .slice(-MAX_STORED_TURNS)
+      .map((turn) =>
+        turn.proposal && turn.proposal.status !== 'pending'
+          ? { ...turn, proposal: { ...turn.proposal, cases: undefined } }
+          : turn,
+      );
+    const rows =
+      chatKey.trim() === huKey.trim()
+        ? [{ user_id: userId, hu_key: huKey.trim(), messages, notes }]
+        : [
+            { user_id: userId, hu_key: huKey.trim(), notes },
+            { user_id: userId, hu_key: chatKey.trim(), messages },
+          ];
     for (const row of rows) {
       const { error } = await this.db.from('hu_agent_memory').upsert(row, { onConflict: 'user_id,hu_key' });
       if (error) throw new Error(error.message);
@@ -103,7 +139,9 @@ export class HuAgentService {
       let cancelled = false;
       (async () => {
         const providerId = this.codeAgent.agentProviderId();
-        const emit = (event: HuAgentEvent) => { if (!cancelled) observer.next(event); };
+        const emit = (event: HuAgentEvent) => {
+          if (!cancelled) observer.next(event);
+        };
         const codeSource = this.resolveCodeSource(hu.id, record.codeSource);
         const runner = new HuAgentRunner({
           llm: (messages, options) => this.callLlm(providerId, deep, messages, options),
@@ -113,8 +151,12 @@ export class HuAgentService {
         if (!result || cancelled) return;
         observer.next({ type: 'done', result });
         observer.complete();
-      })().catch((error) => { if (!cancelled) observer.error(error); });
-      return () => { cancelled = true; };
+      })().catch((error) => {
+        if (!cancelled) observer.error(error);
+      });
+      return () => {
+        cancelled = true;
+      };
     });
   }
 
@@ -124,11 +166,21 @@ export class HuAgentService {
     return {
       ...record,
       notes: mergeNotes(record.notes, result.newNotes),
-      history: ([
-        ...record.history,
-        { role: 'user', content: question, at: now },
-        { role: 'assistant', content: result.answer, at: now, sources: result.sources, plan: result.plan, stats: result.stats, ...(result.proposal ? { proposal: result.proposal } : {}) },
-      ] as HuChatTurn[]).slice(-MAX_STORED_TURNS),
+      history: (
+        [
+          ...record.history,
+          { role: 'user', content: question, at: now },
+          {
+            role: 'assistant',
+            content: result.answer,
+            at: now,
+            sources: result.sources,
+            plan: result.plan,
+            stats: result.stats,
+            ...(result.proposal ? { proposal: result.proposal } : {}),
+          },
+        ] as HuChatTurn[]
+      ).slice(-MAX_STORED_TURNS),
     };
   }
 
@@ -136,10 +188,17 @@ export class HuAgentService {
   private resolveCodeSource(huKey: string, saved: HuCodeSource | null): HuCodeSource | null {
     if (saved && (saved.workItemId || saved.target || saved.extraTargets?.length)) return saved;
     const workItemId = Number(huKey);
-    return Number.isInteger(workItemId) && workItemId > 0 ? { workItemId, mode: 'code' as CodeExplorationInput['mode'], target: null } : null;
+    return Number.isInteger(workItemId) && workItemId > 0
+      ? { workItemId, mode: 'code' as CodeExplorationInput['mode'], target: null }
+      : null;
   }
 
-  private async openCode(source: HuCodeSource, hu: HuAgentHu, providerId: string, emit: (event: HuAgentEvent) => void): Promise<HuCodeAccess> {
+  private async openCode(
+    source: HuCodeSource,
+    hu: HuAgentHu,
+    providerId: string,
+    emit: (event: HuAgentEvent) => void,
+  ): Promise<HuCodeAccess> {
     const input: CodeExplorationInput = {
       target: source.target || null,
       workItemId: source.workItemId,
@@ -172,17 +231,30 @@ export class HuAgentService {
    * normal, que reintenta y se adapta (modelo que no acepta forzar herramienta, timeout con razonamiento).
    * En "Pensar a fondo" DeepSeek razona; si una llamada excede el tiempo, se repite sin razonamiento.
    */
-  private async callLlm(providerId: string, deep: boolean, messages: ChatMessage[], options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void }) {
+  private async callLlm(
+    providerId: string,
+    deep: boolean,
+    messages: ChatMessage[],
+    options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
+  ) {
     const thinking = deep && providerId === 'deepseek';
     if (options.onText && this.streaming) {
       try {
-        return await this.codeAgent.streamAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking }, options.onText);
+        return await this.codeAgent.streamAgentLlm(
+          providerId,
+          messages,
+          options.tools,
+          options.forceTool,
+          { thinking },
+          options.onText,
+        );
       } catch (error: any) {
         console.warn('[HU_AGENT] Streaming no disponible, se usa la llamada normal:', error?.message || error);
         options.onText('');
       }
     }
-    return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking })
+    return this.codeAgent
+      .callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking })
       .catch((error) => {
         if (!error?.thinkingTimeout) throw error;
         return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: false });

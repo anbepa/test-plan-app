@@ -13,6 +13,6 @@ export const authGuard: CanActivateFn = async (_route, state) => {
   }
 
   return router.createUrlTree(['/auth'], {
-    queryParams: { redirectTo: state.url }
+    queryParams: { redirectTo: state.url },
   });
 };

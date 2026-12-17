@@ -18,11 +18,10 @@ import { PlanExecution, AssetEvidence, DetailedTestCase } from '@shared/models/h
  * - Upload/delete paralelo con throttle (máx 3 concurrentes)
  */
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class ExecutionStorageService {
   private supabaseClient = inject(SupabaseClientService);
-
 
   private readonly BUCKET = 'execution-evidence';
   private readonly TABLE = 'plan_executions';
@@ -48,7 +47,10 @@ export class ExecutionStorageService {
 
   /** Debounce para saveExecution: executionId → timeoutId */
   private saveDebounceMap = new Map<string, any>();
-  private pendingSaves = new Map<string, { execution: PlanExecution, resolve: () => void, reject: (e: any) => void }[]>();
+  private pendingSaves = new Map<
+    string,
+    { execution: PlanExecution; resolve: () => void; reject: (e: any) => void }[]
+  >();
 
   constructor() {
     this.supabaseClient.supabase.auth.onAuthStateChange((event, session) => {
@@ -78,7 +80,9 @@ export class ExecutionStorageService {
         this.cachedUserId = sessionData.session.user.id;
         return this.cachedUserId;
       }
-    } catch (_) { /* fall through to getUser */ }
+    } catch (_) {
+      /* fall through to getUser */
+    }
 
     // Fallback to getUser with retry
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -90,7 +94,7 @@ export class ExecutionStorageService {
         }
       } catch (e) {
         if (attempt === 0) {
-          await new Promise(r => setTimeout(r, 100));
+          await new Promise((r) => setTimeout(r, 100));
           continue;
         }
       }
@@ -139,7 +143,7 @@ export class ExecutionStorageService {
    */
   private async withRetry<T>(
     operation: () => Promise<{ data: T | null; error: any }>,
-    maxNetworkRetries = 3
+    maxNetworkRetries = 3,
   ): Promise<{ data: T | null; error: any }> {
     const run = async (): Promise<{ data: T | null; error: any }> => {
       try {
@@ -157,7 +161,11 @@ export class ExecutionStorageService {
       try {
         await this.supabase.auth.refreshSession();
       } catch (_) {
-        try { await this.supabase.auth.getUser(); } catch (__) { /* noop */ }
+        try {
+          await this.supabase.auth.getUser();
+        } catch (__) {
+          /* noop */
+        }
       }
       this.cachedUserId = null; // Invalidar caché
       result = await run();
@@ -167,8 +175,11 @@ export class ExecutionStorageService {
     let attempt = 0;
     while (this.isNetworkError(result.error) && attempt < maxNetworkRetries) {
       const delay = 800 * Math.pow(2, attempt); // 800ms, 1.6s, 3.2s
-      console.warn(`⚠️ Error de red con Supabase (intento ${attempt + 1}/${maxNetworkRetries}). Reintentando en ${delay}ms...`, result.error?.message);
-      await new Promise(r => setTimeout(r, delay));
+      console.warn(
+        `⚠️ Error de red con Supabase (intento ${attempt + 1}/${maxNetworkRetries}). Reintentando en ${delay}ms...`,
+        result.error?.message,
+      );
+      await new Promise((r) => setTimeout(r, delay));
       result = await run();
       attempt++;
     }
@@ -194,7 +205,7 @@ export class ExecutionStorageService {
       throw error;
     }
 
-    return (data || []).map(row => this.rowToExecution(row));
+    return (data || []).map((row) => this.rowToExecution(row));
   }
 
   /**
@@ -204,10 +215,7 @@ export class ExecutionStorageService {
    *        en lugar de devolver `null`. Evita mensajes engañosos del tipo
    *        "No se encontró la ejecución" cuando en realidad falló la red.
    */
-  async getExecution(
-    executionId: string,
-    options: { throwOnError?: boolean } = {}
-  ): Promise<PlanExecution | null> {
+  async getExecution(executionId: string, options: { throwOnError?: boolean } = {}): Promise<PlanExecution | null> {
     const { data, error } = await this.withRetry(async () => {
       const userId = await this.getCurrentUserId();
       return await this.supabase
@@ -224,7 +232,7 @@ export class ExecutionStorageService {
         if (this.isNetworkError(error)) {
           throw new Error(
             'No se pudo conectar con la base de datos (tiempo de espera agotado). ' +
-            'La ejecucion puede ser muy pesada o la conexion es inestable. Intentalo nuevamente en unos segundos.'
+              'La ejecucion puede ser muy pesada o la conexion es inestable. Intentalo nuevamente en unos segundos.',
           );
         }
         throw new Error(error.message || 'Error al obtener la ejecucion desde la base de datos.');
@@ -254,7 +262,7 @@ export class ExecutionStorageService {
       return [];
     }
 
-    return (data || []).map(row => this.rowToExecution(row));
+    return (data || []).map((row) => this.rowToExecution(row));
   }
 
   /**
@@ -287,9 +295,9 @@ export class ExecutionStorageService {
 
         try {
           await this.doSaveExecution(latest);
-          pending.forEach(p => p.resolve());
+          pending.forEach((p) => p.resolve());
         } catch (err) {
-          pending.forEach(p => p.reject(err));
+          pending.forEach((p) => p.reject(err));
         }
       }, 500);
 
@@ -319,16 +327,17 @@ export class ExecutionStorageService {
 
     const { error } = await this.withRetry(async () => {
       const userId = await this.getCurrentUserId();
-      return await this.supabase
-        .from(this.TABLE)
-        .upsert({
+      return await this.supabase.from(this.TABLE).upsert(
+        {
           id: execution.id,
           user_id: userId,
           hu_id: execution.huId,
           hu_title: execution.huTitle,
           execution_data: compactExecution,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'id' });
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' },
+      );
     });
 
     if (error) {
@@ -350,11 +359,7 @@ export class ExecutionStorageService {
       // 2. Eliminar registro de la tabla
       const { error } = await this.withRetry(async () => {
         const currentUserId = await this.getCurrentUserId();
-        return await this.supabase
-          .from(this.TABLE)
-          .delete()
-          .eq('id', executionId)
-          .eq('user_id', currentUserId);
+        return await this.supabase.from(this.TABLE).delete().eq('id', executionId).eq('user_id', currentUserId);
       });
 
       if (error) {
@@ -386,9 +391,10 @@ export class ExecutionStorageService {
     // Determinar el executionId desde el path del stepId o el contexto
     const executionId = this.extractExecutionIdFromContext(image);
 
-    const filePath = image.type === 'csv'
-      ? await this.saveCsvEvidence(userId, executionId, image)
-      : await this.saveImageEvidence(userId, executionId, image);
+    const filePath =
+      image.type === 'csv'
+        ? await this.saveCsvEvidence(userId, executionId, image)
+        : await this.saveImageEvidence(userId, executionId, image);
 
     // Actualizar caché y registrar la ruta nueva en el índice. Antes se
     // invalidaba el índice completo, lo que obligaba a volver a listar todas
@@ -418,20 +424,16 @@ export class ExecutionStorageService {
         const userId = await this.getCurrentUserId();
 
         // 1 petición: lista carpetas de ejecución del usuario
-        const { data: execFolders, error } = await this.supabase.storage
-          .from(this.BUCKET)
-          .list(userId, { limit: 200 });
+        const { data: execFolders, error } = await this.supabase.storage.from(this.BUCKET).list(userId, { limit: 200 });
 
         if (error || !execFolders) return;
 
         // 1 petición por carpeta (normalmente 1-5 carpetas)
         const folderListPromises = execFolders
-          .filter(f => f.name)
-          .map(async folder => {
+          .filter((f) => f.name)
+          .map(async (folder) => {
             const folderPath = `${userId}/${folder.name}`;
-            const { data: files } = await this.supabase.storage
-              .from(this.BUCKET)
-              .list(folderPath, { limit: 1000 });
+            const { data: files } = await this.supabase.storage.from(this.BUCKET).list(folderPath, { limit: 1000 });
 
             if (!files) return;
             for (const file of files) {
@@ -475,8 +477,7 @@ export class ExecutionStorageService {
   private async resolveStoragePath(userId: string, imageId: string): Promise<string | null> {
     const indexed = this.storageIndex.get(imageId);
     if (indexed) return indexed;
-    const indexIsFresh = this.storageIndexBuilt
-      && Date.now() - this.storageIndexBuiltAt < this.STORAGE_INDEX_TRUST_MS;
+    const indexIsFresh = this.storageIndexBuilt && Date.now() - this.storageIndexBuiltAt < this.STORAGE_INDEX_TRUST_MS;
     if (indexIsFresh) return null;
     const found = await this.findFileInStorage(userId, imageId);
     if (found) this.storageIndex.set(imageId, found);
@@ -491,18 +492,20 @@ export class ExecutionStorageService {
   async hydrateStepEvidence(stepEvidences: AssetEvidence[]): Promise<AssetEvidence[]> {
     if (!stepEvidences?.length) return stepEvidences;
 
-    const pending = stepEvidences.filter(ev => ev.id && !this.imageCache.has(ev.id));
+    const pending = stepEvidences.filter((ev) => ev.id && !this.imageCache.has(ev.id));
     if (pending.length === 0) {
       // All cached — just reassign
-      return stepEvidences.map(ev => this.imageCache.get(ev.id) ? { ...ev, ...this.imageCache.get(ev.id)!, stepId: ev.stepId } : ev);
+      return stepEvidences.map((ev) =>
+        this.imageCache.get(ev.id) ? { ...ev, ...this.imageCache.get(ev.id)!, stepId: ev.stepId } : ev,
+      );
     }
 
     // Ensure index is built before downloading
     await this.buildStorageIndex();
 
-    await Promise.all(pending.map(ev => this.getImage(ev.id).catch(() => {})));
+    await Promise.all(pending.map((ev) => this.getImage(ev.id).catch(() => {})));
 
-    return stepEvidences.map(ev => {
+    return stepEvidences.map((ev) => {
       const cached = this.imageCache.get(ev.id);
       return cached ? { ...ev, ...cached, stepId: ev.stepId } : ev;
     });
@@ -527,9 +530,7 @@ export class ExecutionStorageService {
 
       if (!filePath) return null;
 
-      const { data, error } = await this.supabase.storage
-        .from(this.BUCKET)
-        .download(filePath);
+      const { data, error } = await this.supabase.storage.from(this.BUCKET).download(filePath);
 
       if (error || !data) return null;
 
@@ -550,15 +551,13 @@ export class ExecutionStorageService {
           type: 'image',
           base64Data: base64,
           originalBase64: base64,
-          timestamp: Date.now()
+          timestamp: Date.now(),
         };
 
         // Intentar cargar metadata JSON adicional si existe
         const metaPath = filePath.replace(/\.(webp|png|jpe?g)$/i, '.meta.json');
         try {
-          const { data: metaBlob } = await this.supabase.storage
-            .from(this.BUCKET)
-            .download(metaPath);
+          const { data: metaBlob } = await this.supabase.storage.from(this.BUCKET).download(metaPath);
 
           if (metaBlob) {
             const metaText = await metaBlob.text();
@@ -591,7 +590,7 @@ export class ExecutionStorageService {
    * Obtiene imágenes de un paso específico desde la caché
    */
   async getStepImages(stepId: string): Promise<AssetEvidence[]> {
-    return Array.from(this.imageCache.values()).filter(img => img.stepId === stepId);
+    return Array.from(this.imageCache.values()).filter((img) => img.stepId === stepId);
   }
 
   /**
@@ -612,9 +611,7 @@ export class ExecutionStorageService {
           filesToDelete.push(metaPath);
         }
 
-        await this.supabase.storage
-          .from(this.BUCKET)
-          .remove(filesToDelete);
+        await this.supabase.storage.from(this.BUCKET).remove(filesToDelete);
       }
 
       this.imageCache.delete(imageId);
@@ -631,8 +628,8 @@ export class ExecutionStorageService {
     if (!evidenceIds || evidenceIds.length === 0) return;
 
     await this.runWithThrottle(
-      evidenceIds.map(id => () => this.deleteImage(id)),
-      this.MAX_CONCURRENT_UPLOADS
+      evidenceIds.map((id) => () => this.deleteImage(id)),
+      this.MAX_CONCURRENT_UPLOADS,
     );
   }
 
@@ -648,7 +645,9 @@ export class ExecutionStorageService {
       id: this.generateId(),
       huId,
       huTitle,
-      huFingerprint: (testCases || []).map(tc => `${tc.title}|${(tc.steps || []).map(s => s.accion).join(',')}`).join(';;'),
+      huFingerprint: (testCases || [])
+        .map((tc) => `${tc.title}|${(tc.steps || []).map((s) => s.accion).join(',')}`)
+        .join(';;'),
       testCases: (testCases || []).map((tc, index) => ({
         testCaseId: `tc_${index}`,
         dbId: tc.dbId,
@@ -661,13 +660,13 @@ export class ExecutionStorageService {
           accion: step.accion,
           status: 'pending' as const,
           notes: '',
-          evidences: []
+          evidences: [],
         })),
         expectedResults: tc.expectedResults,
-        status: 'pending' as const
+        status: 'pending' as const,
       })),
       createdAt: Date.now(),
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
     };
   }
 
@@ -678,15 +677,15 @@ export class ExecutionStorageService {
     executionId: string,
     testCaseId: string,
     stepId: string,
-    status: 'pending' | 'in-progress' | 'completed' | 'failed'
+    status: 'pending' | 'in-progress' | 'completed' | 'failed',
   ): Promise<void> {
     const execution = await this.getExecution(executionId);
     if (!execution) return;
 
-    const testCase = execution.testCases.find(tc => tc.testCaseId === testCaseId);
+    const testCase = execution.testCases.find((tc) => tc.testCaseId === testCaseId);
     if (!testCase) return;
 
-    const step = testCase.steps.find(s => s.stepId === stepId);
+    const step = testCase.steps.find((s) => s.stepId === stepId);
     if (step) {
       step.status = status;
       execution.updatedAt = Date.now();
@@ -705,8 +704,8 @@ export class ExecutionStorageService {
     let executedSteps = 0; // Se cuentan tanto exitosos como fallidos
     let totalImages = 0;
 
-    execution.testCases.forEach(tc => {
-      tc.steps.forEach(step => {
+    execution.testCases.forEach((tc) => {
+      tc.steps.forEach((step) => {
         totalSteps++;
         if (step.status === 'completed' || step.status === 'failed') executedSteps++;
         totalImages += (step.evidences || []).length;
@@ -718,7 +717,7 @@ export class ExecutionStorageService {
       totalSteps,
       completedSteps: executedSteps,
       completionPercentage: totalSteps > 0 ? (executedSteps / totalSteps) * 100 : 0,
-      totalImages
+      totalImages,
     };
   }
 
@@ -732,10 +731,7 @@ export class ExecutionStorageService {
     await this.deleteStorageFolder(userId);
 
     // Borrar todos los registros
-    const { error } = await this.supabase
-      .from(this.TABLE)
-      .delete()
-      .eq('user_id', userId);
+    const { error } = await this.supabase.from(this.TABLE).delete().eq('user_id', userId);
 
     if (error) {
       console.error('Error limpiando ejecuciones:', error);
@@ -758,7 +754,7 @@ export class ExecutionStorageService {
    */
   async hydrateAllEvidence(
     execution: PlanExecution,
-    opts?: { onProgress?: (current: number, total: number) => void; maxConcurrent?: number }
+    opts?: { onProgress?: (current: number, total: number) => void; maxConcurrent?: number },
   ): Promise<void> {
     const onProgress = opts?.onProgress;
     const maxConcurrent = opts?.maxConcurrent ?? 6;
@@ -788,7 +784,7 @@ export class ExecutionStorageService {
     // 3) Descargar en paralelo con throttle + progress
     let completed = 0;
     const total = pending.length;
-    const tasks = pending.map(p => async () => {
+    const tasks = pending.map((p) => async () => {
       await this.getImage(p.id).catch(() => {});
       completed++;
       onProgress?.(completed, total);
@@ -854,13 +850,11 @@ export class ExecutionStorageService {
 
     const filePath = `${userId}/${executionId}/${image.id}.${extension}`;
 
-    const { error } = await this.supabase.storage
-      .from(this.BUCKET)
-      .upload(filePath, fileBlob, {
-        cacheControl: '3600',
-        upsert: true,
-        contentType: `image/${extension}`
-      });
+    const { error } = await this.supabase.storage.from(this.BUCKET).upload(filePath, fileBlob, {
+      cacheControl: '3600',
+      upsert: true,
+      contentType: `image/${extension}`,
+    });
 
     if (error) {
       console.error('❌ Error al subir imagen:', error);
@@ -876,19 +870,17 @@ export class ExecutionStorageService {
       editorStateJson: image.editorStateJson,
       naturalWidth: image.naturalWidth,
       naturalHeight: image.naturalHeight,
-      timestamp: image.timestamp
+      timestamp: image.timestamp,
     };
 
     const metaPath = `${userId}/${executionId}/${image.id}.meta.json`;
     const metaBlob = new Blob([JSON.stringify(meta)], { type: 'application/json' });
 
-    await this.supabase.storage
-      .from(this.BUCKET)
-      .upload(metaPath, metaBlob, {
-        cacheControl: '3600',
-        upsert: true,
-        contentType: 'application/json'
-      });
+    await this.supabase.storage.from(this.BUCKET).upload(metaPath, metaBlob, {
+      cacheControl: '3600',
+      upsert: true,
+      contentType: 'application/json',
+    });
 
     return filePath;
   }
@@ -906,18 +898,16 @@ export class ExecutionStorageService {
       tabularData: asset.tabularData,
       rowColors: asset.rowColors,
       csvConfig: asset.csvConfig,
-      timestamp: asset.timestamp
+      timestamp: asset.timestamp,
     };
 
     const blob = new Blob([JSON.stringify(serialized)], { type: 'application/json' });
 
-    const { error } = await this.supabase.storage
-      .from(this.BUCKET)
-      .upload(filePath, blob, {
-        cacheControl: '3600',
-        upsert: true,
-        contentType: 'application/json'
-      });
+    const { error } = await this.supabase.storage.from(this.BUCKET).upload(filePath, blob, {
+      cacheControl: '3600',
+      upsert: true,
+      contentType: 'application/json',
+    });
 
     if (error) {
       console.error('❌ Error al subir CSV:', error);
@@ -961,7 +951,7 @@ export class ExecutionStorageService {
               }
             },
             'image/webp',
-            this.WEBP_QUALITY
+            this.WEBP_QUALITY,
           );
         } catch (err) {
           reject(err);
@@ -999,9 +989,7 @@ export class ExecutionStorageService {
   private async findFileInStorage(userId: string, imageId: string): Promise<string | null> {
     try {
       // Listar todas las carpetas de ejecución del usuario
-      const { data: execFolders, error } = await this.supabase.storage
-        .from(this.BUCKET)
-        .list(userId, { limit: 100 });
+      const { data: execFolders, error } = await this.supabase.storage.from(this.BUCKET).list(userId, { limit: 100 });
 
       if (error || !execFolders) return null;
 
@@ -1010,16 +998,12 @@ export class ExecutionStorageService {
         if (!folder.name) continue;
 
         const folderPath = `${userId}/${folder.name}`;
-        const { data: files } = await this.supabase.storage
-          .from(this.BUCKET)
-          .list(folderPath, { limit: 200 });
+        const { data: files } = await this.supabase.storage.from(this.BUCKET).list(folderPath, { limit: 200 });
 
         if (!files) continue;
 
         // Buscar archivos que comiencen con el imageId (sin extensión)
-        const match = files.find(f =>
-          f.name.startsWith(imageId + '.') && !f.name.endsWith('.meta.json')
-        );
+        const match = files.find((f) => f.name.startsWith(imageId + '.') && !f.name.endsWith('.meta.json'));
 
         if (match) {
           return `${folderPath}/${match.name}`;
@@ -1037,9 +1021,7 @@ export class ExecutionStorageService {
    */
   private async deleteStorageFolder(folderPath: string): Promise<void> {
     try {
-      const { data: files } = await this.supabase.storage
-        .from(this.BUCKET)
-        .list(folderPath, { limit: 1000 });
+      const { data: files } = await this.supabase.storage.from(this.BUCKET).list(folderPath, { limit: 1000 });
 
       if (!files || files.length === 0) return;
 
@@ -1051,14 +1033,10 @@ export class ExecutionStorageService {
         }
       }
 
-      const filePaths = files
-        .filter(f => f.id !== null)
-        .map(f => `${folderPath}/${f.name}`);
+      const filePaths = files.filter((f) => f.id !== null).map((f) => `${folderPath}/${f.name}`);
 
       if (filePaths.length > 0) {
-        await this.supabase.storage
-          .from(this.BUCKET)
-          .remove(filePaths);
+        await this.supabase.storage.from(this.BUCKET).remove(filePaths);
       }
     } catch (err) {
       console.error('Error eliminando carpeta de Storage:', err);
@@ -1117,10 +1095,10 @@ export class ExecutionStorageService {
             originalBase64: '',
             tabularData: evidence.tabularData,
             rowColors: evidence.rowColors,
-            csvConfig: evidence.csvConfig
-          }))
-        }))
-      }))
+            csvConfig: evidence.csvConfig,
+          })),
+        })),
+      })),
     };
   }
 
@@ -1140,7 +1118,7 @@ export class ExecutionStorageService {
       deletedTestCaseTitles: data.deletedTestCaseTitles || [],
       createdAt: data.createdAt || new Date(row.created_at).getTime(),
       updatedAt: data.updatedAt || new Date(row.updated_at).getTime(),
-      completedAt: data.completedAt
+      completedAt: data.completedAt,
     };
   }
 

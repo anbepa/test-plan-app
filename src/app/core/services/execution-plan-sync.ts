@@ -19,7 +19,9 @@
  *    creó con un subconjunto de casos) → NO se toca.
  */
 
-export interface SyncStepLike { accion: string; }
+export interface SyncStepLike {
+  accion: string;
+}
 
 export interface SyncExecCaseLike {
   testCaseId: string;
@@ -72,7 +74,9 @@ const PLACEHOLDER_TITLES = ['nuevo escenario'];
 const PLACEHOLDER_STEPS = ['nuevo paso'];
 
 export function normalizeText(value: string | null | undefined): string {
-  return String(value ?? '').replace(/\r\n/g, '\n').trim();
+  return String(value ?? '')
+    .replace(/\r\n/g, '\n')
+    .trim();
 }
 
 export function normalizeKey(value: string | null | undefined): string {
@@ -81,15 +85,15 @@ export function normalizeKey(value: string | null | undefined): string {
 
 /** Pasos válidos (no vacíos) de un escenario de la ejecución. */
 export function execStepActions(tc: SyncExecCaseLike): string[] {
-  return (tc.steps || []).map(s => normalizeText(s.accion)).filter(a => !!a);
+  return (tc.steps || []).map((s) => normalizeText(s.accion)).filter((a) => !!a);
 }
 
 /** Pasos de un caso de la HU ordenados por número. */
 export function planStepActions(tc: SyncPlanCaseLike): string[] {
   return [...(tc.test_case_steps || [])]
     .sort((a, b) => (a.step_number ?? 0) - (b.step_number ?? 0))
-    .map(s => normalizeText(s.action))
-    .filter(a => !!a);
+    .map((s) => normalizeText(s.action))
+    .filter((a) => !!a);
 }
 
 function formatSteps(actions: string[]): string {
@@ -104,7 +108,7 @@ function warningsFor(tc: SyncExecCaseLike): string[] {
   const actions = execStepActions(tc);
   if (actions.length === 0) {
     warnings.push('No tiene pasos con texto.');
-  } else if (actions.some(a => PLACEHOLDER_STEPS.includes(normalizeKey(a)))) {
+  } else if (actions.some((a) => PLACEHOLDER_STEPS.includes(normalizeKey(a)))) {
     warnings.push('Tiene pasos con el texto "Nuevo paso".');
   }
   return warnings;
@@ -122,10 +126,10 @@ export interface ExecutionSyncInput {
  */
 export function matchExecutionToPlan(
   execCases: SyncExecCaseLike[],
-  planCases: SyncPlanCaseLike[]
+  planCases: SyncPlanCaseLike[],
 ): Map<string, string> {
   const result = new Map<string, string>();
-  const planIds = new Set(planCases.map(p => p.id));
+  const planIds = new Set(planCases.map((p) => p.id));
   const used = new Set<string>();
 
   // 1) Por dbId
@@ -140,7 +144,7 @@ export function matchExecutionToPlan(
   for (const tc of execCases) {
     if (result.has(tc.testCaseId) || tc.dbId) continue;
     const key = normalizeKey(tc.title);
-    const candidate = planCases.find(p => !used.has(p.id) && normalizeKey(p.title) === key);
+    const candidate = planCases.find((p) => !used.has(p.id) && normalizeKey(p.title) === key);
     if (candidate) {
       result.set(tc.testCaseId, candidate.id);
       used.add(candidate.id);
@@ -153,7 +157,7 @@ export function matchExecutionToPlan(
 export function buildSyncPreview(execution: ExecutionSyncInput, planCases: SyncPlanCaseLike[]): SyncPreview {
   const execCases = execution.testCases || [];
   const matches = matchExecutionToPlan(execCases, planCases);
-  const planById = new Map(planCases.map(p => [p.id, p]));
+  const planById = new Map(planCases.map((p) => [p.id, p]));
   const matchedPlanIds = new Set(matches.values());
 
   const changes: SyncChange[] = [];
@@ -168,8 +172,8 @@ export function buildSyncPreview(execution: ExecutionSyncInput, planCases: SyncP
         { field: 'title', label: 'Título', before: '', after: normalizeText(tc.title) },
         { field: 'preconditions', label: 'Precondiciones / datos', before: '', after: normalizeText(tc.preconditions) },
         { field: 'expectedResults', label: 'Resultado esperado', before: '', after: normalizeText(tc.expectedResults) },
-        { field: 'steps', label: 'Pasos', before: '', after: formatSteps(execActions) }
-      ].filter(f => !!f.after) as SyncFieldChange[];
+        { field: 'steps', label: 'Pasos', before: '', after: formatSteps(execActions) },
+      ].filter((f) => !!f.after) as SyncFieldChange[];
       changes.push({
         kind: 'create',
         execTestCaseId: tc.testCaseId,
@@ -177,7 +181,7 @@ export function buildSyncPreview(execution: ExecutionSyncInput, planCases: SyncP
         fields,
         stepsCount: execActions.length,
         warnings: warningsFor(tc),
-        selected: true
+        selected: true,
       });
       continue;
     }
@@ -187,16 +191,36 @@ export function buildSyncPreview(execution: ExecutionSyncInput, planCases: SyncP
     const fields: SyncFieldChange[] = [];
 
     if (normalizeText(plan.title) !== normalizeText(tc.title)) {
-      fields.push({ field: 'title', label: 'Título', before: normalizeText(plan.title), after: normalizeText(tc.title) });
+      fields.push({
+        field: 'title',
+        label: 'Título',
+        before: normalizeText(plan.title),
+        after: normalizeText(tc.title),
+      });
     }
     if (normalizeText(plan.preconditions) !== normalizeText(tc.preconditions)) {
-      fields.push({ field: 'preconditions', label: 'Precondiciones / datos', before: normalizeText(plan.preconditions), after: normalizeText(tc.preconditions) });
+      fields.push({
+        field: 'preconditions',
+        label: 'Precondiciones / datos',
+        before: normalizeText(plan.preconditions),
+        after: normalizeText(tc.preconditions),
+      });
     }
     if (normalizeText(plan.expected_results) !== normalizeText(tc.expectedResults)) {
-      fields.push({ field: 'expectedResults', label: 'Resultado esperado', before: normalizeText(plan.expected_results), after: normalizeText(tc.expectedResults) });
+      fields.push({
+        field: 'expectedResults',
+        label: 'Resultado esperado',
+        before: normalizeText(plan.expected_results),
+        after: normalizeText(tc.expectedResults),
+      });
     }
     if (JSON.stringify(planActions) !== JSON.stringify(execActions)) {
-      fields.push({ field: 'steps', label: 'Pasos', before: formatSteps(planActions), after: formatSteps(execActions) });
+      fields.push({
+        field: 'steps',
+        label: 'Pasos',
+        before: formatSteps(planActions),
+        after: formatSteps(execActions),
+      });
     }
 
     if (fields.length === 0) {
@@ -213,13 +237,13 @@ export function buildSyncPreview(execution: ExecutionSyncInput, planCases: SyncP
       fields,
       stepsCount: execActions.length,
       warnings: warningsFor(tc),
-      selected: true
+      selected: true,
     });
   }
 
   // Eliminaciones intencionales hechas en la ejecución
   const deletedIds = new Set(execution.deletedTestCaseDbIds || []);
-  const deletedTitles = new Set((execution.deletedTestCaseTitles || []).map(t => normalizeKey(t)));
+  const deletedTitles = new Set((execution.deletedTestCaseTitles || []).map((t) => normalizeKey(t)));
   let notInExecutionCount = 0;
 
   for (const plan of planCases) {
@@ -235,7 +259,7 @@ export function buildSyncPreview(execution: ExecutionSyncInput, planCases: SyncP
         fields: [],
         stepsCount: planStepActions(plan).length,
         warnings: [],
-        selected: true
+        selected: true,
       });
     } else {
       notInExecutionCount++;

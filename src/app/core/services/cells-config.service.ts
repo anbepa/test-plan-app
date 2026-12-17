@@ -14,7 +14,7 @@ import { SupabaseClientService } from '../database/supabase-client.service';
  *  - Cache local por usuario para un arranque rápido y sin parpadeos.
  */
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class CellsConfigService {
   private authService = inject(AuthService);
@@ -140,10 +140,7 @@ export class CellsConfigService {
       throw new Error('Debes iniciar sesión para restaurar tu lista de células.');
     }
 
-    const { error } = await this.supabaseClient.supabase
-      .from(this.TABLE)
-      .delete()
-      .eq('user_id', userId);
+    const { error } = await this.supabaseClient.supabase.from(this.TABLE).delete().eq('user_id', userId);
 
     if (error) {
       throw new Error(error.message || 'No se pudo restaurar la lista de células.');

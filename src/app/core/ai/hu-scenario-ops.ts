@@ -41,8 +41,19 @@ export interface ScenarioEditResult {
   errors: string[];
 }
 
-interface WorkStep { text: string; dbId?: string; deleted: boolean; inserts: { after: number; text: string }[] }
-interface WorkCase { tc: DetailedTestCase; steps: WorkStep[]; headInserts: string[]; tailInserts: string[]; deleted: boolean }
+interface WorkStep {
+  text: string;
+  dbId?: string;
+  deleted: boolean;
+  inserts: { after: number; text: string }[];
+}
+interface WorkCase {
+  tc: DetailedTestCase;
+  steps: WorkStep[];
+  headInserts: string[];
+  tailInserts: string[];
+  deleted: boolean;
+}
 
 const MAX_TEXT = 4000;
 
@@ -65,25 +76,48 @@ export function applyScenarioOps(cases: DetailedTestCase[], ops: ScenarioOp[]): 
     const where = `Operación ${i + 1} (${op.op || 'sin op'})`;
     const getCase = (): WorkCase | null => {
       const n = Number(op.case);
-      if (!Number.isInteger(n) || n < 1 || n > work.length) { errors.push(`${where}: el escenario CP${op.case ?? '?'} no existe (hay ${work.length}).`); return null; }
-      if (work[n - 1].deleted) { errors.push(`${where}: CP${n} ya se elimina en esta misma llamada.`); return null; }
+      if (!Number.isInteger(n) || n < 1 || n > work.length) {
+        errors.push(`${where}: el escenario CP${op.case ?? '?'} no existe (hay ${work.length}).`);
+        return null;
+      }
+      if (work[n - 1].deleted) {
+        errors.push(`${where}: CP${n} ya se elimina en esta misma llamada.`);
+        return null;
+      }
       return work[n - 1];
     };
     const getStep = (wc: WorkCase): WorkStep | null => {
       const n = Number(op.step);
-      if (!Number.isInteger(n) || n < 1 || n > wc.steps.length) { errors.push(`${where}: el paso ${op.step ?? '?'} no existe en CP${op.case} (tiene ${wc.steps.length}).`); return null; }
-      if (wc.steps[n - 1].deleted) { errors.push(`${where}: el paso ${n} de CP${op.case} ya se elimina en esta llamada.`); return null; }
+      if (!Number.isInteger(n) || n < 1 || n > wc.steps.length) {
+        errors.push(`${where}: el paso ${op.step ?? '?'} no existe en CP${op.case} (tiene ${wc.steps.length}).`);
+        return null;
+      }
+      if (wc.steps[n - 1].deleted) {
+        errors.push(`${where}: el paso ${n} de CP${op.case} ya se elimina en esta llamada.`);
+        return null;
+      }
       return wc.steps[n - 1];
     };
-    const text = (value: unknown) => String(value ?? '').trim().slice(0, MAX_TEXT);
+    const text = (value: unknown) =>
+      String(value ?? '')
+        .trim()
+        .slice(0, MAX_TEXT);
 
     switch (op.op) {
       case 'add_case': {
         const title = text(op.title);
         const steps = (Array.isArray(op.steps) ? op.steps : []).map(text).filter(Boolean);
-        if (!title) { errors.push(`${where}: falta el título.`); return; }
-        if (!steps.length) { errors.push(`${where}: el escenario nuevo necesita al menos un paso.`); return; }
-        const position = Number.isInteger(Number(op.position)) ? Math.min(Math.max(Number(op.position), 1), work.length + 1) : work.length + 1;
+        if (!title) {
+          errors.push(`${where}: falta el título.`);
+          return;
+        }
+        if (!steps.length) {
+          errors.push(`${where}: el escenario nuevo necesita al menos un paso.`);
+          return;
+        }
+        const position = Number.isInteger(Number(op.position))
+          ? Math.min(Math.max(Number(op.position), 1), work.length + 1)
+          : work.length + 1;
         newCases.push({
           position,
           tc: {
@@ -93,89 +127,174 @@ export function applyScenarioOps(cases: DetailedTestCase[], ops: ScenarioOp[]): 
             steps: steps.map((accion, idx) => ({ numero_paso: idx + 1, accion })),
           },
         });
-        changes.push({ kind: 'add', target: 'Nuevo escenario', detail: title, after: [`Precondiciones: ${text(op.preconditions) || '—'}`, ...steps.map((s, idx) => `${idx + 1}. ${s}`), `Resultado esperado: ${text(op.expected_results) || '—'}`].join('\n') });
+        changes.push({
+          kind: 'add',
+          target: 'Nuevo escenario',
+          detail: title,
+          after: [
+            `Precondiciones: ${text(op.preconditions) || '—'}`,
+            ...steps.map((s, idx) => `${idx + 1}. ${s}`),
+            `Resultado esperado: ${text(op.expected_results) || '—'}`,
+          ].join('\n'),
+        });
         return;
       }
       case 'update_case': {
-        const wc = getCase(); if (!wc) return;
+        const wc = getCase();
+        if (!wc) return;
         const fields: [keyof DetailedTestCase, string, unknown][] = [
-          ['title', 'título', op.title], ['preconditions', 'precondiciones', op.preconditions], ['expectedResults', 'resultado esperado', op.expected_results],
+          ['title', 'título', op.title],
+          ['preconditions', 'precondiciones', op.preconditions],
+          ['expectedResults', 'resultado esperado', op.expected_results],
         ];
         const touched = fields.filter(([, , value]) => value !== undefined && value !== null && text(value) !== '');
-        if (!touched.length) { errors.push(`${where}: indica title, preconditions o expected_results.`); return; }
+        if (!touched.length) {
+          errors.push(`${where}: indica title, preconditions o expected_results.`);
+          return;
+        }
         for (const [key, label, value] of touched) {
           const before = String(wc.tc[key] || '');
           (wc.tc as any)[key] = text(value);
-          changes.push({ kind: 'update', target: `CP${op.case}`, detail: `Cambia ${label}`, before, after: text(value) });
+          changes.push({
+            kind: 'update',
+            target: `CP${op.case}`,
+            detail: `Cambia ${label}`,
+            before,
+            after: text(value),
+          });
         }
         return;
       }
       case 'delete_case': {
-        const wc = getCase(); if (!wc) return;
+        const wc = getCase();
+        if (!wc) return;
         wc.deleted = true;
         changes.push({ kind: 'delete', target: `CP${op.case}`, detail: `Elimina el escenario «${wc.tc.title}»` });
         return;
       }
       case 'add_step': {
-        const wc = getCase(); if (!wc) return;
+        const wc = getCase();
+        if (!wc) return;
         const value = text(op.text);
-        if (!value) { errors.push(`${where}: falta el texto del paso.`); return; }
+        if (!value) {
+          errors.push(`${where}: falta el texto del paso.`);
+          return;
+        }
         if (op.after_step === undefined || op.after_step === null) {
           wc.tailInserts.push(value);
           changes.push({ kind: 'add', target: `CP${op.case}`, detail: 'Agrega un paso al final', after: value });
           return;
         }
         const after = Number(op.after_step);
-        if (!Number.isInteger(after) || after < 0 || after > wc.steps.length) { errors.push(`${where}: after_step ${op.after_step} no existe en CP${op.case} (tiene ${wc.steps.length} pasos).`); return; }
+        if (!Number.isInteger(after) || after < 0 || after > wc.steps.length) {
+          errors.push(
+            `${where}: after_step ${op.after_step} no existe en CP${op.case} (tiene ${wc.steps.length} pasos).`,
+          );
+          return;
+        }
         if (after === 0) wc.headInserts.push(value);
         else wc.steps[after - 1].inserts.push({ after, text: value });
-        changes.push({ kind: 'add', target: `CP${op.case}`, detail: after === 0 ? 'Agrega un paso al inicio' : `Agrega un paso después del paso ${after}`, after: value });
+        changes.push({
+          kind: 'add',
+          target: `CP${op.case}`,
+          detail: after === 0 ? 'Agrega un paso al inicio' : `Agrega un paso después del paso ${after}`,
+          after: value,
+        });
         return;
       }
       case 'update_step': {
-        const wc = getCase(); if (!wc) return;
-        const st = getStep(wc); if (!st) return;
+        const wc = getCase();
+        if (!wc) return;
+        const st = getStep(wc);
+        if (!st) return;
         const value = text(op.text);
-        if (!value) { errors.push(`${where}: falta el texto nuevo del paso.`); return; }
-        changes.push({ kind: 'update', target: `CP${op.case} · paso ${op.step}`, detail: 'Cambia el paso', before: st.text, after: value });
+        if (!value) {
+          errors.push(`${where}: falta el texto nuevo del paso.`);
+          return;
+        }
+        changes.push({
+          kind: 'update',
+          target: `CP${op.case} · paso ${op.step}`,
+          detail: 'Cambia el paso',
+          before: st.text,
+          after: value,
+        });
         st.text = value;
         return;
       }
       case 'delete_step': {
-        const wc = getCase(); if (!wc) return;
-        const st = getStep(wc); if (!st) return;
+        const wc = getCase();
+        if (!wc) return;
+        const st = getStep(wc);
+        if (!st) return;
         st.deleted = true;
-        changes.push({ kind: 'delete', target: `CP${op.case} · paso ${op.step}`, detail: 'Elimina el paso', before: st.text });
+        changes.push({
+          kind: 'delete',
+          target: `CP${op.case} · paso ${op.step}`,
+          detail: 'Elimina el paso',
+          before: st.text,
+        });
         return;
       }
       case 'append_text': {
-        const wc = getCase(); if (!wc) return;
+        const wc = getCase();
+        if (!wc) return;
         const value = text(op.text);
-        if (!value) { errors.push(`${where}: falta el texto de la anotación.`); return; }
-        if (op.field === 'step') {
-          const st = getStep(wc); if (!st) return;
-          const before = st.text;
-          st.text = joinNote(before, value);
-          changes.push({ kind: 'update', target: `CP${op.case} · paso ${op.step}`, detail: 'Agrega una anotación', before, after: st.text });
+        if (!value) {
+          errors.push(`${where}: falta el texto de la anotación.`);
           return;
         }
-        const key = op.field === 'title' ? 'title' : op.field === 'preconditions' ? 'preconditions' : op.field === 'expected_results' ? 'expectedResults' : null;
-        if (!key) { errors.push(`${where}: field debe ser title, preconditions, expected_results o step.`); return; }
+        if (op.field === 'step') {
+          const st = getStep(wc);
+          if (!st) return;
+          const before = st.text;
+          st.text = joinNote(before, value);
+          changes.push({
+            kind: 'update',
+            target: `CP${op.case} · paso ${op.step}`,
+            detail: 'Agrega una anotación',
+            before,
+            after: st.text,
+          });
+          return;
+        }
+        const key =
+          op.field === 'title'
+            ? 'title'
+            : op.field === 'preconditions'
+              ? 'preconditions'
+              : op.field === 'expected_results'
+                ? 'expectedResults'
+                : null;
+        if (!key) {
+          errors.push(`${where}: field debe ser title, preconditions, expected_results o step.`);
+          return;
+        }
         const before = String(wc.tc[key] || '');
         (wc.tc as any)[key] = joinNote(before, value);
-        const label = key === 'expectedResults' ? 'resultado esperado' : key === 'preconditions' ? 'precondiciones' : 'título';
-        changes.push({ kind: 'update', target: `CP${op.case}`, detail: `Agrega una anotación a ${label}`, before, after: (wc.tc as any)[key] });
+        const label =
+          key === 'expectedResults' ? 'resultado esperado' : key === 'preconditions' ? 'precondiciones' : 'título';
+        changes.push({
+          kind: 'update',
+          target: `CP${op.case}`,
+          detail: `Agrega una anotación a ${label}`,
+          before,
+          after: (wc.tc as any)[key],
+        });
         return;
       }
       default:
-        errors.push(`${where}: operación desconocida. Usa add_case, update_case, delete_case, add_step, update_step, delete_step o append_text.`);
+        errors.push(
+          `${where}: operación desconocida. Usa add_case, update_case, delete_case, add_step, update_step, delete_step o append_text.`,
+        );
     }
   });
 
   if (errors.length) return { cases, changes: [], errors };
 
   const rebuilt: DetailedTestCase[] = [];
-  const pushNew = (position: number) => newCases.filter((n) => n.position === position).forEach((n) => rebuilt.push(n.tc));
+  const pushNew = (position: number) =>
+    newCases.filter((n) => n.position === position).forEach((n) => rebuilt.push(n.tc));
   work.forEach((wc, index) => {
     pushNew(index + 1);
     if (wc.deleted) return;
@@ -200,25 +319,36 @@ export function applyScenarioOps(cases: DetailedTestCase[], ops: ScenarioOp[]): 
 export function describeScenarios(cases: DetailedTestCase[], only?: number[], maxChars = 14_000): string {
   if (!cases.length) return 'La matriz no tiene escenarios.';
   const wanted = Array.isArray(only) && only.length ? new Set(only.map(Number)) : null;
-  const blocks = cases.map((tc, index) => {
-    const n = index + 1;
-    if (wanted && !wanted.has(n)) return '';
-    return [
-      `CP${n} · ${tc.title || '(sin título)'}`,
-      `Precondiciones: ${tc.preconditions || '—'}`,
-      'Pasos:',
-      ...(tc.steps || []).map((s, idx) => `  ${idx + 1}. ${s.accion}`),
-      `Resultado esperado: ${tc.expectedResults || '—'}`,
-      ...(tc.coveredCriteria?.length ? [`Criterios: ${tc.coveredCriteria.join(', ')}`] : []),
-    ].join('\n');
-  }).filter(Boolean);
+  const blocks = cases
+    .map((tc, index) => {
+      const n = index + 1;
+      if (wanted && !wanted.has(n)) return '';
+      return [
+        `CP${n} · ${tc.title || '(sin título)'}`,
+        `Precondiciones: ${tc.preconditions || '—'}`,
+        'Pasos:',
+        ...(tc.steps || []).map((s, idx) => `  ${idx + 1}. ${s.accion}`),
+        `Resultado esperado: ${tc.expectedResults || '—'}`,
+        ...(tc.coveredCriteria?.length ? [`Criterios: ${tc.coveredCriteria.join(', ')}`] : []),
+      ].join('\n');
+    })
+    .filter(Boolean);
   const text = `La matriz tiene ${cases.length} escenario(s).\n\n${blocks.join('\n\n')}`;
-  return text.length > maxChars ? `${text.slice(0, maxChars)}\n…[recortado: pide escenarios concretos con cases]` : text;
+  return text.length > maxChars
+    ? `${text.slice(0, maxChars)}\n…[recortado: pide escenarios concretos con cases]`
+    : text;
 }
 
 /** Firma de la matriz para detectar si cambió entre la propuesta y su aplicación. */
 export function scenariosSignature(cases: DetailedTestCase[]): string {
-  return JSON.stringify((cases || []).map((tc) => [tc.title || '', tc.preconditions || '', tc.expectedResults || '', (tc.steps || []).map((s) => s.accion || '')]));
+  return JSON.stringify(
+    (cases || []).map((tc) => [
+      tc.title || '',
+      tc.preconditions || '',
+      tc.expectedResults || '',
+      (tc.steps || []).map((s) => s.accion || ''),
+    ]),
+  );
 }
 
 function joinNote(base: string, note: string): string {

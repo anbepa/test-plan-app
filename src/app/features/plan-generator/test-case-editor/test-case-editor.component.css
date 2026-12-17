@@ -338,7 +338,6 @@
 }
 
 @keyframes pulse {
-
   0%,
   100% {
     opacity: 1;
@@ -372,7 +371,6 @@
 }
 
 @keyframes bounce {
-
   0%,
   80%,
   100% {
@@ -692,7 +690,7 @@
   padding: 0.75rem 1rem;
   /* Reducido */
   cursor: pointer;
-  background: #F9FAFC;
+  background: #f9fafc;
   border-bottom: 1px solid transparent;
   transition: all 0.2s ease;
 }
@@ -1098,7 +1096,7 @@
 }
 
 /* ✔ 3. Resultado esperado con fondo diferente */
-.form-group:has(label:contains("Resultados esperados")) {
+.form-group:has(label:contains('Resultados esperados')) {
   background: #fafafa;
   /* ✔ 3. light-gray suave */
 }
@@ -1240,7 +1238,6 @@
 }
 
 @keyframes pulseText {
-
   0%,
   100% {
     opacity: 1;

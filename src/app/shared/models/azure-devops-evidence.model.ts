@@ -18,7 +18,7 @@ export enum EvidenceUploadState {
   LINKING_ATTACHMENT = 'LINKING_ATTACHMENT',
   COMPLETED = 'COMPLETED',
   FAILED = 'FAILED',
-  CANCELLED = 'CANCELLED'
+  CANCELLED = 'CANCELLED',
 }
 
 export const EVIDENCE_UPLOAD_STATE_LABELS: Record<EvidenceUploadState, string> = {
@@ -32,7 +32,7 @@ export const EVIDENCE_UPLOAD_STATE_LABELS: Record<EvidenceUploadState, string> =
   [EvidenceUploadState.LINKING_ATTACHMENT]: 'Vinculando evidencia',
   [EvidenceUploadState.COMPLETED]: 'Proceso completado',
   [EvidenceUploadState.FAILED]: 'Error',
-  [EvidenceUploadState.CANCELLED]: 'Operación cancelada'
+  [EvidenceUploadState.CANCELLED]: 'Operación cancelada',
 };
 
 // ─────────────────────────────────────────
@@ -68,7 +68,17 @@ export interface ValidatedPlanInfo {
 }
 
 export interface PlanValidationError {
-  code: 'EMPTY_ID' | 'INVALID_FORMAT' | 'NOT_FOUND' | 'UNAUTHORIZED' | 'INVALID_RESPONSE' | 'NO_AREA_PATH' | 'CANNOT_EXTRACT_PROJECT_ID' | 'INVALID_WORK_ITEM_TYPE' | 'NETWORK_ERROR' | 'UNKNOWN';
+  code:
+    | 'EMPTY_ID'
+    | 'INVALID_FORMAT'
+    | 'NOT_FOUND'
+    | 'UNAUTHORIZED'
+    | 'INVALID_RESPONSE'
+    | 'NO_AREA_PATH'
+    | 'CANNOT_EXTRACT_PROJECT_ID'
+    | 'INVALID_WORK_ITEM_TYPE'
+    | 'NETWORK_ERROR'
+    | 'UNKNOWN';
   message: string;
 }
 
@@ -154,7 +164,7 @@ export enum ZipNameVariable {
   TIMESTAMP = 'timestamp',
   EXECUTION_ID = 'executionId',
   ENVIRONMENT = 'environment',
-  USER_STORY_ID = 'userStoryId'
+  USER_STORY_ID = 'userStoryId',
 }
 
 export interface ZipNameResolutionContext {
@@ -175,7 +185,7 @@ export enum RetryableStep {
   SERENITY_GENERATION = 'SERENITY_GENERATION',
   COMPRESSION = 'COMPRESSION',
   ATTACHMENT_UPLOAD = 'ATTACHMENT_UPLOAD',
-  ATTACHMENT_LINKING = 'ATTACHMENT_LINKING'
+  ATTACHMENT_LINKING = 'ATTACHMENT_LINKING',
 }
 
 export interface RetryAttempt {

@@ -8,9 +8,8 @@ describe('WordExporterComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [WordExporterComponent]
-    })
-    .compileComponents();
+      imports: [WordExporterComponent],
+    }).compileComponents();
 
     fixture = TestBed.createComponent(WordExporterComponent);
     component = fixture.componentInstance;

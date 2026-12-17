@@ -8,12 +8,12 @@ import { firstValueFrom } from 'rxjs';
 import {
   AzureDevOpsWorkItem,
   ValidatedPlanInfo,
-  PlanValidationError
+  PlanValidationError,
 } from '@shared/models/azure-devops-evidence.model';
 import { SupabaseClientService } from '../database/supabase-client.service';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class AzureDevOpsEvidenceService {
   private http = inject(HttpClient);
@@ -37,13 +37,13 @@ export class AzureDevOpsEvidenceService {
     try {
       const headers = await this.buildAuthHeaders();
       const cacheBuster = Date.now();
-      
+
       // Llamar al endpoint del backend que consulta Azure DevOps
       const response = await firstValueFrom(
         this.http.get<AzureDevOpsWorkItem>(
           `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(planId)}&_t=${cacheBuster}`,
-          { headers }
-        )
+          { headers },
+        ),
       );
 
       // Validar estructura de respuesta
@@ -57,7 +57,7 @@ export class AzureDevOpsEvidenceService {
       if (!projectId) {
         throw this.createError(
           'CANNOT_EXTRACT_PROJECT_ID',
-          'No se pudo extraer el ID del proyecto desde la respuesta de Azure DevOps. Contacte al administrador.'
+          'No se pudo extraer el ID del proyecto desde la respuesta de Azure DevOps. Contacte al administrador.',
         );
       }
 
@@ -70,7 +70,7 @@ export class AzureDevOpsEvidenceService {
         planDescription: response.fields['System.Description'] || '',
         workItemType: response.fields['System.WorkItemType'] || 'Unknown',
         planState: response.fields['System.State'] || 'Unknown',
-        sourceUrl: response._links?.self?.href || response.url
+        sourceUrl: response._links?.self?.href || response.url,
       };
 
       return result;
@@ -84,30 +84,21 @@ export class AzureDevOpsEvidenceService {
       if (error.status === 401 || error.status === 403) {
         throw this.createError(
           'UNAUTHORIZED',
-          'No tienes permisos para acceder a este plan. Verifica la configuración de Azure DevOps.'
+          'No tienes permisos para acceder a este plan. Verifica la configuración de Azure DevOps.',
         );
       }
 
       if (error.status === 404) {
-        throw this.createError(
-          'NOT_FOUND',
-          `El plan ${planId} no existe en Azure DevOps.`
-        );
+        throw this.createError('NOT_FOUND', `El plan ${planId} no existe en Azure DevOps.`);
       }
 
       if (!navigator.onLine || error.status === 0) {
-        throw this.createError(
-          'NETWORK_ERROR',
-          'Error de conexión. Verifica tu conexión a internet.'
-        );
+        throw this.createError('NETWORK_ERROR', 'Error de conexión. Verifica tu conexión a internet.');
       }
 
       // Error desconocido
       console.error('Plan validation error:', error);
-      throw this.createError(
-        'UNKNOWN',
-        error?.error?.message || 'Error desconocido al validar el plan'
-      );
+      throw this.createError('UNKNOWN', error?.error?.message || 'Error desconocido al validar el plan');
     }
   }
 
@@ -117,7 +108,7 @@ export class AzureDevOpsEvidenceService {
     if (validationError) throw validationError;
     const headers = await this.buildAuthHeaders();
     const workItem = await firstValueFrom(
-      this.http.get<any>(`${this.baseUrl}/work-items?workItemId=${encodeURIComponent(workItemId)}`, { headers })
+      this.http.get<any>(`${this.baseUrl}/work-items?workItemId=${encodeURIComponent(workItemId)}`, { headers }),
     );
     return (workItem?.fields || {}) as Record<string, unknown>;
   }
@@ -132,15 +123,20 @@ export class AzureDevOpsEvidenceService {
       this.http.post<{ created: string[]; skipped: string[] }>(
         `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(planId)}&action=risk-matrix`,
         { risks },
-        { headers }
-      )
+        { headers },
+      ),
     );
   }
 
   /**
    * Actualiza los campos System.Title y System.Description de un Work Item en Azure DevOps
    */
-  async updateTestPlanFields(planId: string, title: string, description: string, fields?: Record<string, string>): Promise<any> {
+  async updateTestPlanFields(
+    planId: string,
+    title: string,
+    description: string,
+    fields?: Record<string, string>,
+  ): Promise<any> {
     const validationError = this.validatePlanIdFormat(planId);
     if (validationError) {
       throw validationError;
@@ -154,28 +150,22 @@ export class AzureDevOpsEvidenceService {
         this.http.patch<any>(
           `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(planId)}&action=update-fields`,
           payload,
-          { headers }
-        )
+          { headers },
+        ),
       );
 
       return response;
     } catch (error: any) {
       console.error('Error updating test plan fields:', error);
       if (error.status === 401 || error.status === 403) {
-        throw this.createError(
-          'UNAUTHORIZED',
-          'No tienes permisos para actualizar este plan en Azure DevOps.'
-        );
+        throw this.createError('UNAUTHORIZED', 'No tienes permisos para actualizar este plan en Azure DevOps.');
       }
       if (error.status === 404) {
-        throw this.createError(
-          'NOT_FOUND',
-          `El plan ${planId} no existe en Azure DevOps.`
-        );
+        throw this.createError('NOT_FOUND', `El plan ${planId} no existe en Azure DevOps.`);
       }
       throw this.createError(
         'UNKNOWN',
-        error?.error?.message || 'Error al actualizar los campos del plan en Azure DevOps'
+        error?.error?.message || 'Error al actualizar los campos del plan en Azure DevOps',
       );
     }
   }
@@ -188,7 +178,14 @@ export class AzureDevOpsEvidenceService {
    * ⚡ Estrategia de upload directo: el archivo binario va desde el browser
    * DIRECTO a Azure DevOps, sin pasar por Vercel (evita límite de 4.5MB).
    */
-  async uploadAttachment(planId: string, areaPath: string, fileName: string, fileBase64: string, planTitle?: string, projectId?: string): Promise<any> {
+  async uploadAttachment(
+    planId: string,
+    areaPath: string,
+    fileName: string,
+    fileBase64: string,
+    planTitle?: string,
+    projectId?: string,
+  ): Promise<any> {
     const validationError = this.validatePlanIdFormat(planId);
     if (validationError) {
       throw validationError;
@@ -204,7 +201,9 @@ export class AzureDevOpsEvidenceService {
         try {
           const planInfo = await this.validateTestPlan(planId);
           resolvedProjectId = planInfo.projectId || '';
-        } catch { /* continuar sin projectId, el backend dará error descriptivo */ }
+        } catch {
+          /* continuar sin projectId, el backend dará error descriptivo */
+        }
       }
 
       const configParams = new URLSearchParams({
@@ -212,14 +211,14 @@ export class AzureDevOpsEvidenceService {
         action: 'get-upload-config',
         projectId: resolvedProjectId,
         areaPath: areaPath || '',
-        fileName
+        fileName,
       });
 
       const uploadConfig = await firstValueFrom(
         this.http.get<{ uploadUrl: string; authHeader: string; organization: string }>(
           `${this.baseUrl}/work-items?${configParams.toString()}`,
-          { headers }
-        )
+          { headers },
+        ),
       );
 
       if (!uploadConfig?.uploadUrl || !uploadConfig?.authHeader) {
@@ -238,18 +237,21 @@ export class AzureDevOpsEvidenceService {
       const uploadResponse = await fetch(uploadConfig.uploadUrl, {
         method: 'POST',
         headers: {
-          'Authorization': uploadConfig.authHeader,
+          Authorization: uploadConfig.authHeader,
           'Content-Type': 'application/octet-stream',
-          'Accept': 'application/json'
+          Accept: 'application/json',
         },
-        body: fileBlob
+        body: fileBlob,
       });
 
       if (!uploadResponse.ok) {
         if (uploadResponse.status === 401 || uploadResponse.status === 403) {
-          throw this.createError('UNAUTHORIZED', uploadResponse.status === 401
-            ? 'El PAT de Azure DevOps está vencido o fue revocado. Genera uno nuevo y actualízalo en Configuración > Azure DevOps.'
-            : 'El PAT de Azure DevOps no tiene permiso para adjuntar archivos. Revisa sus permisos en Configuración > Azure DevOps.');
+          throw this.createError(
+            'UNAUTHORIZED',
+            uploadResponse.status === 401
+              ? 'El PAT de Azure DevOps está vencido o fue revocado. Genera uno nuevo y actualízalo en Configuración > Azure DevOps.'
+              : 'El PAT de Azure DevOps no tiene permiso para adjuntar archivos. Revisa sus permisos en Configuración > Azure DevOps.',
+          );
         }
         throw this.createError('UNKNOWN', `Azure DevOps rechazó la carga (${uploadResponse.status}).`);
       }
@@ -263,11 +265,7 @@ export class AzureDevOpsEvidenceService {
       // 4) Vincular el adjunto recién subido al Work Item (plan) — sí pasa por Vercel (solo metadatos)
       const linkUrl = `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(planId)}&action=link-attachment`;
       const linked = await firstValueFrom(
-        this.http.patch<any>(
-          linkUrl,
-          { attachmentUrl: uploaded.url, planTitle },
-          { headers }
-        )
+        this.http.patch<any>(linkUrl, { attachmentUrl: uploaded.url, planTitle }, { headers }),
       );
 
       return { ...uploaded, ...linked };
@@ -279,19 +277,13 @@ export class AzureDevOpsEvidenceService {
       if (error.status === 401 || error.status === 403) {
         throw this.createError(
           'UNAUTHORIZED',
-          'No tienes permisos para adjuntar archivos a este plan. Verifica la configuración de Azure DevOps.'
+          'No tienes permisos para adjuntar archivos a este plan. Verifica la configuración de Azure DevOps.',
         );
       }
       if (error.status === 404) {
-        throw this.createError(
-          'NOT_FOUND',
-          `El plan ${planId} no existe en Azure DevOps.`
-        );
+        throw this.createError('NOT_FOUND', `El plan ${planId} no existe en Azure DevOps.`);
       }
-      throw this.createError(
-        'UNKNOWN',
-        error?.error?.message || 'Error al subir el adjunto a Azure DevOps'
-      );
+      throw this.createError('UNKNOWN', error?.error?.message || 'Error al subir el adjunto a Azure DevOps');
     }
   }
 
@@ -300,19 +292,13 @@ export class AzureDevOpsEvidenceService {
    */
   private validatePlanIdFormat(planId: string): PlanValidationError | null {
     if (!planId || !planId.trim()) {
-      return this.createError(
-        'EMPTY_ID',
-        'Ingresa el ID del plan de pruebas.'
-      );
+      return this.createError('EMPTY_ID', 'Ingresa el ID del plan de pruebas.');
     }
 
     const trimmedId = planId.trim();
     // Permitir números enteros
     if (!/^\d+$/.test(trimmedId)) {
-      return this.createError(
-        'INVALID_FORMAT',
-        'El ID del plan debe ser un número entero.'
-      );
+      return this.createError('INVALID_FORMAT', 'El ID del plan debe ser un número entero.');
     }
 
     return null;
@@ -323,23 +309,17 @@ export class AzureDevOpsEvidenceService {
    */
   private validateWorkItemResponse(response: AzureDevOpsWorkItem): PlanValidationError | null {
     if (!response || !response.id) {
-      return this.createError(
-        'INVALID_RESPONSE',
-        'La respuesta de Azure DevOps es inválida.'
-      );
+      return this.createError('INVALID_RESPONSE', 'La respuesta de Azure DevOps es inválida.');
     }
 
     if (!response.fields) {
-      return this.createError(
-        'INVALID_RESPONSE',
-        'No se encontraron campos en la respuesta de Azure DevOps.'
-      );
+      return this.createError('INVALID_RESPONSE', 'No se encontraron campos en la respuesta de Azure DevOps.');
     }
 
     if (!response.fields['System.AreaPath']) {
       return this.createError(
         'NO_AREA_PATH',
-        'El plan no tiene un área asignada. Configura el AreaPath en Azure DevOps.'
+        'El plan no tiene un área asignada. Configura el AreaPath en Azure DevOps.',
       );
     }
 
@@ -380,7 +360,7 @@ export class AzureDevOpsEvidenceService {
   private createError(code: string, message: string): PlanValidationError {
     return {
       code: code as any,
-      message
+      message,
     };
   }
 

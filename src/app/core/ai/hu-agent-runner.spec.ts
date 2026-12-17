@@ -1,4 +1,18 @@
-import { HuAgentGateway, HuAgentHu, HuAgentMemory, HuAgentRunner, annotateNotes, asksMatrixEdit, joinContinuation, claimsMissingProposal, compactScenarios, compactToolResults, looksLikeIntent, mergeNotes, recentHistory } from './hu-agent-runner';
+import {
+  HuAgentGateway,
+  HuAgentHu,
+  HuAgentMemory,
+  HuAgentRunner,
+  annotateNotes,
+  asksMatrixEdit,
+  joinContinuation,
+  claimsMissingProposal,
+  compactScenarios,
+  compactToolResults,
+  looksLikeIntent,
+  mergeNotes,
+  recentHistory,
+} from './hu-agent-runner';
 import { ChatMessage } from './code-agent-runner';
 import { HU_AGENT_BUDGET } from '../config/hu-agent-prompts.config';
 import { renderAgentMarkdown } from '@shared/utils/agent-markdown';
@@ -10,12 +24,14 @@ const HU: HuAgentHu = {
   id: '8104789',
   title: 'Cargar archivo de mantenimientos masivos para cambio de comisión',
   description: 'Como ejecutor quiero cargar un XLSX con cambios de comisión.',
-  criteria: 'CA-01 Si el archivo es válido se muestra "Carga exitosa".\nCA-02 Si el porcentaje es mayor a 100 se rechaza.',
+  criteria:
+    'CA-01 Si el archivo es válido se muestra "Carga exitosa".\nCA-02 Si el porcentaje es mayor a 100 se rechaza.',
   scenarios: '1. Carga exitosa de XLSX (Positivo)\n2. Rechazo por porcentaje > 100 (Negativo)',
 };
 
 const MEMORY: HuAgentMemory = {
-  technicalContext: '[RT-01] CommissionFileValidator.java valida porcentaje <= 100.\n[RT-02] La comisión se lee de tbl_commission_fci en CommissionRepository.java.',
+  technicalContext:
+    '[RT-01] CommissionFileValidator.java valida porcentaje <= 100.\n[RT-02] La comisión se lee de tbl_commission_fci en CommissionRepository.java.',
   notes: ['El mensaje "Error en operación:" sale de MaintenanceController.java:88'],
   history: [
     { role: 'user', content: '¿Qué valida CA-02?' },
@@ -28,7 +44,11 @@ function reply(calls: Call[], content = ''): { message: ChatMessage } {
     message: {
       role: 'assistant',
       content,
-      tool_calls: calls.map((call, i) => ({ id: `c${Math.random().toString(36).slice(2)}${i}`, type: 'function' as const, function: { name: call.name, arguments: JSON.stringify(call.args) } })),
+      tool_calls: calls.map((call, i) => ({
+        id: `c${Math.random().toString(36).slice(2)}${i}`,
+        type: 'function' as const,
+        function: { name: call.name, arguments: JSON.stringify(call.args) },
+      })),
     },
   };
 }
@@ -38,7 +58,11 @@ function scriptedLlm(turns: Array<Call[] | string>) {
   const received: { messages: ChatMessage[]; forceTool?: string; toolNames: string[] }[] = [];
   let i = 0;
   const llm: Llm = async (messages, options) => {
-    received.push({ messages: messages.map((m) => ({ ...m })), forceTool: options.forceTool, toolNames: (options.tools as any[]).map((t) => t.function.name) });
+    received.push({
+      messages: messages.map((m) => ({ ...m })),
+      forceTool: options.forceTool,
+      toolNames: (options.tools as any[]).map((t) => t.function.name),
+    });
     const turn = turns[Math.min(i++, turns.length - 1)];
     return typeof turn === 'string' ? reply([], turn) : reply(turn);
   };
@@ -53,7 +77,14 @@ describe('HuAgentRunner · razonamiento', () => {
     ]);
     const openCode = jasmine.createSpy('openCode');
     const events: any[] = [];
-    const result = await new HuAgentRunner({ llm, openCode }).ask('¿De qué tabla sale la comisión?', HU, MEMORY, (e) => events.push(e), undefined, { deep: true });
+    const result = await new HuAgentRunner({ llm, openCode }).ask(
+      '¿De qué tabla sale la comisión?',
+      HU,
+      MEMORY,
+      (e) => events.push(e),
+      undefined,
+      { deep: true },
+    );
 
     // No se fuerza "plan": forzarlo hace que DeepSeek solo vea esa herramienta. Lo pide el prompt.
     expect(received[0].forceTool).toBeUndefined();
@@ -65,7 +96,11 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(result!.answer).toContain('tbl_commission_fci');
     expect(result!.plan).toEqual(['Revisar la memoria de RT-02']);
     expect(result!.stats.llmCalls).toBe(2);
-    expect(events.find((e) => e.type === 'plan')).toEqual({ type: 'plan', steps: ['Revisar la memoria de RT-02'], needsCode: false });
+    expect(events.find((e) => e.type === 'plan')).toEqual({
+      type: 'plan',
+      steps: ['Revisar la memoria de RT-02'],
+      needsCode: false,
+    });
 
     // La memoria viaja en el prompt: contexto técnico, hechos aprendidos y conversación previa.
     const prompt = received[0].messages.map((m) => m.content).join('\n');
@@ -77,14 +112,40 @@ describe('HuAgentRunner · razonamiento', () => {
 
   it('revisa el código en vivo, encadena herramientas, aprende un hecho y cita las fuentes', async () => {
     const { llm, received } = scriptedLlm([
-      [{ name: 'plan', args: { steps: ['Buscar la consulta en CommissionRepository', 'Leer el rango de la consulta'], needs_code: true } }],
+      [
+        {
+          name: 'plan',
+          args: {
+            steps: ['Buscar la consulta en CommissionRepository', 'Leer el rango de la consulta'],
+            needs_code: true,
+          },
+        },
+      ],
       [{ name: 'search_code', args: { terms: ['tbl_commission_fci'] } }],
-      [{ name: 'read_files', args: { files: [{ path: '/src/CommissionRepository.java', start_line: 40, end_line: 60 }] } }],
-      [{ name: 'remember', args: { fact: 'La consulta de comisión está en CommissionRepository.java:45' } },
-        { name: 'answer', args: { answer: '```sql\nSELECT pct FROM tbl_commission_fci WHERE product_id = :id\n```', sources: ['/src/CommissionRepository.java:45'] } }],
+      [
+        {
+          name: 'read_files',
+          args: { files: [{ path: '/src/CommissionRepository.java', start_line: 40, end_line: 60 }] },
+        },
+      ],
+      [
+        { name: 'remember', args: { fact: 'La consulta de comisión está en CommissionRepository.java:45' } },
+        {
+          name: 'answer',
+          args: {
+            answer: '```sql\nSELECT pct FROM tbl_commission_fci WHERE product_id = :id\n```',
+            sources: ['/src/CommissionRepository.java:45'],
+          },
+        },
+      ],
     ]);
-    const runTool = jasmine.createSpy('runTool').and.callFake(async (name: string) =>
-      name === 'search_code' ? '/src/CommissionRepository.java:45: SELECT pct FROM tbl_commission_fci WHERE product_id = :id' : '45| SELECT pct FROM tbl_commission_fci WHERE product_id = :id');
+    const runTool = jasmine
+      .createSpy('runTool')
+      .and.callFake(async (name: string) =>
+        name === 'search_code'
+          ? '/src/CommissionRepository.java:45: SELECT pct FROM tbl_commission_fci WHERE product_id = :id'
+          : '45| SELECT pct FROM tbl_commission_fci WHERE product_id = :id',
+      );
     const openCode = jasmine.createSpy('openCode').and.resolveTo({ label: 'ms_maintenance', runTool });
 
     const result = await new HuAgentRunner({ llm, openCode }).ask('¿Qué consulta trae la comisión?', HU, MEMORY);
@@ -92,10 +153,15 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(openCode).toHaveBeenCalledTimes(1); // se abre una sola vez y se reutiliza
     expect(runTool.calls.allArgs().map((a) => a[0])).toEqual(['search_code', 'read_files']);
     // Lo que devuelve una herramienta llega al siguiente razonamiento del modelo.
-    const afterSearch = received[2].messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n');
+    const afterSearch = received[2].messages
+      .filter((m) => m.role === 'tool')
+      .map((m) => m.content)
+      .join('\n');
     expect(afterSearch).toContain('CommissionRepository.java:45');
     expect(result!.answer).toContain('SELECT pct FROM tbl_commission_fci');
-    expect(result!.newNotes).toEqual([`[${new Date().toISOString().slice(0, 10)}] La consulta de comisión está en CommissionRepository.java:45`]);
+    expect(result!.newNotes).toEqual([
+      `[${new Date().toISOString().slice(0, 10)}] La consulta de comisión está en CommissionRepository.java:45`,
+    ]);
     expect(result!.sources).toContain('/src/CommissionRepository.java:40-60');
     expect(result!.stats.toolCalls).toBe(2);
     expect(received[1].toolNames).toContain('read_files');
@@ -110,7 +176,10 @@ describe('HuAgentRunner · razonamiento', () => {
     const result = await new HuAgentRunner({ llm, openCode: null }).ask('¿Dónde se valida?', HU, MEMORY);
 
     expect(received[0].toolNames).not.toContain('search_code');
-    const toolReplies = received[2].messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n');
+    const toolReplies = received[2].messages
+      .filter((m) => m.role === 'tool')
+      .map((m) => m.content)
+      .join('\n');
     expect(toolReplies).toContain('No hay acceso al código');
     expect(result!.answer).toContain('No pude verificarlo');
   });
@@ -123,7 +192,11 @@ describe('HuAgentRunner · razonamiento', () => {
     ]);
     const openCode = jasmine.createSpy('openCode').and.rejectWith(new Error('La HU no tiene PRs vinculados'));
     const result = await new HuAgentRunner({ llm, openCode }).ask('¿Qué hace?', HU, MEMORY);
-    expect(received[2].messages.some((m) => m.role === 'tool' && String(m.content).includes('La HU no tiene PRs vinculados'))).toBeTrue();
+    expect(
+      received[2].messages.some(
+        (m) => m.role === 'tool' && String(m.content).includes('La HU no tiene PRs vinculados'),
+      ),
+    ).toBeTrue();
     expect(result!.answer).toBe('Respuesta con la memoria.');
   });
 
@@ -149,14 +222,30 @@ describe('HuAgentRunner · razonamiento', () => {
   });
 
   it('no se queda en un aviso de intención: sigue revisando el código y luego responde', async () => {
-    const runTool = jasmine.createSpy('runTool').and.resolveTo('src/app/massive-maintenance/upload.service.ts:42 this.http.post(`${api}/maintenance/commission/massive`, form)');
+    const runTool = jasmine
+      .createSpy('runTool')
+      .and.resolveTo(
+        'src/app/massive-maintenance/upload.service.ts:42 this.http.post(`${api}/maintenance/commission/massive`, form)',
+      );
     const { llm, received } = scriptedLlm([
       [{ name: 'plan', args: { steps: ['Buscar la pantalla', 'Leer el servicio'], needs_code: true } }],
       'Hay una carpeta massive-maintenance. La reviso.',
       [{ name: 'read_files', args: { paths: ['src/app/massive-maintenance/upload.service.ts'] } }],
-      [{ name: 'answer', args: { answer: 'Llama a POST /maintenance/commission/massive (upload.service.ts:42).', sources: ['upload.service.ts:42'] } }],
+      [
+        {
+          name: 'answer',
+          args: {
+            answer: 'Llama a POST /maintenance/commission/massive (upload.service.ts:42).',
+            sources: ['upload.service.ts:42'],
+          },
+        },
+      ],
     ]);
-    const result = await new HuAgentRunner({ llm, openCode: async () => ({ label: 'Front', runTool }) }).ask('¿Qué endpoint llama?', HU, MEMORY);
+    const result = await new HuAgentRunner({ llm, openCode: async () => ({ label: 'Front', runTool }) }).ask(
+      '¿Qué endpoint llama?',
+      HU,
+      MEMORY,
+    );
     expect(result!.answer).toContain('/maintenance/commission/massive');
     expect(runTool).toHaveBeenCalledTimes(1);
     const nudge = received[2].messages[received[2].messages.length - 1];
@@ -165,36 +254,82 @@ describe('HuAgentRunner · razonamiento', () => {
   });
 
   it('si insiste en texto después del aviso, toma ese texto como respuesta', async () => {
-    const { llm } = scriptedLlm([[{ name: 'plan', args: { steps: ['Responder'], needs_code: false } }], 'Lo reviso.', 'No hay más datos.']);
+    const { llm } = scriptedLlm([
+      [{ name: 'plan', args: { steps: ['Responder'], needs_code: false } }],
+      'Lo reviso.',
+      'No hay más datos.',
+    ]);
     const result = await new HuAgentRunner({ llm, openCode: null }).ask('Hola', HU, MEMORY);
     expect(result!.answer).toBe('No hay más datos.');
   });
 
   it('modifica la matriz: lee el escenario, combina lo que encontró en el código y deja una propuesta (sin guardar)', async () => {
     const cases = [
-      { title: 'Carga exitosa', preconditions: 'Usuario con permisos', expectedResults: 'Carga exitosa', steps: [{ numero_paso: 1, accion: 'Ingresar al menú' }, { numero_paso: 2, accion: 'Cargar el XLSX' }] },
-      { title: 'Rechazo > 100', preconditions: '', expectedResults: 'Se rechaza', steps: [{ numero_paso: 1, accion: 'Cargar XLSX con 120%' }] },
+      {
+        title: 'Carga exitosa',
+        preconditions: 'Usuario con permisos',
+        expectedResults: 'Carga exitosa',
+        steps: [
+          { numero_paso: 1, accion: 'Ingresar al menú' },
+          { numero_paso: 2, accion: 'Cargar el XLSX' },
+        ],
+      },
+      {
+        title: 'Rechazo > 100',
+        preconditions: '',
+        expectedResults: 'Se rechaza',
+        steps: [{ numero_paso: 1, accion: 'Cargar XLSX con 120%' }],
+      },
     ];
     const { llm, received } = scriptedLlm([
       [{ name: 'plan', args: { steps: ['Leer CP1', 'Anotar la consulta en el paso 2'], needs_code: false } }],
       [{ name: 'read_scenarios', args: { cases: [1] } }],
-      [{ name: 'edit_scenarios', args: { operations: [{ op: 'append_text', case: 1, step: 2, field: 'step', text: 'Verificar en BD con la consulta de RT-02 (tbl_commission_fci).' }] } }],
-      [{ name: 'answer', args: { answer: 'Te propuse anotar el paso 2 del CP1 con la consulta. Revísala y aplícala.' } }],
+      [
+        {
+          name: 'edit_scenarios',
+          args: {
+            operations: [
+              {
+                op: 'append_text',
+                case: 1,
+                step: 2,
+                field: 'step',
+                text: 'Verificar en BD con la consulta de RT-02 (tbl_commission_fci).',
+              },
+            ],
+          },
+        },
+      ],
+      [
+        {
+          name: 'answer',
+          args: { answer: 'Te propuse anotar el paso 2 del CP1 con la consulta. Revísala y aplícala.' },
+        },
+      ],
     ]);
     const events: any[] = [];
-    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Agrega al CP1 paso 2 la consulta de la comisión', { ...HU, cases }, MEMORY, (e) => events.push(e));
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask(
+      'Agrega al CP1 paso 2 la consulta de la comisión',
+      { ...HU, cases },
+      MEMORY,
+      (e) => events.push(e),
+    );
 
     const readResult = received[2].messages[received[2].messages.length - 1];
     expect(String(readResult.content)).toContain('2. Cargar el XLSX');
     expect(result!.proposal!.status).toBe('pending');
-    expect(result!.proposal!.cases![0].steps[1].accion).toBe('Cargar el XLSX. Verificar en BD con la consulta de RT-02 (tbl_commission_fci).');
+    expect(result!.proposal!.cases![0].steps[1].accion).toBe(
+      'Cargar el XLSX. Verificar en BD con la consulta de RT-02 (tbl_commission_fci).',
+    );
     expect(result!.proposal!.changes[0].target).toBe('CP1 · paso 2');
     expect(cases[0].steps[1].accion).toBe('Cargar el XLSX'); // la matriz real no se toca hasta aplicar
     expect(events.some((e) => e.type === 'proposal')).toBeTrue();
   });
 
   it('si la edición es inválida, recibe el error, corrige y propone', async () => {
-    const cases = [{ title: 'Único', preconditions: '', expectedResults: '', steps: [{ numero_paso: 1, accion: 'Paso' }] }];
+    const cases = [
+      { title: 'Único', preconditions: '', expectedResults: '', steps: [{ numero_paso: 1, accion: 'Paso' }] },
+    ];
     const { llm, received } = scriptedLlm([
       [{ name: 'plan', args: { steps: ['Borrar el paso 3'], needs_code: false } }],
       [{ name: 'edit_scenarios', args: { operations: [{ op: 'delete_step', case: 1, step: 3 }] } }],
@@ -202,39 +337,92 @@ describe('HuAgentRunner · razonamiento', () => {
       [{ name: 'answer', args: { answer: 'El CP1 no tiene paso 3; propuse agregar la validación al final.' } }],
     ]);
     const result = await new HuAgentRunner({ llm, openCode: null }).ask('Borra el paso 3', { ...HU, cases }, MEMORY);
-    expect(String(received[2].messages[received[2].messages.length - 1].content)).toContain('No se aplicó ninguna operación');
+    expect(String(received[2].messages[received[2].messages.length - 1].content)).toContain(
+      'No se aplicó ninguna operación',
+    );
     expect(result!.proposal!.changes.length).toBe(1);
     expect(result!.proposal!.cases![0].steps.map((s) => s.accion)).toEqual(['Paso', 'Validar el log']);
   });
 
   it('si dice que no tiene las herramientas de la matriz, se le recuerda que sí y emite la propuesta', async () => {
-    const cases = [{ title: 'Carga', preconditions: 'Usuario QA + radicado 2612090021', expectedResults: 'OK', steps: [{ numero_paso: 1, accion: 'Cargar la factura 912912555' }] }];
+    const cases = [
+      {
+        title: 'Carga',
+        preconditions: 'Usuario QA + radicado 2612090021',
+        expectedResults: 'OK',
+        steps: [{ numero_paso: 1, accion: 'Cargar la factura 912912555' }],
+      },
+    ];
     const { llm, received } = scriptedLlm([
-      [{ name: 'plan', args: { steps: ['Leer CP1 con read_scenarios', 'Quitar la data con edit_scenarios'], needs_code: false } }],
+      [
+        {
+          name: 'plan',
+          args: { steps: ['Leer CP1 con read_scenarios', 'Quitar la data con edit_scenarios'], needs_code: false },
+        },
+      ],
       'Registré el plan, pero en este turno no tengo disponible read_scenarios / edit_scenarios, así que no alcancé a emitir la propuesta.',
       [{ name: 'read_scenarios', args: {} }],
       [{ name: 'edit_scenarios', args: { operations: [{ op: 'update_case', case: 1, preconditions: 'Usuario QA' }] } }],
-      [{ name: 'answer', args: { answer: 'Propuse quitar el radicado de las precondiciones del CP1. Revísalo y aplícalo con el botón.' } }],
+      [
+        {
+          name: 'answer',
+          args: {
+            answer: 'Propuse quitar el radicado de las precondiciones del CP1. Revísalo y aplícalo con el botón.',
+          },
+        },
+      ],
     ]);
-    const result = await new HuAgentRunner({ llm, openCode: null }).ask('quitar la data de prueba', { ...HU, cases }, MEMORY, () => {}, () => false, { deep: true });
-    expect(String(received[2].messages[received[2].messages.length - 1].content)).toContain('SÍ tienes read_scenarios y edit_scenarios');
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask(
+      'quitar la data de prueba',
+      { ...HU, cases },
+      MEMORY,
+      () => {},
+      () => false,
+      { deep: true },
+    );
+    expect(String(received[2].messages[received[2].messages.length - 1].content)).toContain(
+      'SÍ tienes read_scenarios y edit_scenarios',
+    );
     expect(result!.proposal!.changes.length).toBe(1);
     expect(result!.answer).toContain('Propuse quitar el radicado');
   });
 
   it('si dice que propuso cambios sin haberlos registrado, se le pide registrarlos (una sola vez)', async () => {
     const { llm, received } = scriptedLlm([
-      [{ name: 'answer', args: { answer: 'Apliqué el criterio a los 15 escenarios. No está aplicado: revísalo y aplícalo con el botón.' } }],
-      [{ name: 'answer', args: { answer: 'Apliqué el criterio a los 15 escenarios. No está aplicado: revísalo y aplícalo con el botón.' } }],
+      [
+        {
+          name: 'answer',
+          args: {
+            answer: 'Apliqué el criterio a los 15 escenarios. No está aplicado: revísalo y aplícalo con el botón.',
+          },
+        },
+      ],
+      [
+        {
+          name: 'answer',
+          args: {
+            answer: 'Apliqué el criterio a los 15 escenarios. No está aplicado: revísalo y aplícalo con el botón.',
+          },
+        },
+      ],
     ]);
     const result = await new HuAgentRunner({ llm, openCode: null }).ask('a todos', HU, MEMORY);
     expect(received.length).toBe(2);
-    expect(String(received[1].messages[received[1].messages.length - 1].content)).toContain('no registraste ninguna propuesta');
+    expect(String(received[1].messages[received[1].messages.length - 1].content)).toContain(
+      'no registraste ninguna propuesta',
+    );
     expect(result!.answer).toContain('15 escenarios');
   });
 
   it('si el presupuesto se agota antes de emitir la edición pedida, da pasos extra sin código para emitirla', async () => {
-    const cases = [{ title: 'Carga', preconditions: 'Usuario QA', expectedResults: 'OK', steps: [{ numero_paso: 1, accion: 'Cargar' }] }];
+    const cases = [
+      {
+        title: 'Carga',
+        preconditions: 'Usuario QA',
+        expectedResults: 'OK',
+        steps: [{ numero_paso: 1, accion: 'Cargar' }],
+      },
+    ];
     const { llm, received } = scriptedLlm([
       [{ name: 'plan', args: { steps: ['Verificar el código', 'Emitir edit_scenarios'], needs_code: true } }],
       ...Array.from({ length: HU_AGENT_BUDGET.maxSteps - 1 }, () => [{ name: 'list_files', args: {} }] as Call[]),
@@ -244,7 +432,11 @@ describe('HuAgentRunner · razonamiento', () => {
     ]);
     const runTool = jasmine.createSpy('runTool').and.resolveTo('/a.ts');
     const openCode = jasmine.createSpy('openCode').and.resolveTo({ label: 'repo', runTool });
-    const result = await new HuAgentRunner({ llm, openCode }).ask('Deja el CP1 con el título simplificado', { ...HU, cases }, MEMORY);
+    const result = await new HuAgentRunner({ llm, openCode }).ask(
+      'Deja el CP1 con el título simplificado',
+      { ...HU, cases },
+      MEMORY,
+    );
 
     const graceCall = received[HU_AGENT_BUDGET.maxSteps];
     expect(graceCall.forceTool).toBeUndefined();
@@ -264,7 +456,11 @@ describe('HuAgentRunner · razonamiento', () => {
   it('reconoce cuándo la respuesta habla de una propuesta que no existe', () => {
     expect(claimsMissingProposal('En este turno no tengo disponible `read_scenarios`.')).toBeTrue();
     expect(claimsMissingProposal('La propuesta no llegó a emitirse.')).toBeTrue();
-    expect(claimsMissingProposal('No pude escribir en la matriz: la herramienta de edición de escenarios no está disponible en esta ejecución (solo tengo `plan`).')).toBeTrue();
+    expect(
+      claimsMissingProposal(
+        'No pude escribir en la matriz: la herramienta de edición de escenarios no está disponible en esta ejecución (solo tengo `plan`).',
+      ),
+    ).toBeTrue();
     expect(claimsMissingProposal('Propuse 15 cambios. Revísalo y aplícalo con el botón.')).toBeTrue();
     // Con una propuesta pendiente de un turno anterior, pedir que la aplique es correcto.
     expect(claimsMissingProposal('Ya está la propuesta: aplícala con el botón.', true)).toBeFalse();
@@ -272,12 +468,23 @@ describe('HuAgentRunner · razonamiento', () => {
   });
 
   it('sin cambios no hay propuesta, y el historial le cuenta al modelo qué pasó con las anteriores', async () => {
-    const { llm, received } = scriptedLlm([[{ name: 'plan', args: { steps: ['Responder'], needs_code: false } }], [{ name: 'answer', args: { answer: 'Listo.' } }]]);
+    const { llm, received } = scriptedLlm([
+      [{ name: 'plan', args: { steps: ['Responder'], needs_code: false } }],
+      [{ name: 'answer', args: { answer: 'Listo.' } }],
+    ]);
     const memory: HuAgentMemory = {
       ...MEMORY,
       history: [
         { role: 'user', content: 'Borra el CP2' },
-        { role: 'assistant', content: 'Propuse borrarlo.', proposal: { changes: [{ kind: 'delete', target: 'CP2', detail: 'Elimina el escenario «B»' }], baseSignature: 'x', status: 'applied' } },
+        {
+          role: 'assistant',
+          content: 'Propuse borrarlo.',
+          proposal: {
+            changes: [{ kind: 'delete', target: 'CP2', detail: 'Elimina el escenario «B»' }],
+            baseSignature: 'x',
+            status: 'applied',
+          },
+        },
       ],
     };
     const result = await new HuAgentRunner({ llm, openCode: null }).ask('¿Qué cambiaste?', HU, memory);
@@ -306,7 +513,11 @@ describe('HuAgentRunner · razonamiento', () => {
       [{ name: 'search_code', args: { query: 'tbl_commission_fci' } }],
       [{ name: 'answer', args: { answer: 'Sale de `tbl_commission_fci` (Repo.java:10).' } }],
     ]);
-    const result = await new HuAgentRunner({ llm, openCode: async () => ({ label: 'Back', runTool }) }).ask('¿Qué consulta usa?', HU, MEMORY);
+    const result = await new HuAgentRunner({ llm, openCode: async () => ({ label: 'Back', runTool }) }).ask(
+      '¿Qué consulta usa?',
+      HU,
+      MEMORY,
+    );
     expect(runTool).toHaveBeenCalledTimes(1);
     expect(result!.answer).toContain('tbl_commission_fci');
   });
@@ -315,18 +526,31 @@ describe('HuAgentRunner · razonamiento', () => {
     const llm: Llm = async (_messages, options) => {
       options.onText?.('Sale de');
       options.onText?.('Sale de `tbl_x`.');
-      return { message: { role: 'assistant', content: null, tool_calls: [{ id: 'a', type: 'function', function: { name: 'answer', arguments: '{"answer":"Sale de `tbl_x`."}' } }] } as any,
-        usage: { prompt_tokens: 5000, completion_tokens: 20, prompt_cache_hit_tokens: 4096 } };
+      return {
+        message: {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            { id: 'a', type: 'function', function: { name: 'answer', arguments: '{"answer":"Sale de `tbl_x`."}' } },
+          ],
+        } as any,
+        usage: { prompt_tokens: 5000, completion_tokens: 20, prompt_cache_hit_tokens: 4096 },
+      };
     };
     const events: any[] = [];
-    const result = await new HuAgentRunner({ llm, openCode: null }).ask('¿De dónde sale?', HU, MEMORY, (e) => events.push(e));
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('¿De dónde sale?', HU, MEMORY, (e) =>
+      events.push(e),
+    );
     expect(events.filter((e) => e.type === 'draft').map((e) => e.text)).toEqual(['', 'Sale de', 'Sale de `tbl_x`.']);
     expect(result!.stats.cachedTokens).toBe(4096);
   });
 
   it('solo los últimos resultados de herramientas viajan completos', () => {
     const big = 'x'.repeat(5000);
-    const messages: any[] = [{ role: 'system', content: 's' }, ...Array.from({ length: 5 }, (_, i) => ({ role: 'tool', tool_call_id: String(i), content: big }))];
+    const messages: any[] = [
+      { role: 'system', content: 's' },
+      ...Array.from({ length: 5 }, (_, i) => ({ role: 'tool', tool_call_id: String(i), content: big })),
+    ];
     const out = compactToolResults(messages);
     const sizes = out.filter((m) => m.role === 'tool').map((m) => String(m.content).length);
     expect(sizes.slice(-HU_AGENT_BUDGET.keepRecentToolResults).every((n) => n === 5000)).toBeTrue();
@@ -335,8 +559,10 @@ describe('HuAgentRunner · razonamiento', () => {
 
   it('el historial viaja recortado', () => {
     const history = [
-      { role: 'user' as const, content: 'q'.repeat(3000) }, { role: 'assistant' as const, content: 'a'.repeat(6000) },
-      { role: 'user' as const, content: 'Q'.repeat(3000) }, { role: 'assistant' as const, content: 'A'.repeat(10000) },
+      { role: 'user' as const, content: 'q'.repeat(3000) },
+      { role: 'assistant' as const, content: 'a'.repeat(6000) },
+      { role: 'user' as const, content: 'Q'.repeat(3000) },
+      { role: 'assistant' as const, content: 'A'.repeat(10000) },
     ];
     const out = recentHistory(history, 4);
     expect(String(out[0].content).length).toBeLessThan(HU_AGENT_BUDGET.historyQuestionChars + 40);
@@ -357,21 +583,32 @@ describe('HuAgentRunner · razonamiento', () => {
   it('no guarda dos veces el mismo hecho', async () => {
     const { llm } = scriptedLlm([
       [{ name: 'plan', args: { steps: ['x'], needs_code: false } }],
-      [{ name: 'remember', args: { fact: 'El mensaje "Error en operación:" sale de MaintenanceController.java:88' } },
-        { name: 'answer', args: { answer: 'ok' } }],
+      [
+        { name: 'remember', args: { fact: 'El mensaje "Error en operación:" sale de MaintenanceController.java:88' } },
+        { name: 'answer', args: { answer: 'ok' } },
+      ],
     ]);
     const today = new Date().toISOString().slice(0, 10);
-    const memory = { ...MEMORY, notes: [`[${today}] El mensaje "Error en operación:" sale de MaintenanceController.java:88`] };
+    const memory = {
+      ...MEMORY,
+      notes: [`[${today}] El mensaje "Error en operación:" sale de MaintenanceController.java:88`],
+    };
     const result = await new HuAgentRunner({ llm, openCode: null }).ask('?', HU, memory);
     expect(result!.newNotes).toEqual([]);
   });
 
   it('marca para verificar los hechos viejos y renueva la fecha si el agente los vuelve a confirmar', async () => {
     const { llm, received } = scriptedLlm([
-      [{ name: 'remember', args: { fact: 'El mensaje "Error en operación:" sale de MaintenanceController.java:88' } },
-        { name: 'answer', args: { answer: 'ok' } }],
+      [
+        { name: 'remember', args: { fact: 'El mensaje "Error en operación:" sale de MaintenanceController.java:88' } },
+        { name: 'answer', args: { answer: 'ok' } },
+      ],
     ]);
-    const memory = { ...MEMORY, contextUpdatedAt: '2026-12-10T10:00:00Z', notes: ['[2026-12-01] El mensaje "Error en operación:" sale de MaintenanceController.java:88'] };
+    const memory = {
+      ...MEMORY,
+      contextUpdatedAt: '2026-12-10T10:00:00Z',
+      notes: ['[2026-12-01] El mensaje "Error en operación:" sale de MaintenanceController.java:88'],
+    };
     const result = await new HuAgentRunner({ llm, openCode: null }).ask('?', HU, memory);
     expect(String(received[0].messages[1].content)).toContain('⚠ verificar (anterior al último contexto técnico)');
     expect(result!.newNotes.length).toBe(1);
@@ -390,7 +627,13 @@ describe('HuAgentRunner · razonamiento', () => {
 
   it('se puede cancelar', async () => {
     const { llm } = scriptedLlm([[{ name: 'plan', args: { steps: ['x'], needs_code: false } }]]);
-    const result = await new HuAgentRunner({ llm, openCode: null }).ask('?', HU, MEMORY, () => {}, () => true);
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask(
+      '?',
+      HU,
+      MEMORY,
+      () => {},
+      () => true,
+    );
     expect(result).toBeNull();
   });
 });
@@ -401,16 +644,23 @@ describe('HuAgentRunner · memoria y formato', () => {
   });
 
   it('recentHistory conserva solo los últimos turnos', () => {
-    const history = Array.from({ length: 10 }, (_, i) => ({ role: (i % 2 ? 'assistant' : 'user') as 'user' | 'assistant', content: `t${i}` }));
+    const history = Array.from({ length: 10 }, (_, i) => ({
+      role: (i % 2 ? 'assistant' : 'user') as 'user' | 'assistant',
+      content: `t${i}`,
+    }));
     expect(recentHistory(history, 2).map((m) => m.content)).toEqual(['t6', 't7', 't8', 't9']);
   });
 
   it('compactScenarios resume título y resultado esperado', () => {
-    expect(compactScenarios([{ title: 'Carga OK', expectedResults: 'Muestra\n"Carga exitosa"' }])).toBe('1. Carga OK → Muestra "Carga exitosa"');
+    expect(compactScenarios([{ title: 'Carga OK', expectedResults: 'Muestra\n"Carga exitosa"' }])).toBe(
+      '1. Carga OK → Muestra "Carga exitosa"',
+    );
   });
 
   it('el markdown del agente escapa HTML y formatea código', () => {
-    const html = renderAgentMarkdown('**Tabla** `tbl_x`\n```sql\nSELECT 1 WHERE a < 2\n```\n- <script>alert(1)</script>');
+    const html = renderAgentMarkdown(
+      '**Tabla** `tbl_x`\n```sql\nSELECT 1 WHERE a < 2\n```\n- <script>alert(1)</script>',
+    );
     expect(html).toContain('<strong>Tabla</strong>');
     expect(html).toContain('<code>tbl_x</code>');
     expect(html).toContain('<pre class="md-code" data-lang="sql"><code>SELECT 1 WHERE a &lt; 2</code></pre>');
@@ -427,10 +677,23 @@ describe('HuAgentRunner · respuestas largas que se cortan', () => {
     const llm: Llm = async (messages) => {
       calls.push(messages);
       if (calls.length === 1) return { message: { role: 'assistant', content: first }, truncated: true };
-      return { message: { role: 'assistant', content: 'SELECT COUNT(*) AS total\nFROM tbl_maintenance;\n```\n### Fuentes\n- A → x.java:1' }, truncated: false };
+      return {
+        message: {
+          role: 'assistant',
+          content: 'SELECT COUNT(*) AS total\nFROM tbl_maintenance;\n```\n### Fuentes\n- A → x.java:1',
+        },
+        truncated: false,
+      };
     };
     const events: any[] = [];
-    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Flujo E2E', HU, MEMORY, (e) => events.push(e), undefined, { deep: false });
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask(
+      'Flujo E2E',
+      HU,
+      MEMORY,
+      (e) => events.push(e),
+      undefined,
+      { deep: false },
+    );
     expect(calls.length).toBe(2);
     expect(String(calls[1][calls[1].length - 1].content)).toContain('se cortó');
     expect(result!.answer).toContain('SELECT COUNT(*) AS total\nFROM tbl_maintenance;');
@@ -444,15 +707,33 @@ describe('HuAgentRunner · respuestas largas que se cortan', () => {
     let n = 0;
     const llm: Llm = async () => {
       n++;
-      if (n === 1) return { message: { role: 'assistant', content: '', tool_calls: [{ id: 'a1', type: 'function', function: { name: 'answer', arguments: `{"answer": "${long(30)}fin del primer` } }] } as any, truncated: true };
+      if (n === 1)
+        return {
+          message: {
+            role: 'assistant',
+            content: '',
+            tool_calls: [
+              {
+                id: 'a1',
+                type: 'function',
+                function: { name: 'answer', arguments: `{"answer": "${long(30)}fin del primer` },
+              },
+            ],
+          } as any,
+          truncated: true,
+        };
       return { message: { role: 'assistant', content: ' tramo y segundo tramo.' }, truncated: false };
     };
-    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Flujo E2E', HU, MEMORY, () => {}, undefined, { deep: false });
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask('Flujo E2E', HU, MEMORY, () => {}, undefined, {
+      deep: false,
+    });
     expect(result!.answer.endsWith('fin del primer tramo y segundo tramo.')).toBeTrue();
   });
 
   it('joinContinuation quita el solape y respeta el corte a mitad de línea', () => {
-    expect(joinContinuation('FROM tbl_maintenance WHERE id = 1', 'tbl_maintenance WHERE id = 1;\n```')).toBe('FROM tbl_maintenance WHERE id = 1;\n```');
+    expect(joinContinuation('FROM tbl_maintenance WHERE id = 1', 'tbl_maintenance WHERE id = 1;\n```')).toBe(
+      'FROM tbl_maintenance WHERE id = 1;\n```',
+    );
     expect(joinContinuation('SELECT COUNT(*) AS', ' total')).toBe('SELECT COUNT(*) AS total');
   });
 });

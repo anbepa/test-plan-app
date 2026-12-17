@@ -1,5 +1,13 @@
-
-import { Component, OnDestroy, OnInit, ViewChild, ChangeDetectorRef, HostListener, ElementRef, inject } from '@angular/core';
+import {
+  Component,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  ChangeDetectorRef,
+  HostListener,
+  ElementRef,
+  inject,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { ExcelMatrixExporterComponent } from '@features/export/excel-matrix-exporter/excel-matrix-exporter.component';
@@ -19,7 +27,7 @@ import { HuAgentChatComponent } from './hu-agent-chat/hu-agent-chat.component';
   standalone: true,
   imports: [FormsModule, ExcelMatrixExporterComponent, ConfirmationModalComponent, HuAgentChatComponent],
   templateUrl: './hu-scenarios-view.component.html',
-  styleUrls: ['./hu-scenarios-view.component.css']
+  styleUrls: ['./hu-scenarios-view.component.css'],
 })
 export class HuScenariosViewComponent implements OnInit, OnDestroy {
   private router = inject(Router);
@@ -74,8 +82,13 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
   refineError: string | null = null;
   private refineSub?: Subscription;
   readonly refineQuickTags: string[] = [
-    'Solo happy path', 'Casos negativos', 'Validaciones de frontera', 'Datos inválidos',
-    'Solo 5 escenarios', 'Flujo alternativo', 'Creación de ruta crítica'
+    'Solo happy path',
+    'Casos negativos',
+    'Validaciones de frontera',
+    'Datos inválidos',
+    'Solo 5 escenarios',
+    'Flujo alternativo',
+    'Creación de ruta crítica',
   ];
 
   ngOnInit(): void {
@@ -150,7 +163,9 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
         try {
           const header = await this.databaseService.getTestPlanHeaderById(this.testPlanId);
           this.testPlanTitle = header?.title || '';
-        } catch { /* non-critical */ }
+        } catch {
+          /* non-critical */
+        }
       }
 
       // Map DB data to HUData using the existing mapper
@@ -183,9 +198,7 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
       const dbUuid = this.hu.dbUuid;
       const customId = this.hu.id;
 
-      let query = this.databaseService.supabase
-        .from('user_stories')
-        .select(`
+      let query = this.databaseService.supabase.from('user_stories').select(`
           id,
           test_cases (
             id,
@@ -225,9 +238,9 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
           .map((s: any) => ({
             dbId: s.id,
             numero_paso: s.step_number,
-            accion: s.action
+            accion: s.action,
           })),
-        isExpanded: false
+        isExpanded: false,
       }));
 
       if (this.hu) {
@@ -316,7 +329,7 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
   /** Un escenario se considera vacio si no tiene titulo ni pasos con accion. */
   private isTestCaseEmpty(tc: DetailedTestCase): boolean {
     const hasTitle = !!tc.title?.trim();
-    const hasSteps = (tc.steps || []).some(s => s.accion?.trim());
+    const hasSteps = (tc.steps || []).some((s) => s.accion?.trim());
     const hasExpected = !!tc.expectedResults?.trim();
     const hasPreconditions = !!tc.preconditions?.trim();
     return !hasTitle && !hasSteps && !hasExpected && !hasPreconditions;
@@ -379,8 +392,8 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
       this.hu.detailedTestCases[saveIndex] = {
         ...updatedCase,
         steps: (updatedCase.steps || [])
-          .filter(s => s.accion?.trim())
-          .map((s, sIdx) => ({ ...s, numero_paso: sIdx + 1 }))
+          .filter((s) => s.accion?.trim())
+          .map((s, sIdx) => ({ ...s, numero_paso: sIdx + 1 })),
       };
 
       this.isCreatingNewCase = false;
@@ -389,7 +402,6 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
 
       // Notificar cambios al resto de la app
       this.huSyncService.publishHuUpdate(this.hu, this.testPlanId, 'viewer');
-
     } catch (error) {
       console.error('Error guardando escenario:', error);
       this.toastService.error('Error al guardar el escenario');
@@ -423,14 +435,14 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
       preconditions: '',
       expectedResults: '',
       steps: [],
-      isExpanded: false
+      isExpanded: false,
     };
 
     // BUG 1: insertar al INICIO para evitar el scroll hasta el final.
     // Al guardar se movera al final con su consecutivo.
     this.hu.detailedTestCases.unshift(newTestCase);
     // Ajustar seleccion existente porque todos los indices se desplazan +1
-    this.selectedTestCaseIndexes = this.selectedTestCaseIndexes.map(i => i + 1);
+    this.selectedTestCaseIndexes = this.selectedTestCaseIndexes.map((i) => i + 1);
     this.startEditTestCase(0);
     this.isCreatingNewCase = true;
     this.cdr.detectChanges();
@@ -528,14 +540,16 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
   }
 
   private renumberSteps(tc: DetailedTestCase): void {
-    (tc.steps || []).forEach((step, idx) => { step.numero_paso = idx + 1; });
+    (tc.steps || []).forEach((step, idx) => {
+      step.numero_paso = idx + 1;
+    });
   }
 
   /** Enfoca el textarea de un paso y deja el cursor al final. */
   private focusStep(tcIndex: number, stepIndex: number): void {
     setTimeout(() => {
       const fields = this.hostRef.nativeElement.querySelectorAll<HTMLTextAreaElement>(
-        `.steps-editor[data-tc-index="${tcIndex}"] .step-textarea`
+        `.steps-editor[data-tc-index="${tcIndex}"] .step-textarea`,
       );
       const field = fields[stepIndex];
       if (!field) return;
@@ -563,7 +577,7 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
         this.selectedTestCaseIndexes.push(index);
       }
     } else {
-      this.selectedTestCaseIndexes = this.selectedTestCaseIndexes.filter(i => i !== index);
+      this.selectedTestCaseIndexes = this.selectedTestCaseIndexes.filter((i) => i !== index);
     }
     this.cdr.detectChanges();
   }
@@ -606,9 +620,8 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
     this.selectedTestCaseIndexes = [];
     this.pendingDeleteTestCaseIndexes = [];
     // BUG 2: mensaje que refleja cuantos se eliminaron, no el total guardado.
-    const msg = deletedCount === 1
-      ? 'Escenario eliminado correctamente'
-      : `${deletedCount} escenarios eliminados correctamente`;
+    const msg =
+      deletedCount === 1 ? 'Escenario eliminado correctamente' : `${deletedCount} escenarios eliminados correctamente`;
     this.saveData(msg);
     this.isDeleteModalOpen = false;
     this.cdr.detectChanges();
@@ -657,10 +670,11 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
     if (!this.tcSearch.trim()) return testCases;
 
     const q = this.tcSearch.toLowerCase();
-    return testCases.filter((tc: DetailedTestCase) =>
-      tc.title?.toLowerCase().includes(q) ||
-      tc.preconditions?.toLowerCase().includes(q) ||
-      tc.expectedResults?.toLowerCase().includes(q)
+    return testCases.filter(
+      (tc: DetailedTestCase) =>
+        tc.title?.toLowerCase().includes(q) ||
+        tc.preconditions?.toLowerCase().includes(q) ||
+        tc.expectedResults?.toLowerCase().includes(q),
     );
   }
 
@@ -669,7 +683,7 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
   }
 
   splitLines(text: string): string[] {
-    return text ? text.split('\n').filter(line => line.trim()) : [];
+    return text ? text.split('\n').filter((line) => line.trim()) : [];
   }
 
   openRefinePanel(): void {
@@ -727,19 +741,23 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
     let content = '';
 
     this.refineSub?.unsubscribe();
-    this.refineSub = this.aiService.refineTestCasesDirectStream(input, this.hu.detailedTestCases || [], technique, context).subscribe({
-      next: (event: any) => {
-        content = event.content || content;
-        this.cdr.detectChanges();
-      },
-      error: (error: any) => {
-        console.error('[REFINE] Error al refinar con contexto:', error);
-        this.refineError = error?.userMessage || 'No fue posible refinar los escenarios. Intenta de nuevo.';
-        this.isRefining = false;
-        this.cdr.detectChanges();
-      },
-      complete: () => { void this.applyRefinedCases(content, context, technique); }
-    });
+    this.refineSub = this.aiService
+      .refineTestCasesDirectStream(input, this.hu.detailedTestCases || [], technique, context)
+      .subscribe({
+        next: (event: any) => {
+          content = event.content || content;
+          this.cdr.detectChanges();
+        },
+        error: (error: any) => {
+          console.error('[REFINE] Error al refinar con contexto:', error);
+          this.refineError = error?.userMessage || 'No fue posible refinar los escenarios. Intenta de nuevo.';
+          this.isRefining = false;
+          this.cdr.detectChanges();
+        },
+        complete: () => {
+          void this.applyRefinedCases(content, context, technique);
+        },
+      });
   }
 
   private async applyRefinedCases(content: string, context: string, technique: string): Promise<void> {
@@ -759,7 +777,8 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
       this.hu.detailedTestCases = previous;
     } else {
       const userStoryId = this.hu.dbUuid || this.hu.id;
-      this.databaseService.updateUserStoryRefinement(userStoryId, context, technique)
+      this.databaseService
+        .updateUserStoryRefinement(userStoryId, context, technique)
         .catch((error) => console.warn('[REFINE] No se pudo guardar el contexto de refinamiento:', error));
       this.isRefinePanelOpen = false;
     }
@@ -768,7 +787,11 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
   }
 
   private parseRefineResult(content: string): DetailedTestCase[] | null {
-    const clean = (content || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    const clean = (content || '')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/```\s*$/, '')
+      .trim();
     const start = clean.indexOf('{');
     const end = clean.lastIndexOf('}');
     if (start === -1 || end <= start) return null;
@@ -780,10 +803,10 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
         expectedResults: tc.expectedResults || '',
         steps: (Array.isArray(tc.steps) ? tc.steps : []).map((step: any, index: number) => ({
           numero_paso: index + 1,
-          accion: typeof step === 'string' ? step : (step?.accion || step?.action || '')
+          accion: typeof step === 'string' ? step : step?.accion || step?.action || '',
         })),
         coveredCriteria: tc.coveredCriteria,
-        technique: tc.technique
+        technique: tc.technique,
       }));
     } catch {
       return null;
@@ -814,7 +837,6 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
 
     const cases = this.hu!.detailedTestCases || [];
 
-
     try {
       const result = await this.databaseService.saveHuScenariosTransactional(userStoryId, cases);
       // BUG 2: usar mensaje personalizado si se provee (ej. al eliminar),
@@ -836,17 +858,15 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
             .map((s: any) => ({
               dbId: s.id,
               numero_paso: s.step_number,
-              accion: s.action
+              accion: s.action,
             })),
-          isExpanded: false
+          isExpanded: false,
         }));
       } else if (this.hu) {
         // Fallback si falla el re-fetch (no ideal)
         this.hu.detailedTestCases = cases.map((tc, idx) => ({
           ...tc,
-          steps: (tc.steps || [])
-            .filter(s => s.accion?.trim())
-            .map((s, sIdx) => ({ ...s, numero_paso: sIdx + 1 }))
+          steps: (tc.steps || []).filter((s) => s.accion?.trim()).map((s, sIdx) => ({ ...s, numero_paso: sIdx + 1 })),
         }));
       }
 
@@ -856,7 +876,6 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
       }
 
       return true;
-
     } catch (error: any) {
       console.error('❌ Error crítico al guardar (Transaction failed):', error);
       this.toastService.error(`No se pudo guardar: ${error.message || 'Error de base de datos'}`);

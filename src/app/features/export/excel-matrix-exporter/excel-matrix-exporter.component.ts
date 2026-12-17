@@ -10,7 +10,7 @@ import { ToastService } from '@core/services/toast.service';
 @Component({
   selector: 'app-excel-matrix-exporter',
   templateUrl: './excel-matrix-exporter.component.html',
-  styleUrls: ['./excel-matrix-exporter.component.css']
+  styleUrls: ['./excel-matrix-exporter.component.css'],
 })
 export class ExcelMatrixExporterComponent {
   private platformId = inject<Object>(PLATFORM_ID);
@@ -26,7 +26,7 @@ export class ExcelMatrixExporterComponent {
     { key: 'precondiciones', header: 'Precondiciones', width: 34 },
     { key: 'pasos', header: 'Paso a Paso', width: 55 },
     { key: 'evidencias', header: 'Evidencias', width: 60 },
-    { key: 'resultado', header: 'Resultado Esperado', width: 38 }
+    { key: 'resultado', header: 'Resultado Esperado', width: 38 },
   ];
   /** Altura (pt) reservada por fila para pegar una imagen de evidencia grande. */
   private readonly EVIDENCE_ROW_HEIGHT = 220;
@@ -35,7 +35,7 @@ export class ExcelMatrixExporterComponent {
 
   // Paleta corporativa
   private readonly C = {
-    headerBg: 'FF1D4ED8',       // Azul encabezado
+    headerBg: 'FF1D4ED8', // Azul encabezado
     headerText: 'FFFFFFFF',
     idBg: 'FFEFF6FF',
     idText: 'FF1E3A8A',
@@ -47,7 +47,7 @@ export class ExcelMatrixExporterComponent {
     evidenceBg: 'FFFBFDFF',
     evidenceHint: 'FF9CA3AF',
     border: 'FFCBD5E1',
-    borderStrong: 'FF94A3B8'
+    borderStrong: 'FF94A3B8',
   };
 
   constructor() {
@@ -79,16 +79,16 @@ export class ExcelMatrixExporterComponent {
 
       const sheet = workbook.addWorksheet(sheetName, {
         views: [{ state: 'frozen', ySplit: 1 }], // Congelar encabezado
-        pageSetup: { fitToPage: true, fitToWidth: 1, fitToHeight: 0, orientation: 'landscape' }
+        pageSetup: { fitToPage: true, fitToWidth: 1, fitToHeight: 0, orientation: 'landscape' },
       });
 
       // ── Configurar columnas ──────────────────────────────────────────
-      sheet.columns = this.COLS.map(c => ({ key: c.key, width: c.width }));
+      sheet.columns = this.COLS.map((c) => ({ key: c.key, width: c.width }));
 
       // ── Fila de encabezado ───────────────────────────────────────────
-      const headerRow = sheet.addRow(this.COLS.map(c => c.header));
+      const headerRow = sheet.addRow(this.COLS.map((c) => c.header));
       headerRow.height = this.HEADER_ROW_HEIGHT;
-      headerRow.eachCell(cell => {
+      headerRow.eachCell((cell) => {
         cell.font = { bold: true, color: { argb: this.C.headerText }, size: 12, name: 'Calibri' };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: this.C.headerBg } };
         cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
@@ -104,28 +104,27 @@ export class ExcelMatrixExporterComponent {
         const steps = tc.steps || [];
         const startRow = currentRow;
 
-        const rowsToAdd = steps.length > 0
-          ? steps.map((s, i) => `${i + 1}. ${s.accion || ''}`)
-          : ['Sin pasos definidos'];
+        const rowsToAdd =
+          steps.length > 0 ? steps.map((s, i) => `${i + 1}. ${s.accion || ''}`) : ['Sin pasos definidos'];
 
         rowsToAdd.forEach((pasoTexto, idx) => {
           const first = idx === 0;
           const row = sheet.addRow({
             idCaso: first ? idCaso : '',
-            escenario: first ? (tc.title || '') : '',
-            precondiciones: first ? (tc.preconditions || '') : '',
+            escenario: first ? tc.title || '' : '',
+            precondiciones: first ? tc.preconditions || '' : '',
             pasos: pasoTexto,
             evidencias: '',
-            resultado: first ? (tc.expectedResults || '') : ''
+            resultado: first ? tc.expectedResults || '' : '',
           });
 
           // Altura de fila: la mayor entre el espacio para la imagen de evidencia
           // y la altura estimada según el texto más largo de la fila.
           const textHeight = this.estimateRowHeight([
             { text: pasoTexto, width: this.COLS[3].width },
-            { text: first ? (tc.title || '') : '', width: this.COLS[1].width },
-            { text: first ? (tc.preconditions || '') : '', width: this.COLS[2].width },
-            { text: first ? (tc.expectedResults || '') : '', width: this.COLS[5].width }
+            { text: first ? tc.title || '' : '', width: this.COLS[1].width },
+            { text: first ? tc.preconditions || '' : '', width: this.COLS[2].width },
+            { text: first ? tc.expectedResults || '' : '', width: this.COLS[5].width },
           ]);
           row.height = Math.max(this.EVIDENCE_ROW_HEIGHT, textHeight);
 
@@ -186,7 +185,7 @@ export class ExcelMatrixExporterComponent {
       // ── Generar y descargar ──────────────────────────────────────────
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
       const rawFileName = `Matriz - ${hu.title}.xlsx`;
       const fileName = rawFileName.replace(/[\\/:*?"<>|]/g, '-').trim();
@@ -212,8 +211,8 @@ export class ExcelMatrixExporterComponent {
    * y el ancho de columna, considerando el ajuste de texto (wrapText).
    */
   private estimateRowHeight(cells: Array<{ text: string; width: number }>): number {
-    const LINE_HEIGHT = 15;   // pt aprox. por línea de texto
-    const MIN_HEIGHT = 40;    // pt mínimo
+    const LINE_HEIGHT = 15; // pt aprox. por línea de texto
+    const MIN_HEIGHT = 40; // pt mínimo
     let maxLines = 1;
 
     for (const { text, width } of cells) {

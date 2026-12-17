@@ -14,7 +14,7 @@ let D: typeof import('docx');
   selector: 'app-word-exporter',
   imports: [],
   templateUrl: './word-exporter.component.html',
-  styleUrl: './word-exporter.component.css'
+  styleUrl: './word-exporter.component.css',
 })
 export class WordExporterComponent {
   @Input() testPlanTitle: string = '';
@@ -48,9 +48,7 @@ export class WordExporterComponent {
       return 'No hay pasos definidos';
     }
 
-    return steps
-      .map((step, index) => `${index + 1}. ${this.normalizePdfText(step.accion)}`)
-      .join(' ');
+    return steps.map((step, index) => `${index + 1}. ${this.normalizePdfText(step.accion)}`).join(' ');
   }
 
   async downloadScenariosPdf(): Promise<void> {
@@ -62,11 +60,11 @@ export class WordExporterComponent {
     try {
       const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
         import('jspdf'),
-        import('jspdf-autotable')
+        import('jspdf-autotable'),
       ]);
       const tableRows: string[][] = [];
 
-      this.huList.forEach(hu => {
+      this.huList.forEach((hu) => {
         if (hu.detailedTestCases && hu.detailedTestCases.length > 0) {
           hu.detailedTestCases.forEach((tc, index) => {
             const idCaso = `${hu.id}_CP${index + 1}`;
@@ -76,7 +74,7 @@ export class WordExporterComponent {
               this.normalizePdfText(tc.title) || 'Sin escenario',
               this.normalizePdfText(tc.preconditions) || 'No especificadas',
               this.formatStepsForPdf(tc.steps),
-              this.normalizePdfText(tc.expectedResults) || 'No especificados'
+              this.normalizePdfText(tc.expectedResults) || 'No especificados',
             ]);
           });
         }
@@ -90,12 +88,12 @@ export class WordExporterComponent {
       const doc = new jsPDF({
         orientation: 'landscape',
         unit: 'pt',
-        format: 'a4'
+        format: 'a4',
       });
 
       const margin = 44;
       const pageWidth = doc.internal.pageSize.getWidth();
-      const contentWidth = pageWidth - (margin * 2);
+      const contentWidth = pageWidth - margin * 2;
       const idWidth = 80;
       const scenarioWidth = 150;
       const preconditionsWidth = 170;
@@ -120,23 +118,23 @@ export class WordExporterComponent {
           valign: 'top',
           textColor: [17, 24, 39],
           lineColor: [120, 120, 120],
-          lineWidth: 0.5
+          lineWidth: 0.5,
         },
         headStyles: {
           fillColor: [235, 235, 235],
           textColor: [17, 24, 39],
           fontStyle: 'bold',
-          halign: 'center'
+          halign: 'center',
         },
         columnStyles: {
           0: { cellWidth: idWidth, halign: 'center', fontStyle: 'bold' },
           1: { cellWidth: scenarioWidth },
           2: { cellWidth: preconditionsWidth },
           3: { cellWidth: stepsWidth },
-          4: { cellWidth: expectedWidth }
+          4: { cellWidth: expectedWidth },
         },
         rowPageBreak: 'avoid',
-        showHead: 'everyPage'
+        showHead: 'everyPage',
       });
 
       const fileName = `Matriz_Ejecucion_${this.testPlanTitle.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().getTime()}.pdf`;
@@ -148,8 +146,6 @@ export class WordExporterComponent {
       this.toastService.error('Error al generar la matriz de ejecución PDF');
     }
   }
-
-
 
   async exportToWord(): Promise<void> {
     if (!this.testPlanTitle || this.huList.length === 0) {
@@ -217,38 +213,36 @@ export class WordExporterComponent {
         heading: D.HeadingLevel.HEADING_1,
         alignment: D.AlignmentType.CENTER,
         spacing: { after: 400, before: 200 },
-      })
+      }),
     );
 
     // Repositorio al inicio (sin título de sección) - MISMO ORDEN QUE PREVIEW
     content.push(
       new D.Paragraph({
         children: [
-          new D.TextRun({ text: "Repositorio: ", bold: true }),
+          new D.TextRun({ text: 'Repositorio: ', bold: true }),
           new D.TextRun({ text: this.repositoryLink || 'No especificado' }),
         ],
         spacing: { after: 240 },
-      })
+      }),
     );
 
     // 1. ALCANCE - Lista de HUs con su alcance - MISMO ORDEN QUE PREVIEW
     content.push(
       new D.Paragraph({
-        text: "1. ALCANCE",
+        text: '1. ALCANCE',
         heading: D.HeadingLevel.HEADING_2,
         spacing: { after: 240, before: 400 },
-      })
+      }),
     );
 
-    this.huList.forEach(hu => {
+    this.huList.forEach((hu) => {
       // Título de HU
       content.push(
         new D.Paragraph({
-          children: [
-            new D.TextRun({ text: `HU ${hu.id}`, bold: true }),
-          ],
+          children: [new D.TextRun({ text: `HU ${hu.id}`, bold: true })],
           spacing: { after: 120 },
-        })
+        }),
       );
 
       // Contenido del alcance - usar generatedScope como en preview
@@ -260,17 +254,17 @@ export class WordExporterComponent {
             alignment: D.AlignmentType.LEFT,
             indent: { left: 0, right: 0, firstLine: 0, hanging: 0 },
             style: 'Normal',
-          })
+          }),
         );
       } else {
         content.push(
           new D.Paragraph({
-            children: [new D.TextRun({ text: "No se generó alcance para esta HU." })],
+            children: [new D.TextRun({ text: 'No se generó alcance para esta HU.' })],
             spacing: { after: 240, before: 0, line: 360, lineRule: 'auto' },
             alignment: D.AlignmentType.LEFT,
             indent: { left: 0, right: 0, firstLine: 0, hanging: 0 },
             style: 'Normal',
-          })
+          }),
         );
       }
     });
@@ -278,10 +272,10 @@ export class WordExporterComponent {
     // 2. Fuera de Alcance - MISMO ORDEN QUE PREVIEW
     content.push(
       new D.Paragraph({
-        text: "2. Fuera de Alcance",
+        text: '2. Fuera de Alcance',
         heading: D.HeadingLevel.HEADING_2,
         spacing: { after: 240, before: 400 },
-      })
+      }),
     );
     content.push(
       new D.Paragraph({
@@ -290,16 +284,16 @@ export class WordExporterComponent {
         alignment: D.AlignmentType.LEFT,
         indent: { left: 0, right: 0, firstLine: 0, hanging: 0 },
         style: 'Normal',
-      })
+      }),
     );
 
     // 3. Estrategia - MISMO ORDEN QUE PREVIEW
     content.push(
       new D.Paragraph({
-        text: "3. Estrategia",
+        text: '3. Estrategia',
         heading: D.HeadingLevel.HEADING_2,
         spacing: { after: 240, before: 400 },
-      })
+      }),
     );
     content.push(
       new D.Paragraph({
@@ -308,26 +302,26 @@ export class WordExporterComponent {
         alignment: D.AlignmentType.LEFT,
         indent: { left: 0, right: 0, firstLine: 0, hanging: 0 },
         style: 'Normal',
-      })
+      }),
     );
 
     // 4. Casos de Prueba - Por HU, solo nombre del escenario - MISMO ORDEN QUE PREVIEW
     content.push(
       new D.Paragraph({
-        text: "4. Casos de Prueba",
+        text: '4. Casos de Prueba',
         heading: D.HeadingLevel.HEADING_2,
         spacing: { after: 240, before: 400 },
-      })
+      }),
     );
 
-    this.huList.forEach(hu => {
-    // 3. Estrategia - MISMO ORDEN QUE PREVIEW
+    this.huList.forEach((hu) => {
+      // 3. Estrategia - MISMO ORDEN QUE PREVIEW
       content.push(
         new D.Paragraph({
           text: `ID ${hu.id}: ${hu.title}`,
           heading: D.HeadingLevel.HEADING_3,
           spacing: { after: 120, before: 200 },
-        })
+        }),
       );
 
       // Lista de casos de prueba
@@ -338,16 +332,16 @@ export class WordExporterComponent {
               text: tc.title,
               bullet: { level: 0 },
               spacing: { after: 120 },
-            })
+            }),
           );
         });
       } else {
         content.push(
           new D.Paragraph({
-            text: "No hay casos de prueba para esta HU.",
+            text: 'No hay casos de prueba para esta HU.',
             spacing: { after: 120 },
             indent: { firstLine: this.getAPAIndent() },
-          })
+          }),
         );
       }
     });
@@ -355,10 +349,10 @@ export class WordExporterComponent {
     // 5. Limitaciones - MISMO ORDEN QUE PREVIEW
     content.push(
       new D.Paragraph({
-        text: "5. Limitaciones",
+        text: '5. Limitaciones',
         heading: D.HeadingLevel.HEADING_2,
         spacing: { after: 240, before: 400 },
-      })
+      }),
     );
     content.push(
       new D.Paragraph({
@@ -367,16 +361,16 @@ export class WordExporterComponent {
         alignment: D.AlignmentType.LEFT,
         indent: { left: 0, right: 0, firstLine: 0, hanging: 0 },
         style: 'Normal',
-      })
+      }),
     );
 
     // 6. Supuestos - MISMO ORDEN QUE PREVIEW
     content.push(
       new D.Paragraph({
-        text: "6. Supuestos",
+        text: '6. Supuestos',
         heading: D.HeadingLevel.HEADING_2,
         spacing: { after: 240, before: 400 },
-      })
+      }),
     );
     content.push(
       new D.Paragraph({
@@ -385,31 +379,32 @@ export class WordExporterComponent {
         alignment: D.AlignmentType.LEFT,
         indent: { left: 0, right: 0, firstLine: 0, hanging: 0 },
         style: 'Normal',
-      })
+      }),
     );
 
     // 7. Equipo de trabajo - MISMO ORDEN QUE PREVIEW
     content.push(
       new D.Paragraph({
-        text: "7. Equipo de trabajo",
+        text: '7. Equipo de trabajo',
         heading: D.HeadingLevel.HEADING_2,
         spacing: { after: 240, before: 400 },
-      })
+      }),
     );
-    
+
     // Crear tabla para equipo de trabajo
     const teamTable = this.createTeamTable();
     content.push(teamTable);
 
     return content;
-  } private generateHuContent(): Paragraph[] {
+  }
+  private generateHuContent(): Paragraph[] {
     const paragraphs: Paragraph[] = [];
 
-    this.huList.forEach(hu => {
+    this.huList.forEach((hu) => {
       // Título de la HU
       paragraphs.push(
         new D.Paragraph({
-          style: "Heading3",
+          style: 'Heading3',
           children: [
             new D.TextRun({
               text: `ID ${hu.id}: ${hu.title}`,
@@ -417,20 +412,20 @@ export class WordExporterComponent {
               italics: true,
             }),
           ],
-        })
+        }),
       );
 
       // Contenido de la HU (descripción)
       if (hu.originalInput?.description) {
         paragraphs.push(
           new D.Paragraph({
-            style: "APAParagraph",
+            style: 'APAParagraph',
             children: [
               new D.TextRun({
                 text: hu.originalInput.description,
               }),
             ],
-          })
+          }),
         );
       }
 
@@ -438,13 +433,13 @@ export class WordExporterComponent {
       if (hu.originalInput?.acceptanceCriteria) {
         paragraphs.push(
           new D.Paragraph({
-            style: "APAParagraph",
+            style: 'APAParagraph',
             children: [
               new D.TextRun({
                 text: `Criterios de aceptación: ${hu.originalInput.acceptanceCriteria}`,
               }),
             ],
-          })
+          }),
         );
       }
 
@@ -452,13 +447,13 @@ export class WordExporterComponent {
       if (hu.generatedScope) {
         paragraphs.push(
           new D.Paragraph({
-            style: "APAParagraph",
+            style: 'APAParagraph',
             children: [
               new D.TextRun({
                 text: `Alcance: ${hu.generatedScope}`,
               }),
             ],
-          })
+          }),
         );
       }
     });
@@ -469,11 +464,11 @@ export class WordExporterComponent {
   private generateTestCasesContent(): Paragraph[] {
     const paragraphs: Paragraph[] = [];
 
-    this.huList.forEach(hu => {
+    this.huList.forEach((hu) => {
       // Título de la HU para casos de prueba
       paragraphs.push(
         new D.Paragraph({
-          style: "Heading3",
+          style: 'Heading3',
           children: [
             new D.TextRun({
               text: `ID ${hu.id}: ${hu.title}`,
@@ -481,7 +476,7 @@ export class WordExporterComponent {
               italics: true,
             }),
           ],
-        })
+        }),
       );
 
       // Casos de prueba
@@ -489,25 +484,25 @@ export class WordExporterComponent {
         hu.detailedTestCases.forEach((tc: any, index: number) => {
           paragraphs.push(
             new D.Paragraph({
-              style: "APAParagraph",
+              style: 'APAParagraph',
               children: [
                 new D.TextRun({
                   text: `     • ${tc.title}`,
                 }),
               ],
-            })
+            }),
           );
         });
       } else {
         paragraphs.push(
           new D.Paragraph({
-            style: "APAParagraph",
+            style: 'APAParagraph',
             children: [
               new D.TextRun({
-                text: "     No hay casos de prueba para esta HU.",
+                text: '     No hay casos de prueba para esta HU.',
               }),
             ],
-          })
+          }),
         );
       }
     });
@@ -518,40 +513,55 @@ export class WordExporterComponent {
   private createTeamTable(): Table {
     // Parsear el contenido del equipo para crear filas
     const rows: TableRow[] = [];
-    
+
     // Encabezado de la tabla
     rows.push(
       new D.TableRow({
         children: [
           new D.TableCell({
-            children: [new D.Paragraph({ children: [new D.TextRun({ text: "Rol", bold: true })], alignment: D.AlignmentType.CENTER })],
+            children: [
+              new D.Paragraph({
+                children: [new D.TextRun({ text: 'Rol', bold: true })],
+                alignment: D.AlignmentType.CENTER,
+              }),
+            ],
             width: { size: 30, type: D.WidthType.PERCENTAGE },
             shading: { fill: 'f0f0f0' },
           }),
           new D.TableCell({
-            children: [new D.Paragraph({ children: [new D.TextRun({ text: "Nombre", bold: true })], alignment: D.AlignmentType.CENTER })],
+            children: [
+              new D.Paragraph({
+                children: [new D.TextRun({ text: 'Nombre', bold: true })],
+                alignment: D.AlignmentType.CENTER,
+              }),
+            ],
             width: { size: 35, type: D.WidthType.PERCENTAGE },
             shading: { fill: 'f0f0f0' },
           }),
           new D.TableCell({
-            children: [new D.Paragraph({ children: [new D.TextRun({ text: "Responsabilidades", bold: true })], alignment: D.AlignmentType.CENTER })],
+            children: [
+              new D.Paragraph({
+                children: [new D.TextRun({ text: 'Responsabilidades', bold: true })],
+                alignment: D.AlignmentType.CENTER,
+              }),
+            ],
             width: { size: 35, type: D.WidthType.PERCENTAGE },
             shading: { fill: 'f0f0f0' },
           }),
         ],
-      })
+      }),
     );
 
     // Parsear el contenido del equipo si existe
     if (this.teamContent && this.teamContent.trim()) {
       // Separar por líneas y crear filas
-      const lines = this.teamContent.split('\n').filter(line => line.trim());
-      
-      lines.forEach(line => {
+      const lines = this.teamContent.split('\n').filter((line) => line.trim());
+
+      lines.forEach((line) => {
         // Parsear formato: "Rol - Empresa: Nombre" o "Rol – Empresa: Nombre"
         let rol = '';
         let nombre = '';
-        
+
         // Buscar el separador ":" para dividir rol/empresa de nombre
         const colonIndex = line.indexOf(':');
         if (colonIndex !== -1) {
@@ -562,41 +572,47 @@ export class WordExporterComponent {
           rol = line.trim();
           nombre = '';
         }
-        
+
         // Asegurar que el rol no esté vacío
         if (rol) {
           rows.push(
             new D.TableRow({
               children: [
                 new D.TableCell({
-                  children: [new D.Paragraph({ 
-                    children: [new D.TextRun({ text: rol })], 
-                    alignment: D.AlignmentType.LEFT, 
-                    spacing: { line: 240 },
-                  })],
+                  children: [
+                    new D.Paragraph({
+                      children: [new D.TextRun({ text: rol })],
+                      alignment: D.AlignmentType.LEFT,
+                      spacing: { line: 240 },
+                    }),
+                  ],
                   width: { size: 30, type: D.WidthType.PERCENTAGE },
                   margins: { top: 100, bottom: 100, left: 100, right: 100 },
                 }),
                 new D.TableCell({
-                  children: [new D.Paragraph({ 
-                    children: [new D.TextRun({ text: nombre })], 
-                    alignment: D.AlignmentType.LEFT, 
-                    spacing: { line: 240 },
-                  })],
+                  children: [
+                    new D.Paragraph({
+                      children: [new D.TextRun({ text: nombre })],
+                      alignment: D.AlignmentType.LEFT,
+                      spacing: { line: 240 },
+                    }),
+                  ],
                   width: { size: 35, type: D.WidthType.PERCENTAGE },
                   margins: { top: 100, bottom: 100, left: 100, right: 100 },
                 }),
                 new D.TableCell({
-                  children: [new D.Paragraph({ 
-                    children: [new D.TextRun({ text: '' })], 
-                    alignment: D.AlignmentType.LEFT, 
-                    spacing: { line: 240 },
-                  })],
+                  children: [
+                    new D.Paragraph({
+                      children: [new D.TextRun({ text: '' })],
+                      alignment: D.AlignmentType.LEFT,
+                      spacing: { line: 240 },
+                    }),
+                  ],
                   width: { size: 35, type: D.WidthType.PERCENTAGE },
                   margins: { top: 100, bottom: 100, left: 100, right: 100 },
                 }),
               ],
-            })
+            }),
           );
         }
       });
@@ -606,7 +622,12 @@ export class WordExporterComponent {
         new D.TableRow({
           children: [
             new D.TableCell({
-              children: [new D.Paragraph({ children: [new D.TextRun({ text: 'No especificado' })], alignment: D.AlignmentType.LEFT })],
+              children: [
+                new D.Paragraph({
+                  children: [new D.TextRun({ text: 'No especificado' })],
+                  alignment: D.AlignmentType.LEFT,
+                }),
+              ],
               width: { size: 30, type: D.WidthType.PERCENTAGE },
             }),
             new D.TableCell({
@@ -618,7 +639,7 @@ export class WordExporterComponent {
               width: { size: 35, type: D.WidthType.PERCENTAGE },
             }),
           ],
-        })
+        }),
       );
     }
 

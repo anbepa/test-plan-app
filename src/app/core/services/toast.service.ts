@@ -13,7 +13,7 @@ export interface Toast {
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class ToastService {
   private toastsSubject = new BehaviorSubject<Toast[]>([]);
@@ -67,10 +67,10 @@ export class ToastService {
       console.warn('⚠️ Intento de mostrar toast sin mensaje:', toast);
       return '';
     }
-    
+
     const id = `toast-${++this.idCounter}`;
     const newToast: Toast = { ...toast, id };
-    
+
     const currentToasts = this.toastsSubject.value;
     this.toastsSubject.next([...currentToasts, newToast]);
 
@@ -89,7 +89,7 @@ export class ToastService {
    */
   dismiss(id: string): void {
     const currentToasts = this.toastsSubject.value;
-    this.toastsSubject.next(currentToasts.filter(t => t.id !== id));
+    this.toastsSubject.next(currentToasts.filter((t) => t.id !== id));
   }
 
   /**
@@ -108,10 +108,10 @@ export class ToastService {
       console.warn('⚠️ Intento de actualizar toast con mensaje vacío:', { id, updates });
       return;
     }
-    
+
     const currentToasts = this.toastsSubject.value;
-    const toastIndex = currentToasts.findIndex(t => t.id === id);
-    
+    const toastIndex = currentToasts.findIndex((t) => t.id === id);
+
     if (toastIndex !== -1) {
       const updatedToast = { ...currentToasts[toastIndex], ...updates };
       const newToasts = [...currentToasts];

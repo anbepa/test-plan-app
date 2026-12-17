@@ -19,7 +19,12 @@ export interface RiskMatrixConfig {
   responsible: string;
 }
 
-export const EMPTY_RISK_MATRIX: RiskMatrixConfig = { appCode: '', repositoryName: '', repositoryTable: '', responsible: '' };
+export const EMPTY_RISK_MATRIX: RiskMatrixConfig = {
+  appCode: '',
+  repositoryName: '',
+  repositoryTable: '',
+  responsible: '',
+};
 
 export function toRiskMatrixConfig(raw: unknown): RiskMatrixConfig {
   const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<RiskMatrixConfig>;
@@ -38,7 +43,7 @@ export function riskSentence(risk: PlanRisk): string {
 
 /** Clasificación del riesgo (impacto x probabilidad). */
 export function riskClassification(risk: PlanRisk): string {
-  const score = (Number(risk.impactLevel) || 0) * (Number(risk.probabilityLevel) || 0) / 100;
+  const score = ((Number(risk.impactLevel) || 0) * (Number(risk.probabilityLevel) || 0)) / 100;
   if (score >= 3) return 'Alto';
   if (score >= 1.5) return 'Medio';
   return 'Bajo';
@@ -52,7 +57,11 @@ export function riskMatrixMissing(config: RiskMatrixConfig): string[] {
   return missing;
 }
 
-export interface RiskMatrixScenarioPayload { uid: string; description: string; type_of_scenario: string; }
+export interface RiskMatrixScenarioPayload {
+  uid: string;
+  description: string;
+  type_of_scenario: string;
+}
 
 /** Cuerpo que espera la Matriz de Riesgos, igual al que envía la extensión de Azure. */
 export interface RiskMatrixPayload {
@@ -80,8 +89,10 @@ export function buildRiskMatrixPayloads(
   uid: () => string = () => globalThis.crypto.randomUUID(),
 ): RiskMatrixPayload[] {
   const date = `${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
-  const scenarios = (list: readonly string[]) => list.filter((d) => String(d || '').trim())
-    .map((description) => ({ uid: uid(), description: description.trim(), type_of_scenario: 'Manual' }));
+  const scenarios = (list: readonly string[]) =>
+    list
+      .filter((d) => String(d || '').trim())
+      .map((description) => ({ uid: uid(), description: description.trim(), type_of_scenario: 'Manual' }));
   return risks.map((risk, i) => {
     const positives = scenarios(risk.positiveScenarios || []);
     const negatives = scenarios(risk.alternateScenarios || []);

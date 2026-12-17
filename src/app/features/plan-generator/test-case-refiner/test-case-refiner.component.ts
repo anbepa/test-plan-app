@@ -14,7 +14,7 @@ import { HuSyncService } from '@core/services/hu-sync.service';
   standalone: true,
   imports: [FormsModule, ConfirmationModalComponent],
   templateUrl: './test-case-refiner.component.html',
-  styleUrls: ['./test-case-refiner.component.css']
+  styleUrls: ['./test-case-refiner.component.css'],
 })
 export class TestCaseRefinerComponent implements OnInit {
   private router = inject(Router);
@@ -86,7 +86,7 @@ export class TestCaseRefinerComponent implements OnInit {
     if (this.hu && this.testPlanId) {
       this.router.navigate(['/viewer'], {
         queryParams: { id: this.testPlanId },
-        state: { updatedHU: this.hu, testPlanId: this.testPlanId }
+        state: { updatedHU: this.hu, testPlanId: this.testPlanId },
       });
       return;
     }
@@ -100,8 +100,8 @@ export class TestCaseRefinerComponent implements OnInit {
     this.router.navigate(['/refiner'], {
       state: {
         hu: this.hu,
-        testPlanId: this.testPlanId
-      }
+        testPlanId: this.testPlanId,
+      },
     });
   }
 
@@ -115,12 +115,12 @@ export class TestCaseRefinerComponent implements OnInit {
     this.router.navigate(['/viewer/hu-scenarios'], {
       queryParams: {
         huId: this.hu.dbUuid || this.hu.id,
-        testPlanId: this.testPlanId
+        testPlanId: this.testPlanId,
       },
       state: {
         hu: this.hu,
-        testPlanId: this.testPlanId
-      }
+        testPlanId: this.testPlanId,
+      },
     });
   }
 
@@ -149,7 +149,7 @@ export class TestCaseRefinerComponent implements OnInit {
       return;
     }
 
-    this.selectedTestCaseIndexes = this.selectedTestCaseIndexes.filter(i => i !== index);
+    this.selectedTestCaseIndexes = this.selectedTestCaseIndexes.filter((i) => i !== index);
   }
 
   onToggleSelectAllTestCases(checked: boolean): void {
@@ -190,16 +190,16 @@ export class TestCaseRefinerComponent implements OnInit {
   async saveEditTestCase(index: number): Promise<void> {
     if (!this.hu?.detailedTestCases || !this.hu.detailedTestCases[index]) return;
 
-    const snapshotBeforeSave = this.hu.detailedTestCases.map(tc => this.cloneTestCase(tc));
+    const snapshotBeforeSave = this.hu.detailedTestCases.map((tc) => this.cloneTestCase(tc));
 
     const testCase = this.hu.detailedTestCases[index];
     testCase.steps = (testCase.steps || [])
       .map((step, stepIndex) => ({
         ...step,
         numero_paso: stepIndex + 1,
-        accion: (step.accion || '').trim()
+        accion: (step.accion || '').trim(),
       }))
-      .filter(step => step.accion.length > 0);
+      .filter((step) => step.accion.length > 0);
 
     if (!testCase.steps.length) {
       testCase.steps = [{ numero_paso: 1, accion: 'Paso 1' }];
@@ -219,7 +219,7 @@ export class TestCaseRefinerComponent implements OnInit {
 
     try {
       const storyId = this.userStoryDbId || this.hu.dbUuid;
-      
+
       // Si la HU ya existe en BD, usamos el guardado optimizado individual
       if (storyId && storyId.length > 20) {
         const updatedCase = await this.databaseService.saveSingleTestCase(storyId, testCase, index);
@@ -266,7 +266,7 @@ export class TestCaseRefinerComponent implements OnInit {
       title: 'Nuevo caso de prueba',
       preconditions: '',
       steps: [{ numero_paso: 1, accion: '' }],
-      expectedResults: ''
+      expectedResults: '',
     };
 
     this.hu.detailedTestCases.unshift(newCase);
@@ -291,9 +291,10 @@ export class TestCaseRefinerComponent implements OnInit {
 
     this.pendingDeleteTestCaseIndexes = [...this.selectedTestCaseIndexes].sort((a, b) => a - b);
     this.deleteModalTitle = 'Eliminar Casos de Prueba';
-    this.deleteModalMessage = this.pendingDeleteTestCaseIndexes.length === 1
-      ? `¿Eliminar el caso "${this.hu.detailedTestCases[this.pendingDeleteTestCaseIndexes[0]]?.title || 'Sin título'}"?`
-      : `¿Eliminar ${this.pendingDeleteTestCaseIndexes.length} casos de prueba seleccionados?`;
+    this.deleteModalMessage =
+      this.pendingDeleteTestCaseIndexes.length === 1
+        ? `¿Eliminar el caso "${this.hu.detailedTestCases[this.pendingDeleteTestCaseIndexes[0]]?.title || 'Sin título'}"?`
+        : `¿Eliminar ${this.pendingDeleteTestCaseIndexes.length} casos de prueba seleccionados?`;
     this.isDeleteModalOpen = true;
   }
 
@@ -304,7 +305,7 @@ export class TestCaseRefinerComponent implements OnInit {
     }
 
     const indexes = [...this.pendingDeleteTestCaseIndexes]
-      .filter(index => index >= 0 && index < this.hu!.detailedTestCases!.length)
+      .filter((index) => index >= 0 && index < this.hu!.detailedTestCases!.length)
       .sort((a, b) => b - a);
 
     if (indexes.length === 0) {
@@ -312,10 +313,10 @@ export class TestCaseRefinerComponent implements OnInit {
       return;
     }
 
-    const snapshotBeforeDelete = this.hu.detailedTestCases.map(tc => this.cloneTestCase(tc));
+    const snapshotBeforeDelete = this.hu.detailedTestCases.map((tc) => this.cloneTestCase(tc));
     const previousSelectedIndexes = [...this.selectedTestCaseIndexes];
 
-    indexes.forEach(index => {
+    indexes.forEach((index) => {
       this.hu!.detailedTestCases!.splice(index, 1);
     });
 
@@ -327,7 +328,7 @@ export class TestCaseRefinerComponent implements OnInit {
       this.editingBackup = null;
       this.isCreatingNewCase = false;
     } else if (this.editingTestCaseIndex !== null) {
-      const removedBeforeEditing = indexes.filter(index => index < this.editingTestCaseIndex!).length;
+      const removedBeforeEditing = indexes.filter((index) => index < this.editingTestCaseIndex!).length;
       this.editingTestCaseIndex = this.editingTestCaseIndex - removedBeforeEditing;
     }
 
@@ -337,9 +338,11 @@ export class TestCaseRefinerComponent implements OnInit {
 
     const saved = await this.saveData();
     if (saved) {
-      this.toastService.success(indexes.length === 1
-        ? 'Caso de prueba eliminado y guardado en base de datos'
-        : `${indexes.length} casos de prueba eliminados y guardados en base de datos`);
+      this.toastService.success(
+        indexes.length === 1
+          ? 'Caso de prueba eliminado y guardado en base de datos'
+          : `${indexes.length} casos de prueba eliminados y guardados en base de datos`,
+      );
       return;
     }
 
@@ -347,9 +350,11 @@ export class TestCaseRefinerComponent implements OnInit {
     this.hu.detailedTestCases = snapshotBeforeDelete;
     this.selectedTestCaseIndexes = previousSelectedIndexes;
     this.cdr.detectChanges();
-    this.toastService.error(indexes.length === 1
-      ? 'No se pudo guardar la eliminación en base de datos. Se restauró el caso.'
-      : 'No se pudo guardar la eliminación en base de datos. Se restauraron los casos.');
+    this.toastService.error(
+      indexes.length === 1
+        ? 'No se pudo guardar la eliminación en base de datos. Se restauró el caso.'
+        : 'No se pudo guardar la eliminación en base de datos. Se restauraron los casos.',
+    );
   }
 
   onCancelDeleteTestCase(): void {
@@ -410,7 +415,7 @@ export class TestCaseRefinerComponent implements OnInit {
   private cloneTestCase(testCase: DetailedTestCase): DetailedTestCase {
     return {
       ...testCase,
-      steps: (testCase.steps || []).map((step: TestCaseStep) => ({ ...step }))
+      steps: (testCase.steps || []).map((step: TestCaseStep) => ({ ...step })),
     };
   }
 
@@ -420,7 +425,6 @@ export class TestCaseRefinerComponent implements OnInit {
     try {
       this.isLoading = true;
 
-
       // Try loading metadata. If not found, we'll try to create it.
       try {
         await this.loadUserStoryData(false);
@@ -428,7 +432,6 @@ export class TestCaseRefinerComponent implements OnInit {
         console.error(`[Refiner saveData] ⚠️  Error al cargar HU existente:`, loadError.message);
         this.userStoryDbId = null; // Reset to allow creation
       }
-
 
       this.normalizeDetailedTestCasesForPersistence();
 
@@ -460,7 +463,6 @@ export class TestCaseRefinerComponent implements OnInit {
   private async createUserStoryInDb(): Promise<void> {
     if (!this.hu || !this.testPlanId) return;
 
-
     const payload = {
       test_plan_id: this.testPlanId,
       custom_id: this.editedHuId || this.hu.id,
@@ -470,7 +472,7 @@ export class TestCaseRefinerComponent implements OnInit {
       acceptance_criteria: this.editedAcceptanceCriteria || this.hu.originalInput?.acceptanceCriteria || '',
       generation_mode: this.hu.originalInput?.generationMode || 'text',
       refinement_technique: this.editedSelectedTechnique || this.hu.refinementTechnique || '',
-      refinement_context: this.editedContext || this.hu.refinementContext || ''
+      refinement_context: this.editedContext || this.hu.refinementContext || '',
     };
 
     const { data, error } = await this.databaseService.supabase
@@ -490,12 +492,11 @@ export class TestCaseRefinerComponent implements OnInit {
     if (!this.hu?.detailedTestCases) return;
 
     this.hu.detailedTestCases = this.hu.detailedTestCases.map((tc, tcIndex) => {
-      const normalizedSteps = (tc.steps || [])
-        .map((step, stepIndex) => ({
-          ...step,
-          numero_paso: stepIndex + 1,
-          accion: (step.accion || '').trim() || `Paso ${stepIndex + 1}`
-        }));
+      const normalizedSteps = (tc.steps || []).map((step, stepIndex) => ({
+        ...step,
+        numero_paso: stepIndex + 1,
+        accion: (step.accion || '').trim() || `Paso ${stepIndex + 1}`,
+      }));
 
       return {
         ...tc,
@@ -503,7 +504,7 @@ export class TestCaseRefinerComponent implements OnInit {
         preconditions: (tc.preconditions || '').trim(),
         expectedResults: (tc.expectedResults || '').trim(),
         position: tcIndex + 1,
-        steps: normalizedSteps
+        steps: normalizedSteps,
       };
     });
   }
@@ -526,9 +527,7 @@ export class TestCaseRefinerComponent implements OnInit {
 
     const searchBy = this.hu.dbUuid ? 'dbUuid' : 'custom_id+test_plan_id';
 
-    let query = this.databaseService.supabase
-      .from('user_stories')
-      .select(`
+    let query = this.databaseService.supabase.from('user_stories').select(`
         id,
         custom_id,
         description,
@@ -571,9 +570,11 @@ export class TestCaseRefinerComponent implements OnInit {
           this.userStoryDbId = null;
           return;
         }
-        
+
         // Any other error (406, 401, etc.) is an API/authentication issue
-        console.error(`[Refiner loadUserStoryData] ❌ Error en consulta a BD. Código: ${error.code}, Mensaje: ${error.message}`);
+        console.error(
+          `[Refiner loadUserStoryData] ❌ Error en consulta a BD. Código: ${error.code}, Mensaje: ${error.message}`,
+        );
         throw new Error(`Error consultando HU de BD: ${error.code} - ${error.message}`);
       }
 
@@ -614,8 +615,7 @@ export class TestCaseRefinerComponent implements OnInit {
 
     if (syncCasesFromDb && this.hu) {
       this.hu.detailedTestCases = this.existingDbTestCases.map((dbTc) => {
-        const sortedSteps = (dbTc.test_case_steps || [])
-          .sort((a, b) => (a.step_number ?? 0) - (b.step_number ?? 0));
+        const sortedSteps = (dbTc.test_case_steps || []).sort((a, b) => (a.step_number ?? 0) - (b.step_number ?? 0));
 
         return {
           dbId: dbTc.id,
@@ -624,10 +624,10 @@ export class TestCaseRefinerComponent implements OnInit {
           preconditions: dbTc.preconditions || '',
           steps: sortedSteps.map((step, stepIdx) => ({
             dbId: step.id,
-            numero_paso: step.step_number ?? (stepIdx + 1),
-            accion: step.action || ''
+            numero_paso: step.step_number ?? stepIdx + 1,
+            accion: step.action || '',
           })),
-          expectedResults: dbTc.expected_results || ''
+          expectedResults: dbTc.expected_results || '',
         };
       });
     }
@@ -667,7 +667,7 @@ export class TestCaseRefinerComponent implements OnInit {
         description: this.editedDescription || null,
         acceptance_criteria: this.editedAcceptanceCriteria || null,
         refinement_technique: this.editedSelectedTechnique || null,
-        refinement_context: this.editedContext || null
+        refinement_context: this.editedContext || null,
       })
       .eq('id', userStoryId);
 
@@ -696,7 +696,7 @@ export class TestCaseRefinerComponent implements OnInit {
   private async syncTestCasesWithDatabase(userStoryId: string): Promise<void> {
     if (!this.hu?.detailedTestCases) return;
 
-    this.hu.detailedTestCases.forEach(tc => {
+    this.hu.detailedTestCases.forEach((tc) => {
       tc.steps = tc.steps || [];
       tc.steps.forEach((step, idx) => {
         step.numero_paso = idx + 1;
@@ -709,4 +709,3 @@ export class TestCaseRefinerComponent implements OnInit {
     await this.loadUserStoryData();
   }
 }
-

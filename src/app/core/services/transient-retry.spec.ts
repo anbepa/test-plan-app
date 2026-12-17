@@ -16,9 +16,9 @@ describe('transient-retry', () => {
   it('reintenta un "Failed to fetch" y entrega la respuesta sin perder el flujo', fakeAsync(() => {
     let calls = 0;
     let result: string | undefined;
-    defer(() => ++calls < 3 ? throwError(() => new HttpErrorResponse({ status: 0 })) : of('ok'))
+    defer(() => (++calls < 3 ? throwError(() => new HttpErrorResponse({ status: 0 })) : of('ok')))
       .pipe(retryTransient())
-      .subscribe((value) => result = value);
+      .subscribe((value) => (result = value));
     tick(1500 + 4000);
     flushMicrotasks();
     expect(calls).toBe(3);
@@ -27,7 +27,10 @@ describe('transient-retry', () => {
 
   it('no reintenta errores que no son transitorios', async () => {
     let calls = 0;
-    const source = defer(() => { calls++; return throwError(() => new HttpErrorResponse({ status: 400 })); }).pipe(retryTransient());
+    const source = defer(() => {
+      calls++;
+      return throwError(() => new HttpErrorResponse({ status: 400 }));
+    }).pipe(retryTransient());
     await expectAsync(firstValueFrom(source)).toBeRejected();
     expect(calls).toBe(1);
   });

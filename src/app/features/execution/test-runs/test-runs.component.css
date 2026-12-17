@@ -31,10 +31,19 @@
   padding: 0;
 }
 
-.breadcrumb-button:hover { color: var(--text-primary); }
-.breadcrumb-separator { color: var(--color-muted-light); }
-.breadcrumb-link { color: #4b5563; }
-.breadcrumb-current { color: var(--text-primary); font-weight: 600; }
+.breadcrumb-button:hover {
+  color: var(--text-primary);
+}
+.breadcrumb-separator {
+  color: var(--color-muted-light);
+}
+.breadcrumb-link {
+  color: #4b5563;
+}
+.breadcrumb-current {
+  color: var(--text-primary);
+  font-weight: 600;
+}
 
 .test-runs-content {
   max-width: 1280px;
@@ -269,7 +278,7 @@
   text-align: center;
 }
 
-.check-col input[type="checkbox"] {
+.check-col input[type='checkbox'] {
   width: 16px;
   height: 16px;
   cursor: pointer;
@@ -371,7 +380,10 @@
   justify-content: center;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .plans-table tbody tr:hover .row-trash-btn {
@@ -715,7 +727,11 @@
   margin: 0 auto 1rem;
 }
 
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 .empty-state,
 .no-results {
@@ -960,7 +976,7 @@
   color: var(--text-primary);
 }
 
-.radio-label input[type="radio"] {
+.radio-label input[type='radio'] {
   accent-color: var(--primary-color, var(--color-primary));
 }
 

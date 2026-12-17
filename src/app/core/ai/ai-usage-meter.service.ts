@@ -44,7 +44,12 @@ export class AiUsageMeter {
   }
 
   /** Registra a partir del bloque `usage` de una respuesta (formato OpenAI/Copilot). */
-  recordResponse(label: string, model: string | undefined, usage: any, fallback: { promptText: string; completionText: string }): void {
+  recordResponse(
+    label: string,
+    model: string | undefined,
+    usage: any,
+    fallback: { promptText: string; completionText: string },
+  ): void {
     if (!this.current) return;
     const hasUsage = usage && (usage.prompt_tokens != null || usage.completion_tokens != null);
     this.record({
@@ -69,13 +74,16 @@ export class AiUsageMeter {
   }
 
   static totalsOf(calls: AiCallUsage[]): AiUsageTotals {
-    return calls.reduce<AiUsageTotals>((t, c) => ({
-      calls: t.calls + 1,
-      promptTokens: t.promptTokens + c.promptTokens,
-      completionTokens: t.completionTokens + c.completionTokens,
-      cachedTokens: t.cachedTokens + c.cachedTokens,
-      estimatedCalls: t.estimatedCalls + (c.estimated ? 1 : 0),
-    }), { calls: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, estimatedCalls: 0 });
+    return calls.reduce<AiUsageTotals>(
+      (t, c) => ({
+        calls: t.calls + 1,
+        promptTokens: t.promptTokens + c.promptTokens,
+        completionTokens: t.completionTokens + c.completionTokens,
+        cachedTokens: t.cachedTokens + c.cachedTokens,
+        estimatedCalls: t.estimatedCalls + (c.estimated ? 1 : 0),
+      }),
+      { calls: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, estimatedCalls: 0 },
+    );
   }
 }
 
@@ -84,9 +92,10 @@ export function formatUsageLine(calls: AiCallUsage[]): string {
   const t = AiUsageMeter.totalsOf(calls);
   const cached = t.cachedTokens ? ` (${t.cachedTokens} en caché)` : '';
   const est = t.estimatedCalls ? ` · ${t.estimatedCalls} estimada(s)` : '';
-  const detail = calls.length > 1
-    ? ' [' + calls.map((c) => `${c.label} ${c.promptTokens}/${c.completionTokens}`).join(', ') + ']'
-    : '';
+  const detail =
+    calls.length > 1
+      ? ' [' + calls.map((c) => `${c.label} ${c.promptTokens}/${c.completionTokens}`).join(', ') + ']'
+      : '';
   const models = Array.from(new Set(calls.map((c) => c.model).filter(Boolean)));
   const modelText = models.length ? ` · modelo ${models.join(', ')}` : '';
   return `Tokens: ${t.calls} llamada(s) · entrada ${t.promptTokens}${cached} · salida ${t.completionTokens}${est}${modelText}${detail}`;

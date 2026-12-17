@@ -1,6 +1,16 @@
 import { compactStaticSectionText } from '@shared/utils/static-section-text';
 
-import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import {
+  AfterViewChecked,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  NgZone,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  inject,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, finalize, from, of, switchMap } from 'rxjs';
@@ -26,7 +36,7 @@ interface SectionItem {
   standalone: true,
   imports: [FormsModule],
   templateUrl: './general-sections-view.component.html',
-  styleUrls: ['./general-sections-view.component.css']
+  styleUrls: ['./general-sections-view.component.css'],
 })
 export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterViewChecked {
   private router = inject(Router);
@@ -50,10 +60,42 @@ export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterVie
   private pendingFocus = false;
 
   sections: SectionItem[] = [
-    { key: 'outOfScope', title: 'Fuera del Alcance', value: '', editable: true, aiEnabled: true, loadingAI: false, errorAI: null },
-    { key: 'strategy', title: 'Estrategia', value: '', editable: true, aiEnabled: true, loadingAI: false, errorAI: null },
-    { key: 'limitations', title: 'Limitaciones', value: '', editable: true, aiEnabled: true, loadingAI: false, errorAI: null },
-    { key: 'assumptions', title: 'Supuestos', value: '', editable: true, aiEnabled: true, loadingAI: false, errorAI: null }
+    {
+      key: 'outOfScope',
+      title: 'Fuera del Alcance',
+      value: '',
+      editable: true,
+      aiEnabled: true,
+      loadingAI: false,
+      errorAI: null,
+    },
+    {
+      key: 'strategy',
+      title: 'Estrategia',
+      value: '',
+      editable: true,
+      aiEnabled: true,
+      loadingAI: false,
+      errorAI: null,
+    },
+    {
+      key: 'limitations',
+      title: 'Limitaciones',
+      value: '',
+      editable: true,
+      aiEnabled: true,
+      loadingAI: false,
+      errorAI: null,
+    },
+    {
+      key: 'assumptions',
+      title: 'Supuestos',
+      value: '',
+      editable: true,
+      aiEnabled: true,
+      loadingAI: false,
+      errorAI: null,
+    },
   ];
 
   async ngOnInit(): Promise<void> {
@@ -121,7 +163,7 @@ export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterVie
     if (!this.testPlanId) return;
 
     this.router.navigate(['/viewer/general-sections', this.testPlanId], {
-      state: { testPlanTitle: this.testPlanTitle }
+      state: { testPlanTitle: this.testPlanTitle },
     });
   }
 
@@ -197,17 +239,13 @@ export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterVie
     const huSummary = this.mapper.getHuSummaryForAI(this.huList, {
       maxChars: 6000,
       includeScenarios: true,
-      includeDescription: true
+      includeDescription: true,
     });
 
     // Pasar el conteo de HUs al servicio para que ajuste dinámicamente los límites
     // del prompt según la complejidad: más HUs = más espacio para contenido denso.
-    this.aiService.generateEnhancedStaticSectionContent(
-      section.title,
-      section.value || '',
-      huSummary,
-      this.huList.length
-    )
+    this.aiService
+      .generateEnhancedStaticSectionContent(section.title, section.value || '', huSummary, this.huList.length)
       .pipe(
         switchMap((enhancedContent: string) => {
           if (!enhancedContent || !enhancedContent.trim()) {
@@ -233,10 +271,10 @@ export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterVie
                 this.cdr.detectChanges();
               });
               return of(success ? compact : null);
-            })
+            }),
           );
         }),
-        catchError(err => {
+        catchError((err) => {
           const errorMsg = err?.userMessage || err?.message || 'Error desconocido al mejorar con IA';
           this.ngZone.run(() => {
             section.errorAI = errorMsg;
@@ -250,7 +288,7 @@ export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterVie
             section.loadingAI = false;
             this.cdr.detectChanges();
           });
-        })
+        }),
       )
       .subscribe();
   }
@@ -260,7 +298,7 @@ export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterVie
   }
 
   private setSectionValue(key: StaticSectionName, value: string): void {
-    const target = this.sections.find(section => section.key === key);
+    const target = this.sections.find((section) => section.key === key);
     if (target) {
       target.value = value;
     }
@@ -281,10 +319,9 @@ export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterVie
     }
   }
 
-  ngOnDestroy(): void { }
+  ngOnDestroy(): void {}
 
   private compactStaticSectionContent(content: string): string {
     return compactStaticSectionText(content, this.huList.length);
   }
-
 }

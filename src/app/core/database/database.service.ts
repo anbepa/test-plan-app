@@ -10,7 +10,7 @@ import {
   DbRiskStrategy,
   DbTestPlanWithRelations,
   DbUserStoryWithRelations,
-  DbTestCaseWithRelations
+  DbTestCaseWithRelations,
 } from '@shared/models/database.model';
 import { DetailedTestCase } from '@shared/models/hu-data.model';
 
@@ -23,11 +23,11 @@ export type {
   DbRiskStrategy,
   DbTestPlanWithRelations,
   DbUserStoryWithRelations,
-  DbTestCaseWithRelations
+  DbTestCaseWithRelations,
 };
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class DatabaseService {
   private supabaseClient = inject(SupabaseClientService);
@@ -48,7 +48,8 @@ export class DatabaseService {
   }
 
   invalidateTestPlanCache(id?: string): void {
-    if (id) this.planCache.delete(id); else this.planCache.clear();
+    if (id) this.planCache.delete(id);
+    else this.planCache.clear();
   }
 
   get supabase(): SupabaseClient {
@@ -74,16 +75,13 @@ export class DatabaseService {
     return userId;
   }
 
-  async saveCompleteTestPlan(
-    testPlan: DbTestPlan,
-    userStories: DbUserStoryWithRelations[]
-  ): Promise<string> {
+  async saveCompleteTestPlan(testPlan: DbTestPlan, userStories: DbUserStoryWithRelations[]): Promise<string> {
     this.invalidateTestPlanCache();
 
     try {
       const { data, error } = await this.supabase.rpc('save_complete_test_plan', {
         p_test_plan: testPlan,
-        p_user_stories: userStories
+        p_user_stories: userStories,
       });
 
       if (error) {
@@ -92,7 +90,6 @@ export class DatabaseService {
       }
 
       return data.id;
-
     } catch (error: any) {
       console.error('❌ Error en saveCompleteTestPlan (RPC):', error);
       throw new Error(`Error guardando test plan: ${error.message}`);
@@ -114,7 +111,7 @@ export class DatabaseService {
         sprint: userStory.sprint,
         refinement_technique: userStory.refinement_technique,
         refinement_context: userStory.refinement_context,
-        position: userStory.position
+        position: userStory.position,
       };
 
       const { data: usData, error: usError } = await this.supabase
@@ -137,7 +134,7 @@ export class DatabaseService {
             title: tc.title,
             preconditions: tc.preconditions,
             expected_results: tc.expected_results,
-            position: tc.position
+            position: tc.position,
           };
 
           const { data: tcData, error: tcError } = await this.supabase
@@ -154,38 +151,30 @@ export class DatabaseService {
           const testCaseId = tcData.id;
 
           if (tc.test_case_steps && tc.test_case_steps.length > 0) {
-            const stepsData = tc.test_case_steps.map(step => ({
+            const stepsData = tc.test_case_steps.map((step) => ({
               test_case_id: testCaseId,
               step_number: step.step_number,
-              action: step.action
+              action: step.action,
             }));
 
-            const { error: stepsError } = await this.supabase
-              .from('test_case_steps')
-              .insert(stepsData);
+            const { error: stepsError } = await this.supabase.from('test_case_steps').insert(stepsData);
 
             if (stepsError) {
               console.error('❌ Error al guardar steps:', stepsError);
               throw stepsError;
             }
-
           }
         }
       }
 
       return userStoryId;
-
     } catch (error) {
       console.error('❌ Error al guardar HU individual:', error);
       throw error;
     }
   }
 
-  async associateUserStoriesToTestPlan(
-    testPlanId: string,
-    userStoryIds: string[]
-  ): Promise<void> {
-
+  async associateUserStoriesToTestPlan(testPlanId: string, userStoryIds: string[]): Promise<void> {
     try {
       const { error } = await this.supabase
         .from('user_stories')
@@ -196,7 +185,6 @@ export class DatabaseService {
         console.error('❌ Error al asociar HUs:', error);
         throw error;
       }
-
     } catch (error) {
       console.error('❌ Error al asociar HUs:', error);
       throw error;
@@ -204,17 +192,18 @@ export class DatabaseService {
   }
 
   async getOrphanUserStories(): Promise<DbUserStoryWithRelations[]> {
-
     try {
       const { data, error } = await this.supabase
         .from('user_stories')
-        .select(`
+        .select(
+          `
           *,
           test_cases (
             *,
             test_case_steps!test_case_steps_test_case_id_fkey (*)
           )
-        `)
+        `,
+        )
         .is('test_plan_id', null)
         .order('created_at', { ascending: false });
 
@@ -230,7 +219,7 @@ export class DatabaseService {
     }
   }
 
-  async getAllTestPlansWithRelations(page: number = 1, pageSize: number = 10): Promise<{ data: any[], count: number }> {
+  async getAllTestPlansWithRelations(page: number = 1, pageSize: number = 10): Promise<{ data: any[]; count: number }> {
     try {
       const currentUserId = await this.getCurrentUserIdOrThrow();
 
@@ -239,13 +228,16 @@ export class DatabaseService {
 
       const { data, error, count } = await this.supabase
         .from('test_plans')
-        .select(`
+        .select(
+          `
           id, title, cell_name, team, created_at, updated_at, repository_link,
           user_stories (
             id, custom_id, title, sprint, description, acceptance_criteria, position, test_plan_id,
             test_cases:test_cases(count)
           )
-        `, { count: 'exact' })
+        `,
+          { count: 'exact' },
+        )
         .eq('user_id', currentUserId)
         .order('created_at', { ascending: false })
         .range(from, to);
@@ -271,7 +263,7 @@ export class DatabaseService {
   async getPlansForPicker(
     search: string = '',
     page: number = 1,
-    pageSize: number = 25
+    pageSize: number = 25,
   ): Promise<{ data: any[]; count: number; matchedHuIds: string[] }> {
     const currentUserId = await this.getCurrentUserIdOrThrow();
     const from = (page - 1) * pageSize;
@@ -281,10 +273,13 @@ export class DatabaseService {
 
     let query = this.supabase
       .from('test_plans')
-      .select(`
+      .select(
+        `
         id, title, created_at,
         user_stories ( id, custom_id, title, sprint, position, test_cases:test_cases(count) )
-      `, { count: 'exact' })
+      `,
+        { count: 'exact' },
+      )
       .eq('user_id', currentUserId)
       .order('created_at', { ascending: false })
       .range(from, to);
@@ -312,7 +307,10 @@ export class DatabaseService {
     return { data: data || [], count: count || 0, matchedHuIds };
   }
 
-  async getTestPlanSummariesPaginated(page: number = 1, pageSize: number = 10): Promise<{ data: any[], count: number }> {
+  async getTestPlanSummariesPaginated(
+    page: number = 1,
+    pageSize: number = 10,
+  ): Promise<{ data: any[]; count: number }> {
     try {
       const currentUserId = await this.getCurrentUserIdOrThrow();
       const from = (page - 1) * pageSize;
@@ -370,12 +368,12 @@ export class DatabaseService {
   }
 
   async getTestPlanById(id: string): Promise<DbTestPlanWithRelations | null> {
-
     try {
       const currentUserId = await this.getCurrentUserIdOrThrow();
       const { data, error } = await this.supabase
         .from('test_plans')
-        .select(`
+        .select(
+          `
           *,
           user_stories (
             *,
@@ -384,7 +382,8 @@ export class DatabaseService {
               test_case_steps!test_case_steps_test_case_id_fkey (*)
             )
           )
-        `)
+        `,
+        )
         .eq('id', id)
         .eq('user_id', currentUserId)
         .single();
@@ -397,7 +396,6 @@ export class DatabaseService {
       const sorted = sortPlanRelations(data);
       if (sorted?.id) this.planCache.set(sorted.id, { plan: structuredClone(sorted), at: Date.now() });
       return sorted;
-
     } catch (error) {
       console.error('❌ Error:', error);
       return null;
@@ -408,7 +406,8 @@ export class DatabaseService {
     try {
       const { data, error } = await this.supabase
         .from('user_stories')
-        .select(`
+        .select(
+          `
           *,
           test_cases (
             *,
@@ -420,7 +419,8 @@ export class DatabaseService {
               created_at
             )
           )
-        `)
+        `,
+        )
         .eq('id', userStoryId)
         .single();
 
@@ -430,7 +430,9 @@ export class DatabaseService {
       if (data?.test_cases) {
         data.test_cases = sortTestCasesByPosition(data.test_cases).map((tc: any) => ({
           ...tc,
-          test_case_steps: [...(tc.test_case_steps || [])].sort((a: any, b: any) => (a.step_number ?? 0) - (b.step_number ?? 0))
+          test_case_steps: [...(tc.test_case_steps || [])].sort(
+            (a: any, b: any) => (a.step_number ?? 0) - (b.step_number ?? 0),
+          ),
         }));
       }
       return data;
@@ -457,7 +459,6 @@ export class DatabaseService {
       }
 
       return true;
-
     } catch (error) {
       console.error('❌ Error:', error);
       return false;
@@ -489,7 +490,7 @@ export class DatabaseService {
       const payload = {
         test_plan_id: testPlanId,
         risk_data: riskData,
-        updated_at: new Date().toISOString()
+        updated_at: new Date().toISOString(),
       };
 
       const { error } = await this.supabase
@@ -511,7 +512,7 @@ export class DatabaseService {
   async smartUpdateTestPlan(
     testPlanId: string,
     testPlanData: DbTestPlan,
-    userStories: DbUserStoryWithRelations[]
+    userStories: DbUserStoryWithRelations[],
   ): Promise<void> {
     this.invalidateTestPlanCache();
 
@@ -519,8 +520,8 @@ export class DatabaseService {
       await this.updateTestPlan(testPlanId, testPlanData);
 
       const currentTestPlan = await this.getTestPlanById(testPlanId);
-      const currentHUs = (currentTestPlan?.user_stories || []).filter(hu => !!hu.id);
-      const currentHUMap = new Map(currentHUs.map(hu => [hu.id!, hu]));
+      const currentHUs = (currentTestPlan?.user_stories || []).filter((hu) => !!hu.id);
+      const currentHUMap = new Map(currentHUs.map((hu) => [hu.id!, hu]));
 
       const toInsert: DbUserStoryWithRelations[] = [];
       const toUpdate: DbUserStoryWithRelations[] = [];
@@ -543,7 +544,6 @@ export class DatabaseService {
 
       toDeleteIds.push(...currentHUMap.keys());
 
-
       if (toDeleteIds.length > 0) {
         const { data: deletedHUs, error } = await this.supabase
           .from('user_stories')
@@ -556,19 +556,18 @@ export class DatabaseService {
         const deletedCount = deletedHUs?.length ?? 0;
         if (deletedCount !== toDeleteIds.length) {
           throw new Error(
-            `No se pudieron eliminar todas las HUs en BD. Esperadas: ${toDeleteIds.length}, eliminadas: ${deletedCount}`
+            `No se pudieron eliminar todas las HUs en BD. Esperadas: ${toDeleteIds.length}, eliminadas: ${deletedCount}`,
           );
         }
-
       }
 
       if (toInsert.length > 0) {
-        toInsert.forEach(hu => hu.test_plan_id = testPlanId);
+        toInsert.forEach((hu) => (hu.test_plan_id = testPlanId));
         await this.persistUserStoriesGraph(testPlanId, toInsert);
       }
 
       if (toUpdate.length > 0) {
-        const updatesPayload = toUpdate.map(hu => ({
+        const updatesPayload = toUpdate.map((hu) => ({
           id: hu.id,
           test_plan_id: testPlanId,
           custom_id: hu.custom_id,
@@ -582,18 +581,13 @@ export class DatabaseService {
           refinement_technique: hu.refinement_technique,
           refinement_context: hu.refinement_context,
           position: hu.position,
-          updated_at: new Date().toISOString()
+          updated_at: new Date().toISOString(),
         }));
 
-        const { error: updateError } = await this.supabase
-          .from('user_stories')
-          .upsert(updatesPayload);
+        const { error: updateError } = await this.supabase.from('user_stories').upsert(updatesPayload);
 
         if (updateError) throw updateError;
-
       }
-
-
     } catch (error) {
       console.error('❌ Error en Smart Update:', error);
       throw error;
@@ -601,11 +595,11 @@ export class DatabaseService {
   }
 
   private async persistTestCasesAndSteps(userStories: DbUserStoryWithRelations[]): Promise<void> {
-    const allTestCases: { usId: string, tc: DbTestCaseWithRelations, originalIndex: number }[] = [];
+    const allTestCases: { usId: string; tc: DbTestCaseWithRelations; originalIndex: number }[] = [];
 
-    userStories.forEach(us => {
+    userStories.forEach((us) => {
       if (us.id && us.test_cases) {
-        us.test_cases.forEach(tc => {
+        us.test_cases.forEach((tc) => {
           allTestCases.push({ usId: us.id!, tc, originalIndex: 0 });
         });
       }
@@ -613,18 +607,18 @@ export class DatabaseService {
 
     if (allTestCases.length === 0) return;
 
-    const tcsToInsert = allTestCases.map(item => ({
+    const tcsToInsert = allTestCases.map((item) => ({
       user_story_id: item.usId,
       title: item.tc.title,
       preconditions: item.tc.preconditions,
       expected_results: item.tc.expected_results,
-      position: item.tc.position
+      position: item.tc.position,
     }));
 
     const insertedTestCases = await this.dbHelper.chunkedInsert(
       'test_cases',
       tcsToInsert,
-      'id, user_story_id, position'
+      'id, user_story_id, position',
     );
 
     const stepsPayload: DbTestCaseStep[] = [];
@@ -639,7 +633,7 @@ export class DatabaseService {
             stepsPayload.push({
               test_case_id: insertedTc.id,
               step_number: step.step_number ?? stepIdx + 1,
-              action: step.action
+              action: step.action,
             });
           }
         });
@@ -666,10 +660,10 @@ export class DatabaseService {
         .from('test_cases')
         .select('*, test_case_steps!test_case_steps_test_case_id_fkey(*)')
         .eq('user_story_id', userStoryId);
-      
+
       if (error) throw error;
 
-      const existingMap = new Map((existingTCs || []).map(tc => [tc.id, tc]));
+      const existingMap = new Map((existingTCs || []).map((tc) => [tc.id, tc]));
 
       const tcsToInsert: DetailedTestCase[] = [];
       const tcsToUpdate: DetailedTestCase[] = [];
@@ -700,21 +694,18 @@ export class DatabaseService {
 
         if (deleteStepsError) throw deleteStepsError;
 
-        const { error: deleteCasesError } = await this.supabase
-          .from('test_cases')
-          .delete()
-          .in('id', tcsToDeleteIds);
+        const { error: deleteCasesError } = await this.supabase.from('test_cases').delete().in('id', tcsToDeleteIds);
 
         if (deleteCasesError) throw deleteCasesError;
       }
 
       if (tcsToInsert.length > 0) {
-        const tcsPayload = tcsToInsert.map(tc => ({
+        const tcsPayload = tcsToInsert.map((tc) => ({
           user_story_id: userStoryId,
           title: tc.title,
           preconditions: tc.preconditions,
           expected_results: tc.expectedResults,
-          position: tc.position
+          position: tc.position,
         }));
 
         const { data: insertedTCs, error: insertError } = await this.supabase
@@ -733,7 +724,7 @@ export class DatabaseService {
                 stepsPayload.push({
                   test_case_id: inserted.id,
                   step_number: sIdx + 1,
-                  action: s.accion
+                  action: s.accion,
                 });
               }
             });
@@ -746,36 +737,31 @@ export class DatabaseService {
       }
 
       if (tcsToUpdate.length > 0) {
-        const updatesPayload = tcsToUpdate.map(tc => ({
+        const updatesPayload = tcsToUpdate.map((tc) => ({
           id: tc.dbId,
           user_story_id: userStoryId,
           title: tc.title,
           preconditions: tc.preconditions,
           expected_results: tc.expectedResults,
           position: tc.position,
-          updated_at: new Date().toISOString()
+          updated_at: new Date().toISOString(),
         }));
 
-        const { error: updateError } = await this.supabase
-          .from('test_cases')
-          .upsert(updatesPayload);
+        const { error: updateError } = await this.supabase.from('test_cases').upsert(updatesPayload);
 
         if (updateError) throw updateError;
 
-        const updateIds = tcsToUpdate.map(tc => tc.dbId!);
-        await this.supabase
-          .from('test_case_steps')
-          .delete()
-          .in('test_case_id', updateIds);
+        const updateIds = tcsToUpdate.map((tc) => tc.dbId!);
+        await this.supabase.from('test_case_steps').delete().in('test_case_id', updateIds);
 
         const newStepsPayload: DbTestCaseStep[] = [];
-        tcsToUpdate.forEach(tc => {
+        tcsToUpdate.forEach((tc) => {
           tc.steps.forEach((s, sIdx) => {
             if (s.accion && s.accion.trim()) {
               newStepsPayload.push({
                 test_case_id: tc.dbId!,
                 step_number: sIdx + 1,
-                action: s.accion
+                action: s.accion,
               });
             }
           });
@@ -794,21 +780,15 @@ export class DatabaseService {
   async updateCompleteTestPlan(
     testPlanId: string,
     testPlanData: DbTestPlan,
-    userStories: DbUserStoryWithRelations[]
+    userStories: DbUserStoryWithRelations[],
   ): Promise<void> {
     this.invalidateTestPlanCache();
     try {
-      const { error: planError } = await this.supabase
-        .from('test_plans')
-        .update(testPlanData)
-        .eq('id', testPlanId);
+      const { error: planError } = await this.supabase.from('test_plans').update(testPlanData).eq('id', testPlanId);
 
       if (planError) throw planError;
 
-      await this.supabase
-        .from('user_stories')
-        .delete()
-        .eq('test_plan_id', testPlanId);
+      await this.supabase.from('user_stories').delete().eq('test_plan_id', testPlanId);
 
       await this.persistUserStoriesGraph(testPlanId, userStories);
     } catch (error) {
@@ -821,11 +801,7 @@ export class DatabaseService {
     this.invalidateTestPlanCache();
     try {
       const currentUserId = await this.getCurrentUserIdOrThrow();
-      const { error } = await this.supabase
-        .from('test_plans')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', currentUserId);
+      const { error } = await this.supabase.from('test_plans').delete().eq('id', id).eq('user_id', currentUserId);
 
       if (error) throw error;
       return true;
@@ -845,13 +821,13 @@ export class DatabaseService {
       const [plansResult, storiesResult, casesResult] = await Promise.all([
         this.supabase.from('test_plans').select('id', { count: 'exact', head: true }).eq('user_id', currentUserId),
         this.supabase.from('user_stories').select('id', { count: 'exact', head: true }).eq('user_id', currentUserId),
-        this.supabase.from('test_cases').select('id', { count: 'exact', head: true }).eq('user_id', currentUserId)
+        this.supabase.from('test_cases').select('id', { count: 'exact', head: true }).eq('user_id', currentUserId),
       ]);
 
       return {
         testPlans: plansResult.count || 0,
         userStories: storiesResult.count || 0,
-        testCases: casesResult.count || 0
+        testCases: casesResult.count || 0,
       };
     } catch (error) {
       console.error('❌ Error al obtener estadísticas:', error);
@@ -860,7 +836,7 @@ export class DatabaseService {
   }
 
   private async persistUserStoriesGraph(testPlanId: string, userStories: DbUserStoryWithRelations[]): Promise<void> {
-    const husToInsert = userStories.map(us => ({
+    const husToInsert = userStories.map((us) => ({
       test_plan_id: testPlanId,
       custom_id: us.custom_id,
       title: us.title,
@@ -872,13 +848,13 @@ export class DatabaseService {
       sprint: us.sprint,
       refinement_technique: us.refinement_technique,
       refinement_context: us.refinement_context,
-      position: us.position
+      position: us.position,
     }));
 
     const insertedHUs = await this.dbHelper.chunkedInsert(
       'user_stories',
       husToInsert,
-      'id, custom_id, title, position'
+      'id, custom_id, title, position',
     );
 
     if (insertedHUs.length !== userStories.length) {
@@ -886,19 +862,19 @@ export class DatabaseService {
     }
 
     const testCasesPayload: any[] = [];
-    const tcMetadata: { originalUs: DbUserStoryWithRelations, insertedId: string }[] = [];
+    const tcMetadata: { originalUs: DbUserStoryWithRelations; insertedId: string }[] = [];
 
     insertedHUs.forEach((insertedHu, index) => {
       const originalUs = userStories[index];
       const tcs = originalUs.test_cases || [];
-      
-      tcs.forEach(tc => {
+
+      tcs.forEach((tc) => {
         testCasesPayload.push({
           user_story_id: insertedHu.id,
           title: tc.title,
           preconditions: tc.preconditions,
           expected_results: tc.expected_results,
-          position: tc.position
+          position: tc.position,
         });
         tcMetadata.push({ originalUs, insertedId: insertedHu.id });
       });
@@ -906,15 +882,11 @@ export class DatabaseService {
 
     if (testCasesPayload.length === 0) return;
 
-    const insertedTCs = await this.dbHelper.chunkedInsert(
-      'test_cases',
-      testCasesPayload,
-      'id, user_story_id, title'
-    );
+    const insertedTCs = await this.dbHelper.chunkedInsert('test_cases', testCasesPayload, 'id, user_story_id, title');
 
     const stepsPayload: any[] = [];
     insertedTCs.forEach((insertedTc, index) => {
-      const originalTc = tcMetadata[index].originalUs.test_cases?.find(tc => tc.title === insertedTc.title);
+      const originalTc = tcMetadata[index].originalUs.test_cases?.find((tc) => tc.title === insertedTc.title);
       if (!originalTc) return;
 
       const steps = originalTc.test_case_steps || [];
@@ -922,7 +894,7 @@ export class DatabaseService {
         stepsPayload.push({
           test_case_id: insertedTc.id,
           step_number: step.step_number ?? stepIdx + 1,
-          action: step.action
+          action: step.action,
         });
       });
     });
@@ -932,17 +904,25 @@ export class DatabaseService {
     }
   }
   /** Guarda el contexto y la técnica con que el analista refinó los escenarios de la HU. */
-  async updateUserStoryRefinement(userStoryId: string, refinementContext: string, refinementTechnique: string): Promise<void> {
+  async updateUserStoryRefinement(
+    userStoryId: string,
+    refinementContext: string,
+    refinementTechnique: string,
+  ): Promise<void> {
     const { error } = await this.supabase
       .from('user_stories')
-      .update({ refinement_context: refinementContext, refinement_technique: refinementTechnique, updated_at: new Date().toISOString() })
+      .update({
+        refinement_context: refinementContext,
+        refinement_technique: refinementTechnique,
+        updated_at: new Date().toISOString(),
+      })
       .eq('id', userStoryId);
     if (error) throw error;
   }
 
   async saveHuScenariosTransactional(userStoryId: string, testCases: DetailedTestCase[]): Promise<any> {
     this.invalidateTestPlanCache();
-    
+
     // Preparar el payload para el RPC
     const payload = testCases.map((tc, index) => ({
       temp_id: `temp_${index}`,
@@ -952,14 +932,14 @@ export class DatabaseService {
       position: index,
       steps: (tc.steps || []).map((s, sIdx) => ({
         step_number: sIdx + 1,
-        action: s.accion
-      }))
+        action: s.accion,
+      })),
     }));
 
     try {
       const { data, error } = await this.supabase.rpc('save_hu_scenarios_safe', {
         p_user_story_id: userStoryId,
-        p_test_cases: payload
+        p_test_cases: payload,
       });
 
       if (error) throw error;
@@ -988,16 +968,10 @@ export class DatabaseService {
     const ids = (owned || []).map((row: any) => row.id);
     if (ids.length === 0) return;
 
-    const { error: stepsError } = await this.supabase
-      .from('test_case_steps')
-      .delete()
-      .in('test_case_id', ids);
+    const { error: stepsError } = await this.supabase.from('test_case_steps').delete().in('test_case_id', ids);
     if (stepsError) throw stepsError;
 
-    const { error: casesError } = await this.supabase
-      .from('test_cases')
-      .delete()
-      .in('id', ids);
+    const { error: casesError } = await this.supabase.from('test_cases').delete().in('id', ids);
     if (casesError) throw casesError;
   }
 
@@ -1010,22 +984,23 @@ export class DatabaseService {
    * misma posición, lo que reordenaba la lista y hacía editar otro caso).
    * Un caso nuevo va al final de la HU.
    */
-  async saveSingleTestCase(userStoryId: string, testCase: DetailedTestCase, _displayIndex?: number): Promise<DetailedTestCase> {
+  async saveSingleTestCase(
+    userStoryId: string,
+    testCase: DetailedTestCase,
+    _displayIndex?: number,
+  ): Promise<DetailedTestCase> {
     this.invalidateTestPlanCache();
     try {
       let testCaseId = testCase.dbId;
       const fields = {
         title: testCase.title,
         preconditions: testCase.preconditions || '',
-        expected_results: testCase.expectedResults || ''
+        expected_results: testCase.expectedResults || '',
       };
 
       // 1. Actualizar el caso existente o insertarlo al final
       if (testCaseId) {
-        const { error: tcError } = await this.supabase
-          .from('test_cases')
-          .update(fields)
-          .eq('id', testCaseId);
+        const { error: tcError } = await this.supabase.from('test_cases').update(fields).eq('id', testCaseId);
         if (tcError) throw tcError;
       } else {
         const { data: last } = await this.supabase
@@ -1053,27 +1028,22 @@ export class DatabaseService {
         .eq('test_case_id', testCaseId);
       if (oldStepsError) throw oldStepsError;
 
-      const validSteps = (testCase.steps || []).filter(s => s.accion?.trim());
+      const validSteps = (testCase.steps || []).filter((s) => s.accion?.trim());
       if (validSteps.length > 0) {
         const stepsToInsert = validSteps.map((s, idx) => ({
           test_case_id: testCaseId,
           step_number: idx + 1,
-          action: s.accion
+          action: s.accion,
         }));
 
-        const { error: stepError } = await this.supabase
-          .from('test_case_steps')
-          .insert(stepsToInsert);
+        const { error: stepError } = await this.supabase.from('test_case_steps').insert(stepsToInsert);
 
         if (stepError) throw stepError;
       }
 
       const oldStepIds = (oldSteps || []).map((row: any) => row.id);
       if (oldStepIds.length > 0) {
-        const { error: delError } = await this.supabase
-          .from('test_case_steps')
-          .delete()
-          .in('id', oldStepIds);
+        const { error: delError } = await this.supabase.from('test_case_steps').delete().in('id', oldStepIds);
         if (delError) throw delError;
       }
 
@@ -1086,13 +1056,17 @@ export class DatabaseService {
 }
 
 /** Ordena casos por posición; los empates conservan el orden de creación. */
-export function sortTestCasesByPosition<T extends { position?: number | null; created_at?: string | null }>(cases: T[]): T[] {
+export function sortTestCasesByPosition<T extends { position?: number | null; created_at?: string | null }>(
+  cases: T[],
+): T[] {
   return cases
     .map((tc, index) => ({ tc, index }))
-    .sort((a, b) =>
-      (a.tc.position ?? Number.MAX_SAFE_INTEGER) - (b.tc.position ?? Number.MAX_SAFE_INTEGER)
-      || String(a.tc.created_at || '').localeCompare(String(b.tc.created_at || ''))
-      || a.index - b.index)
+    .sort(
+      (a, b) =>
+        (a.tc.position ?? Number.MAX_SAFE_INTEGER) - (b.tc.position ?? Number.MAX_SAFE_INTEGER) ||
+        String(a.tc.created_at || '').localeCompare(String(b.tc.created_at || '')) ||
+        a.index - b.index,
+    )
     .map(({ tc }) => tc);
 }
 
@@ -1103,8 +1077,10 @@ export function sortPlanRelations<T extends { user_stories?: any[] }>(plan: T): 
     ...us,
     test_cases: sortTestCasesByPosition(us.test_cases || []).map((tc: any) => ({
       ...tc,
-      test_case_steps: [...(tc.test_case_steps || [])].sort((a: any, b: any) => (a.step_number ?? 0) - (b.step_number ?? 0))
-    }))
+      test_case_steps: [...(tc.test_case_steps || [])].sort(
+        (a: any, b: any) => (a.step_number ?? 0) - (b.step_number ?? 0),
+      ),
+    })),
   }));
   return plan;
 }

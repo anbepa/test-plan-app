@@ -1,4 +1,15 @@
-import { Component, Input, ViewChild, HostListener, ElementRef, OnInit, OnDestroy, inject, input, output } from '@angular/core';
+import {
+  Component,
+  Input,
+  ViewChild,
+  HostListener,
+  ElementRef,
+  OnInit,
+  OnDestroy,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { HUData } from '../../models/hu-data.model';
@@ -12,7 +23,7 @@ import { WordExporterComponent } from '@features/export/word-exporter/word-expor
   standalone: true,
   imports: [FormsModule, WordExporterComponent],
   templateUrl: './plan-export-modal.component.html',
-  styleUrls: ['./plan-export-modal.component.css']
+  styleUrls: ['./plan-export-modal.component.css'],
 })
 export class PlanExportModalComponent implements OnInit, OnDestroy {
   private evidenceService = inject(AzureDevOpsEvidenceService);
@@ -157,21 +168,23 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   // --- LÓGICA DE EXPORTACIÓN LOCAL ---
 
   private buildPlainTextFromPreviewHtml(): string {
-    return (this.previewHtmlContent() || '')
-      .replace(/<h1[^>]*>(.*?)<\/h1>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
-      .replace(/<h2[^>]*>(.*?)<\/h2>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
-      .replace(/<h3[^>]*>(.*?)<\/h3>/gi, (match, title) => `\n\n${title}\n\n`)
-      .replace(/<li[^>]*>(.*?)<\/li>/gi, ' • $1\n')
-      // Tabla: cada celda separada por tab, cada fila con salto de línea.
-      .replace(/<\/tr>/gi, '\n')
-      .replace(/<t[hd][^>]*>(.*?)<\/t[hd]>/gi, '$1\t')
-      .replace(/<p[^>]*>(.*?)<\/p>/gi, '$1\n\n')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<[^>]+>/g, '')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/\t\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
+    return (
+      (this.previewHtmlContent() || '')
+        .replace(/<h1[^>]*>(.*?)<\/h1>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
+        .replace(/<h2[^>]*>(.*?)<\/h2>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
+        .replace(/<h3[^>]*>(.*?)<\/h3>/gi, (match, title) => `\n\n${title}\n\n`)
+        .replace(/<li[^>]*>(.*?)<\/li>/gi, ' • $1\n')
+        // Tabla: cada celda separada por tab, cada fila con salto de línea.
+        .replace(/<\/tr>/gi, '\n')
+        .replace(/<t[hd][^>]*>(.*?)<\/t[hd]>/gi, '$1\t')
+        .replace(/<p[^>]*>(.*?)<\/p>/gi, '$1\n\n')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/\t\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+    );
   }
 
   private buildApaClipboardHtml(): string {
@@ -211,7 +224,7 @@ ${safeContent}
       if (navigator.clipboard?.write && ClipboardItemCtor) {
         const item = new ClipboardItemCtor({
           'text/html': new Blob([htmlContent], { type: 'text/html' }),
-          'text/plain': new Blob([textContent], { type: 'text/plain' })
+          'text/plain': new Blob([textContent], { type: 'text/plain' }),
         });
         await navigator.clipboard.write([item]);
         this.triggerCopied();
@@ -229,7 +242,9 @@ ${safeContent}
   private triggerCopied(): void {
     this.copiedToClipboard = true;
     this.toastService.success('Copiado al portapapeles');
-    setTimeout(() => { this.copiedToClipboard = false; }, 2500);
+    setTimeout(() => {
+      this.copiedToClipboard = false;
+    }, 2500);
   }
 
   downloadPdf(): void {
@@ -261,7 +276,7 @@ ${safeContent}
       console.error('Error al validar plan en Azure:', error);
       this.validationError = error || {
         code: 'UNKNOWN',
-        message: 'Error desconocido al validar el plan en Azure DevOps'
+        message: 'Error desconocido al validar el plan en Azure DevOps',
       };
       this.toastService.error(this.getValidationErrorMessage());
     } finally {
@@ -297,8 +312,7 @@ ${safeContent}
       const titleToUpdate = this.testPlanTitle || `Plan de Pruebas ${planId}`;
       // El work item ya tiene el título (System.Title): la descripción empieza
       // directamente en el repositorio, sin repetir "Plan de Pruebas: …".
-      const descriptionToUpdate = (this.previewHtmlContent() || '')
-        .replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i, '');
+      const descriptionToUpdate = (this.previewHtmlContent() || '').replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i, '');
 
       await this.evidenceService.updateTestPlanFields(planId, titleToUpdate, descriptionToUpdate);
 

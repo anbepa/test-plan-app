@@ -8,26 +8,41 @@ export function renderAgentMarkdown(text: string): string {
   const withoutCode = String(text || '').replace(/```([\w+-]*)\n?([\s\S]*?)```/g, (_m, lang: string, code: string) => {
     const body = escapeHtml(code.replace(/\n$/, ''));
     // ```mermaid: el chat lo dibuja (ver mermaid-diagrams.ts); mientras tanto, o si falla, se ve el código.
-    blocks.push(lang.toLowerCase() === 'mermaid'
-      ? `<div class="md-diagram"><pre class="md-code md-diagram-source"><code>${body}</code></pre></div>`
-      : `<pre class="md-code"${lang ? ` data-lang="${escapeHtml(lang)}"` : ''}><code>${body}</code></pre>`);
+    blocks.push(
+      lang.toLowerCase() === 'mermaid'
+        ? `<div class="md-diagram"><pre class="md-code md-diagram-source"><code>${body}</code></pre></div>`
+        : `<pre class="md-code"${lang ? ` data-lang="${escapeHtml(lang)}"` : ''}><code>${body}</code></pre>`,
+    );
     return `\u0000${blocks.length - 1}\u0000`;
   });
 
   const lines = escapeHtml(withoutCode).split('\n');
   const html: string[] = [];
   let list: 'ul' | 'ol' | null = null;
-  const closeList = () => { if (list) { html.push(`</${list}>`); list = null; } };
+  const closeList = () => {
+    if (list) {
+      html.push(`</${list}>`);
+      list = null;
+    }
+  };
   // "### Fuentes": lo que sigue (hasta el próximo título) queda plegado; el QA lo abre si quiere revisar archivo:línea.
   let inSources = false;
-  const closeSources = () => { if (inSources) { closeList(); html.push('</details>'); inSources = false; } };
+  const closeSources = () => {
+    if (inSources) {
+      closeList();
+      html.push('</details>');
+      inSources = false;
+    }
+  };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trimEnd();
     // Tabla: fila de encabezado | a | b |, fila separadora |---|:---:| y filas hasta la primera sin barras.
     if (isTableRow(line) && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
       closeList();
-      const aligns = splitRow(lines[i + 1]).map((cell) => (/^:-+:$/.test(cell) ? 'center' : /^-+:$/.test(cell) ? 'right' : ''));
+      const aligns = splitRow(lines[i + 1]).map((cell) =>
+        /^:-+:$/.test(cell) ? 'center' : /^-+:$/.test(cell) ? 'right' : '',
+      );
       const header = splitRow(line);
       const rows: string[][] = [];
       i += 2;
@@ -35,21 +50,37 @@ export function renderAgentMarkdown(text: string): string {
       i--;
       const cell = (tag: string, text: string, index: number) =>
         `<${tag}${aligns[index] ? ` class="md-align-${aligns[index]}"` : ''}>${inline(text)}</${tag}>`;
-      html.push('<div class="md-table-wrap"><table class="md-table"><thead><tr>'
-        + header.map((text, index) => cell('th', text, index)).join('')
-        + '</tr></thead><tbody>'
-        + rows.map((row) => '<tr>' + header.map((_h, index) => cell('td', row[index] ?? '', index)).join('') + '</tr>').join('')
-        + '</tbody></table></div>');
+      html.push(
+        '<div class="md-table-wrap"><table class="md-table"><thead><tr>' +
+          header.map((text, index) => cell('th', text, index)).join('') +
+          '</tr></thead><tbody>' +
+          rows
+            .map((row) => '<tr>' + header.map((_h, index) => cell('td', row[index] ?? '', index)).join('') + '</tr>')
+            .join('') +
+          '</tbody></table></div>',
+      );
       continue;
     }
-    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { closeList(); html.push('<hr class="md-rule">'); continue; }
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+      closeList();
+      html.push('<hr class="md-rule">');
+      continue;
+    }
     const placeholder = line.trim().match(/^\u0000(\d+)\u0000$/);
-    if (placeholder) { closeList(); html.push(blocks[Number(placeholder[1])]); continue; }
+    if (placeholder) {
+      closeList();
+      html.push(blocks[Number(placeholder[1])]);
+      continue;
+    }
     const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
     const ordered = line.match(/^\s*\d+[.)]\s+(.*)$/);
     if (bullet || ordered) {
       const kind = bullet ? 'ul' : 'ol';
-      if (list !== kind) { closeList(); html.push(`<${kind}>`); list = kind; }
+      if (list !== kind) {
+        closeList();
+        html.push(`<${kind}>`);
+        list = kind;
+      }
       html.push(`<li>${inline((bullet || ordered)![1])}</li>`);
       continue;
     }
@@ -94,9 +125,17 @@ function splitRow(line: string): string[] {
   let inCode = false;
   for (let i = 0; i < t.length; i++) {
     const ch = t[i];
-    if (ch === '\\' && t[i + 1] === '|') { current += '|'; i++; continue; }
+    if (ch === '\\' && t[i + 1] === '|') {
+      current += '|';
+      i++;
+      continue;
+    }
     if (ch === '`') inCode = !inCode;
-    if (ch === '|' && !inCode) { cells.push(current.trim()); current = ''; continue; }
+    if (ch === '|' && !inCode) {
+      cells.push(current.trim());
+      current = '';
+      continue;
+    }
     current += ch;
   }
   cells.push(current.trim());
@@ -104,9 +143,7 @@ function splitRow(line: string): string[] {
 }
 
 function inline(text: string): string {
-  return text
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  return text.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 }
 
 function escapeHtml(text: string): string {

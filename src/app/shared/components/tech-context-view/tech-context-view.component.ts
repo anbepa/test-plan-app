@@ -1,4 +1,16 @@
-import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, Input, OnDestroy, QueryList, ViewChildren, inject } from '@angular/core';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  HostListener,
+  Input,
+  OnDestroy,
+  QueryList,
+  ViewChildren,
+  inject,
+} from '@angular/core';
 import { Subscription } from 'rxjs';
 
 import { MarkdownLitePipe, sourceCell } from '../../pipes/markdown-lite.pipe';
@@ -96,7 +108,10 @@ export class TechContextViewComponent implements AfterViewInit, OnDestroy {
   }
 
   get changedRules(): number {
-    return this.model.ruleGroups.reduce((sum, group) => sum + group.rules.filter((rule) => rule.change === 'CAMBIO HU').length, 0);
+    return this.model.ruleGroups.reduce(
+      (sum, group) => sum + group.rules.filter((rule) => rule.change === 'CAMBIO HU').length,
+      0,
+    );
   }
 
   get unverifiedRecipe(): number {

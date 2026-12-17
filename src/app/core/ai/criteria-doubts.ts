@@ -8,7 +8,8 @@ export interface CriterionDoubt {
 }
 
 export function doubtsOfCriteria(groups: readonly NormalizedGroup[]): CriterionDoubt[] {
-  return groups.flatMap((g) => g.criteria)
+  return groups
+    .flatMap((g) => g.criteria)
     .filter((c) => c.note.trim())
     .map((c) => ({ id: c.id, question: c.note.trim() }));
 }
@@ -17,7 +18,11 @@ const DOUBT_MARK = 'Pendiente de confirmar con el área funcional:';
 
 /** La duda en lenguaje funcional: sin signos de interrogación ni marcas, como afirmación pendiente. */
 export function doubtAsStatement(question: string): string {
-  const t = String(question || '').replace(/[¿?]/g, '').replace(/\s+/g, ' ').trim().replace(/[.;:]+$/, '');
+  const t = String(question || '')
+    .replace(/[¿?]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.;:]+$/, '');
   return t ? t.charAt(0).toLowerCase() + t.slice(1) : '';
 }
 
@@ -25,10 +30,18 @@ export function doubtAsStatement(question: string): string {
  * Agrega al final de las precondiciones de cada escenario la duda del criterio que cubre
  * («Pendiente de confirmar con el área funcional: …»). Determinista e idempotente.
  */
-export function applyDoubtsToScenarios<T extends { coveredCriteria?: string[]; preconditions: string }>(doubts: readonly CriterionDoubt[], scenarios: readonly T[]): T[] {
+export function applyDoubtsToScenarios<T extends { coveredCriteria?: string[]; preconditions: string }>(
+  doubts: readonly CriterionDoubt[],
+  scenarios: readonly T[],
+): T[] {
   if (!doubts.length) return [...scenarios];
   return scenarios.map((s) => {
-    const own = doubts.filter((d) => (s.coveredCriteria || []).includes(d.id) && doubtAsStatement(d.question) && !(s.preconditions || '').includes(doubtAsStatement(d.question)));
+    const own = doubts.filter(
+      (d) =>
+        (s.coveredCriteria || []).includes(d.id) &&
+        doubtAsStatement(d.question) &&
+        !(s.preconditions || '').includes(doubtAsStatement(d.question)),
+    );
     if (!own.length) return s;
     const marks = own.map((d) => `${DOUBT_MARK} ${doubtAsStatement(d.question)}.`).join(' ');
     return { ...s, preconditions: `${(s.preconditions || '').trim()} ${marks}`.trim() };

@@ -20,9 +20,9 @@ export class MarkdownLitePipe implements PipeTransform {
 }
 
 const STATUS_CLASS: Record<string, string> = {
-  'IMPLEMENTADO': 'md-status-ok',
-  'PARCIAL': 'md-status-partial',
-  'DIFERENTE': 'md-status-diff',
+  IMPLEMENTADO: 'md-status-ok',
+  PARCIAL: 'md-status-partial',
+  DIFERENTE: 'md-status-diff',
   'SIN EVIDENCIA': 'md-status-none',
 };
 
@@ -43,7 +43,10 @@ export function renderMarkdownLite(source: string, options: { skipCoverage?: boo
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
 
-    if (!line.trim()) { flushParagraph(); continue; }
+    if (!line.trim()) {
+      flushParagraph();
+      continue;
+    }
 
     const heading = line.match(/^\s*(#{1,6})\s+(.*)$/);
     if (options.skipCoverage && heading && /cobertura de criterios/i.test(heading[2])) continue;
@@ -100,9 +103,11 @@ function coverageTable(lines: string[]): string {
   const rows = lines.map((line) => {
     const [, id, criterion, status, rest] = line.match(CA_LINE)!;
     const { detail, source } = splitSource(rest.replace(/^Detalle:\s*/i, ''));
-    return `<tr><td class="md-id">${id}</td><td>${inline(criterion.replace(/^"|"$/g, ''))}</td>`
-      + `<td><span class="md-status ${STATUS_CLASS[status]}">${status}</span></td>`
-      + `<td>${inline(detail)}</td><td class="md-source">${sourceCell(source)}</td></tr>`;
+    return (
+      `<tr><td class="md-id">${id}</td><td>${inline(criterion.replace(/^"|"$/g, ''))}</td>` +
+      `<td><span class="md-status ${STATUS_CLASS[status]}">${status}</span></td>` +
+      `<td>${inline(detail)}</td><td class="md-source">${sourceCell(source)}</td></tr>`
+    );
   });
   return tableWrap('<tr><th>CA</th><th>Criterio</th><th>Estado</th><th>Detalle</th><th>Fuente</th></tr>', rows);
 }
@@ -111,20 +116,27 @@ function behaviorTable(lines: string[]): string {
   const rows = lines.map((line) => {
     const [, id, kind, rest] = line.match(RT_LINE)!;
     const { detail, source } = splitSource(rest);
-    const kindHtml = kind ? `<span class="md-status ${kind === 'CAMBIO HU' ? 'md-status-partial' : 'md-status-none'}">${kind}</span>` : '';
+    const kindHtml = kind
+      ? `<span class="md-status ${kind === 'CAMBIO HU' ? 'md-status-partial' : 'md-status-none'}">${kind}</span>`
+      : '';
     return `<tr><td class="md-id">${id}</td><td>${kindHtml}</td><td>${inline(detail)}</td><td class="md-source">${sourceCell(source)}</td></tr>`;
   });
   return tableWrap('<tr><th>RT</th><th>Tipo</th><th>Comportamiento</th><th>Fuente</th></tr>', rows);
 }
 
 function markdownTable(lines: string[]): string {
-  const cells = (line: string) => line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
+  const cells = (line: string) =>
+    line
+      .trim()
+      .replace(/^\||\|$/g, '')
+      .split('|')
+      .map((cell) => cell.trim());
   const rows = lines.filter((line) => !/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line)).map(cells);
   if (!rows.length) return '';
   const [head, ...body] = rows;
   return tableWrap(
     `<tr>${head.map((cell) => `<th>${inline(cell)}</th>`).join('')}</tr>`,
-    body.map((row) => `<tr>${head.map((_, i) => `<td>${inline(row[i] || '')}</td>`).join('')}</tr>`)
+    body.map((row) => `<tr>${head.map((_, i) => `<td>${inline(row[i] || '')}</td>`).join('')}</tr>`),
   );
 }
 

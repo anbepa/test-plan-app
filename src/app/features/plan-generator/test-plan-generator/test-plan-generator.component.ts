@@ -23,11 +23,7 @@ type StaticSectionBaseName = 'repositoryLink' | 'outOfScope' | 'strategy' | 'lim
   templateUrl: './test-plan-generator.component.html',
   styleUrls: ['./test-plan-generator.component.css'],
   standalone: true,
-  imports: [
-    FormsModule,
-    TestCaseGeneratorComponent,
-    ExcelMatrixExporterComponent
-],
+  imports: [FormsModule, TestCaseGeneratorComponent, ExcelMatrixExporterComponent],
 })
 export class TestPlanGeneratorComponent {
   private aiService = inject(AiUnifiedService);
@@ -63,9 +59,11 @@ export class TestPlanGeneratorComponent {
   testPlanTitle: string = '';
   repositoryLink: string = '';
   outOfScopeContent: string = 'No se probarán funcionalidades o secciones diferentes a los definidos en el alcance.';
-  strategyContent: string = 'Trabajar en coordinación con el equipo de desarrollo para identificar y/o corregir errores en etapas tempranas del proyecto.\nReportar bugs de manera inmediata, con el fin de que sean corregidos lo más pronto posible y no se vean afectadas las fechas planteadas para las entregas que generan valor al cliente.\nEl ambiente de certificación se encuentra estable.';
+  strategyContent: string =
+    'Trabajar en coordinación con el equipo de desarrollo para identificar y/o corregir errores en etapas tempranas del proyecto.\nReportar bugs de manera inmediata, con el fin de que sean corregidos lo más pronto posible y no se vean afectadas las fechas planteadas para las entregas que generan valor al cliente.\nEl ambiente de certificación se encuentra estable.';
   limitationsContent: string = 'No tener los permisos requeridos para la aplicación.';
-  assumptionsContent: string = 'El equipo de desarrollo ha realizado pruebas unitarias y de aceptación.\nSe cuenta con los insumos necesarios para realizar las pruebas.\nSe cuenta con las herramientas necesarias para la ejecución de las pruebas.\nSe cuenta con los permisos y accesos requeridos para las pruebas.\nEl equipo de desarrollo tendrá disponibilidad para la corrección de errores.';
+  assumptionsContent: string =
+    'El equipo de desarrollo ha realizado pruebas unitarias y de aceptación.\nSe cuenta con los insumos necesarios para realizar las pruebas.\nSe cuenta con las herramientas necesarias para la ejecución de las pruebas.\nSe cuenta con los permisos y accesos requeridos para las pruebas.\nEl equipo de desarrollo tendrá disponibilidad para la corrección de errores.';
   teamContent: string = '';
 
   cellName: string = '';
@@ -162,8 +160,8 @@ export class TestPlanGeneratorComponent {
         teamContent: this.teamContent,
         cellName: this.cellName,
         huList: this.huList,
-        initialSprint: this.generatorInitialSprint
-      }
+        initialSprint: this.generatorInitialSprint,
+      },
     });
   }
 
@@ -188,7 +186,7 @@ export class TestPlanGeneratorComponent {
     this.generatorInitialCellName = this.cellName;
     this.huList = Array.isArray(state['huList']) ? state['huList'] : [];
     this.generatorInitialSprint = state['initialSprint'] || this.huList[this.huList.length - 1]?.sprint || '';
-    this.savedUserStoryIds = this.huList.map(hu => hu.id).filter(Boolean);
+    this.savedUserStoryIds = this.huList.map((hu) => hu.id).filter(Boolean);
     this.updatePreview();
   }
 
@@ -238,7 +236,9 @@ export class TestPlanGeneratorComponent {
       this.teamContent = state.teamContent || this.teamContent;
 
       this.updatePreview();
-      this.toastService.success(`Datos cargados exitosamente! ${state.huList.length} Historia(s) de Usuario recuperadas`);
+      this.toastService.success(
+        `Datos cargados exitosamente! ${state.huList.length} Historia(s) de Usuario recuperadas`,
+      );
     } else {
       this.toastService.error('No se pudieron cargar los datos guardados');
     }
@@ -263,7 +263,7 @@ export class TestPlanGeneratorComponent {
       limitationsContent: this.limitationsContent,
       assumptionsContent: this.assumptionsContent,
       teamContent: this.teamContent,
-      lastUpdated: new Date().toISOString()
+      lastUpdated: new Date().toISOString(),
     };
 
     this.localStorageService.autoSaveTestPlanState(state);
@@ -279,7 +279,7 @@ export class TestPlanGeneratorComponent {
         this.localStorageService.clearTestPlanState();
         this.updatePreview();
         this.toastService.success('Todos los datos han sido eliminados');
-      }
+      },
     );
   }
 
@@ -293,7 +293,7 @@ export class TestPlanGeneratorComponent {
       limitationsContent: this.limitationsContent,
       assumptionsContent: this.assumptionsContent,
       teamContent: this.teamContent,
-      lastUpdated: new Date().toISOString()
+      lastUpdated: new Date().toISOString(),
     };
 
     this.localStorageService.exportStateAsFile(state);
@@ -334,26 +334,19 @@ export class TestPlanGeneratorComponent {
         this.strategyContent,
         this.limitationsContent,
         this.assumptionsContent,
-        this.teamContent
+        this.teamContent,
       );
 
-      const dbUserStories = this.mapper.mapHUListToDbUserStories(
-        this.huList,
-        testPlanData.id!
-      );
-
+      const dbUserStories = this.mapper.mapHUListToDbUserStories(this.huList, testPlanData.id!);
 
       const planId = await this.databaseService.saveCompleteTestPlan(testPlanData, dbUserStories);
 
       return planId;
-
     } catch (error) {
       console.error('[DB] Error en saveTestPlanToDatabase:', error);
       throw error;
     }
   }
-
-
 
   selectInitialMode(mode: GenerationMode): void {
     if (mode !== 'text') {
@@ -380,7 +373,6 @@ export class TestPlanGeneratorComponent {
       this.huList.push(huData);
     }
 
-
     if (!this.isAppendMode || !this.testPlanTitle) {
       this.updateTestPlanTitle();
     }
@@ -393,19 +385,18 @@ export class TestPlanGeneratorComponent {
       const loadingToastId = this.toastService.loading('Guardando plan de pruebas en la base de datos...');
 
       try {
-
-        const testPlanId = this.isAppendMode && this.existingTestPlanId
-          ? await this.saveExistingTestPlanToDatabase()
-          : await this.saveTestPlanToDatabase();
+        const testPlanId =
+          this.isAppendMode && this.existingTestPlanId
+            ? await this.saveExistingTestPlanToDatabase()
+            : await this.saveTestPlanToDatabase();
 
         if (testPlanId) {
-
           // Actualizar toast de loading a éxito
           const planTitle = this.testPlanTitle || 'Plan de Pruebas';
           this.toastService.update(loadingToastId, {
             type: 'success',
             message: `✅ "${planTitle}" guardado con ${this.huList.length} HU(s)`,
-            duration: 4500
+            duration: 4500,
           });
 
           // Redirigir a la lista general de planes de prueba después de 2 segundos
@@ -423,7 +414,8 @@ export class TestPlanGeneratorComponent {
           errorMessage = error.message;
         } else if (typeof error === 'object' && error !== null) {
           const supabaseError = error as any;
-          errorMessage = supabaseError.message || supabaseError.error_description || supabaseError.hint || JSON.stringify(error);
+          errorMessage =
+            supabaseError.message || supabaseError.error_description || supabaseError.hint || JSON.stringify(error);
         } else if (typeof error === 'string') {
           errorMessage = error;
         }
@@ -432,12 +424,14 @@ export class TestPlanGeneratorComponent {
         this.toastService.update(loadingToastId, {
           type: 'error',
           message: `No se pudo guardar en BD: ${errorMessage}`,
-          duration: 6000
+          duration: 6000,
         });
       }
     } else {
       console.warn('[DB] Base de datos no configurada, solo guardado local');
-      this.toastService.success(`Plan de pruebas creado localmente con ${this.huList.length} Historia${this.huList.length > 1 ? 's' : ''} de Usuario`);
+      this.toastService.success(
+        `Plan de pruebas creado localmente con ${this.huList.length} Historia${this.huList.length > 1 ? 's' : ''} de Usuario`,
+      );
     }
 
     this.resetActiveGeneratorsAndGoToSelection();
@@ -467,7 +461,7 @@ export class TestPlanGeneratorComponent {
     // Mostrar toast de éxito
     this.toastService.success(
       `HU "${huData.title}" guardada temporalmente (${this.savedUserStoryIds.length} HU${this.savedUserStoryIds.length === 1 ? '' : 's'} sin añadir al plan)`,
-      4000
+      4000,
     );
 
     // Cambiar automáticamente a la pestaña de escenarios
@@ -503,20 +497,13 @@ export class TestPlanGeneratorComponent {
       this.strategyContent,
       this.limitationsContent,
       this.assumptionsContent,
-      this.teamContent
+      this.teamContent,
     );
     const { id: _ignoredId, ...testPlanData } = baseTestPlanData;
 
-    const dbUserStories = this.mapper.mapHUListToDbUserStories(
-      this.huList,
-      this.existingTestPlanId
-    );
+    const dbUserStories = this.mapper.mapHUListToDbUserStories(this.huList, this.existingTestPlanId);
 
-    await this.databaseService.smartUpdateTestPlan(
-      this.existingTestPlanId,
-      testPlanData,
-      dbUserStories
-    );
+    await this.databaseService.smartUpdateTestPlan(this.existingTestPlanId, testPlanData, dbUserStories);
 
     return this.existingTestPlanId;
   }
@@ -537,7 +524,7 @@ export class TestPlanGeneratorComponent {
         hu.editingScope = !hu.editingScope;
         if (hu.editingScope) hu.isScopeDetailsOpen = true;
       } else {
-        this.toastService.warning("El alcance no es aplicable/editable para este modo");
+        this.toastService.warning('El alcance no es aplicable/editable para este modo');
       }
     } else if (section === 'testCases') {
       hu.editingTestCases = !hu.editingTestCases;
@@ -550,7 +537,9 @@ export class TestPlanGeneratorComponent {
         this.saveCurrentState(); // Guardar cambios
       }
     } else if (section === 'scenarios') {
-      this.toastService.info("La edición de casos de prueba se realiza en el componente de generación antes de añadir al plan");
+      this.toastService.info(
+        'La edición de casos de prueba se realiza en el componente de generación antes de añadir al plan',
+      );
     }
     if (!hu.editingScope && !hu.editingTestCases) {
       this.updatePreview();
@@ -601,17 +590,38 @@ export class TestPlanGeneratorComponent {
     let editingProp: keyof TestPlanGeneratorComponent;
     let detailsOpenProp: keyof TestPlanGeneratorComponent;
     switch (baseName) {
-      case 'repositoryLink': editingProp = 'editingRepositoryLink'; detailsOpenProp = 'isRepositoryLinkDetailsOpen'; break;
-      case 'outOfScope': editingProp = 'editingOutOfScope'; detailsOpenProp = 'isOutOfScopeDetailsOpen'; break;
-      case 'strategy': editingProp = 'editingStrategy'; detailsOpenProp = 'isStrategyDetailsOpen'; break;
-      case 'limitations': editingProp = 'editingLimitations'; detailsOpenProp = 'isLimitationsDetailsOpen'; break;
-      case 'assumptions': editingProp = 'editingAssumptions'; detailsOpenProp = 'isAssumptionsDetailsOpen'; break;
-      case 'team': editingProp = 'editingTeam'; detailsOpenProp = 'isTeamDetailsOpen'; break;
-      default: return;
+      case 'repositoryLink':
+        editingProp = 'editingRepositoryLink';
+        detailsOpenProp = 'isRepositoryLinkDetailsOpen';
+        break;
+      case 'outOfScope':
+        editingProp = 'editingOutOfScope';
+        detailsOpenProp = 'isOutOfScopeDetailsOpen';
+        break;
+      case 'strategy':
+        editingProp = 'editingStrategy';
+        detailsOpenProp = 'isStrategyDetailsOpen';
+        break;
+      case 'limitations':
+        editingProp = 'editingLimitations';
+        detailsOpenProp = 'isLimitationsDetailsOpen';
+        break;
+      case 'assumptions':
+        editingProp = 'editingAssumptions';
+        detailsOpenProp = 'isAssumptionsDetailsOpen';
+        break;
+      case 'team':
+        editingProp = 'editingTeam';
+        detailsOpenProp = 'isTeamDetailsOpen';
+        break;
+      default:
+        return;
     }
     const wasEditing = this[editingProp] as boolean;
     (this[editingProp] as any) = !wasEditing;
-    if (this[editingProp]) { (this[detailsOpenProp] as any) = true; }
+    if (this[editingProp]) {
+      (this[detailsOpenProp] as any) = true;
+    }
     if (wasEditing && !(this[editingProp] as boolean)) {
       this.updatePreview();
       this.saveCurrentState(); // Guardar cambios
@@ -620,12 +630,20 @@ export class TestPlanGeneratorComponent {
   }
 
   public regenerateScope(hu: HUData): void {
-    if (hu.originalInput.generationMode !== 'text' || !hu.originalInput.description || !hu.originalInput.acceptanceCriteria) {
+    if (
+      hu.originalInput.generationMode !== 'text' ||
+      !hu.originalInput.description ||
+      !hu.originalInput.acceptanceCriteria
+    ) {
       this.toastService.warning('Alcance solo se regenera para HUs con descripción/criterios');
       return;
     }
-    hu.editingScope = false; hu.isScopeDetailsOpen = true; hu.loadingScope = true; hu.errorScope = null;
-    this.aiService.generateTestPlanSections(hu.originalInput.description!, hu.originalInput.acceptanceCriteria!)
+    hu.editingScope = false;
+    hu.isScopeDetailsOpen = true;
+    hu.loadingScope = true;
+    hu.errorScope = null;
+    this.aiService
+      .generateTestPlanSections(hu.originalInput.description!, hu.originalInput.acceptanceCriteria!)
       .pipe(
         tap((scopeText: string) => {
           hu.generatedScope = scopeText;
@@ -636,9 +654,14 @@ export class TestPlanGeneratorComponent {
           hu.errorScope = (typeof error === 'string' ? error : error.message) || 'Error regenerando alcance.';
           return of('');
         }),
-        finalize(() => { hu.loadingScope = false; this.updatePreview(); this.cdr.markForCheck(); }),
-        takeUntilDestroyed(this.destroyRef)
-      ).subscribe();
+        finalize(() => {
+          hu.loadingScope = false;
+          this.updatePreview();
+          this.cdr.markForCheck();
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
   }
 
   public refineDetailedTestCases(hu: HUData): void {
@@ -648,40 +671,39 @@ export class TestPlanGeneratorComponent {
     }
 
     const technique = hu.refinementTechnique || hu.originalInput.selectedTechnique || 'Técnicas generales de prueba';
-    const userContext = hu.refinementContext || 'Por favor, refina y mejora los siguientes casos de prueba manteniendo su estructura y agregando más detalles donde sea necesario.';
+    const userContext =
+      hu.refinementContext ||
+      'Por favor, refina y mejora los siguientes casos de prueba manteniendo su estructura y agregando más detalles donde sea necesario.';
 
-
-    this.aiService.refineTestCasesDirect(
-      hu.originalInput,
-      hu.detailedTestCases,
-      technique,
-      userContext
-    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (result: any) => {
-        if (result?.testCases && Array.isArray(result.testCases)) {
-          hu.detailedTestCases = result.testCases;
-          hu.errorScope = null;
-          this.saveCurrentState();
+    this.aiService
+      .refineTestCasesDirect(hu.originalInput, hu.detailedTestCases, technique, userContext)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result: any) => {
+          if (result?.testCases && Array.isArray(result.testCases)) {
+            hu.detailedTestCases = result.testCases;
+            hu.errorScope = null;
+            this.saveCurrentState();
+            this.updatePreview();
+            this.toastService.success('Casos de prueba refinados exitosamente');
+          } else {
+            hu.errorScope = 'No se pudieron refinar los casos de prueba';
+            this.toastService.error('No se pudieron refinar los casos de prueba');
+          }
+        },
+        error: (error: any) => {
+          console.error('[REFINEMENT] Error en refinamiento directo:', error);
+          hu.errorScope = (typeof error === 'string' ? error : error.message) || 'Error refinando casos de prueba';
+          this.toastService.error(`Error refinando casos de prueba: ${hu.errorScope}`);
+          hu.loadingScope = false;
+          this.cdr.detectChanges();
+        },
+        complete: () => {
+          hu.loadingScope = false;
           this.updatePreview();
-          this.toastService.success('Casos de prueba refinados exitosamente');
-        } else {
-          hu.errorScope = 'No se pudieron refinar los casos de prueba';
-          this.toastService.error('No se pudieron refinar los casos de prueba');
-        }
-      },
-      error: (error: any) => {
-        console.error('[REFINEMENT] Error en refinamiento directo:', error);
-        hu.errorScope = (typeof error === 'string' ? error : error.message) || 'Error refinando casos de prueba';
-        this.toastService.error(`Error refinando casos de prueba: ${hu.errorScope}`);
-        hu.loadingScope = false;
-        this.cdr.detectChanges();
-      },
-      complete: () => {
-        hu.loadingScope = false;
-        this.updatePreview();
-        this.cdr.detectChanges();
-      }
-    });
+          this.cdr.detectChanges();
+        },
+      });
   }
 
   public exportExecutionMatrix(hu: HUData): void {
@@ -708,7 +730,7 @@ export class TestPlanGeneratorComponent {
     }
   }
 
-  public isAnyHuTextBased = (): boolean => this.huList.some(hu => hu.originalInput.generationMode === 'text');
+  public isAnyHuTextBased = (): boolean => this.huList.some((hu) => hu.originalInput.generationMode === 'text');
 
   public trackHuById = (i: number, hu: HUData): string => hu.id;
 
@@ -716,28 +738,76 @@ export class TestPlanGeneratorComponent {
     return compactStaticSectionText(content, this.huList.length);
   }
 
-
-
   public getHuSummaryForStaticAI(): string {
     return this.mapper.getHuSummaryForAI(this.huList);
   }
 
-  public regenerateStaticSectionWithAI(section: 'repositoryLink' | 'outOfScope' | 'strategy' | 'limitations' | 'assumptions' | 'team'): void {
-    let sectionNameDisplay = '', currentContent = '', loadingFlag: keyof TestPlanGeneratorComponent | null = null, errorFlag: keyof TestPlanGeneratorComponent | null = null;
+  public regenerateStaticSectionWithAI(
+    section: 'repositoryLink' | 'outOfScope' | 'strategy' | 'limitations' | 'assumptions' | 'team',
+  ): void {
+    let sectionNameDisplay = '',
+      currentContent = '',
+      loadingFlag: keyof TestPlanGeneratorComponent | null = null,
+      errorFlag: keyof TestPlanGeneratorComponent | null = null;
     let detailsOpenFlag: keyof TestPlanGeneratorComponent | null = null;
     switch (section) {
-      case 'repositoryLink': sectionNameDisplay = 'Repositorio Pruebas VSTS'; currentContent = this.repositoryLink; loadingFlag = 'loadingRepositoryLinkAI'; errorFlag = 'errorRepositoryLinkAI'; detailsOpenFlag = 'isRepositoryLinkDetailsOpen'; break;
-      case 'outOfScope': sectionNameDisplay = 'Fuera del Alcance'; currentContent = this.outOfScopeContent; loadingFlag = 'loadingOutOfScopeAI'; errorFlag = 'errorOutOfScopeAI'; detailsOpenFlag = 'isOutOfScopeDetailsOpen'; break;
-      case 'strategy': sectionNameDisplay = 'Estrategia'; currentContent = this.strategyContent; loadingFlag = 'loadingStrategyAI'; errorFlag = 'errorStrategyAI'; detailsOpenFlag = 'isStrategyDetailsOpen'; break;
-      case 'limitations': sectionNameDisplay = 'Limitaciones'; currentContent = this.limitationsContent; loadingFlag = 'loadingLimitationsAI'; errorFlag = 'errorLimitationsAI'; detailsOpenFlag = 'isLimitationsDetailsOpen'; break;
-      case 'assumptions': sectionNameDisplay = 'Supuestos'; currentContent = this.assumptionsContent; loadingFlag = 'loadingAssumptionsAI'; errorFlag = 'errorAssumptionsAI'; detailsOpenFlag = 'isAssumptionsDetailsOpen'; break;
-      case 'team': sectionNameDisplay = 'Equipo de Trabajo'; currentContent = this.teamContent; loadingFlag = 'loadingTeamAI'; errorFlag = 'errorTeamAI'; detailsOpenFlag = 'isTeamDetailsOpen'; break;
-      default: return;
+      case 'repositoryLink':
+        sectionNameDisplay = 'Repositorio Pruebas VSTS';
+        currentContent = this.repositoryLink;
+        loadingFlag = 'loadingRepositoryLinkAI';
+        errorFlag = 'errorRepositoryLinkAI';
+        detailsOpenFlag = 'isRepositoryLinkDetailsOpen';
+        break;
+      case 'outOfScope':
+        sectionNameDisplay = 'Fuera del Alcance';
+        currentContent = this.outOfScopeContent;
+        loadingFlag = 'loadingOutOfScopeAI';
+        errorFlag = 'errorOutOfScopeAI';
+        detailsOpenFlag = 'isOutOfScopeDetailsOpen';
+        break;
+      case 'strategy':
+        sectionNameDisplay = 'Estrategia';
+        currentContent = this.strategyContent;
+        loadingFlag = 'loadingStrategyAI';
+        errorFlag = 'errorStrategyAI';
+        detailsOpenFlag = 'isStrategyDetailsOpen';
+        break;
+      case 'limitations':
+        sectionNameDisplay = 'Limitaciones';
+        currentContent = this.limitationsContent;
+        loadingFlag = 'loadingLimitationsAI';
+        errorFlag = 'errorLimitationsAI';
+        detailsOpenFlag = 'isLimitationsDetailsOpen';
+        break;
+      case 'assumptions':
+        sectionNameDisplay = 'Supuestos';
+        currentContent = this.assumptionsContent;
+        loadingFlag = 'loadingAssumptionsAI';
+        errorFlag = 'errorAssumptionsAI';
+        detailsOpenFlag = 'isAssumptionsDetailsOpen';
+        break;
+      case 'team':
+        sectionNameDisplay = 'Equipo de Trabajo';
+        currentContent = this.teamContent;
+        loadingFlag = 'loadingTeamAI';
+        errorFlag = 'errorTeamAI';
+        detailsOpenFlag = 'isTeamDetailsOpen';
+        break;
+      default:
+        return;
     }
     // Repositorio y Equipo son datos del equipo (Configuración): la IA solo podría inventarlos.
     if (!isAiEnhanceableSection(sectionNameDisplay)) return;
-    if (loadingFlag) (this[loadingFlag] as any) = true; if (errorFlag) (this[errorFlag] as any) = null; if (detailsOpenFlag) (this[detailsOpenFlag] as any) = true;
-    this.aiService.generateEnhancedStaticSectionContent(sectionNameDisplay, currentContent, this.getHuSummaryForStaticAI(), this.huList.length)
+    if (loadingFlag) (this[loadingFlag] as any) = true;
+    if (errorFlag) (this[errorFlag] as any) = null;
+    if (detailsOpenFlag) (this[detailsOpenFlag] as any) = true;
+    this.aiService
+      .generateEnhancedStaticSectionContent(
+        sectionNameDisplay,
+        currentContent,
+        this.getHuSummaryForStaticAI(),
+        this.huList.length,
+      )
       .pipe(
         finalize(() => {
           if (loadingFlag) (this[loadingFlag] as any) = false;
@@ -745,19 +815,31 @@ export class TestPlanGeneratorComponent {
           this.saveCurrentState(); // Guardar cambios
           this.cdr.markForCheck();
         }),
-        takeUntilDestroyed(this.destroyRef)
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: (aiResponse: string) => {
           if (aiResponse?.trim()) {
             const newContent = this.compactStaticSectionContent(aiResponse);
             switch (section) {
-              case 'repositoryLink': this.repositoryLink = newContent; break;
-              case 'outOfScope': this.outOfScopeContent = newContent; break;
-              case 'strategy': this.strategyContent = newContent; break;
-              case 'limitations': this.limitationsContent = newContent; break;
-              case 'assumptions': this.assumptionsContent = newContent; break;
-              case 'team': this.teamContent = newContent; break;
+              case 'repositoryLink':
+                this.repositoryLink = newContent;
+                break;
+              case 'outOfScope':
+                this.outOfScopeContent = newContent;
+                break;
+              case 'strategy':
+                this.strategyContent = newContent;
+                break;
+              case 'limitations':
+                this.limitationsContent = newContent;
+                break;
+              case 'assumptions':
+                this.assumptionsContent = newContent;
+                break;
+              case 'team':
+                this.teamContent = newContent;
+                break;
             }
           } else if (errorFlag) {
             (this[errorFlag] as any) = 'La IA no generó contenido adicional o la respuesta fue vacía.';
@@ -765,7 +847,7 @@ export class TestPlanGeneratorComponent {
         },
         error: (err: any) => {
           if (errorFlag) (this[errorFlag] as any) = err.message || `Error regenerando sección "${sectionNameDisplay}".`;
-        }
+        },
       });
   }
 
@@ -777,7 +859,7 @@ export class TestPlanGeneratorComponent {
     // La plantilla del nombre viene de Configuración > Parámetros globales (BD).
     this.testPlanTitle = this.mapper.generateTestPlanTitle(
       this.huList,
-      this.generalSectionsConfigService.getConfig().planTitleTemplate
+      this.generalSectionsConfigService.getConfig().planTitleTemplate,
     );
     this.cdr.detectChanges();
   }
@@ -794,17 +876,17 @@ export class TestPlanGeneratorComponent {
     fullPlanContent += `Repositorio pruebas VSTS: ${this.repositoryLink}\n\n`;
     if (this.isAnyHuTextBased()) {
       fullPlanContent += `ALCANCE:\n\n`;
-      this.huList.forEach(hu => {
+      this.huList.forEach((hu) => {
         if (hu.originalInput.generationMode === 'text') {
           fullPlanContent += `HU ${hu.id}: ${hu.title}\n${hu.generatedScope || 'Alcance no generado o no aplica.'}\n\n`;
         }
       });
     }
     fullPlanContent += `FUERA DEL ALCANCE:\n\n${this.outOfScopeContent}\n\nESTRATEGIA:\n\n${this.strategyContent}\n\n`;
-    const scenarioHUs = this.huList.filter(hu => hu.originalInput.generationMode === 'text');
+    const scenarioHUs = this.huList.filter((hu) => hu.originalInput.generationMode === 'text');
     if (scenarioHUs.length > 0) {
       fullPlanContent += `CASOS DE PRUEBA (Solo Títulos):\n\n`;
-      scenarioHUs.forEach(hu => {
+      scenarioHUs.forEach((hu) => {
         fullPlanContent += `ID ${hu.id}: ${hu.title} (Técnica: ${hu.originalInput.selectedTechnique})\n${hu.generatedTestCaseTitles || 'Casos no generados o error.'}\n\n`;
       });
     }
@@ -813,10 +895,14 @@ export class TestPlanGeneratorComponent {
   }
 
   public generatePlanContentHtmlString(): string {
-    if (this.huList.length === 0 && !this.testPlanTitle) { return '<p style="text-align:center; color:#6c757d;">Plan de pruebas aún no generado. Añade entradas.</p>'; }
+    if (this.huList.length === 0 && !this.testPlanTitle) {
+      return '<p style="text-align:center; color:#6c757d;">Plan de pruebas aún no generado. Añade entradas.</p>';
+    }
     let fullPlanHtmlContent = '';
     const currentDateForHtml = new Date().toISOString().split('T')[0];
-    if (this.testPlanTitle) { fullPlanHtmlContent += `<p><span class="preview-section-title">Título del Plan de Pruebas:</span> ${this.exportService.escapeHtml(this.testPlanTitle)}</p>\n\n`; }
+    if (this.testPlanTitle) {
+      fullPlanHtmlContent += `<p><span class="preview-section-title">Título del Plan de Pruebas:</span> ${this.exportService.escapeHtml(this.testPlanTitle)}</p>\n\n`;
+    }
     const repoLinkUrl = this.repositoryLink.split(' ')[0];
     fullPlanHtmlContent += `<p><span class="preview-section-title">Repositorio pruebas VSTS:</span> <a href="${this.exportService.escapeHtml(repoLinkUrl)}" target="_blank" rel="noopener noreferrer">${this.exportService.escapeHtml(this.repositoryLink)}</a></p>\n\n`;
     if (this.isAnyHuTextBased()) {
@@ -830,7 +916,7 @@ export class TestPlanGeneratorComponent {
     }
     fullPlanHtmlContent += `<p><span class="preview-section-title">FUERA DEL ALCANCE:</span><br>\n${this.exportService.escapeHtml(this.outOfScopeContent)}</p>\n\n`;
     fullPlanHtmlContent += `<p><span class="preview-section-title">ESTRATEGIA:</span><br>\n${this.exportService.escapeHtml(this.strategyContent)}</p>\n\n`;
-    const scenarioHUs = this.huList.filter(hu => hu.originalInput.generationMode === 'text');
+    const scenarioHUs = this.huList.filter((hu) => hu.originalInput.generationMode === 'text');
     if (scenarioHUs.length > 0) {
       fullPlanHtmlContent += `<p><span class="preview-section-title">CASOS DE PRUEBA (Solo Títulos):</span></p>\n`;
       scenarioHUs.forEach((hu) => {
@@ -858,9 +944,9 @@ export class TestPlanGeneratorComponent {
 
     const rows = raw
       .split(/\r?\n/)
-      .map(line => line.trim())
+      .map((line) => line.trim())
       .filter(Boolean)
-      .map(line => {
+      .map((line) => {
         // Separar por el ÚLTIMO ":" para que "Rol – Empresa" quede completo a la izquierda.
         const idx = line.lastIndexOf(':');
         if (idx === -1) {
@@ -884,9 +970,10 @@ export class TestPlanGeneratorComponent {
   public copyPreviewToClipboard(): void {
     const planText = this.generatePlanContentString();
     if (isPlatformBrowser(this.platformId) && navigator.clipboard) {
-      navigator.clipboard.writeText(planText)
+      navigator.clipboard
+        .writeText(planText)
         .then(() => this.toastService.success('Plan de pruebas copiado al portapapeles'))
-        .catch(err => {
+        .catch((err) => {
           console.error('Error al copiar al portapapeles:', err);
           this.toastService.error('Error al copiar: ' + err);
         });

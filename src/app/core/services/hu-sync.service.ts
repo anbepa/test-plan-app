@@ -11,7 +11,7 @@ interface HuSyncPayload {
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class HuSyncService {
   private readonly huSyncSubject = new BehaviorSubject<HuSyncPayload | null>(null);
@@ -19,9 +19,9 @@ export class HuSyncService {
   private readonly channelName = 'hu-sync-channel';
   private broadcastChannel: BroadcastChannel | null = null;
 
-  readonly huSync$: Observable<HuSyncPayload> = this.huSyncSubject.asObservable().pipe(
-    filter((payload): payload is HuSyncPayload => !!payload)
-  );
+  readonly huSync$: Observable<HuSyncPayload> = this.huSyncSubject
+    .asObservable()
+    .pipe(filter((payload): payload is HuSyncPayload => !!payload));
 
   constructor() {
     if (typeof window === 'undefined') return;
@@ -60,7 +60,7 @@ export class HuSyncService {
       hu: JSON.parse(JSON.stringify(hu)),
       testPlanId,
       updatedAt: Date.now(),
-      source
+      source,
     };
 
     this.latestHuCache.set(payload.huId, payload.hu);
@@ -108,14 +108,14 @@ export class HuSyncService {
   watchHu(huId: string): Observable<HUData> {
     return this.huSync$.pipe(
       filter((payload) => payload.huId === huId),
-      map((payload) => payload.hu)
+      map((payload) => payload.hu),
     );
   }
 
   watchHuWithTimestamp(huId: string): Observable<{ hu: HUData; updatedAt: number }> {
     return this.huSync$.pipe(
       filter((payload) => payload.huId === huId),
-      map((payload) => ({ hu: payload.hu, updatedAt: payload.updatedAt }))
+      map((payload) => ({ hu: payload.hu, updatedAt: payload.updatedAt })),
     );
   }
 }

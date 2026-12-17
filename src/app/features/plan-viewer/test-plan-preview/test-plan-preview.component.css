@@ -1,485 +1,490 @@
 :host {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    display: block;
-    background: var(--bg-color, #f7f7f8);
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  display: block;
+  background: var(--bg-color, #f7f7f8);
 }
 
 .preview-page-container {
-    display: flex;
-    flex-direction: column;
-    min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
 }
 
 /* ── Barra superior (mismo estilo que general-sections) ── */
 .page-topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.875rem 1.5rem;
-    background: var(--color-white);
-    border-bottom: 1px solid var(--border-color, var(--color-border));
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1.5rem;
+  background: var(--color-white);
+  border-bottom: 1px solid var(--border-color, var(--color-border));
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  flex-shrink: 0;
 }
 
 .breadcrumb-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
 }
 
 .breadcrumb-button {
-    border: none;
-    background: transparent;
-    color: var(--color-muted);
-    cursor: pointer;
-    font: inherit;
-    padding: 0;
-    transition: color 0.15s;
+  border: none;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  transition: color 0.15s;
 }
 
 .breadcrumb-button:hover {
-    color: #111827;
+  color: #111827;
 }
 
 .breadcrumb-separator {
-    color: #d1d5db;
-    font-size: 1rem;
+  color: #d1d5db;
+  font-size: 1rem;
 }
 
 .breadcrumb-link {
-    color: var(--color-muted);
+  color: var(--color-muted);
 }
 
 .breadcrumb-current {
-    color: #111827;
-    font-weight: 600;
+  color: #111827;
+  font-weight: 600;
 }
 
 .topbar-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-shrink: 0;
-    flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .btn-manage-plan {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 16px;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--color-white);
-    background: var(--color-primary-strong);
-    border: 1px solid var(--color-primary-darker);
-    border-radius: 8px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-white);
+  background: var(--color-primary-strong);
+  border: 1px solid var(--color-primary-darker);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
 
 .btn-manage-plan:hover {
-    background: var(--color-primary-darker);
-    box-shadow: 0 2px 4px 0 rgba(37, 99, 235, 0.2);
+  background: var(--color-primary-darker);
+  box-shadow: 0 2px 4px 0 rgba(37, 99, 235, 0.2);
 }
 
 /* ── Botón Copiar (icono) ── */
 .btn-copy {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 0.5rem;
-    border: 1px solid #d1d5db;
-    background: var(--color-white);
-    color: #374151;
-    cursor: pointer;
-    transition: all 0.18s ease;
-    flex-shrink: 0;
-    padding: 0;
-    line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 0.5rem;
+  border: 1px solid #d1d5db;
+  background: var(--color-white);
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  flex-shrink: 0;
+  padding: 0;
+  line-height: 1;
 }
 .btn-copy svg {
-    width: 16px;
-    height: 16px;
-    display: block;
-    fill: currentColor;
-    pointer-events: none;
+  width: 16px;
+  height: 16px;
+  display: block;
+  fill: currentColor;
+  pointer-events: none;
 }
 .btn-copy:hover {
-    background: #f3f4f6;
-    border-color: var(--color-muted-light);
-    color: #111827;
+  background: #f3f4f6;
+  border-color: var(--color-muted-light);
+  color: #111827;
 }
 .btn-copy-done {
-    background: #f0fdf4 !important;
-    border-color: #86efac !important;
-    color: #16a34a !important;
+  background: #f0fdf4 !important;
+  border-color: #86efac !important;
+  color: #16a34a !important;
 }
 
 /* ── Dropdown Exportar ── */
 .export-dropdown {
-    position: relative;
+  position: relative;
 }
 
 .btn-export-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.78rem 1.45rem;
-    border-radius: 24px;
-    font-size: 0.95rem;
-    font-weight: 700;
-    cursor: pointer;
-    background: var(--primary-color, var(--color-primary));
-    border: 2px solid var(--primary-color, var(--color-primary));
-    color: var(--color-white);
-    white-space: nowrap;
-    transition: all 0.2s ease;
-    min-height: 50px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.78rem 1.45rem;
+  border-radius: 24px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--primary-color, var(--color-primary));
+  border: 2px solid var(--primary-color, var(--color-primary));
+  color: var(--color-white);
+  white-space: nowrap;
+  transition: all 0.2s ease;
+  min-height: 50px;
 }
 .btn-export-trigger:hover {
-    background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
-    border-color: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
+  background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
+  border-color: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
 }
 .btn-export-trigger svg {
-    width: 15px;
-    height: 15px;
-    flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 .btn-export-trigger .chevron {
-    width: 14px;
-    height: 14px;
-    transition: transform 0.2s ease;
-    margin-left: 0.1rem;
+  width: 14px;
+  height: 14px;
+  transition: transform 0.2s ease;
+  margin-left: 0.1rem;
 }
 .btn-export-trigger .chevron-open {
-    transform: rotate(180deg);
+  transform: rotate(180deg);
 }
 
 .export-menu {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    background: var(--color-white);
-    border: 1px solid var(--color-border);
-    border-radius: 0.6rem;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-    min-width: 210px;
-    z-index: 100;
-    overflow: hidden;
-    padding: 0.3rem;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: 0.6rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  min-width: 210px;
+  z-index: 100;
+  overflow: hidden;
+  padding: 0.3rem;
 }
 
 .export-menu-item-wrapper {
-    display: flex;
-    flex-direction: column;
+  display: flex;
+  flex-direction: column;
 }
 
 /* Botones del word-exporter dentro del menú dropdown */
 ::ng-deep .export-menu app-word-exporter .word-exporter {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
 }
 
 ::ng-deep .export-menu app-word-exporter .btn-primary,
 ::ng-deep .export-menu app-word-exporter .word-exporter-btn {
-    display: flex !important;
-    align-items: center !important;
-    width: 100% !important;
-    padding: 0.5rem 0.75rem !important;
-    border-radius: 0.4rem !important;
-    font-size: 0.8125rem !important;
-    font-weight: 500 !important;
-    cursor: pointer !important;
-    background: transparent !important;
-    background-image: none !important;
-    border: none !important;
-    color: #111827 !important;
-    text-align: left !important;
-    transition: background 0.15s !important;
-    gap: 0.5rem !important;
-    min-height: unset !important;
-    box-shadow: none !important;
-    transform: none !important;
-    margin: 0 !important;
-    justify-content: flex-start !important;
-    letter-spacing: normal !important;
-    line-height: 1.4 !important;
-    white-space: nowrap !important;
+  display: flex !important;
+  align-items: center !important;
+  width: 100% !important;
+  padding: 0.5rem 0.75rem !important;
+  border-radius: 0.4rem !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+  cursor: pointer !important;
+  background: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  color: #111827 !important;
+  text-align: left !important;
+  transition: background 0.15s !important;
+  gap: 0.5rem !important;
+  min-height: unset !important;
+  box-shadow: none !important;
+  transform: none !important;
+  margin: 0 !important;
+  justify-content: flex-start !important;
+  letter-spacing: normal !important;
+  line-height: 1.4 !important;
+  white-space: nowrap !important;
 }
 
 ::ng-deep .export-menu app-word-exporter .btn-primary:hover,
 ::ng-deep .export-menu app-word-exporter .word-exporter-btn:hover {
-    background: #f3f4f6 !important;
-    color: #111827 !important;
-    transform: none !important;
-    box-shadow: none !important;
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  transform: none !important;
+  box-shadow: none !important;
 }
 
 ::ng-deep .export-menu app-word-exporter .btn-primary:disabled,
 ::ng-deep .export-menu app-word-exporter .word-exporter-btn:disabled {
-    opacity: 0.5 !important;
-    cursor: not-allowed !important;
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
 }
 
 ::ng-deep .export-menu app-word-exporter .word-exporter-btn i {
-    font-size: 14px !important;
-    color: var(--color-muted) !important;
+  font-size: 14px !important;
+  color: var(--color-muted) !important;
 }
 
 /* Sobrescribir btn-primary del word-exporter para que coincida con el estilo ghost */
 ::ng-deep .topbar-actions .btn-primary {
-    background: var(--color-white);
-    border: 1px solid var(--color-border);
-    color: #3b82f6;
-    padding: 0.45rem 1.1rem;
-    min-height: unset;
-    font-size: 0.875rem;
-    font-weight: 500;
-    border-radius: 0.5rem;
-    box-shadow: none;
-    transition: all 0.18s ease;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  color: #3b82f6;
+  padding: 0.45rem 1.1rem;
+  min-height: unset;
+  font-size: 0.875rem;
+  font-weight: 500;
+  border-radius: 0.5rem;
+  box-shadow: none;
+  transition: all 0.18s ease;
 }
 
 ::ng-deep .topbar-actions .btn-primary:hover:not(:disabled) {
-    background: var(--color-primary-soft);
-    border-color: #bfdbfe;
-    color: var(--color-primary-strong);
-    transform: none;
-    box-shadow: none;
+  background: var(--color-primary-soft);
+  border-color: #bfdbfe;
+  color: var(--color-primary-strong);
+  transform: none;
+  box-shadow: none;
 }
 
 ::ng-deep .topbar-actions .btn-primary:disabled {
-    background: var(--color-white);
-    border-color: var(--color-border);
-    color: #3b82f6;
-    opacity: 0.45;
-    transform: none;
-    box-shadow: none;
+  background: var(--color-white);
+  border-color: var(--color-border);
+  color: #3b82f6;
+  opacity: 0.45;
+  transform: none;
+  box-shadow: none;
 }
 
 .preview-content-wrapper {
-    flex: 1;
-    padding: 1.5rem;
-    display: flex;
-    justify-content: center;
-    background: #f0f0f2;
-    min-height: 0;
+  flex: 1;
+  padding: 1.5rem;
+  display: flex;
+  justify-content: center;
+  background: #f0f0f2;
+  min-height: 0;
 }
 
 .document-preview {
-    width: 100%;
-    max-width: 850px;
-    display: flex;
-    flex-direction: column;
+  width: 100%;
+  max-width: 850px;
+  display: flex;
+  flex-direction: column;
 }
 
 .paper-sheet {
-    background: var(--color-white);
-    width: 100%;
-    padding: 2.5rem 3rem;
-    border-radius: 3px;
-    box-shadow:
-        0 1px 1px rgba(0,0,0,0.06),
-        0 4px 12px rgba(0,0,0,0.10),
-        0 16px 32px rgba(0,0,0,0.07),
-        0 0 0 1px rgba(0,0,0,0.04);
-    overflow-wrap: break-word;
-    word-break: break-word;
+  background: var(--color-white);
+  width: 100%;
+  padding: 2.5rem 3rem;
+  border-radius: 3px;
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.06),
+    0 4px 12px rgba(0, 0, 0, 0.1),
+    0 16px 32px rgba(0, 0, 0, 0.07),
+    0 0 0 1px rgba(0, 0, 0, 0.04);
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 /* Estilos internos del documento (copiados del viewer) */
 ::ng-deep .paper-sheet h1 {
-    font-size: 2rem;
-    font-weight: 700;
-    margin-bottom: 1.5rem;
-    border-bottom: 1px solid #eee;
-    padding-bottom: 1rem;
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid #eee;
+  padding-bottom: 1rem;
 }
 
 ::ng-deep .paper-sheet h2 {
-    font-size: 1.5rem;
-    font-weight: 600;
-    margin-top: 2rem;
-    margin-bottom: 1rem;
-    color: #333;
-    border-bottom: 1px solid #f5f5f5;
-    padding-bottom: 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin-top: 2rem;
+  margin-bottom: 1rem;
+  color: #333;
+  border-bottom: 1px solid #f5f5f5;
+  padding-bottom: 0.5rem;
 }
 
 ::ng-deep .paper-sheet h3 {
-    font-size: 1.25rem;
-    font-weight: 600;
-    margin-top: 1.5rem;
-    margin-bottom: 0.75rem;
-    color: #444;
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin-top: 1.5rem;
+  margin-bottom: 0.75rem;
+  color: #444;
 }
 
 ::ng-deep .paper-sheet p,
 ::ng-deep .paper-sheet li {
-    font-size: 1rem;
-    line-height: 1.6;
-    color: #333;
-    margin-bottom: 0.75rem;
-    text-align: justify;
-    text-justify: inter-word;
-    hyphens: auto;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #333;
+  margin-bottom: 0.75rem;
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
 }
 
 ::ng-deep .paper-sheet ul,
 ::ng-deep .paper-sheet ol {
-    margin-left: 1.5rem;
-    margin-bottom: 1rem;
+  margin-left: 1.5rem;
+  margin-bottom: 1rem;
 }
 
 /* Tabla de dos columnas para "Equipo de trabajo" */
 ::ng-deep .paper-sheet table.team-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 0.5rem 0 1.5rem;
-    font-size: 1rem;
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.5rem 0 1.5rem;
+  font-size: 1rem;
 }
 
 ::ng-deep .paper-sheet table.team-table th,
 ::ng-deep .paper-sheet table.team-table td {
-    border: 1px solid #ddd;
-    padding: 0.6rem 0.9rem;
-    text-align: left;
-    vertical-align: top;
-    color: #333;
-    line-height: 1.5;
+  border: 1px solid #ddd;
+  padding: 0.6rem 0.9rem;
+  text-align: left;
+  vertical-align: top;
+  color: #333;
+  line-height: 1.5;
 }
 
 ::ng-deep .paper-sheet table.team-table th {
-    background: #f5f5f5;
-    font-weight: 600;
-    color: #222;
+  background: #f5f5f5;
+  font-weight: 600;
+  color: #222;
 }
 
 ::ng-deep .paper-sheet table.team-table th:first-child,
 ::ng-deep .paper-sheet table.team-table td:first-child {
-    width: 55%;
+  width: 55%;
 }
 
 ::ng-deep .paper-sheet table.team-table tbody tr:nth-child(even) {
-    background: #fafafa;
+  background: #fafafa;
 }
 
 .loading-state,
 .error-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 4rem 1rem;
-    gap: 1rem;
-    width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 1rem;
+  gap: 1rem;
+  width: 100%;
 }
 
 .spinner {
-    border: 3px solid var(--bg);
-    border-top: 3px solid var(--primary);
-    border-radius: 50%;
-    width: 48px;
-    height: 48px;
-    animation: spin 0.8s linear infinite;
+  border: 3px solid var(--bg);
+  border-top: 3px solid var(--primary);
+  border-radius: 50%;
+  width: 48px;
+  height: 48px;
+  animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin {
-    0% {
-        transform: rotate(0deg);
-    }
+  0% {
+    transform: rotate(0deg);
+  }
 
-    100% {
-        transform: rotate(360deg);
-    }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 768px) {
-    .page-topbar {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.75rem;
-        padding: 0.875rem 1rem;
-    }
+  .page-topbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+  }
 
-    .topbar-actions {
-        width: 100%;
-    }
+  .topbar-actions {
+    width: 100%;
+  }
 
-    .btn-action {
-        flex: 1;
-    }
+  .btn-action {
+    flex: 1;
+  }
 
-    .preview-content-wrapper {
-        padding: 0.75rem;
-    }
+  .preview-content-wrapper {
+    padding: 0.75rem;
+  }
 
-    .paper-sheet {
-        padding: 1.25rem;
-    }
+  .paper-sheet {
+    padding: 1.25rem;
+  }
 
-    ::ng-deep .paper-sheet h1 {
-        font-size: 1.4rem;
-    }
+  ::ng-deep .paper-sheet h1 {
+    font-size: 1.4rem;
+  }
 
-    ::ng-deep .paper-sheet h2 {
-        font-size: 1.15rem;
-    }
+  ::ng-deep .paper-sheet h2 {
+    font-size: 1.15rem;
+  }
 
-    ::ng-deep .paper-sheet h3 {
-        font-size: 1rem;
-    }
+  ::ng-deep .paper-sheet h3 {
+    font-size: 1rem;
+  }
 
-    ::ng-deep .paper-sheet p,
-    ::ng-deep .paper-sheet li {
-        font-size: 0.9rem;
-    }
+  ::ng-deep .paper-sheet p,
+  ::ng-deep .paper-sheet li {
+    font-size: 0.9rem;
+  }
 }
 
 @media (max-width: 480px) {
-    .btn-action {
-        width: 100%;
-        flex: unset;
-    }
+  .btn-action {
+    width: 100%;
+    flex: unset;
+  }
 
-    .preview-content-wrapper {
-        padding: 0.5rem;
-    }
+  .preview-content-wrapper {
+    padding: 0.5rem;
+  }
 
-    .paper-sheet {
-        padding: 1rem;
-    }
+  .paper-sheet {
+    padding: 1rem;
+  }
 }
 /* Móvil: el texto justificado deja huecos enormes entre palabras en
    columnas estrechas; se alinea a la izquierda y se permite cortar URLs. */
 @media (max-width: 600px) {
-    ::ng-deep .paper-sheet p,
-    ::ng-deep .paper-sheet li {
-        text-align: left;
-        font-size: 0.95rem;
-        overflow-wrap: anywhere;
-    }
+  ::ng-deep .paper-sheet p,
+  ::ng-deep .paper-sheet li {
+    text-align: left;
+    font-size: 0.95rem;
+    overflow-wrap: anywhere;
+  }
 
-    ::ng-deep .paper-sheet table {
-        display: block;
-        max-width: 100%;
-        overflow-x: auto;
-    }
+  ::ng-deep .paper-sheet table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
 
-    ::ng-deep .paper-sheet img {
-        max-width: 100%;
-        height: auto;
-    }
+  ::ng-deep .paper-sheet img {
+    max-width: 100%;
+    height: auto;
+  }
 }

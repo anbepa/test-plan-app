@@ -4,13 +4,13 @@
  */
 
 import { Injectable } from '@angular/core';
-import { 
-  ZipNameResolutionContext, 
+import {
+  ZipNameResolutionContext,
   EvidenceCompressionResult,
   CompressionProgress,
   ZipNameVariable,
   DEFAULT_SERENITY_ZIP_NAME_TEMPLATE,
-  SerenityZipNameConfig
+  SerenityZipNameConfig,
 } from '@shared/models/azure-devops-evidence.model';
 
 import { JSZIP_CDN_URL, loadScript } from '@shared/utils/load-script';
@@ -18,21 +18,21 @@ import { JSZIP_CDN_URL, loadScript } from '@shared/utils/load-script';
 declare const JSZip: any; // JSZip se carga desde CDN bajo demanda (ensureJSZipLoaded)
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class EvidenceCompressionService {
   private readonly MAX_FILENAME_LENGTH = 255;
   private readonly FORBIDDEN_CHARS_REGEX = /[<>:"|?*\\/]/g;
   private readonly MAX_SAFE_NAME_LENGTH = 200;
 
-  constructor() { }
+  constructor() {}
 
   /**
    * Resuelve la plantilla de nombre del ZIP usando variables disponibles
    */
   resolveZipName(context: ZipNameResolutionContext, template?: string): string {
     const finalTemplate = template || DEFAULT_SERENITY_ZIP_NAME_TEMPLATE;
-    
+
     let resolved = finalTemplate
       .replace(`{{${ZipNameVariable.PLAN_ID}}}`, context.planId)
       .replace(`{{${ZipNameVariable.PLAN_TITLE}}}`, context.planTitle)
@@ -64,7 +64,7 @@ export class EvidenceCompressionService {
   async compressSerenityOutput(
     serenityOutputPath: string | Blob | Uint8Array,
     zipName: string,
-    onProgress?: (progress: CompressionProgress) => void
+    onProgress?: (progress: CompressionProgress) => void,
   ): Promise<EvidenceCompressionResult> {
     onProgress?.({ phase: 'preparing' });
 
@@ -107,7 +107,7 @@ export class EvidenceCompressionService {
         type: 'blob',
         compression: 'DEFLATE',
         compressionOptions: { level: 6 },
-        streamFiles: true
+        streamFiles: true,
       });
 
       onProgress?.({ phase: 'done' });
@@ -115,7 +115,7 @@ export class EvidenceCompressionService {
       return {
         zipBlob: blob,
         fileName: this.ensureZipExtension(zipName),
-        fileSize: blob.size
+        fileSize: blob.size,
       };
     } catch (error) {
       console.error('Compression error:', error);
@@ -130,7 +130,7 @@ export class EvidenceCompressionService {
   async compressFiles(
     files: Map<string, Blob>,
     zipName: string,
-    onProgress?: (progress: CompressionProgress) => void
+    onProgress?: (progress: CompressionProgress) => void,
   ): Promise<EvidenceCompressionResult> {
     onProgress?.({ phase: 'preparing', totalFiles: files.size });
 
@@ -148,11 +148,11 @@ export class EvidenceCompressionService {
       for (const [filePath, blob] of files.entries()) {
         rootFolder.file(filePath, blob);
         processed++;
-        onProgress?.({ 
+        onProgress?.({
           phase: 'compressing',
           filesProcessed: processed,
           totalFiles: files.size,
-          currentFileName: filePath
+          currentFileName: filePath,
         });
       }
 
@@ -162,7 +162,7 @@ export class EvidenceCompressionService {
         type: 'blob',
         compression: 'DEFLATE',
         compressionOptions: { level: 6 },
-        streamFiles: true
+        streamFiles: true,
       });
 
       if (finalBlob.size === 0) {
@@ -174,7 +174,7 @@ export class EvidenceCompressionService {
       return {
         zipBlob: finalBlob,
         fileName: this.ensureZipExtension(zipName),
-        fileSize: finalBlob.size
+        fileSize: finalBlob.size,
       };
     } catch (error) {
       console.error('File compression error:', error);
@@ -251,7 +251,7 @@ export class EvidenceCompressionService {
     planTitle: string,
     executionId?: string,
     environment?: string,
-    userStoryId?: string
+    userStoryId?: string,
   ): ZipNameResolutionContext {
     const now = new Date();
     const timestamp = now.toISOString().replace(/[:-]/g, '').split('.')[0]; // YYYYMMDDTHHMMSS
@@ -262,7 +262,7 @@ export class EvidenceCompressionService {
       timestamp,
       executionId,
       environment,
-      userStoryId
+      userStoryId,
     };
   }
 }

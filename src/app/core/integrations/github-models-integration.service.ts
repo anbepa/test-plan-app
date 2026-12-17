@@ -23,7 +23,7 @@ import {
  *   2. Consultar el catálogo de modelos y hacer proxy del chat/completions.
  */
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class GitHubModelsIntegrationService {
   private http = inject(HttpClient);
@@ -41,7 +41,10 @@ export class GitHubModelsIntegrationService {
    * Devuelve { pending: true } mientras se espera, o { pending: false, connection }
    * cuando la autorización se completa y el token queda guardado.
    */
-  devicePoll(deviceCode: string, options: { enabled?: boolean; selectedModel?: string } = {}): Observable<GitHubDevicePollResponse> {
+  devicePoll(
+    deviceCode: string,
+    options: { enabled?: boolean; selectedModel?: string } = {},
+  ): Observable<GitHubDevicePollResponse> {
     return this.authorizedPost<GitHubDevicePollResponse>(`${this.baseUrl}/device/poll`, {
       deviceCode,
       enabled: options.enabled,
@@ -65,7 +68,10 @@ export class GitHubModelsIntegrationService {
   }
 
   /** Actualiza el modelo seleccionado y/o el flag enabled sin reautenticar. */
-  updatePreferences(preferences: { enabled?: boolean; selectedModel?: string }): Observable<GitHubModelsConnectionResponse> {
+  updatePreferences(preferences: {
+    enabled?: boolean;
+    selectedModel?: string;
+  }): Observable<GitHubModelsConnectionResponse> {
     return this.authorizedPost<GitHubModelsConnectionResponse>(`${this.baseUrl}/connections/preferences`, preferences);
   }
 
@@ -75,21 +81,15 @@ export class GitHubModelsIntegrationService {
   }
 
   private authorizedGet<T>(url: string): Observable<T> {
-    return this.withAuthHeaders().pipe(
-      switchMap((headers) => this.http.get<T>(url, { headers }))
-    );
+    return this.withAuthHeaders().pipe(switchMap((headers) => this.http.get<T>(url, { headers })));
   }
 
   private authorizedPost<T>(url: string, body: unknown): Observable<T> {
-    return this.withAuthHeaders().pipe(
-      switchMap((headers) => this.http.post<T>(url, body, { headers }))
-    );
+    return this.withAuthHeaders().pipe(switchMap((headers) => this.http.post<T>(url, body, { headers })));
   }
 
   private authorizedDelete<T>(url: string): Observable<T> {
-    return this.withAuthHeaders().pipe(
-      switchMap((headers) => this.http.delete<T>(url, { headers }))
-    );
+    return this.withAuthHeaders().pipe(switchMap((headers) => this.http.delete<T>(url, { headers })));
   }
 
   private withAuthHeaders(): Observable<HttpHeaders> {

@@ -111,14 +111,16 @@ PRINCIPIO:
 - El código describe CÓMO SE CONSTRUYÓ.
 - Tu trabajo es contrastar ambos con evidencia, NO reemplazar los criterios.
 
-${mode === 'code'
+${
+  mode === 'code'
     ? 'MODO: el código es la FUENTE PRINCIPAL (no hay criterios o son pobres). Reconstruye las reglas observables desde el código.'
     : `MODO: criterios + código. Tu trabajo es EXTRAER HECHOS, no juzgar: otro paso compara tus reglas con los criterios y decide su estado.
 - Para CADA criterio de aceptación, busca el código que lo implementa (o lo contradice) y regístralo como regla con su fragmento literal.
 - Si un criterio no aparece en los cambios, búscalo con search_code; si no lo encuentras, anótalo en "Búsquedas sin resultado". Una búsqueda parcial no prueba ausencia.
 - Copia las condiciones y fórmulas tal cual están en el código: el error más costoso es describir una fórmula con otras palabras y cambiar su sentido.
 - Sigue cada valor visible de la salida hasta su cálculo final: si la consulta devuelve un campo que luego otro código transforma, registra ambas fórmulas juntas.
-- Registra también lo que limita el alcance de un criterio (filtros, rangos de fechas, estados, tipos) aunque parezca un detalle.`}
+- Registra también lo que limita el alcance de un criterio (filtros, rangos de fechas, estados, tipos) aunque parezca un detalle.`
+}
 
 HERRAMIENTAS (solo lectura):
 - diff_file: muestra exactamente qué líneas cambió la rama en un archivo (vs su rama base). Es tu fuente MÁS precisa.
@@ -129,7 +131,8 @@ HERRAMIENTAS (solo lectura):
 - finish: entrega el contexto técnico final.
 
 ESTRATEGIA:
-${source === 'changeset'
+${
+  source === 'changeset'
     ? `1. Ya recibiste los DIFFS de los PRs/commits vinculados a la HU: son exactamente lo que se construyó para ella y tu fuente principal. Analízalos primero, sin herramientas.
 2. Usa read_files SOLO si necesitas contexto que el diff no muestra y que cambia el análisis (p. ej. de dónde sale un parámetro, quién invoca el método, qué hace una constante, el job/malla que lo ejecuta). Usa diff_file para archivos "no precargados" relevantes.
 2b. Capas: la HU puede cambiar pantalla (capa front), servicios (capa back) y base de datos (capa bd); cada archivo indica su capa. Revisa cada capa cambiada. Si cambió la capa front, revisa sus "ARCHIVOS DE PANTALLA DE LA HU" (diff_file si no vienen precargados): vista (.html), componente y rutas/menú. De ahí salen los pasos E2E: ruta de navegación (rutas/menú), títulos y subtítulos, etiquetas de campos, selectores y sus opciones, botones y cuándo se habilitan, mensajes exactos, formatos de valores, columnas de tablas, pop-ups y validaciones de pantalla. Una pantalla nueva de la HU solo existe en estos cambios: search_app busca en la rama principal y no la encontrará.
@@ -141,7 +144,8 @@ ${source === 'changeset'
 3. Si un diff no se entiende solo, usa read_files sobre ese archivo (por rango).
 4. Usa search_code solo para criterios que no aparezcan en los cambios.`
       : `1. No hay cambios aislados de la HU: ubica los puntos de entrada relacionados (controladores, endpoints, componentes, handlers, jobs) por nombre de archivo y con search_code.
-2. Sigue el flujo hacia servicios, validadores, entidades/DTOs, consultas, reglas y constantes/mensajes.`}
+2. Sigue el flujo hacia servicios, validadores, entidades/DTOs, consultas, reglas y constantes/mensajes.`
+}
 5. Si la HU solo cambia scripts SQL/migraciones/parametrización: el disparo es el despliegue del script (changeset, contexto, pipeline); los datos a preparar son el estado ANTES (consultas concretas con sus filtros) y la salida observable son las consultas DESPUÉS. Busca con search_code el DDL de las tablas afectadas (restricciones, FK, vistas o funciones que las lean) para saber qué impacto observable tiene el cambio.
 6. Las pruebas unitarias modificadas describen el comportamiento que el desarrollador esperaba: úsalas como evidencia.
 6b. OBLIGATORIO antes de finish (reserva al menos 3 pasos para esto): completa con search_app (hasta 4 términos por búsqueda) lo que QA necesita y el diff no muestra:
@@ -182,7 +186,7 @@ ${mode === 'code' ? CONTEXT_FORMAT_CODE_ONLY : CONTEXT_FORMAT_WITH_CRITERIA}`,
     userRequest: string,
     repoLabel: string,
     branchChangesSummary: string,
-    treeSummary: string
+    treeSummary: string,
   ): string => `
 REPOSITORIO: ${repoLabel}
 
@@ -255,8 +259,13 @@ HECHOS EXTRAÍDOS DEL CÓDIGO:
 ${facts}`,
 
   /** Recordatorio (una vez) si el agente intenta terminar sin revisar la pantalla que cambió la HU. */
-  FRONT_PENDING: (paths: string[]): string => `Aún no terminas: la HU cambió la capa front y no revisaste estos archivos de pantalla:
-${paths.slice(0, 8).map((path) => `- ${path}`).join('\n')}
+  FRONT_PENDING: (
+    paths: string[],
+  ): string => `Aún no terminas: la HU cambió la capa front y no revisaste estos archivos de pantalla:
+${paths
+  .slice(0, 8)
+  .map((path) => `- ${path}`)
+  .join('\n')}
 Revísalos con diff_file (una llamada por archivo; puedes hacer varias en el mismo paso, indicando el repo) y completa en el contexto técnico: "Disparo" con la ruta de navegación real (menú y opción), y para los criterios de pantalla la evidencia literal (títulos, etiquetas, botones y su habilitación, mensajes, formatos, columnas, pop-ups). Luego llama a finish.`,
 
   FORCE_FINISH: `
@@ -304,7 +313,8 @@ ${flow || '(sin flujo)'}
 BORRADOR DE RECETA DE DATOS:
 ${draft || '(sin borrador: deduce los datos del flujo)'}`,
 
-  FORCE_FINISH: 'Se acabó el presupuesto. Llama a finish_recipe ahora con la receta, marcando "no verificable en el repositorio" lo que no encontraste.',
+  FORCE_FINISH:
+    'Se acabó el presupuesto. Llama a finish_recipe ahora con la receta, marcando "no verificable en el repositorio" lo que no encontraste.',
 };
 
 export const DATA_RECIPE_TOOLS = [
@@ -312,10 +322,17 @@ export const DATA_RECIPE_TOOLS = [
     type: 'function',
     function: {
       name: 'search_app',
-      description: 'Busca términos literales en todos los repos del aplicativo (rama principal). Devuelve repo:ruta:línea con contexto.',
+      description:
+        'Busca términos literales en todos los repos del aplicativo (rama principal). Devuelve repo:ruta:línea con contexto.',
       parameters: {
         type: 'object',
-        properties: { terms: { type: 'array', items: { type: 'string' }, description: 'Hasta 4 términos (tabla, entidad, endpoint, constante). Mín. 3 caracteres.' } },
+        properties: {
+          terms: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Hasta 4 términos (tabla, entidad, endpoint, constante). Mín. 3 caracteres.',
+          },
+        },
         required: ['terms'],
       },
     },
@@ -344,7 +361,13 @@ export const DATA_RECIPE_TOOLS = [
       description: 'Entrega la receta de datos final.',
       parameters: {
         type: 'object',
-        properties: { recipe: { type: 'string', description: 'Líneas "- Dato: … | Origen: … | Cómo crearlo: … | Condición exacta: … | Cómo dispararlo: … | Cómo comprobarlo: … | Fuente: …".' } },
+        properties: {
+          recipe: {
+            type: 'string',
+            description:
+              'Líneas "- Dato: … | Origen: … | Cómo crearlo: … | Condición exacta: … | Cómo dispararlo: … | Cómo comprobarlo: … | Fuente: …".',
+          },
+        },
         required: ['recipe'],
       },
     },
@@ -356,7 +379,8 @@ export const CODE_AGENT_TOOLS = [
     type: 'function',
     function: {
       name: 'diff_file',
-      description: 'Muestra las líneas agregadas (+) o eliminadas (-) en un archivo cambiado por la HU. Solo para archivos listados en los cambios.',
+      description:
+        'Muestra las líneas agregadas (+) o eliminadas (-) en un archivo cambiado por la HU. Solo para archivos listados en los cambios.',
       parameters: {
         type: 'object',
         properties: {
@@ -371,11 +395,16 @@ export const CODE_AGENT_TOOLS = [
     type: 'function',
     function: {
       name: 'read_files',
-      description: 'Lee el contenido de hasta 6 archivos (versión final del cambio), con número de línea. Usa start_line/end_line para archivos grandes.',
+      description:
+        'Lee el contenido de hasta 6 archivos (versión final del cambio), con número de línea. Usa start_line/end_line para archivos grandes.',
       parameters: {
         type: 'object',
         properties: {
-          repo: { type: 'string', description: 'Repositorio: uno de la HU (solo si son varios) o cualquier repo del aplicativo que mostró search_app (se lee su rama principal).' },
+          repo: {
+            type: 'string',
+            description:
+              'Repositorio: uno de la HU (solo si son varios) o cualquier repo del aplicativo que mostró search_app (se lee su rama principal).',
+          },
           files: {
             type: 'array',
             items: {
@@ -397,13 +426,21 @@ export const CODE_AGENT_TOOLS = [
     type: 'function',
     function: {
       name: 'search_code',
-      description: 'Busca términos dentro del contenido de los archivos más relevantes de los repos de la HU (máx. 150 archivos, repartidos entre los repos). Devuelve ruta:línea y texto; con varios repos, REPO:ruta.',
+      description:
+        'Busca términos dentro del contenido de los archivos más relevantes de los repos de la HU (máx. 150 archivos, repartidos entre los repos). Devuelve ruta:línea y texto; con varios repos, REPO:ruta.',
       parameters: {
         type: 'object',
         properties: {
-          terms: { type: 'array', items: { type: 'string' }, description: 'Términos a buscar (identificadores, mensajes, nombres de campos). Máx. 8.' },
+          terms: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Términos a buscar (identificadores, mensajes, nombres de campos). Máx. 8.',
+          },
           path_prefix: { type: 'string', description: 'Restringe la búsqueda a esta carpeta. Opcional.' },
-          repo: { type: 'string', description: 'Busca solo en este repositorio de la HU. Opcional: sin él busca en todos.' },
+          repo: {
+            type: 'string',
+            description: 'Busca solo en este repositorio de la HU. Opcional: sin él busca en todos.',
+          },
         },
         required: ['terms'],
       },
@@ -413,11 +450,17 @@ export const CODE_AGENT_TOOLS = [
     type: 'function',
     function: {
       name: 'search_app',
-      description: 'Busca términos en todos los repos del aplicativo (rama principal): significado de códigos, pantalla del front que llama un endpoint, proceso que genera un dato. Devuelve repo:ruta:línea con contexto.',
+      description:
+        'Busca términos en todos los repos del aplicativo (rama principal): significado de códigos, pantalla del front que llama un endpoint, proceso que genera un dato. Devuelve repo:ruta:línea con contexto.',
       parameters: {
         type: 'object',
         properties: {
-          terms: { type: 'array', items: { type: 'string' }, description: 'Hasta 4 términos literales (códigos, rutas de endpoint, nombres de tabla o parámetro). Mín. 3 caracteres.' },
+          terms: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              'Hasta 4 términos literales (códigos, rutas de endpoint, nombres de tabla o parámetro). Mín. 3 caracteres.',
+          },
         },
         required: ['terms'],
       },
@@ -427,13 +470,21 @@ export const CODE_AGENT_TOOLS = [
     type: 'function',
     function: {
       name: 'list_files',
-      description: 'Lista rutas de archivos del árbol de los repos de la HU (con varios repos, como REPO:ruta). Úsalo para descubrir estructura.',
+      description:
+        'Lista rutas de archivos del árbol de los repos de la HU (con varios repos, como REPO:ruta). Úsalo para descubrir estructura.',
       parameters: {
         type: 'object',
         properties: {
           path_prefix: { type: 'string', description: 'Carpeta inicial, ej. /src/modules/pagos. Opcional.' },
-          contains: { type: 'string', description: 'Texto que debe contener la ruta (sin distinguir mayúsculas). Opcional.' },
-          repo: { type: 'string', description: 'Lista solo este repositorio: uno de la HU o un repo del aplicativo que mostró search_app (rama principal). Opcional: sin él lista los de la HU.' },
+          contains: {
+            type: 'string',
+            description: 'Texto que debe contener la ruta (sin distinguir mayúsculas). Opcional.',
+          },
+          repo: {
+            type: 'string',
+            description:
+              'Lista solo este repositorio: uno de la HU o un repo del aplicativo que mostró search_app (rama principal). Opcional: sin él lista los de la HU.',
+          },
         },
       },
     },

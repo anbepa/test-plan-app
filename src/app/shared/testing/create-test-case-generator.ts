@@ -34,9 +34,15 @@ export function createTestCaseGenerator(deps: TestCaseGeneratorDeps = {}): TestC
     providers: [
       { provide: AiUnifiedService, useValue: deps.aiService ?? { getActiveProviderName: () => 'mock' } },
       { provide: PLATFORM_ID, useValue: deps.platformId ?? 'browser' },
-      { provide: ChangeDetectorRef, useValue: deps.cdr ?? { markForCheck: () => {}, detectChanges: () => {}, detach: () => {} } },
+      {
+        provide: ChangeDetectorRef,
+        useValue: deps.cdr ?? { markForCheck: () => {}, detectChanges: () => {}, detach: () => {} },
+      },
       { provide: ElementRef, useValue: deps.elementRef ?? { nativeElement: document.createElement('div') } },
-      { provide: ToastService, useValue: deps.toast ?? { success: () => {}, error: () => {}, warning: () => {}, info: () => {} } },
+      {
+        provide: ToastService,
+        useValue: deps.toast ?? { success: () => {}, error: () => {}, warning: () => {}, info: () => {} },
+      },
       { provide: AzureDevOpsIntegrationService, useValue: deps.azureDevOps ?? {} },
       { provide: CellsConfigService, useValue: deps.cellsConfig ?? {} },
       { provide: AzureReposService, useValue: deps.azureRepos ?? {} },
@@ -47,7 +53,9 @@ export function createTestCaseGenerator(deps: TestCaseGeneratorDeps = {}): TestC
   });
   const component = TestBed.runInInjectionContext(() => new TestCaseGeneratorComponent());
   // NgZone no se puede sobreescribir en TestBed sin romper el scheduler de Angular.
-  (component as unknown as { ngZone: unknown }).ngZone =
-    deps.ngZone ?? { run: (fn: () => unknown) => fn(), runOutsideAngular: (fn: () => unknown) => fn() };
+  (component as unknown as { ngZone: unknown }).ngZone = deps.ngZone ?? {
+    run: (fn: () => unknown) => fn(),
+    runOutsideAngular: (fn: () => unknown) => fn(),
+  };
   return component;
 }

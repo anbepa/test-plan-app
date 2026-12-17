@@ -17,16 +17,18 @@ import { getStaticSectionLimits } from '@shared/utils/static-section-text';
  * revisados, "Fuente:" y citas archivo:línea en línea) para no gastar tokens en la generación.
  */
 export function compactCodeContextForGeneration(codeContext: string): string {
-  return (codeContext || '')
-    .replace(/\n##\s*Archivos revisados[\s\S]*?(?=\n##\s|$)/i, '\n')
-    .replace(/\s*\(?\bFuentes?:\s*[^\n]*?(?=\n|$)/g, '')
-    // Citas en línea entre paréntesis: (`archivo.ts:10-20`, `otro.html:5`).
-    .replace(/\s*\((?:`?[\w./\-…]+\.[a-z]{2,10}(?::[\d,\-–]+)?`?[;,]?\s*)+\)/gi, '')
-    // Los comportamientos (EXISTENTE) no son de la HU: sin id no pueden generar casos propios.
-    .replace(/^(\s*[-*]\s*)\[RT-\d+\]\s*\(EXISTENTE\)\s*/gm, '$1(Existente, solo para preparar datos) ')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return (
+    (codeContext || '')
+      .replace(/\n##\s*Archivos revisados[\s\S]*?(?=\n##\s|$)/i, '\n')
+      .replace(/\s*\(?\bFuentes?:\s*[^\n]*?(?=\n|$)/g, '')
+      // Citas en línea entre paréntesis: (`archivo.ts:10-20`, `otro.html:5`).
+      .replace(/\s*\((?:`?[\w./\-…]+\.[a-z]{2,10}(?::[\d,\-–]+)?`?[;,]?\s*)+\)/gi, '')
+      // Los comportamientos (EXISTENTE) no son de la HU: sin id no pueden generar casos propios.
+      .replace(/^(\s*[-*]\s*)\[RT-\d+\]\s*\(EXISTENTE\)\s*/gm, '$1(Existente, solo para preparar datos) ')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
 }
 
 /**
@@ -36,7 +38,8 @@ export function compactCodeContextForGeneration(codeContext: string): string {
  */
 export function unconfirmedCodes(codeContext: string): string[] {
   const section = (codeContext || '').split(/^##\s*Equivalencias de códigos[^\n]*$/m)[1]?.split(/^##\s/m)[0] || '';
-  const codes = section.split('\n')
+  const codes = section
+    .split('\n')
     .filter((line) => /no confirmad/i.test(line))
     .flatMap((line) => (line.replace(/^\s*[-*]\s*/, '').split('=')[0] || '').split(/[,;/]|\sy\s/))
     .map((code) => code.trim().replace(/[`"']/g, ''))
@@ -112,35 +115,43 @@ function staticSectionDefinition(sectionName: string): { include: string; exclud
   const n = (sectionName || '').toLowerCase();
   if (n.includes('fuera')) {
     return {
-      include: 'Lo que NO se probará en este plan: funcionalidades, canales, integraciones o tipos de prueba excluidos, y cuando el contexto lo indique, por qué (lo cubre otro equipo, otra HU o no cambia).',
-      exclude: 'Cómo se prueba, restricciones del ambiente, supuestos ni riesgos.'
+      include:
+        'Lo que NO se probará en este plan: funcionalidades, canales, integraciones o tipos de prueba excluidos, y cuando el contexto lo indique, por qué (lo cubre otro equipo, otra HU o no cambia).',
+      exclude: 'Cómo se prueba, restricciones del ambiente, supuestos ni riesgos.',
     };
   }
   if (n.includes('estrategia')) {
     return {
-      include: 'Cómo se probará: tipos y niveles de prueba (funcional, integración, regresión, negativas), técnicas de diseño, enfoque por capa (front, servicios, base de datos) y priorización según las HUs.',
-      exclude: 'Lo excluido del alcance, limitaciones del ambiente ni supuestos.'
+      include:
+        'Cómo se probará: tipos y niveles de prueba (funcional, integración, regresión, negativas), técnicas de diseño, enfoque por capa (front, servicios, base de datos) y priorización según las HUs.',
+      exclude: 'Lo excluido del alcance, limitaciones del ambiente ni supuestos.',
     };
   }
   if (n.includes('limitaci')) {
     return {
-      include: 'Restricciones reales que condicionan la ejecución: ambientes, datos de prueba, accesos, dependencias de otros sistemas o equipos, tiempos y herramientas, según el contexto.',
-      exclude: 'Lo que no se prueba, cómo se prueba ni lo que se da por cierto.'
+      include:
+        'Restricciones reales que condicionan la ejecución: ambientes, datos de prueba, accesos, dependencias de otros sistemas o equipos, tiempos y herramientas, según el contexto.',
+      exclude: 'Lo que no se prueba, cómo se prueba ni lo que se da por cierto.',
     };
   }
   if (n.includes('supuesto')) {
     return {
-      include: 'Condiciones que se dan por ciertas para ejecutar las pruebas: disponibilidad de ambientes, servicios y datos, configuraciones previas y entregas de otros equipos.',
-      exclude: 'Restricciones confirmadas, lo excluido del alcance ni la estrategia.'
+      include:
+        'Condiciones que se dan por ciertas para ejecutar las pruebas: disponibilidad de ambientes, servicios y datos, configuraciones previas y entregas de otros equipos.',
+      exclude: 'Restricciones confirmadas, lo excluido del alcance ni la estrategia.',
     };
   }
   return {
     include: `Contenido propio de la sección "${sectionName}" según su nombre, útil para ejecutar las pruebas.`,
-    exclude: 'Contenido que corresponda a otras secciones del plan.'
+    exclude: 'Contenido que corresponda a otras secciones del plan.',
   };
 }
 
-function buildNumberedCriteriaBlock(acceptanceCriteria: string = '', codeContext: string = '', contextSource: ContextSource = 'criteria'): string {
+function buildNumberedCriteriaBlock(
+  acceptanceCriteria: string = '',
+  codeContext: string = '',
+  contextSource: ContextSource = 'criteria',
+): string {
   const ids = criteriaIds(acceptanceCriteria);
   if (!ids.length) return '';
   const behaviors = contextSource === 'criteria' ? [] : uncoveredChangeBehaviorIds(codeContext);
@@ -151,8 +162,12 @@ CRITERIOS NUMERADOS (${ids[0]} a ${ids[ids.length - 1]}, exactamente ${ids.lengt
 3. Una línea "Interpretación" es una duda del criterio y se cubre dentro del flujo, nunca en un escenario aparte:
    - Si el contexto técnico la resolvió ("Duda resuelta por el código: …"), el flujo usa ese comportamiento y preconditions inicia con "⚠ Duda del criterio resuelta con el código: <respuesta>; confirmar con el funcional."
    - Si no, preconditions termina con "Pendiente de confirmar con el área funcional: <duda>." y solo la parte dudosa se registra como "comportamiento observado"; lo que los criterios sí definen conserva su resultado esperado concreto.
-${FUNCTIONAL_FLOW_RULES}${behaviors.length ? `
-- Comportamientos (CAMBIO HU) de esta HU sin criterio: ${behaviors.join(', ')}. Cada uno queda en algún escenario "Regresión – …".` : ''}
+${FUNCTIONAL_FLOW_RULES}${
+    behaviors.length
+      ? `
+- Comportamientos (CAMBIO HU) de esta HU sin criterio: ${behaviors.join(', ')}. Cada uno queda en algún escenario "Regresión – …".`
+      : ''
+  }
 `;
 }
 
@@ -236,13 +251,17 @@ AUTOCHEQUEO ANTES DE RESPONDER (corrige si falla):
 }
 
 /** Del contexto técnico, a la generación solo le sirven estas secciones (el resto es para el analista). */
-const GENERATION_CONTEXT_SECTIONS = /^(Flujo de ejecución real|Cobertura de criterios en el código|Comportamientos del código no cubiertos|Hallazgos para el diseño de pruebas|Datos de prueba sugeridos)/i;
+const GENERATION_CONTEXT_SECTIONS =
+  /^(Flujo de ejecución real|Cobertura de criterios en el código|Comportamientos del código no cubiertos|Hallazgos para el diseño de pruebas|Datos de prueba sugeridos)/i;
 
 export function generationCodeContext(codeContext: string): string {
   const compact = compactCodeContextForGeneration(codeContext);
   const parts = compact.split(/\n(?=##\s)/);
   if (parts.length < 2) return compact;
-  return parts.filter((part) => GENERATION_CONTEXT_SECTIONS.test(part.replace(/^##\s*/, ''))).join('\n').trim();
+  return parts
+    .filter((part) => GENERATION_CONTEXT_SECTIONS.test(part.replace(/^##\s*/, '')))
+    .join('\n')
+    .trim();
 }
 
 /** Bloque de "Criterios + código": el código dice qué entradas probar y qué salidas esperar; se sigue probando por pantalla. */
@@ -263,7 +282,14 @@ CÓMO USAR EL CÓDIGO (los criterios mandan y definen el resultado esperado):
 `;
 }
 
-function criteriaOnlyGenerationPrompt(description: string, acceptanceCriteria: string, technique: string, userRequest: string, codeContext: string = '', cacheFriendly: boolean = false): string {
+function criteriaOnlyGenerationPrompt(
+  description: string,
+  acceptanceCriteria: string,
+  technique: string,
+  userRequest: string,
+  codeContext: string = '',
+  cacheFriendly: boolean = false,
+): string {
   const codeBlock = criteriaCodeBlock(codeContext);
   const DATA = `HISTORIA DE USUARIO:
 ${description}
@@ -308,7 +334,12 @@ ${DATA}${RULES}`;
 }
 
 /** Refinamiento en "Solo criterios": el contexto del analista manda; se conserva lo correcto y la cobertura. */
-function criteriaOnlyRefinePrompt(originalRequirements: string, currentCases: string, userRequest: string, technique: string): string {
+function criteriaOnlyRefinePrompt(
+  originalRequirements: string,
+  currentCases: string,
+  userRequest: string,
+  technique: string,
+): string {
   return `
 Actúa como QA Senior. Refina la matriz de casos de prueba de esta HU aplicando el contexto del analista. Todo en español.
 
@@ -405,7 +436,7 @@ SALIDA:
     sectionName: string,
     existingContent: string,
     huSummary: string,
-    huCount: number = 1
+    huCount: number = 1,
   ): string => {
     // Límites compartidos con el recorte de la respuesta (static-section-text.ts).
     // Se pide ~80% del tope porque la IA no cuenta caracteres con precisión: así el
@@ -457,7 +488,7 @@ Devuelve solo el texto final en español, sin encabezado, numeración, viñetas,
     huSummary: string,
     availableScenarios: string[],
     previousRisks: string[] = [],
-    huCount: number = 1
+    huCount: number = 1,
   ): string => {
     // Nivel de detalle según cantidad de HUs. Con muchas HUs NO se alarga cada campo
     // (eso truncaba el JSON por límite de tokens): se sintetiza el riesgo transversal.
@@ -492,18 +523,14 @@ FUENTE FUNCIONAL PRINCIPAL — HUS, CRITERIOS Y REGLAS:
 ${huSummary}
 
 ESCENARIOS DE PRUEBA DISPONIBLES — FUENTE DE COBERTURA Y MITIGACIÓN:
-${availableScenarios.length > 0
-  ? availableScenarios
-      .map((scenario, index) => `${index + 1}. ${scenario}`)
-      .join('\n')
-  : 'No se proporcionaron escenarios de prueba.'}
+${
+  availableScenarios.length > 0
+    ? availableScenarios.map((scenario, index) => `${index + 1}. ${scenario}`).join('\n')
+    : 'No se proporcionaron escenarios de prueba.'
+}
 
 RIESGO YA REGISTRADO EN EL PLAN (NO LO REPITAS):
-${previousRisks.length > 0
-  ? previousRisks
-      .map((risk, index) => `${index + 1}. ${risk}`)
-      .join('\n')
-  : 'Ninguno.'}
+${previousRisks.length > 0 ? previousRisks.map((risk, index) => `${index + 1}. ${risk}`).join('\n') : 'Ninguno.'}
 
 NIVEL DE PROFUNDIDAD REQUERIDO:${detailLevel}
 
@@ -601,12 +628,20 @@ El primer carácter debe ser "{" y el último "}". Respeta las extensiones indic
     userRequest: string = '',
     codeContext: string = '',
     contextSource: ContextSource = 'criteria',
-    cacheFriendly: boolean = false
-  ): string => contextSource === 'criteria'
-    ? criteriaOnlyGenerationPrompt(description, acceptanceCriteria, technique, userRequest, '', cacheFriendly)
-    : contextSource === 'criteria-code' && codeContext.trim()
-    ? criteriaOnlyGenerationPrompt(description, acceptanceCriteria, technique, userRequest, codeContext, cacheFriendly)
-    : `
+    cacheFriendly: boolean = false,
+  ): string =>
+    contextSource === 'criteria'
+      ? criteriaOnlyGenerationPrompt(description, acceptanceCriteria, technique, userRequest, '', cacheFriendly)
+      : contextSource === 'criteria-code' && codeContext.trim()
+        ? criteriaOnlyGenerationPrompt(
+            description,
+            acceptanceCriteria,
+            technique,
+            userRequest,
+            codeContext,
+            cacheFriendly,
+          )
+        : `
 Actúa como QA Senior especializado en diseño de pruebas. Genera una matriz suficiente, trazable y sin redundancias. Todo el contenido de salida debe estar en español.
 
 FECHA DE HOY: ${new Date().toISOString().slice(0, 10)} (solo para decidir si algo es vigente o vencido; no escribas fechas exactas en los escenarios: usa fechas relativas al corte o al evento).
@@ -741,10 +776,11 @@ SALIDA:
     userRequest: string,
     technique: string = 'Automática',
     codeContext: string = '',
-    contextSource: ContextSource = 'criteria'
-  ): string => contextSource === 'criteria' || !codeContext.trim()
-    ? criteriaOnlyRefinePrompt(originalRequirements, currentCases, userRequest, technique)
-    : `
+    contextSource: ContextSource = 'criteria',
+  ): string =>
+    contextSource === 'criteria' || !codeContext.trim()
+      ? criteriaOnlyRefinePrompt(originalRequirements, currentCases, userRequest, technique)
+      : `
 Actúa como QA Senior especializado en refinamiento de matrices. Todo el contenido de salida debe estar en español.
 
 INSTRUCCIÓN DEL ANALISTA:
@@ -849,5 +885,5 @@ Devuelve exclusivamente JSON válido, sin markdown, comentarios ni texto adicion
     }
   ]
 }
-`
+`,
 };

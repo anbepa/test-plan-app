@@ -2,7 +2,12 @@ import { CodeAgentRunner, limitedNotice } from './code-agent-runner';
 
 /** search_app: memoria por término en la corrida y aviso cuando GitHub limita la búsqueda. */
 describe('CodeAgentRunner · búsqueda en el aplicativo', () => {
-  const match = (repo: string, text: string, line = 1) => ({ repositoryName: repo, path: `/src/${repo}.java`, line, text });
+  const match = (repo: string, text: string, line = 1) => ({
+    repositoryName: repo,
+    path: `/src/${repo}.java`,
+    line,
+    text,
+  });
 
   function setup(responses: Array<{ matches: any[]; limitedTerms?: string[] }>) {
     const calls: string[][] = [];

@@ -34,7 +34,7 @@ import { RepoRef } from '../ai/code-agent-runner';
  * cabecera X-Code-Provider; las rutas y respuestas son las mismas.
  */
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class AzureReposService {
   private http = inject(HttpClient);
@@ -51,19 +51,23 @@ export class AzureReposService {
 
   getGithubConnection(): Observable<GithubCodeConnection | null> {
     return defer(() => this.buildAuthHeaders('azure')).pipe(
-      switchMap((headers) => this.http.get<GithubCodeConnection | null>(`${this.baseUrl}/github/connection`, { headers }))
+      switchMap((headers) =>
+        this.http.get<GithubCodeConnection | null>(`${this.baseUrl}/github/connection`, { headers }),
+      ),
     );
   }
 
   saveGithubConnection(payload: GithubCodeConnectionPayload): Observable<GithubCodeConnection> {
     return defer(() => this.buildAuthHeaders('azure')).pipe(
-      switchMap((headers) => this.http.post<GithubCodeConnection>(`${this.baseUrl}/github/connection`, payload, { headers }))
+      switchMap((headers) =>
+        this.http.post<GithubCodeConnection>(`${this.baseUrl}/github/connection`, payload, { headers }),
+      ),
     );
   }
 
   disconnectGithub(): Observable<{ success: boolean }> {
     return defer(() => this.buildAuthHeaders('azure')).pipe(
-      switchMap((headers) => this.http.delete<{ success: boolean }>(`${this.baseUrl}/github/connection`, { headers }))
+      switchMap((headers) => this.http.delete<{ success: boolean }>(`${this.baseUrl}/github/connection`, { headers })),
     );
   }
 
@@ -75,7 +79,9 @@ export class AzureReposService {
   /** Indexa un repo (sus ramas indexadas). Una llamada por repo. */
   refreshIndexRepo(repo: string): Observable<CodeIndexRefreshResult> {
     return defer(() => this.buildAuthHeaders()).pipe(
-      switchMap((headers) => this.http.post<CodeIndexRefreshResult>(`${this.baseUrl}/index/refresh`, { repo }, { headers }))
+      switchMap((headers) =>
+        this.http.post<CodeIndexRefreshResult>(`${this.baseUrl}/index/refresh`, { repo }, { headers }),
+      ),
     );
   }
 
@@ -86,7 +92,9 @@ export class AzureReposService {
    */
   warmAppIndex(repoNames: string[]): void {
     if (this.provider !== 'github' || this.indexWarming) return;
-    const prefixes = Array.from(new Set(repoNames.map((name) => name.match(/^([A-Za-z0-9]+)_/)?.[1]).filter((p): p is string => !!p)))
+    const prefixes = Array.from(
+      new Set(repoNames.map((name) => name.match(/^([A-Za-z0-9]+)_/)?.[1]).filter((p): p is string => !!p)),
+    )
       .map((prefix) => `${prefix}_`)
       .filter((prefix) => Date.now() - (this.indexWarmedAt.get(prefix) || 0) > 30 * 60_000);
     if (!prefixes.length) return;
@@ -119,7 +127,9 @@ export class AzureReposService {
   }
 
   getLinkedBranches(workItemId: number): Observable<AzureLinkedBranch[]> {
-    return this.authorizedGet<AzureLinkedBranch[]>(`${this.baseUrl}/work-item-links`, { workItemId: String(workItemId) });
+    return this.authorizedGet<AzureLinkedBranch[]>(`${this.baseUrl}/work-item-links`, {
+      workItemId: String(workItemId),
+    });
   }
 
   /** PRs/commits vinculados a la HU con los archivos que cambiaron (base → destino). */
@@ -144,7 +154,13 @@ export class AzureReposService {
     return this.authorizedPost<AzureBranchDiff>(`${this.baseUrl}/branch-diff`, { ...ref, baseBranch });
   }
 
-  getFileDiff(ref: RepoRef, change: AzureBranchChange, baseCommit: string, targetCommit: string, segments?: FileDiffSegments): Observable<AzureFileDiff> {
+  getFileDiff(
+    ref: RepoRef,
+    change: AzureBranchChange,
+    baseCommit: string,
+    targetCommit: string,
+    segments?: FileDiffSegments,
+  ): Observable<AzureFileDiff> {
     return this.authorizedPost<AzureFileDiff>(`${this.baseUrl}/file-diff`, {
       project: ref.project,
       repositoryId: ref.repositoryId,
@@ -154,7 +170,7 @@ export class AzureReposService {
       baseCommit,
       targetCommit,
       segments: segments?.segments,
-      exclude: segments?.exclude
+      exclude: segments?.exclude,
     });
   }
 
@@ -175,14 +191,14 @@ export class AzureReposService {
   private authorizedGet<T>(url: string, params?: Record<string, string>): Observable<T> {
     return defer(() => this.buildAuthHeaders()).pipe(
       switchMap((headers) => this.http.get<T>(url, { headers, params: new HttpParams({ fromObject: params || {} }) })),
-      retryTransient()
+      retryTransient(),
     );
   }
 
   private authorizedPost<T>(url: string, body: unknown): Observable<T> {
     return defer(() => this.buildAuthHeaders()).pipe(
       switchMap((headers) => this.http.post<T>(url, body, { headers })),
-      retryTransient()
+      retryTransient(),
     );
   }
 

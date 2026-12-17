@@ -11,12 +11,15 @@ export function isTransientError(error: any): boolean {
   const status = Number(error?.status ?? -1);
   if (status === 0 || status === 408 || status === 429 || status >= 500) return true;
   const message = String(error?.message || error?.error?.message || error || '');
-  return status === -1 && /failed to fetch|network ?error|load failed|fetch failed|ECONNRESET|socket hang up/i.test(message);
+  return (
+    status === -1 && /failed to fetch|network ?error|load failed|fetch failed|ECONNRESET|socket hang up/i.test(message)
+  );
 }
 
 export function retryTransient<T>(): MonoTypeOperatorFunction<T> {
   return retry({
     count: TRANSIENT_RETRY_DELAYS_MS.length,
-    delay: (error, attempt) => isTransientError(error) ? timer(TRANSIENT_RETRY_DELAYS_MS[attempt - 1]) : throwError(() => error),
+    delay: (error, attempt) =>
+      isTransientError(error) ? timer(TRANSIENT_RETRY_DELAYS_MS[attempt - 1]) : throwError(() => error),
   });
 }

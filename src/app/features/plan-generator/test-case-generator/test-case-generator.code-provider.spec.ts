@@ -53,7 +53,10 @@ describe('TestCaseGeneratorComponent · código de la HU desde GitHub', () => {
   });
 
   it('avisa también si la consulta de la conexión falla', () => {
-    const component = createComponent({ provider: 'github', getGithubConnection: () => throwError(() => new Error('500')) } as any);
+    const component = createComponent({
+      provider: 'github',
+      getGithubConnection: () => throwError(() => new Error('500')),
+    } as any);
     (component as any).loadCodeProvider();
     expect(component.githubCodeMissing).toBeTrue();
   });

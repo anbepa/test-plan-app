@@ -4,7 +4,7 @@ import { createTestCaseGenerator } from '@shared/testing/create-test-case-genera
 
 describe('TestCaseGeneratorComponent Azure import', () => {
   const aiServiceStub = {
-    getActiveProviderName: () => 'mock-provider'
+    getActiveProviderName: () => 'mock-provider',
   } as any;
 
   const cdrStub: ChangeDetectorRef = {
@@ -12,20 +12,20 @@ describe('TestCaseGeneratorComponent Azure import', () => {
     detach: () => {},
     detectChanges: () => {},
     checkNoChanges: () => {},
-    reattach: () => {}
+    reattach: () => {},
   };
 
   const elementRefStub = {
     nativeElement: {
-      querySelector: () => null
-    }
+      querySelector: () => null,
+    },
   } as ElementRef;
 
   const toastStub = {
     success: () => '',
     error: () => '',
     warning: () => '',
-    info: () => ''
+    info: () => '',
   } as any;
 
   const cellsConfigStub = {} as any;
@@ -35,14 +35,15 @@ describe('TestCaseGeneratorComponent Azure import', () => {
 
   it('debe completar campos al importar HU y seleccionar célula por coincidencia', () => {
     const azureServiceStub = {
-      importUserStory: () => of({
-        id: 7632264,
-        title: 'HU importada',
-        nodeName: 'EQU0903 - BRAINSTORM',
-        sprint: 'Sprint 249',
-        description: 'Descripción limpia',
-        acceptanceCriteria: 'Criterios limpios'
-      })
+      importUserStory: () =>
+        of({
+          id: 7632264,
+          title: 'HU importada',
+          nodeName: 'EQU0903 - BRAINSTORM',
+          sprint: 'Sprint 249',
+          description: 'Descripción limpia',
+          acceptanceCriteria: 'Criterios limpios',
+        }),
     } as any;
 
     const component = createTestCaseGenerator({
@@ -72,7 +73,7 @@ describe('TestCaseGeneratorComponent Azure import', () => {
 
   it('no debe borrar datos manuales cuando falla importación', () => {
     const azureServiceStub = {
-      importUserStory: () => throwError(() => ({ message: 'Error de conexión con Azure DevOps.' }))
+      importUserStory: () => throwError(() => ({ message: 'Error de conexión con Azure DevOps.' })),
     } as any;
 
     const component = createTestCaseGenerator({

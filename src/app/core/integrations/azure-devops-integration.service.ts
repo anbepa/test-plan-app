@@ -11,7 +11,7 @@ import {
 } from '@shared/models/azure-devops.model';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class AzureDevOpsIntegrationService {
   private http = inject(HttpClient);
@@ -25,7 +25,7 @@ export class AzureDevOpsIntegrationService {
 
   validateConnection(organization?: string): Observable<AzureDevOpsConnectionResponse> {
     return this.authorizedPost<AzureDevOpsConnectionResponse>(`${this.baseUrl}/connections/validate`, {
-      organization: organization?.trim() || undefined
+      organization: organization?.trim() || undefined,
     });
   }
 
@@ -45,21 +45,15 @@ export class AzureDevOpsIntegrationService {
   }
 
   private authorizedGet<T>(url: string): Observable<T> {
-    return this.withAuthHeaders().pipe(
-      switchMap((headers) => this.http.get<T>(url, { headers }))
-    );
+    return this.withAuthHeaders().pipe(switchMap((headers) => this.http.get<T>(url, { headers })));
   }
 
   private authorizedPost<T>(url: string, body: unknown): Observable<T> {
-    return this.withAuthHeaders().pipe(
-      switchMap((headers) => this.http.post<T>(url, body, { headers }))
-    );
+    return this.withAuthHeaders().pipe(switchMap((headers) => this.http.post<T>(url, body, { headers })));
   }
 
   private authorizedDelete<T>(url: string): Observable<T> {
-    return this.withAuthHeaders().pipe(
-      switchMap((headers) => this.http.delete<T>(url, { headers }))
-    );
+    return this.withAuthHeaders().pipe(switchMap((headers) => this.http.delete<T>(url, { headers })));
   }
 
   private withAuthHeaders(): Observable<HttpHeaders> {

@@ -10,7 +10,7 @@ import {
   EvidenceUploadProgress,
   ValidatedPlanInfo,
   RetryableStep,
-  RetryAttempt
+  RetryAttempt,
 } from '@shared/models/azure-devops-evidence.model';
 import { AzureDevOpsEvidenceService } from '../integrations/azure-devops-evidence.service';
 import { EvidenceCompressionService } from './evidence-compression.service';
@@ -39,16 +39,21 @@ export const AZURE_ATTACHMENT_MAX_BYTES = 60 * 1024 * 1024;
 export function mimeTypeFor(fileName: string): string {
   const ext = (fileName.split('.').pop() || '').toLowerCase();
   switch (ext) {
-    case 'docx': return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-    case 'pdf': return 'application/pdf';
-    case 'xlsx': return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-    case 'zip': return 'application/zip';
-    default: return 'application/octet-stream';
+    case 'docx':
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    case 'pdf':
+      return 'application/pdf';
+    case 'xlsx':
+      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    case 'zip':
+      return 'application/zip';
+    default:
+      return 'application/octet-stream';
   }
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class EvidenceUploadOrchestrator {
   private azureEvidence = inject(AzureDevOpsEvidenceService);
@@ -59,7 +64,7 @@ export class EvidenceUploadOrchestrator {
   private ngZone = inject(NgZone);
 
   private progressSubject = new BehaviorSubject<EvidenceUploadProgress>({
-    state: EvidenceUploadState.IDLE
+    state: EvidenceUploadState.IDLE,
   });
   public progress$ = this.progressSubject.asObservable();
 
@@ -106,7 +111,7 @@ export class EvidenceUploadOrchestrator {
     planId: string,
     testRun: TestRun,
     zipNameTemplate?: string,
-    options?: EvidenceUploadOptions
+    options?: EvidenceUploadOptions,
   ): Promise<void> {
     const formats = options?.formats || { serenity: true, docx: false, pdf: false };
     const extraFiles = options?.extraFiles || [];
@@ -143,13 +148,13 @@ export class EvidenceUploadOrchestrator {
       // Éxito
       this.setState(
         EvidenceUploadState.COMPLETED,
-        `Las evidencias se generaron, cargaron y vincularon correctamente al plan de pruebas ${this.currentValidatedPlan?.planId}.`
+        `Las evidencias se generaron, cargaron y vincularon correctamente al plan de pruebas ${this.currentValidatedPlan?.planId}.`,
       );
     } catch (error: any) {
       const errorMsg = error?.message || 'Error desconocido durante la carga de evidencias';
       console.error('Evidence upload flow error:', error);
       this.setState(EvidenceUploadState.FAILED, errorMsg);
-      throw (error instanceof Error ? error : new Error(errorMsg));
+      throw error instanceof Error ? error : new Error(errorMsg);
     }
   }
 
@@ -157,7 +162,7 @@ export class EvidenceUploadOrchestrator {
     if (!this.currentValidatedPlan) return 'Evidencia.zip';
     const context = this.compressionService.createResolutionContext(
       this.currentValidatedPlan.planId,
-      this.currentValidatedPlan.planTitle
+      this.currentValidatedPlan.planTitle,
     );
     return this.compressionService.resolveZipName(context, zipNameTemplate);
   }
@@ -226,7 +231,7 @@ export class EvidenceUploadOrchestrator {
     try {
       const validatedPlan = await this.azureEvidence.validateTestPlan(planId);
       this.currentValidatedPlan = validatedPlan;
-      
+
       this.setState(EvidenceUploadState.PLAN_VALIDATED, 'Plan de pruebas validado correctamente');
     } catch (error: any) {
       throw new Error(`Validación de plan fallida: ${error.message}`);
@@ -259,66 +264,69 @@ export class EvidenceUploadOrchestrator {
         this.serenityReportService.suppressAutoDownload = true;
 
         // Iniciar generación en el servicio Serenity
-        this.serenityReportService.generateReport(testRun).then(() => {
-          // Monitor estado cada 500ms
-          pollInterval = setInterval(() => {
-            if (this.isCancelled) {
-              cleanup();
-              reject(new Error('Generación de Serenity cancelada'));
-              return;
-            }
-
-            const state = this.serenityReportService.state;
-
-            // Actualizar progreso UI
-            this.updateProgress(progress => ({
-              ...progress,
-              state: EvidenceUploadState.WAITING_FOR_SERENITY,
-              serenityProgress: {
-                phase: state.phase,
-                statusMessage: state.statusMessage,
-                percentage: state.hydrateProgress?.percentage
-              }
-            }));
-
-            if (state.phase === 'done') {
-              cleanup();
-              this.serenityReportService.suppressAutoDownload = false;
-              if (!state.artifactDownloadUrl) {
-                reject(new Error('Serenity finalizó pero no se obtuvo la URL del reporte'));
+        this.serenityReportService
+          .generateReport(testRun)
+          .then(() => {
+            // Monitor estado cada 500ms
+            pollInterval = setInterval(() => {
+              if (this.isCancelled) {
+                cleanup();
+                reject(new Error('Generación de Serenity cancelada'));
                 return;
               }
-              this.currentArtifactUrl = state.artifactDownloadUrl;
-              resolve();
-            }
 
-            if (state.phase === 'error') {
-              cleanup();
-              this.serenityReportService.suppressAutoDownload = false;
-              reject(new Error(state.error || 'Error desconocido en Serenity'));
-            }
+              const state = this.serenityReportService.state;
 
-            // Timeout
-            if (Date.now() - pollStartTime > this.SERENITY_POLL_TIMEOUT) {
-              cleanup();
-              this.serenityReportService.suppressAutoDownload = false;
-              reject(new Error('Tiempo máximo de espera agotado para generación de Serenity (10 minutos)'));
-            }
-          }, 500);
+              // Actualizar progreso UI
+              this.updateProgress((progress) => ({
+                ...progress,
+                state: EvidenceUploadState.WAITING_FOR_SERENITY,
+                serenityProgress: {
+                  phase: state.phase,
+                  statusMessage: state.statusMessage,
+                  percentage: state.hydrateProgress?.percentage,
+                },
+              }));
 
-          // Timeout general
-          setTimeout(() => {
-            if (pollInterval) {
-              cleanup();
-              this.serenityReportService.suppressAutoDownload = false;
-              reject(new Error('Timeout esperando Serenity'));
-            }
-          }, this.SERENITY_POLL_TIMEOUT + 5000);
-        }).catch((err: any) => {
-          cleanup();
-          this.serenityReportService.suppressAutoDownload = false;
-          reject(new Error(`Error iniciando Serenity: ${err.message}`));
-        });
+              if (state.phase === 'done') {
+                cleanup();
+                this.serenityReportService.suppressAutoDownload = false;
+                if (!state.artifactDownloadUrl) {
+                  reject(new Error('Serenity finalizó pero no se obtuvo la URL del reporte'));
+                  return;
+                }
+                this.currentArtifactUrl = state.artifactDownloadUrl;
+                resolve();
+              }
+
+              if (state.phase === 'error') {
+                cleanup();
+                this.serenityReportService.suppressAutoDownload = false;
+                reject(new Error(state.error || 'Error desconocido en Serenity'));
+              }
+
+              // Timeout
+              if (Date.now() - pollStartTime > this.SERENITY_POLL_TIMEOUT) {
+                cleanup();
+                this.serenityReportService.suppressAutoDownload = false;
+                reject(new Error('Tiempo máximo de espera agotado para generación de Serenity (10 minutos)'));
+              }
+            }, 500);
+
+            // Timeout general
+            setTimeout(() => {
+              if (pollInterval) {
+                cleanup();
+                this.serenityReportService.suppressAutoDownload = false;
+                reject(new Error('Timeout esperando Serenity'));
+              }
+            }, this.SERENITY_POLL_TIMEOUT + 5000);
+          })
+          .catch((err: any) => {
+            cleanup();
+            this.serenityReportService.suppressAutoDownload = false;
+            reject(new Error(`Error iniciando Serenity: ${err.message}`));
+          });
       } catch (error: any) {
         cleanup();
         this.serenityReportService.suppressAutoDownload = false;
@@ -361,10 +369,10 @@ export class EvidenceUploadOrchestrator {
             projectId: this.currentValidatedPlan.projectId,
             areaPath: this.currentValidatedPlan.areaPath,
             planTitle: this.currentValidatedPlan.planTitle,
-            fileName: this.currentFileName || 'Evidencia.zip'
+            fileName: this.currentFileName || 'Evidencia.zip',
           },
-          { headers }
-        )
+          { headers },
+        ),
       );
 
       if (!response || !response.success) {
@@ -374,11 +382,11 @@ export class EvidenceUploadOrchestrator {
       this.currentAttachmentId = response.attachmentId;
       this.currentAttachmentUrl = response.attachmentUrl;
 
-      this.updateProgress(p => ({
+      this.updateProgress((p) => ({
         ...p,
         state: EvidenceUploadState.LINKING_ATTACHMENT,
         attachmentUrl: response.attachmentUrl,
-        attachmentId: response.attachmentId
+        attachmentId: response.attachmentId,
       }));
     } catch (error: any) {
       throw new Error(`Error cargando evidencia: ${error?.error?.message || error.message}`);
@@ -407,7 +415,9 @@ export class EvidenceUploadOrchestrator {
     const tooBig = files.filter((f) => f.blob.size > AZURE_ATTACHMENT_MAX_BYTES);
     if (tooBig.length) {
       const list = tooBig.map((f) => `${f.name} (${(f.blob.size / 1048576).toFixed(1)} MB)`).join(', ');
-      throw new Error(`Azure DevOps admite adjuntos de hasta 60 MB y estos archivos lo superan: ${list}. Reduce las evidencias o descárgalo y compártelo por otro medio.`);
+      throw new Error(
+        `Azure DevOps admite adjuntos de hasta 60 MB y estos archivos lo superan: ${list}. Reduce las evidencias o descárgalo y compártelo por otro medio.`,
+      );
     }
 
     const headers = await this.buildAuthHeaders();
@@ -422,13 +432,13 @@ export class EvidenceUploadOrchestrator {
         action: 'get-upload-config',
         projectId: plan.projectId || '',
         areaPath: plan.areaPath || '',
-        fileName: file.name
+        fileName: file.name,
       });
       const uploadConfig = await firstValueFrom(
         this.http.get<{ uploadUrl: string; authHeader: string; organization: string }>(
           `${this.baseUrl}/work-items?${configParams.toString()}`,
-          { headers }
-        )
+          { headers },
+        ),
       );
       if (!uploadConfig?.uploadUrl || !uploadConfig?.authHeader) {
         throw new Error('No se pudo obtener la configuración de carga de Azure DevOps');
@@ -438,11 +448,11 @@ export class EvidenceUploadOrchestrator {
       const uploadResponse = await fetch(uploadConfig.uploadUrl, {
         method: 'POST',
         headers: {
-          'Authorization': uploadConfig.authHeader,
+          Authorization: uploadConfig.authHeader,
           'Content-Type': 'application/octet-stream',
-          'Accept': 'application/json'
+          Accept: 'application/json',
         },
-        body: file.blob
+        body: file.blob,
       });
       if (!uploadResponse.ok) {
         const errText = await uploadResponse.text().catch(() => '');
@@ -458,11 +468,11 @@ export class EvidenceUploadOrchestrator {
 
       this.currentAttachmentId = attachment.id;
       this.currentAttachmentUrl = attachment.url;
-      this.updateProgress(p => ({
+      this.updateProgress((p) => ({
         ...p,
         state: EvidenceUploadState.LINKING_ATTACHMENT,
         attachmentUrl: attachment.url,
-        attachmentId: attachment.id
+        attachmentId: attachment.id,
       }));
 
       // 3) Vincular este adjunto al plan
@@ -474,10 +484,7 @@ export class EvidenceUploadOrchestrator {
   // (Legacy) Paso 3: Comprimir evidencia — sin uso en el flujo actual
   // ─────────────────────────────────────────
 
-  private async step3CompressEvidence(
-    zipNameTemplate: string | undefined,
-    testRun: TestRun
-  ): Promise<void> {
+  private async step3CompressEvidence(zipNameTemplate: string | undefined, testRun: TestRun): Promise<void> {
     this.setState(EvidenceUploadState.COMPRESSING_EVIDENCE, 'Preparando evidencia para compresión...');
 
     if (!this.currentValidatedPlan) {
@@ -489,7 +496,7 @@ export class EvidenceUploadOrchestrator {
       const context = this.compressionService.createResolutionContext(
         this.currentValidatedPlan.planId,
         this.currentValidatedPlan.planTitle,
-        testRun.executionId
+        testRun.executionId,
       );
 
       // Resolver nombre del ZIP
@@ -501,17 +508,13 @@ export class EvidenceUploadOrchestrator {
       files.set('index.html', new Blob(['<html><body>Serenity Report</body></html>'], { type: 'text/html' }));
 
       // Comprimir
-      const result = await this.compressionService.compressFiles(
-        files,
-        zipName,
-        (progress) => {
-          this.updateProgress(p => ({
-            ...p,
-            state: EvidenceUploadState.COMPRESSING_EVIDENCE,
-            compressionProgress: progress
-          }));
-        }
-      );
+      const result = await this.compressionService.compressFiles(files, zipName, (progress) => {
+        this.updateProgress((p) => ({
+          ...p,
+          state: EvidenceUploadState.COMPRESSING_EVIDENCE,
+          compressionProgress: progress,
+        }));
+      });
 
       // Guardar en memoria para el paso de carga
       this.currentCompressionResult = result;
@@ -549,14 +552,14 @@ export class EvidenceUploadOrchestrator {
         action: 'get-upload-config',
         projectId: plan.projectId || '',
         areaPath: plan.areaPath || '',
-        fileName
+        fileName,
       });
 
       const uploadConfig = await firstValueFrom(
         this.http.get<{ uploadUrl: string; authHeader: string; organization: string }>(
           `${this.baseUrl}/work-items?${configParams.toString()}`,
-          { headers }
-        )
+          { headers },
+        ),
       );
 
       if (!uploadConfig?.uploadUrl || !uploadConfig?.authHeader) {
@@ -568,11 +571,11 @@ export class EvidenceUploadOrchestrator {
       const uploadResponse = await fetch(uploadConfig.uploadUrl, {
         method: 'POST',
         headers: {
-          'Authorization': uploadConfig.authHeader,
+          Authorization: uploadConfig.authHeader,
           'Content-Type': 'application/octet-stream',
-          'Accept': 'application/json'
+          Accept: 'application/json',
         },
-        body: compressionResult.zipBlob
+        body: compressionResult.zipBlob,
       });
 
       if (!uploadResponse.ok) {
@@ -592,10 +595,10 @@ export class EvidenceUploadOrchestrator {
       this.currentAttachmentId = attachment.id;
       this.currentAttachmentUrl = attachment.url;
 
-      this.updateProgress(p => ({
+      this.updateProgress((p) => ({
         ...p,
         attachmentUrl: attachment.url,
-        attachmentId: attachment.id
+        attachmentId: attachment.id,
       }));
     } catch (error: any) {
       throw new Error(`Error cargando archivo: ${error.message}`);
@@ -619,16 +622,16 @@ export class EvidenceUploadOrchestrator {
 
     try {
       const headers = await this.buildAuthHeaders();
-      
+
       const response = await firstValueFrom(
         this.http.patch<any>(
           `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(this.currentValidatedPlan.planId)}&action=link-attachment`,
           {
             attachmentUrl: this.currentAttachmentUrl,
-            planTitle: this.currentValidatedPlan.planTitle
+            planTitle: this.currentValidatedPlan.planTitle,
           },
-          { headers }
-        )
+          { headers },
+        ),
       );
 
       if (!response || !response.success) {
@@ -645,11 +648,11 @@ export class EvidenceUploadOrchestrator {
 
   private setState(state: EvidenceUploadState, resultMessage: string): void {
     this.ngZone.run(() => {
-      this.updateProgress(p => ({
+      this.updateProgress((p) => ({
         ...p,
         state,
         resultMessage,
-        error: undefined
+        error: undefined,
       }));
     });
   }
@@ -667,7 +670,7 @@ export class EvidenceUploadOrchestrator {
       this.retryAttempts.set(step, {
         step,
         attempt: 0,
-        timestamp: Date.now()
+        timestamp: Date.now(),
       });
     }
     return this.retryAttempts.get(step)!;

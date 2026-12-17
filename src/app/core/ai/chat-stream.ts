@@ -13,12 +13,16 @@ export interface StreamedChat {
   truncated?: boolean;
 }
 
-interface ToolCallDraft { id: string; name: string; args: string }
+interface ToolCallDraft {
+  id: string;
+  name: string;
+  args: string;
+}
 
 export async function readChatStream(
   chunks: AsyncIterable<string>,
   onText: (text: string) => void = () => {},
-  answerTool = 'answer'
+  answerTool = 'answer',
 ): Promise<StreamedChat> {
   let buffer = '';
   let content = '';
@@ -43,12 +47,22 @@ export async function readChatStream(
     if (!line.startsWith('data:')) return;
     const data = line.slice(5).trim();
     if (!data) return;
-    if (data === '[DONE]') { done = true; return; }
+    if (data === '[DONE]') {
+      done = true;
+      return;
+    }
     let chunk: any;
-    try { chunk = JSON.parse(data); } catch { return; }
+    try {
+      chunk = JSON.parse(data);
+    } catch {
+      return;
+    }
     if (chunk?.error) {
       const message = typeof chunk.error === 'object' ? chunk.error.message : chunk.message;
-      throw Object.assign(new Error(message || 'El proveedor cortó la respuesta.'), { status: 502, error: { message } });
+      throw Object.assign(new Error(message || 'El proveedor cortó la respuesta.'), {
+        status: 502,
+        error: { message },
+      });
     }
     if (chunk.model) model = chunk.model;
     if (chunk.usage) usage = chunk.usage;
@@ -59,7 +73,8 @@ export async function readChatStream(
       if (typeof delta.reasoning_content === 'string') reasoning += delta.reasoning_content;
       for (const part of delta.tool_calls || []) {
         // Algunos proveedores no mandan "index": se usa el id o la posición.
-        const index = typeof part.index === 'number' ? part.index : [...calls.values()].findIndex((call) => call.id === part.id);
+        const index =
+          typeof part.index === 'number' ? part.index : [...calls.values()].findIndex((call) => call.id === part.id);
         const key = index >= 0 ? index : calls.size;
         const draft = calls.get(key) || { id: '', name: '', args: '' };
         if (part.id) draft.id = part.id;
@@ -84,11 +99,13 @@ export async function readChatStream(
   if (buffer.trim()) handle(buffer.trim());
 
   if (!content && !calls.size) throw Object.assign(new Error('Respuesta vacía del proveedor de IA.'), { status: 502 });
-  const toolCalls = [...calls.entries()].sort((a, b) => a[0] - b[0]).map(([index, call]) => ({
-    id: call.id || `call_${index}`,
-    type: 'function',
-    function: { name: call.name, arguments: call.args || '{}' },
-  }));
+  const toolCalls = [...calls.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([index, call]) => ({
+      id: call.id || `call_${index}`,
+      type: 'function',
+      function: { name: call.name, arguments: call.args || '{}' },
+    }));
   const message: ChatMessage = {
     role: 'assistant',
     content: content || null,
@@ -127,11 +144,28 @@ export function partialJsonString(json: string, key: string): string {
   while (i < json.length) {
     const ch = json[i];
     if (ch === '"') break;
-    if (ch !== '\\') { out += ch; i++; continue; }
+    if (ch !== '\\') {
+      out += ch;
+      i++;
+      continue;
+    }
     const next = json[i + 1];
     if (next === undefined) break; // escape cortado: esperar el siguiente trozo
-    const simple: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', '"': '"', '\\': '\\', '/': '/' };
-    if (next in simple) { out += simple[next]; i += 2; continue; }
+    const simple: Record<string, string> = {
+      n: '\n',
+      t: '\t',
+      r: '\r',
+      b: '\b',
+      f: '\f',
+      '"': '"',
+      '\\': '\\',
+      '/': '/',
+    };
+    if (next in simple) {
+      out += simple[next];
+      i += 2;
+      continue;
+    }
     if (next === 'u') {
       const hex = json.slice(i + 2, i + 6);
       if (hex.length < 4) break;

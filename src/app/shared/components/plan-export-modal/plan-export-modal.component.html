@@ -1,6 +1,5 @@
 <div class="pe-backdrop" (click)="closeIfClickOutside($event)">
   <div class="pe-modal" role="dialog" aria-modal="true" aria-labelledby="plan-export-title" [attr.aria-busy]="isBusy">
-
     <!-- Cabecera -->
     <div class="pe-header">
       <div class="pe-titlebar">
@@ -8,10 +7,25 @@
           <h3 id="plan-export-title">Gestionar plan de pruebas</h3>
           <p class="pe-subtitle">Descarga el plan o envíalo a un plan de pruebas de Azure DevOps.</p>
         </div>
-        <button class="close-btn" type="button" (click)="close()" [disabled]="isBusy" aria-label="Cerrar"
-          [title]="isBusy ? 'Espera a que finalice el proceso en curso' : 'Cerrar (Esc)'">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        <button
+          class="close-btn"
+          type="button"
+          (click)="close()"
+          [disabled]="isBusy"
+          aria-label="Cerrar"
+          [title]="isBusy ? 'Espera a que finalice el proceso en curso' : 'Cerrar (Esc)'"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            aria-hidden="true"
+          >
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
         </button>
       </div>
@@ -20,49 +34,72 @@
     <div class="pe-body">
       <!-- Plan que se exporta -->
       @if (testPlanTitle || huCount > 0) {
-<div class="plan-meta">
-        @if (testPlanTitle) {
-<span class="plan-meta-title" [title]="testPlanTitle">{{ testPlanTitle }}</span>
-}
-        <span class="plan-meta-chips">
-          @if (huCount > 0) {
-<span class="meta-chip">{{ huCount }} {{ huCount === 1 ? 'HU' : 'HUs' }}</span>
-}
-          @if (scenarioCount > 0) {
-<span class="meta-chip">{{ scenarioCount }} {{ scenarioCount === 1 ? 'escenario' : 'escenarios' }}</span>
-}
-        </span>
-      </div>
-}
+        <div class="plan-meta">
+          @if (testPlanTitle) {
+            <span class="plan-meta-title" [title]="testPlanTitle">{{ testPlanTitle }}</span>
+          }
+          <span class="plan-meta-chips">
+            @if (huCount > 0) {
+              <span class="meta-chip">{{ huCount }} {{ huCount === 1 ? 'HU' : 'HUs' }}</span>
+            }
+            @if (scenarioCount > 0) {
+              <span class="meta-chip">{{ scenarioCount }} {{ scenarioCount === 1 ? 'escenario' : 'escenarios' }}</span>
+            }
+          </span>
+        </div>
+      }
 
       <!-- Plan de Azure ya validado (se recuerda entre envíos) -->
       @if (planValidated) {
-<div class="plan-chip">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-        <span class="plan-chip-text">Plan destino <strong>{{ validatedPlan?.planId }}</strong> · {{ validatedPlan?.planTitle }}</span>
-        <button type="button" class="plan-chip-change" (click)="resetValidation()" [disabled]="isBusy">Cambiar</button>
-      </div>
-}
+        <div class="plan-chip">
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            aria-hidden="true"
+          >
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          <span class="plan-chip-text"
+            >Plan destino <strong>{{ validatedPlan?.planId }}</strong> · {{ validatedPlan?.planTitle }}</span
+          >
+          <button type="button" class="plan-chip-change" (click)="resetValidation()" [disabled]="isBusy">
+            Cambiar
+          </button>
+        </div>
+      }
 
       <ul class="ev-list">
         <!-- Word -->
         <li class="ev-row">
           <span class="format-icon word" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="8" y1="13" x2="16" y2="13" />
+              <line x1="8" y1="17" x2="16" y2="17" />
+            </svg>
           </span>
           <div class="ev-row-text">
             <span class="format-name">Word</span>
             <span class="ev-row-meta">.docx · Plan de pruebas completo</span>
           </div>
           <div class="ev-row-actions">
-            <button type="button" class="opt-btn" (click)="downloadDocx()"
+            <button
+              type="button"
+              class="opt-btn"
+              (click)="downloadDocx()"
               [class.is-loading]="wordExporter?.isExporting"
               [attr.aria-busy]="wordExporter?.isExporting"
               [disabled]="wordExporter?.isExporting || huCount === 0 || isBusy"
-              [title]="huCount === 0 ? 'El plan no tiene historias de usuario' : 'Descargar el plan completo en Word'">
+              [title]="huCount === 0 ? 'El plan no tiene historias de usuario' : 'Descargar el plan completo en Word'"
+            >
               @if (wordExporter?.isExporting) {
-<span class="opt-spinner" aria-hidden="true"></span>
-}
+                <span class="opt-spinner" aria-hidden="true"></span>
+              }
               {{ wordExporter?.isExporting ? 'Generando…' : 'Descargar' }}
             </button>
           </div>
@@ -71,15 +108,29 @@
         <!-- PDF -->
         <li class="ev-row">
           <span class="format-icon pdf" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="8" y1="13" x2="16" y2="13" />
+              <line x1="8" y1="17" x2="13" y2="17" />
+            </svg>
           </span>
           <div class="ev-row-text">
             <span class="format-name">PDF</span>
             <span class="ev-row-meta">.pdf · Matriz de escenarios</span>
           </div>
           <div class="ev-row-actions">
-            <button type="button" class="opt-btn" (click)="downloadPdf()" [disabled]="hasNoScenarios || isBusy"
-              [title]="hasNoScenarios ? 'El plan no tiene escenarios para exportar' : 'Descargar la matriz de escenarios en PDF'">
+            <button
+              type="button"
+              class="opt-btn"
+              (click)="downloadPdf()"
+              [disabled]="hasNoScenarios || isBusy"
+              [title]="
+                hasNoScenarios
+                  ? 'El plan no tiene escenarios para exportar'
+                  : 'Descargar la matriz de escenarios en PDF'
+              "
+            >
               Descargar
             </button>
           </div>
@@ -88,19 +139,39 @@
         <!-- Portapapeles -->
         <li class="ev-row">
           <span class="format-icon clipboard" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2" />
+              <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+            </svg>
           </span>
           <div class="ev-row-text">
             <span class="format-name">Portapapeles</span>
             <span class="ev-row-meta">Texto con formato para pegar en Word u otro editor</span>
           </div>
           <div class="ev-row-actions">
-            <button type="button" class="opt-btn" (click)="copyToClipboard()" [class.is-done]="copiedToClipboard"
+            <button
+              type="button"
+              class="opt-btn"
+              (click)="copyToClipboard()"
+              [class.is-done]="copiedToClipboard"
               [disabled]="!previewHtmlContent() || isBusy"
-              [title]="!previewHtmlContent() ? 'No hay contenido de plan para copiar' : 'Copiar el plan al portapapeles'">
+              [title]="
+                !previewHtmlContent() ? 'No hay contenido de plan para copiar' : 'Copiar el plan al portapapeles'
+              "
+            >
               @if (copiedToClipboard) {
-<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-}
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  aria-hidden="true"
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              }
               {{ copiedToClipboard ? 'Copiado' : 'Copiar' }}
             </button>
           </div>
@@ -109,22 +180,31 @@
         <!-- Azure DevOps -->
         <li class="ev-row">
           <span class="format-icon azure" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><polyline points="9 14 12 11 15 14"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
+              <line x1="12" y1="11" x2="12" y2="17" />
+              <polyline points="9 14 12 11 15 14" />
+            </svg>
           </span>
           <div class="ev-row-text">
             <span class="format-name">Azure DevOps</span>
             <span class="ev-row-meta">
               @if (!sendCompleted) {
-Actualiza el título y la descripción de un plan de pruebas
-}
+                Actualiza el título y la descripción de un plan de pruebas
+              }
               @if (sendCompleted) {
-<span class="sent-status">Enviado al plan {{ validatedPlan?.planId }}</span>
-}
+                <span class="sent-status">Enviado al plan {{ validatedPlan?.planId }}</span>
+              }
             </span>
           </div>
           <div class="ev-row-actions">
-            <button type="button" class="opt-btn" (click)="openAzureModal()" [disabled]="isBusy || !previewHtmlContent()"
-              [title]="!previewHtmlContent() ? 'No hay contenido de plan para enviar' : 'Enviar el plan a Azure DevOps'">
+            <button
+              type="button"
+              class="opt-btn"
+              (click)="openAzureModal()"
+              [disabled]="isBusy || !previewHtmlContent()"
+              [title]="!previewHtmlContent() ? 'No hay contenido de plan para enviar' : 'Enviar el plan a Azure DevOps'"
+            >
               Enviar…
             </button>
           </div>
@@ -132,13 +212,11 @@ Actualiza el título y la descripción de un plan de pruebas
       </ul>
 
       @if (hasNoScenarios) {
-<p class="empty-note" role="status">
-        Aún no hay escenarios generados: la descarga en PDF no está disponible.
-      </p>
-}
+        <p class="empty-note" role="status">Aún no hay escenarios generados: la descarga en PDF no está disponible.</p>
+      }
 
       <!-- WordExporter oculto (instancia para llamar sus métodos) -->
-      <div style="display:none">
+      <div style="display: none">
         <app-word-exporter
           #wordExporter
           [testPlanTitle]="testPlanTitle"
@@ -148,121 +226,194 @@ Actualiza el título y la descripción de un plan de pruebas
           [limitationsContent]="limitationsContent()"
           [assumptionsContent]="assumptionsContent()"
           [teamContent]="teamContent()"
-          [huList]="huList()">
+          [huList]="huList()"
+        >
         </app-word-exporter>
       </div>
     </div>
 
     <!-- Aviso persistente mientras hay un proceso en curso -->
     @if (isBusy) {
-<div class="pe-processing" role="status" aria-live="polite">
-      <span class="opt-spinner" aria-hidden="true"></span>
-      {{ isSending ? 'Enviando el plan a Azure DevOps…' : 'Validando el plan en Azure DevOps…' }}
-    </div>
-}
+      <div class="pe-processing" role="status" aria-live="polite">
+        <span class="opt-spinner" aria-hidden="true"></span>
+        {{ isSending ? 'Enviando el plan a Azure DevOps…' : 'Validando el plan en Azure DevOps…' }}
+      </div>
+    }
   </div>
 </div>
 
 <!-- Sub-modal: Enviar a Azure DevOps -->
 @if (showAzureModal) {
-<div class="upload-modal-backdrop" (click)="closeAzureModal()">
-  <div class="upload-modal" role="dialog" aria-modal="true" aria-labelledby="plan-azure-title" (click)="$event.stopPropagation()">
-    <div class="upload-modal-header">
-      <span class="format-icon azure" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><polyline points="9 14 12 11 15 14"/></svg>
-      </span>
-      <h4 id="plan-azure-title">Enviar plan a Azure DevOps</h4>
-      <button class="close-btn" type="button" (click)="closeAzureModal()" [disabled]="isBusy" aria-label="Cerrar">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-    </div>
-
-    <form class="upload-modal-body" id="plan-azure-form" (ngSubmit)="azurePrimaryAction()">
-      <!-- Enviado -->
-      @if (sendCompleted) {
-<div class="sent-box" role="status" aria-live="polite">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-        <div>
-          <strong>Plan actualizado</strong>
-          <p>Se envió al plan <strong>{{ validatedPlan?.planId }}</strong> · {{ validatedPlan?.planTitle }}.</p>
-        </div>
+  <div class="upload-modal-backdrop" (click)="closeAzureModal()">
+    <div
+      class="upload-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="plan-azure-title"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="upload-modal-header">
+        <span class="format-icon azure" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
+            <line x1="12" y1="11" x2="12" y2="17" />
+            <polyline points="9 14 12 11 15 14" />
+          </svg>
+        </span>
+        <h4 id="plan-azure-title">Enviar plan a Azure DevOps</h4>
+        <button class="close-btn" type="button" (click)="closeAzureModal()" [disabled]="isBusy" aria-label="Cerrar">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            aria-hidden="true"
+          >
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
       </div>
-}
 
-      @if (!sendCompleted) {
-
-        <!-- ID del plan -->
-        <div class="form-field">
-          <label for="plan-export-plan-id" class="plan-id-label">ID del Plan de Pruebas</label>
-          <div class="plan-id-inputs">
-            <input
-              id="plan-export-plan-id"
-              name="plan-id"
-              class="plan-id-input"
-              type="text"
-              inputmode="numeric"
-              autocomplete="off"
-              placeholder="Ej: 7695070"
-              [(ngModel)]="inputPlanId"
-              [class.has-error]="!!validationError"
-              [attr.aria-invalid]="!!validationError"
-              aria-describedby="plan-export-plan-id-hint"
-              [disabled]="isBusy || planValidated" />
-            @if (planValidated) {
-<button type="button" class="plan-id-change" (click)="resetValidation()" [disabled]="isBusy">Cambiar</button>
-}
+      <form class="upload-modal-body" id="plan-azure-form" (ngSubmit)="azurePrimaryAction()">
+        <!-- Enviado -->
+        @if (sendCompleted) {
+          <div class="sent-box" role="status" aria-live="polite">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              aria-hidden="true"
+            >
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <div>
+              <strong>Plan actualizado</strong>
+              <p>
+                Se envió al plan <strong>{{ validatedPlan?.planId }}</strong> · {{ validatedPlan?.planTitle }}.
+              </p>
+            </div>
           </div>
+        }
+
+        @if (!sendCompleted) {
+          <!-- ID del plan -->
+          <div class="form-field">
+            <label for="plan-export-plan-id" class="plan-id-label">ID del Plan de Pruebas</label>
+            <div class="plan-id-inputs">
+              <input
+                id="plan-export-plan-id"
+                name="plan-id"
+                class="plan-id-input"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                placeholder="Ej: 7695070"
+                [(ngModel)]="inputPlanId"
+                [class.has-error]="!!validationError"
+                [attr.aria-invalid]="!!validationError"
+                aria-describedby="plan-export-plan-id-hint"
+                [disabled]="isBusy || planValidated"
+              />
+              @if (planValidated) {
+                <button type="button" class="plan-id-change" (click)="resetValidation()" [disabled]="isBusy">
+                  Cambiar
+                </button>
+              }
+            </div>
+            @if (planValidated) {
+              <p class="plan-id-hint" id="plan-export-plan-id-hint">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  aria-hidden="true"
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Plan validado: <strong>{{ validatedPlan?.planTitle }}</strong>
+              </p>
+            }
+            @if (!planValidated) {
+              <p class="plan-id-hint muted" id="plan-export-plan-id-hint">
+                Lo encuentras en la URL de Azure DevOps <span class="mono">…?planId=<strong>7695070</strong></span>
+              </p>
+            }
+          </div>
+
+          <!-- Qué se enviará -->
           @if (planValidated) {
-<p class="plan-id-hint" id="plan-export-plan-id-hint">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-            Plan validado: <strong>{{ validatedPlan?.planTitle }}</strong>
-          </p>
-}
-          @if (!planValidated) {
-<p class="plan-id-hint muted" id="plan-export-plan-id-hint">
-            Lo encuentras en la URL de Azure DevOps <span class="mono">…?planId=<strong>7695070</strong></span>
-          </p>
-}
-        </div>
+            <div class="form-field">
+              <span class="plan-id-label">Se enviará</span>
+              <dl class="send-summary">
+                <div>
+                  <dt>Título</dt>
+                  <dd>{{ testPlanTitle || 'Plan de Pruebas' }}</dd>
+                </div>
+                @if (huCount > 0) {
+                  <div>
+                    <dt>Alcance</dt>
+                    <dd>
+                      {{ huCount }} {{ huCount === 1 ? 'HU' : 'HUs' }} · {{ scenarioCount }}
+                      {{ scenarioCount === 1 ? 'escenario' : 'escenarios' }}
+                    </dd>
+                  </div>
+                }
+              </dl>
+              <p class="warn-note" role="note">
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                  <line x1="12" y1="9" x2="12" y2="13" />
+                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+                Se reemplazarán el título y la descripción actuales del plan {{ validatedPlan?.planId }} en Azure
+                DevOps.
+              </p>
+            </div>
+          }
 
-        <!-- Qué se enviará -->
-        @if (planValidated) {
-<div class="form-field">
-          <span class="plan-id-label">Se enviará</span>
-          <dl class="send-summary">
-            <div><dt>Título</dt><dd>{{ testPlanTitle || 'Plan de Pruebas' }}</dd></div>
-            @if (huCount > 0) {
-<div><dt>Alcance</dt><dd>{{ huCount }} {{ huCount === 1 ? 'HU' : 'HUs' }} · {{ scenarioCount }} {{ scenarioCount === 1 ? 'escenario' : 'escenarios' }}</dd></div>
-}
-          </dl>
-          <p class="warn-note" role="note">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            Se reemplazarán el título y la descripción actuales del plan {{ validatedPlan?.planId }} en Azure DevOps.
-          </p>
-        </div>
-}
+          @if (validationError) {
+            <p class="error-note" role="alert">{{ getValidationErrorMessage() }}</p>
+          }
+          @if (sendError) {
+            <p class="error-note" role="alert">{{ sendError }}</p>
+          }
+        }
+      </form>
 
-        @if (validationError) {
-<p class="error-note" role="alert">{{ getValidationErrorMessage() }}</p>
-}
-        @if (sendError) {
-<p class="error-note" role="alert">{{ sendError }}</p>
-}
-      
-}
-    </form>
-
-    <div class="upload-modal-footer">
-      @if (!sendCompleted) {
-<button type="button" class="opt-btn" (click)="closeAzureModal()" [disabled]="isBusy">Cancelar</button>
-}
-      <button type="submit" form="plan-azure-form" class="opt-btn primary" [disabled]="azurePrimaryDisabled" [attr.aria-busy]="isBusy">
-        @if (isBusy) {
-<span class="opt-spinner light" aria-hidden="true"></span>
-}
-        {{ azurePrimaryLabel }}
-      </button>
+      <div class="upload-modal-footer">
+        @if (!sendCompleted) {
+          <button type="button" class="opt-btn" (click)="closeAzureModal()" [disabled]="isBusy">Cancelar</button>
+        }
+        <button
+          type="submit"
+          form="plan-azure-form"
+          class="opt-btn primary"
+          [disabled]="azurePrimaryDisabled"
+          [attr.aria-busy]="isBusy"
+        >
+          @if (isBusy) {
+            <span class="opt-spinner light" aria-hidden="true"></span>
+          }
+          {{ azurePrimaryLabel }}
+        </button>
+      </div>
     </div>
   </div>
-</div>
 }
