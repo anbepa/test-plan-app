@@ -7,12 +7,7 @@ const prettier = require('eslint-config-prettier');
 module.exports = tseslint.config(
   {
     files: ['src/**/*.ts'],
-    extends: [
-      eslint.configs.recommended,
-      ...tseslint.configs.recommended,
-      ...angular.configs.tsRecommended,
-      prettier,
-    ],
+    extends: [eslint.configs.recommended, ...tseslint.configs.recommended, ...angular.configs.tsRecommended, prettier],
     processor: angular.processInlineTemplates,
     rules: {
       '@angular-eslint/directive-selector': ['warn', { type: 'attribute', prefix: 'app', style: 'camelCase' }],
@@ -54,7 +49,13 @@ module.exports = tseslint.config(
           patterns: [
             {
               group: ['@features/*'],
-              message: 'Una feature no importa de otra: mueve lo común a @shared o @core (dentro de la feature usa rutas relativas).',
+              message:
+                'Una feature no importa de otra: mueve lo común a @shared o @core (dentro de la feature usa rutas relativas).',
+            },
+            {
+              group: ['@supabase/*', '@core/database/supabase-client.service'],
+              message:
+                'Las features no usan Supabase directo: usa un repositorio de @core/database/repositories o SessionService (preparación migración BFF).',
             },
           ],
         },
@@ -90,5 +91,5 @@ module.exports = tseslint.config(
       '@angular-eslint/template/alt-text': 'warn',
       '@angular-eslint/template/no-autofocus': 'warn',
     },
-  }
+  },
 );

@@ -9,11 +9,11 @@ import { ToastService } from '@core/services/toast.service';
 import { DatabaseService } from '@core/database/database.service';
 import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';
 import { ExecutionStorageService } from '@core/database/execution-storage-supabase.service';
-import { SupabaseClientService } from '@core/database/supabase-client.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { SerenityExportService } from '@core/export/serenity-export.service';
 import { SerenityReportService, SerenityReportState } from '@core/export/serenity-report.service';
 import { SessionService } from '@core/auth/session.service';
+import { TestRunRepository } from '@core/database/repositories/test-run.repository';
 
 interface PlanNode {
   id: string;
@@ -48,8 +48,8 @@ export class ManualExecutionComponent implements OnInit {
   private databaseService = inject(DatabaseService);
   private mapperService = inject(TestPlanMapperService);
   private storageService = inject(ExecutionStorageService);
-  private supabaseClient = inject(SupabaseClientService);
   private readonly session = inject(SessionService);
+  private readonly testRunRepo = inject(TestRunRepository);
   private serenityExport = inject(SerenityExportService);
   private serenityReportService = inject(SerenityReportService);
   private cdr = inject(ChangeDetectorRef);
@@ -152,15 +152,8 @@ export class ManualExecutionComponent implements OnInit {
       // 1. Load from test_runs table
       let newRuns: TestRun[] = [];
       try {
-        const { data, error } = await this.supabaseClient.supabase
-          .from('test_runs')
-          .select('*')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false });
-
-        if (!error && data) {
-          newRuns = data.map((row: any) => this.rowToTestRun(row));
-        }
+        const rows = await this.testRunRepo.listByUser(userId);
+        newRuns = rows.map((row: any) => this.rowToTestRun(row));
       } catch {
         // Se ignora: el fallo no es crítico para el flujo.
       }
@@ -623,7 +616,7 @@ export class ManualExecutionComponent implements OnInit {
 
       const runId = 'tr-' + crypto.randomUUID().replace(/-/g, '').substring(0, 12);
 
-      const { error } = await this.supabaseClient.supabase.from('test_runs').insert({
+      await this.testRunRepo.create({
         id: runId,
         user_id: userId,
         hu_id: hu.dbUuid || hu.id,
@@ -639,8 +632,6 @@ export class ManualExecutionComponent implements OnInit {
         total_test_cases: totalCases,
         completed_test_cases: 0,
       });
-
-      if (error) throw error;
 
       this.toastService.success('Ejecución creada exitosamente');
       this.closeCreateModal();
@@ -886,7 +877,7 @@ export class ManualExecutionComponent implements OnInit {
           }
         }
         try {
-          await this.supabaseClient.supabase.from('test_runs').delete().eq('id', run.id).eq('user_id', userId);
+          await this.testRunRepo.delete(run.id, userId);
         } catch {
           // Se ignora: el fallo no es crítico para el flujo.
         }

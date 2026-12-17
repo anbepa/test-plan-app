@@ -8,9 +8,9 @@ import { DestroyRef, inject, OnInit } from '@angular/core';
 import { ToastComponent } from '@core/layout/toast/toast.component';
 import { AuthUiComponent } from '@core/auth/ui/auth-ui.component';
 import { AuthService } from '@core/auth/auth.service';
-import { SupabaseClientService } from '@core/database/supabase-client.service';
 import { GitHubModelsIntegrationService } from '@core/integrations/github-models-integration.service';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
+import { TestPlanRepository } from '@core/database/repositories/test-plan.repository';
 
 interface MenuItem {
   icon: string;
@@ -340,7 +340,7 @@ interface MenuItem {
 export class AppComponent implements OnInit {
   authService = inject(AuthService);
   router = inject(Router);
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly testPlans = inject(TestPlanRepository);
   private githubModels = inject(GitHubModelsIntegrationService);
   private aiProviders = inject(AiProvidersService);
 
@@ -403,13 +403,7 @@ export class AppComponent implements OnInit {
 
   private async loadRecentPlans(userId: string): Promise<void> {
     try {
-      const { data } = await this.supabaseClient.supabase
-        .from('test_plans')
-        .select('id, hu_title, updated_at')
-        .eq('user_id', userId)
-        .order('updated_at', { ascending: false })
-        .limit(4);
-      this.recentPlans = data || [];
+      this.recentPlans = await this.testPlans.recentByUser(userId, 4);
     } catch {
       this.recentPlans = [];
     }

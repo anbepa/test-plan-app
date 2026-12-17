@@ -36,6 +36,7 @@ import { Subscription } from 'rxjs';
 import { SyncChange, SyncPreview } from '@core/services/execution-plan-sync';
 import { ExecutionPlanSyncService } from '@core/services/execution-plan-sync.service';
 import { SessionService } from '@core/auth/session.service';
+import { TestRunRepository } from '@core/database/repositories/test-run.repository';
 
 @Component({
   selector: 'app-plan-execution',
@@ -64,6 +65,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   private planSyncService = inject(ExecutionPlanSyncService);
   private cdr = inject(ChangeDetectorRef);
   private readonly session = inject(SessionService);
+  private readonly testRunRepo = inject(TestRunRepository);
 
   @ViewChild('fileInput') fileInput!: ElementRef;
   @ViewChild('csvInput') csvInput!: ElementRef;
@@ -358,14 +360,9 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
             // Si el ID no empieza por 'exec_', asumimos que es un ID de la tabla 'test_runs'
             if (!this.testRunId.startsWith('exec_')) {
               try {
-                const { data: runData } = await this.storageService['supabaseClient'].supabase
-                  .from('test_runs')
-                  .select('execution_id')
-                  .eq('id', this.testRunId)
-                  .single();
-
-                if (runData?.execution_id) {
-                  executionIdToLoad = runData.execution_id;
+                const linkedExecutionId = await this.testRunRepo.findExecutionId(this.testRunId);
+                if (linkedExecutionId) {
+                  executionIdToLoad = linkedExecutionId;
                 }
               } catch (e) {
                 console.error('Error al obtener execution_id del test_run:', e);
@@ -489,11 +486,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       const userId = await this.session.sessionUserId();
       if (!userId) return;
       this.testRunId = testRunId;
-      await this.storageService['supabaseClient'].supabase
-        .from('test_runs')
-        .update({ execution_id: executionId, updated_at: new Date().toISOString() })
-        .eq('id', testRunId)
-        .eq('user_id', userId);
+      await this.testRunRepo.linkExecution(testRunId, userId, executionId);
     } catch {
       // Se ignora: el fallo no es crítico para el flujo.
     }
@@ -517,23 +510,10 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       if (allDone) status = hasFailed ? 'Failed' : 'Completed';
       else if (hasInProgress || completed > 0) status = 'In Progress';
 
-      // Detectar si el ID es un test_run_id o un execution_id y filtrar en consecuencia
-      let query = this.storageService['supabaseClient'].supabase.from('test_runs').update({
-        status,
-        completed_test_cases: completed,
-        total_test_cases: total,
-        updated_at: new Date().toISOString(),
-      });
-
-      if (this.testRunId.startsWith('exec_')) {
-        query = query.eq('execution_id', this.testRunId);
-      } else {
-        query = query.eq('id', this.testRunId);
-      }
-
-      const { error } = await query.eq('user_id', userId);
-
-      if (error) {
+      // El id puede ser de test_runs o un execution_id (exec_…); el repositorio filtra según el caso.
+      try {
+        await this.testRunRepo.updateProgress(this.testRunId, userId, { status, completed, total });
+      } catch (error) {
         console.warn('⚠️ No se pudo sincronizar el estado en test_runs:', error);
       }
     } catch (e) {

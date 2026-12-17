@@ -8,6 +8,8 @@ import { ToastService } from '@core/services/toast.service';
 import { DbTestCaseWithRelations } from '@shared/models/database.model';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { HuSyncService } from '@core/services/hu-sync.service';
+import { UserStoryRepository } from '@core/database/repositories/user-story.repository';
+import { TestPlanRepository } from '@core/database/repositories/test-plan.repository';
 
 @Component({
   selector: 'app-test-case-refiner',
@@ -20,6 +22,8 @@ export class TestCaseRefinerComponent implements OnInit {
   private router = inject(Router);
   private location = inject(Location);
   private databaseService = inject(DatabaseService);
+  private readonly userStories = inject(UserStoryRepository);
+  private readonly testPlans = inject(TestPlanRepository);
   private toastService = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
   private huSyncService = inject(HuSyncService);
@@ -475,16 +479,10 @@ export class TestCaseRefinerComponent implements OnInit {
       refinement_context: this.editedContext || this.hu.refinementContext || '',
     };
 
-    const { data, error } = await this.databaseService.supabase
-      .from('user_stories')
-      .insert([payload])
-      .select()
-      .single();
-
-    if (error) throw error;
-    if (data) {
-      this.userStoryDbId = data.id;
-      this.hu.dbUuid = data.id;
+    const newId = await this.userStories.create(payload);
+    if (newId) {
+      this.userStoryDbId = newId;
+      this.hu.dbUuid = newId;
     }
   }
 
@@ -525,55 +523,26 @@ export class TestCaseRefinerComponent implements OnInit {
   private async loadUserStoryData(syncCasesFromDb: boolean = true): Promise<void> {
     if (!this.hu || !this.testPlanId) return;
 
-    let query = this.databaseService.supabase.from('user_stories').select(`
-        id,
-        custom_id,
-        description,
-        acceptance_criteria,
-        title,
-        sprint,
-        generation_mode,
-        refinement_technique,
-        refinement_context,
-        test_cases (
-          id,
-          user_story_id,
-          title,
-          preconditions,
-          expected_results,
-          position,
-          test_case_steps!test_case_steps_test_case_id_fkey (
-            id,
-            test_case_id,
-            step_number,
-            action
-          )
-        )
-      `);
-
-    if (this.hu.dbUuid) {
-      query = query.eq('id', this.hu.dbUuid);
-    } else {
-      query = query.eq('test_plan_id', this.testPlanId).eq('custom_id', this.hu.id);
-    }
+    const ref = this.hu.dbUuid ? { id: this.hu.dbUuid } : { testPlanId: this.testPlanId, customId: this.hu.id };
 
     let userStory: any = null;
     try {
-      const { data, error } = await query.limit(1).single();
-
-      if (error) {
-        // PGRST116: Resource not found (normal case - HU doesn't exist yet)
-        if (error.code === 'PGRST116') {
-          console.warn(`[Refiner loadUserStoryData] ✅ HU no encontrada en BD (PGRST116). Será creada nueva.`);
-          this.userStoryDbId = null;
-          return;
-        }
-
-        // Any other error (406, 401, etc.) is an API/authentication issue
+      let data;
+      try {
+        data = await this.userStories.findWithTestCases(ref);
+      } catch (error: any) {
+        // Cualquier otro error (406, 401, etc.) es un problema de API/autenticación
         console.error(
           `[Refiner loadUserStoryData] ❌ Error en consulta a BD. Código: ${error.code}, Mensaje: ${error.message}`,
         );
         throw new Error(`Error consultando HU de BD: ${error.code} - ${error.message}`);
+      }
+
+      if (!data) {
+        // Normal: la HU aún no existe en BD
+        console.warn(`[Refiner loadUserStoryData] ✅ HU no encontrada en BD (PGRST116). Será creada nueva.`);
+        this.userStoryDbId = null;
+        return;
       }
 
       userStory = data;
@@ -656,39 +625,27 @@ export class TestCaseRefinerComponent implements OnInit {
   }
 
   private async updateUserStoryMetadata(userStoryId: string): Promise<void> {
-    const { error: updateError } = await this.databaseService.supabase
-      .from('user_stories')
-      .update({
-        custom_id: this.editedHuId || null,
-        title: this.editedTitle || null,
-        sprint: this.editedSprint || null,
-        description: this.editedDescription || null,
-        acceptance_criteria: this.editedAcceptanceCriteria || null,
-        refinement_technique: this.editedSelectedTechnique || null,
-        refinement_context: this.editedContext || null,
-      })
-      .eq('id', userStoryId);
-
-    if (updateError) throw updateError;
+    await this.userStories.updateMetadata(userStoryId, {
+      custom_id: this.editedHuId || null,
+      title: this.editedTitle || null,
+      sprint: this.editedSprint || null,
+      description: this.editedDescription || null,
+      acceptance_criteria: this.editedAcceptanceCriteria || null,
+      refinement_technique: this.editedSelectedTechnique || null,
+      refinement_context: this.editedContext || null,
+    });
 
     if (this.editedCellName && this.testPlanId) {
-      await this.databaseService.supabase
-        .from('test_plans')
-        .update({ cell_name: this.editedCellName })
-        .eq('id', this.testPlanId);
+      // Como antes, un fallo al guardar la célula no bloquea el guardado de la HU.
+      await this.testPlans.setCellName(this.testPlanId, this.editedCellName).catch(() => undefined);
     }
   }
 
   private async loadCellName(): Promise<void> {
     if (!this.testPlanId) return;
 
-    const { data, error } = await this.databaseService.supabase
-      .from('test_plans')
-      .select('cell_name')
-      .eq('id', this.testPlanId)
-      .single();
-
-    if (!error && data?.cell_name) this.editedCellName = data.cell_name;
+    const cellName = await this.testPlans.getCellName(this.testPlanId).catch(() => null);
+    if (cellName) this.editedCellName = cellName;
   }
 
   private async syncTestCasesWithDatabase(userStoryId: string): Promise<void> {

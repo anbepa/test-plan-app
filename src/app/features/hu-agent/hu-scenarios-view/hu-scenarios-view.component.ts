@@ -12,6 +12,7 @@ import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';
 import { Subscription } from 'rxjs';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { HuAgentChatComponent } from './hu-agent-chat/hu-agent-chat.component';
+import { UserStoryRepository } from '@core/database/repositories/user-story.repository';
 
 @Component({
   selector: 'app-hu-scenarios-view',
@@ -27,6 +28,7 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
   private exportService = inject(ExportService);
   private huSyncService = inject(HuSyncService);
   private databaseService = inject(DatabaseService);
+  private readonly userStories = inject(UserStoryRepository);
   private mapper = inject(TestPlanMapperService);
   private cdr = inject(ChangeDetectorRef);
   private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -189,34 +191,15 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
       const dbUuid = this.hu.dbUuid;
       const customId = this.hu.id;
 
-      let query = this.databaseService.supabase.from('user_stories').select(`
-          id,
-          test_cases (
-            id,
-            title,
-            preconditions,
-            expected_results,
-            position,
-            created_at,
-            test_case_steps!test_case_steps_test_case_id_fkey (
-              id,
-              step_number,
-              action
-            )
-          )
-        `);
-
+      let data;
       if (dbUuid) {
-        query = query.eq('id', dbUuid);
+        data = await this.userStories.findWithTestCases({ id: dbUuid });
       } else if (this.testPlanId) {
-        query = query.eq('test_plan_id', this.testPlanId).eq('custom_id', customId);
+        data = await this.userStories.findWithTestCases({ testPlanId: this.testPlanId, customId });
       } else {
         return;
       }
 
-      const { data, error } = await query.single();
-
-      if (error) throw error;
       if (!data) return;
 
       const testCases = sortTestCasesByPosition(data.test_cases || []).map((tc: any) => ({

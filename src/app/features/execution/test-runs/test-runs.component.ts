@@ -6,10 +6,10 @@ import { HUData, DetailedTestCase, TestRun, TestRunStatus } from '@shared/models
 import { ToastService } from '@core/services/toast.service';
 import { HuSyncService } from '@core/services/hu-sync.service';
 import { ExecutionStorageService } from '@core/database/execution-storage-supabase.service';
-import { SupabaseClientService } from '@core/database/supabase-client.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { Subscription } from 'rxjs';
 import { SessionService } from '@core/auth/session.service';
+import { TestRunRepository } from '@core/database/repositories/test-run.repository';
 
 @Component({
   selector: 'app-test-runs',
@@ -23,8 +23,8 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   private toastService = inject(ToastService);
   private huSyncService = inject(HuSyncService);
   private storageService = inject(ExecutionStorageService);
-  private supabaseClient = inject(SupabaseClientService);
   private readonly session = inject(SessionService);
+  private readonly testRunRepo = inject(TestRunRepository);
   private cdr = inject(ChangeDetectorRef);
 
   hu: HUData | null = null;
@@ -152,16 +152,8 @@ export class TestRunsComponent implements OnInit, OnDestroy {
       // 1. Load test_runs from new table
       let newRuns: TestRun[] = [];
       try {
-        const { data, error } = await this.supabaseClient.supabase
-          .from('test_runs')
-          .select('*')
-          .eq('user_id', userId)
-          .eq('hu_id', this.hu.id)
-          .order('created_at', { ascending: false });
-
-        if (!error && data) {
-          newRuns = data.map((row: any) => this.rowToTestRun(row));
-        }
+        const rows = await this.testRunRepo.listByUser(userId, this.hu.id);
+        newRuns = rows.map((row: any) => this.rowToTestRun(row));
       } catch {
         /* table might not exist yet */
       }
@@ -428,7 +420,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
       const runId = 'tr-' + crypto.randomUUID().replace(/-/g, '').substring(0, 12);
       const totalCases = this.newRunIncludeAll ? this.testCases.length : this.newRunSelectedTestCaseIds.length;
 
-      const { error } = await this.supabaseClient.supabase.from('test_runs').insert({
+      await this.testRunRepo.create({
         id: runId,
         user_id: userId,
         hu_id: this.hu.id,
@@ -444,8 +436,6 @@ export class TestRunsComponent implements OnInit, OnDestroy {
         total_test_cases: totalCases,
         completed_test_cases: 0,
       });
-
-      if (error) throw error;
 
       this.toastService.success('Test Run creado exitosamente');
       this.closeCreateModal();
@@ -555,7 +545,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
         }
         // Delete from test_runs table (may not exist for legacy runs)
         try {
-          await this.supabaseClient.supabase.from('test_runs').delete().eq('id', run.id).eq('user_id', userId);
+          await this.testRunRepo.delete(run.id, userId);
         } catch {
           // Se ignora: el fallo no es crítico para el flujo.
         }
