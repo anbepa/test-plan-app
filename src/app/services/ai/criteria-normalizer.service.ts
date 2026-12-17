@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
 import { AGENT_CRITERIA_SYSTEM, AGENT_CRITERIA_USER } from '../../config/criteria-prompt';
 import { CriterionDoubt as AgentCriterionDoubt, doubtsOfCriteria } from './criteria-doubts';
@@ -16,6 +16,8 @@ import {
   providedIn: 'root'
 })
 export class CriteriaNormalizerService {
+  private llm = inject(CodeExplorerAgentService);
+
   private readonly cache = new Map<string, Promise<string>>();
   private readonly doubtsByKey = new Map<string, AgentCriterionDoubt[]>();
 
@@ -23,8 +25,6 @@ export class CriteriaNormalizerService {
   doubts(description: string, acceptanceCriteria: string): AgentCriterionDoubt[] {
     return this.doubtsByKey.get(`${description}\u0000${(acceptanceCriteria || '').trim()}`) || [];
   }
-
-  constructor(private llm: CodeExplorerAgentService) {}
 
   /** Lista normalizada, o '' si no se pudo interpretar (se usan los criterios originales). */
   normalize(description: string, acceptanceCriteria: string): Promise<string> {

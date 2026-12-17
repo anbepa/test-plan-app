@@ -2,7 +2,7 @@
  * Servicio para validar y consultar planes de pruebas en Azure DevOps
  */
 
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -16,14 +16,12 @@ import { SupabaseClientService } from '../database/supabase-client.service';
   providedIn: 'root'
 })
 export class AzureDevOpsEvidenceService {
+  private http = inject(HttpClient);
+  private supabaseClient = inject(SupabaseClientService);
+
   private readonly baseUrl = '/api/integrations/azure-devops';
   private readonly apiVersion = '7.1';
   private readonly maxProjectIdExtractionRetries = 3;
-
-  constructor(
-    private http: HttpClient,
-    private supabaseClient: SupabaseClientService
-  ) {}
 
   /**
    * Valida un ID de plan de pruebas y extrae información del Work Item

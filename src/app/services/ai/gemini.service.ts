@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
 import { PROMPTS } from '../../config/prompts.config';
@@ -14,13 +14,11 @@ import { GeminiParserService, PartialParseResult } from './gemini-parser.service
   providedIn: 'root'
 })
 export class GeminiService {
+  private geminiClient = inject(GeminiClientService);
+  private geminiParser = inject(GeminiParserService);
+
 
   private readonly MAX_CONTINUATIONS = 2;
-
-  constructor(
-    private geminiClient: GeminiClientService,
-    private geminiParser: GeminiParserService
-  ) { }
 
   public generateTestPlanSections(description: string, acceptanceCriteria: string): Observable<string> {
     const promptText = PROMPTS.SCOPE(description, acceptanceCriteria);

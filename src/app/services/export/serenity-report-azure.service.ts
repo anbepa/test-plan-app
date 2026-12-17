@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SerenityExportService } from './serenity-export.service';
@@ -24,18 +24,16 @@ export interface SerenityReportAzureState {
 
 @Injectable({ providedIn: 'root' })
 export class SerenityReportAzureService {
+  private http = inject(HttpClient);
+  private serenityExport = inject(SerenityExportService);
+  private storage = inject(ExecutionStorageService);
+  private supabaseClient = inject(SupabaseClientService);
+
   state: SerenityReportAzureState = { phase: 'idle' };
   suppressAutoDownload = false;
   private pollTimer: any = null;
   private apiUrl = '/api/serenity-report-azure';
   private bundlePath: string | null = null;
-
-  constructor(
-    private http: HttpClient,
-    private serenityExport: SerenityExportService,
-    private storage: ExecutionStorageService,
-    private supabaseClient: SupabaseClientService,
-  ) {}
 
   async generateReport(run: TestRun): Promise<void> {
     if (this.state.phase === 'polling' || this.state.phase === 'dispatching') return;

@@ -1,5 +1,5 @@
 import type { ContextSource } from '../../models/code-agent.model';
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Observable, of, throwError } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
 import { PROMPTS } from '../../config/prompts.config';
@@ -14,6 +14,9 @@ import { GeminiParserService, PartialParseResult } from './gemini-parser.service
     providedIn: 'root'
 })
 export class DeepSeekService {
+    private deepSeekClient = inject(DeepSeekClientService);
+    private parserService = inject(GeminiParserService);
+
 
     // deepseek-chat y deepseek-reasoner fueron descontinuados (2026-07-24). El modelo
     // vigente en la API de DeepSeek es 'deepseek-flash' (DeepSeek-V4.1-Flash), que soporta
@@ -32,11 +35,6 @@ export class DeepSeekService {
     private readonly STREAM_MAX_TOKENS = 16000;
     private readonly MAX_CONTINUATIONS = 2; // Máximo de llamadas de continuación
     private readonly RISK_STRATEGY_MAX_RETRIES = 1;
-
-    constructor(
-        private deepSeekClient: DeepSeekClientService,
-        private parserService: GeminiParserService
-    ) { }
 
     private getContentFromResponse(response: any): string {
         return response?.choices?.[0]?.message?.content || '';

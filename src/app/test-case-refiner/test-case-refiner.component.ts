@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef, HostListener } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, HostListener, inject } from '@angular/core';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -17,6 +17,13 @@ import { HuSyncService } from '../services/core/hu-sync.service';
   styleUrls: ['./test-case-refiner.component.css']
 })
 export class TestCaseRefinerComponent implements OnInit {
+  private router = inject(Router);
+  private location = inject(Location);
+  private databaseService = inject(DatabaseService);
+  private toastService = inject(ToastService);
+  private cdr = inject(ChangeDetectorRef);
+  private huSyncService = inject(HuSyncService);
+
   hu: HUData | null = null;
   testPlanId: string = '';
   isLoading: boolean = false;
@@ -44,15 +51,6 @@ export class TestCaseRefinerComponent implements OnInit {
 
   private userStoryDbId: string | null = null;
   private existingDbTestCases: DbTestCaseWithRelations[] = [];
-
-  constructor(
-    private router: Router,
-    private location: Location,
-    private databaseService: DatabaseService,
-    private toastService: ToastService,
-    private cdr: ChangeDetectorRef,
-    private huSyncService: HuSyncService
-  ) { }
 
   ngOnInit(): void {
     const navigation = this.router.getCurrentNavigation();

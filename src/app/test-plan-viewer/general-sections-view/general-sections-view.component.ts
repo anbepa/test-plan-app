@@ -1,6 +1,6 @@
 import { compactStaticSectionText } from '../../shared/utils/static-section-text';
 
-import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, finalize, from, of, switchMap } from 'rxjs';
@@ -29,6 +29,15 @@ interface SectionItem {
   styleUrls: ['./general-sections-view.component.css']
 })
 export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterViewChecked {
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private databaseService = inject(DatabaseService);
+  private mapper = inject(TestPlanMapperService);
+  private aiService = inject(AiUnifiedService);
+  private toastService = inject(ToastService);
+  private cdr = inject(ChangeDetectorRef);
+  private ngZone = inject(NgZone);
+
   testPlanId: string = '';
   testPlanTitle: string = '';
   isLoading = true;
@@ -46,17 +55,6 @@ export class GeneralSectionsViewComponent implements OnInit, OnDestroy, AfterVie
     { key: 'limitations', title: 'Limitaciones', value: '', editable: true, aiEnabled: true, loadingAI: false, errorAI: null },
     { key: 'assumptions', title: 'Supuestos', value: '', editable: true, aiEnabled: true, loadingAI: false, errorAI: null }
   ];
-
-  constructor(
-    private router: Router,
-    private route: ActivatedRoute,
-    private databaseService: DatabaseService,
-    private mapper: TestPlanMapperService,
-    private aiService: AiUnifiedService,
-    private toastService: ToastService,
-    private cdr: ChangeDetectorRef,
-    private ngZone: NgZone
-  ) { }
 
   async ngOnInit(): Promise<void> {
     this.testPlanId = this.route.snapshot.paramMap.get('id') || '';

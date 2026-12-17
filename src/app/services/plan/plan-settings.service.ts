@@ -1,11 +1,12 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { RiskMatrixConfig, toRiskMatrixConfig } from './risk-matrix';
 
 /** Datos de la Matriz de riesgos del usuario (columna risk_matrix de user_general_sections). */
 @Injectable({ providedIn: 'root' })
 export class PlanSettingsService {
-  constructor(private supabaseClient: SupabaseClientService) {}
+  private supabaseClient = inject(SupabaseClientService);
+
 
   private get db() {
     return this.supabaseClient.supabase;

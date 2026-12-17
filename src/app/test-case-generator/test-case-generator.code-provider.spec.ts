@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, ElementRef } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { TestCaseGeneratorComponent } from './test-case-generator.component';
+import { createTestCaseGenerator } from '../testing/create-test-case-generator';
 
 describe('TestCaseGeneratorComponent · código de la HU desde GitHub', () => {
   const cdrStub = { markForCheck: () => {}, detach: () => {}, detectChanges: () => {} } as unknown as ChangeDetectorRef;
@@ -8,19 +9,13 @@ describe('TestCaseGeneratorComponent · código de la HU desde GitHub', () => {
   const zoneStub = { run: (fn: () => unknown) => fn(), runOutsideAngular: (fn: () => unknown) => fn() } as any;
 
   function createComponent(repos: any) {
-    return new TestCaseGeneratorComponent(
-      { getActiveProviderName: () => 'mock' } as any,
-      'browser',
-      cdrStub,
-      elementRefStub,
-      { success: () => {}, error: () => {}, warning: () => {}, info: () => {} } as any,
-      {} as any,
-      { cells$: { subscribe: () => ({ unsubscribe: () => {} }) }, getCurrent: () => [] } as any,
-      repos,
-      {} as any,
-      {} as any,
-      zoneStub
-    );
+    return createTestCaseGenerator({
+      cdr: cdrStub,
+      elementRef: elementRefStub,
+      cellsConfig: { cells$: { subscribe: () => ({ unsubscribe: () => {} }) }, getCurrent: () => [] },
+      azureRepos: repos,
+      ngZone: zoneStub,
+    });
   }
 
   it('consulta siempre GitHub y no avisa si la conexión existe', () => {

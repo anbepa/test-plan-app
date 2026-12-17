@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SerenityExportService } from './serenity-export.service';
@@ -42,6 +42,11 @@ export interface SerenityReportRecord {
 
 @Injectable({ providedIn: 'root' })
 export class SerenityReportService {
+  private http = inject(HttpClient);
+  private serenityExport = inject(SerenityExportService);
+  private storage = inject(ExecutionStorageService);
+  private supabaseClient = inject(SupabaseClientService);
+
   state: SerenityReportState = { phase: 'idle' };
   suppressAutoDownload = false;
   /**
@@ -52,13 +57,6 @@ export class SerenityReportService {
   private pollTimer: any = null;
   private readonly azApiUrl = '/api/serenity-report-azure';
   private bundlePath: string | null = null;
-
-  constructor(
-    private http: HttpClient,
-    private serenityExport: SerenityExportService,
-    private storage: ExecutionStorageService,
-    private supabaseClient: SupabaseClientService,
-  ) {}
 
   /**
    * Determina que backend usar. Actualmente solo se soporta Azure DevOps.

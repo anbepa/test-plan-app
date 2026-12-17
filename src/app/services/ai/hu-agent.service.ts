@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
@@ -25,7 +25,9 @@ const MAX_STORED_TURNS = 40;
  */
 @Injectable({ providedIn: 'root' })
 export class HuAgentService {
-  constructor(private supabaseClient: SupabaseClientService, private codeAgent: CodeExplorerAgentService) {}
+  private supabaseClient = inject(SupabaseClientService);
+  private codeAgent = inject(CodeExplorerAgentService);
+
 
   private get db() {
     return this.supabaseClient.supabase;

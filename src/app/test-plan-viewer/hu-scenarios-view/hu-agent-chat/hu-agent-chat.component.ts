@@ -1,4 +1,4 @@
-import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild } from '@angular/core';
+import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -24,6 +24,10 @@ import { DEFAULT_HU_AGENT_PROMPTS, HuAgentPrompt, HuAgentPromptsService } from '
   styleUrls: ['./hu-agent-chat.component.css'],
 })
 export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChecked {
+  private agent = inject(HuAgentService);
+  private prompts = inject(HuAgentPromptsService);
+  private cdr = inject(ChangeDetectorRef);
+
   @Input() hu: HUData | null = null;
   /** Sin esta función el agente puede proponer, pero no aplicar. */
   @Input() applyScenarios: ApplyScenariosFn | null = null;
@@ -63,7 +67,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   favorites: HuAgentPrompt[] = DEFAULT_HU_AGENT_PROMPTS;
   private favoritesSub?: Subscription;
 
-  constructor(private agent: HuAgentService, private prompts: HuAgentPromptsService, private cdr: ChangeDetectorRef) {
+  constructor() {
     this.favoritesSub = this.prompts.prompts$.subscribe((list) => { this.favorites = list; this.cdr.markForCheck(); });
   }
 

@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
@@ -45,6 +45,8 @@ export interface GeminiErrorResponse {
     providedIn: 'root'
 })
 export class GeminiClientService {
+    private http = inject(HttpClient);
+
 
     private proxyApiUrl = environment.geminiApiUrl;
     private useProxy = environment.useGeminiProxy;
@@ -54,8 +56,6 @@ export class GeminiClientService {
     private isProcessingQueue = false;
     private readonly MIN_REQUEST_INTERVAL = 5000; // 5 segundos entre peticiones
     private lastRequestTime = 0;
-
-    constructor(private http: HttpClient) { }
 
     /**
      * Método principal para realizar peticiones a Gemini (vía Proxy)

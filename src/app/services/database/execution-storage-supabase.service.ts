@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseClientService } from './supabase-client.service';
 import { PlanExecution, AssetEvidence, DetailedTestCase } from '../../models/hu-data.model';
@@ -21,6 +21,8 @@ import { PlanExecution, AssetEvidence, DetailedTestCase } from '../../models/hu-
   providedIn: 'root'
 })
 export class ExecutionStorageService {
+  private supabaseClient = inject(SupabaseClientService);
+
 
   private readonly BUCKET = 'execution-evidence';
   private readonly TABLE = 'plan_executions';
@@ -48,7 +50,7 @@ export class ExecutionStorageService {
   private saveDebounceMap = new Map<string, any>();
   private pendingSaves = new Map<string, { execution: PlanExecution, resolve: () => void, reject: (e: any) => void }[]>();
 
-  constructor(private supabaseClient: SupabaseClientService) {
+  constructor() {
     this.supabaseClient.supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT' || event === 'SIGNED_IN' || event === 'USER_UPDATED') {
         this.cachedUserId = session?.user?.id || null;

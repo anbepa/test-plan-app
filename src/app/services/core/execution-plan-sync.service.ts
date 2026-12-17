@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { DatabaseService } from '../database/database.service';
 import { HUData, PlanExecution } from '../../models/hu-data.model';
 import { buildSyncPreview, matchExecutionToPlan, SyncChange, SyncPreview } from './execution-plan-sync';
@@ -19,7 +19,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 @Injectable({ providedIn: 'root' })
 export class ExecutionPlanSyncService {
-  constructor(private databaseService: DatabaseService) { }
+  private databaseService = inject(DatabaseService);
+
 
   /** UUID de la HU en user_stories, a partir de la ejecución y/o la HU cargada. */
   resolveHuDbUuid(execution: PlanExecution | null, hu?: HUData | null): string | null {

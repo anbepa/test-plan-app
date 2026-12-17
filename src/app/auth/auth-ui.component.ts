@@ -89,6 +89,10 @@ import { AuthService } from '../services/auth/auth.service';
   styleUrls: ['./auth-ui.component.css']
 })
 export class AuthUiComponent {
+  private authService = inject(AuthService);
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
+
   private readonly destroyRef = inject(DestroyRef);
 
   loading = false;
@@ -98,11 +102,7 @@ export class AuthUiComponent {
   username = '';
   password = '';
 
-  constructor(
-    private authService: AuthService,
-    private router: Router,
-    private route: ActivatedRoute
-  ) {
+  constructor() {
     this.authService.user$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((user) => {

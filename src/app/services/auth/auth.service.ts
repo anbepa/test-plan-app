@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { Session, User } from '@supabase/supabase-js';
 import { SupabaseClientService } from '../database/supabase-client.service';
@@ -7,6 +7,8 @@ import { SupabaseClientService } from '../database/supabase-client.service';
   providedIn: 'root'
 })
 export class AuthService {
+  private supabaseClient = inject(SupabaseClientService);
+
   private readonly disposableEmailDomains = new Set([
     '10minutemail.com',
     'guerrillamail.com',
@@ -23,7 +25,7 @@ export class AuthService {
   readonly user$ = this.userSubject.asObservable();
   readonly loading$ = this.loadingSubject.asObservable();
 
-  constructor(private supabaseClient: SupabaseClientService) {
+  constructor() {
     this.initialize().catch((error) => {
       console.error('Error inicializando autenticación:', error);
       this.loadingSubject.next(false);

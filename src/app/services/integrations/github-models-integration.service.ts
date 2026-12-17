@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { from, Observable, switchMap } from 'rxjs';
 import { SupabaseClientService } from '../database/supabase-client.service';
@@ -26,6 +26,9 @@ import {
   providedIn: 'root'
 })
 export class GitHubModelsIntegrationService {
+  private http = inject(HttpClient);
+  private supabaseClient = inject(SupabaseClientService);
+
   private readonly baseUrl = '/api/integrations/github-models';
 
   /** Paso 1 del Device Flow: pide a GitHub un código de dispositivo. */
@@ -70,11 +73,6 @@ export class GitHubModelsIntegrationService {
   listModels(): Observable<GitHubModelsListResponse> {
     return this.authorizedGet<GitHubModelsListResponse>(`${this.baseUrl}/models`);
   }
-
-  constructor(
-    private http: HttpClient,
-    private supabaseClient: SupabaseClientService
-  ) {}
 
   private authorizedGet<T>(url: string): Observable<T> {
     return this.withAuthHeaders().pipe(

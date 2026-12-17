@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, ViewChild, HostListener, ElementRef, OnInit, OnDestroy } from '@angular/core';
+import { Component, Input, Output, EventEmitter, ViewChild, HostListener, ElementRef, OnInit, OnDestroy, inject } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { HUData } from '../../../models/hu-data.model';
@@ -15,6 +15,10 @@ import { WordExporterComponent } from '../../../word-exporter/word-exporter.comp
   styleUrls: ['./plan-export-modal.component.css']
 })
 export class PlanExportModalComponent implements OnInit, OnDestroy {
+  private evidenceService = inject(AzureDevOpsEvidenceService);
+  private toastService = inject(ToastService);
+  private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
+
   @Input() testPlanTitle: string = '';
   @Input() previewHtmlContent: string = '';
   @Input() repositoryLink: string = '';
@@ -46,12 +50,6 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   validationError: PlanValidationError | null = null;
   sendCompleted: boolean = false;
   sendError: string = '';
-
-  constructor(
-    private evidenceService: AzureDevOpsEvidenceService,
-    private toastService: ToastService,
-    private hostRef: ElementRef<HTMLElement>
-  ) {}
 
   private previousBodyOverflow: string | null = null;
   /** Elemento que tenía el foco antes de abrir el modal, para restaurarlo al cerrar (accesibilidad). */

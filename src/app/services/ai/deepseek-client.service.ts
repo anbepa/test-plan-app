@@ -1,4 +1,4 @@
-import { Injectable, NgZone } from '@angular/core';
+import { Injectable, NgZone, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
@@ -73,6 +73,9 @@ export interface StreamEvent {
     providedIn: 'root'
 })
 export class DeepSeekClientService {
+    private http = inject(HttpClient);
+    private ngZone = inject(NgZone);
+
 
     // Se asume que en environment existe deepSeekApiUrl o se usa una convención
     // Por ahora hardcodeamos la ruta relativa al proxy local/vercel
@@ -83,8 +86,6 @@ export class DeepSeekClientService {
     private isProcessingQueue = false;
     private readonly MIN_REQUEST_INTERVAL = 500; // Optimizado: reducido de 800ms para mayor velocidad
     private lastRequestTime = 0;
-
-    constructor(private http: HttpClient, private ngZone: NgZone) { }
 
     public callDeepSeek(action: string, payload: DeepSeekRequest): Observable<DeepSeekResponse> {
         const requestToProxy: ProxyRequestBody = { action: action as any, payload };

@@ -262,6 +262,12 @@ interface MenuItem {
   styleUrls: ['./app.component.css']
 })
 export class AppComponent {
+  authService = inject(AuthService);
+  router = inject(Router);
+  private supabaseClient = inject(SupabaseClientService);
+  private githubModels = inject(GitHubModelsIntegrationService);
+  private aiProviders = inject(AiProvidersService);
+
   private readonly destroyRef = inject(DestroyRef);
   title = 'test-plan-app';
   sidebarExpanded = false;
@@ -279,8 +285,7 @@ export class AppComponent {
     return this.isMobile || this.sidebarExpanded || this.temporaryExpanded;
   }
 
-  constructor(public authService: AuthService, public router: Router, private supabaseClient: SupabaseClientService,
-              private githubModels: GitHubModelsIntegrationService, private aiProviders: AiProvidersService) {
+  constructor() {
     this.isAuthenticated$ = this.authService.user$.pipe(map((user) => !!user));
 
     this.authService.user$

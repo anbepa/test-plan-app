@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { SupabaseClientService } from '../database/supabase-client.service';
@@ -17,6 +17,9 @@ import { SupabaseClientService } from '../database/supabase-client.service';
   providedIn: 'root'
 })
 export class CellsConfigService {
+  private authService = inject(AuthService);
+  private supabaseClient = inject(SupabaseClientService);
+
   /** Valores por defecto (globales) para todos los usuarios. */
   static readonly DEFAULT_CELLS: string[] = ['BRAINSTORM', 'WAYRA', 'FURY', 'WAKANDA'];
 
@@ -29,10 +32,7 @@ export class CellsConfigService {
 
   private currentUserId: string | null = null;
 
-  constructor(
-    private authService: AuthService,
-    private supabaseClient: SupabaseClientService
-  ) {
+  constructor() {
     // Reaccionar a login/logout / cambio de usuario.
     this.authService.user$.subscribe((user) => {
       const userId = user?.id ?? null;

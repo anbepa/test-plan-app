@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, ChangeDetectorRef, OnInit, OnDestroy } from '@angular/core';
+import { Component, Input, Output, EventEmitter, ChangeDetectorRef, OnInit, OnDestroy, inject } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { DetailedTestCase, TestCaseStep, HUData } from '../models/hu-data.model';
@@ -16,6 +16,8 @@ export interface UIDetailedTestCase extends DetailedTestCase {
   imports: [FormsModule, ConfirmationModalComponent]
 })
 export class TestCaseEditorComponent implements OnInit, OnDestroy {
+  private cdr = inject(ChangeDetectorRef);
+
   private readonly AUTO_TECHNIQUE = 'Automática';
 
   @Input() testCases: UIDetailedTestCase[] = [];
@@ -43,10 +45,6 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
 
   private debounceTimer: any = null;
   private readonly DEBOUNCE_TIME = 1000;
-
-  constructor(
-    private cdr: ChangeDetectorRef
-  ) { }
 
   ngOnInit() {
     if (!this.refinementTechnique) {

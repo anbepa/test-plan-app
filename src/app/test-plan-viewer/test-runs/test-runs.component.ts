@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -18,6 +18,13 @@ import { Subscription } from 'rxjs';
   styleUrls: ['./test-runs.component.css']
 })
 export class TestRunsComponent implements OnInit, OnDestroy {
+  private router = inject(Router);
+  private toastService = inject(ToastService);
+  private huSyncService = inject(HuSyncService);
+  private storageService = inject(ExecutionStorageService);
+  private supabaseClient = inject(SupabaseClientService);
+  private cdr = inject(ChangeDetectorRef);
+
   hu: HUData | null = null;
   testPlanId = '';
   testPlanTitle = '';
@@ -67,15 +74,6 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   private huSyncSubscription: Subscription | null = null;
 
   Math = Math;
-
-  constructor(
-    private router: Router,
-    private toastService: ToastService,
-    private huSyncService: HuSyncService,
-    private storageService: ExecutionStorageService,
-    private supabaseClient: SupabaseClientService,
-    private cdr: ChangeDetectorRef
-  ) {}
 
   ngOnInit(): void {
     // Only trust router state from an active navigation (not stale history.state)

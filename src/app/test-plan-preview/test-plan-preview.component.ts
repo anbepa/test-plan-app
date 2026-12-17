@@ -1,4 +1,4 @@
-import { Component, OnInit, HostListener } from '@angular/core';
+import { Component, OnInit, HostListener, inject } from '@angular/core';
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { DatabaseService, DbTestPlanWithRelations } from '../services/database/database.service';
@@ -16,6 +16,13 @@ import { PlanExportModalComponent } from '../shared/components/plan-export-modal
     styleUrls: ['./test-plan-preview.component.css']
 })
 export class TestPlanPreviewComponent implements OnInit {
+    private route = inject(ActivatedRoute);
+    private router = inject(Router);
+    private databaseService = inject(DatabaseService);
+    private mapper = inject(TestPlanMapperService);
+    private toastService = inject(ToastService);
+    private generalSectionsConfig = inject(GeneralSectionsConfigService);
+
     testPlanId: string | null = null;
     testPlan: DbTestPlanWithRelations | null = null;
     huList: HUData[] = [];
@@ -29,15 +36,6 @@ export class TestPlanPreviewComponent implements OnInit {
     // Propiedades con fallback a configuración global
     repositoryLink: string = '';
     teamContent: string = '';
-
-    constructor(
-        private route: ActivatedRoute,
-        private router: Router,
-        private databaseService: DatabaseService,
-        private mapper: TestPlanMapperService,
-        private toastService: ToastService,
-        private generalSectionsConfig: GeneralSectionsConfigService
-    ) { }
 
     ngOnInit(): void {
         this.route.paramMap.subscribe(params => {

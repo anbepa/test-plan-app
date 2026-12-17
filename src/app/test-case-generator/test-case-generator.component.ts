@@ -1,7 +1,7 @@
 import { CriterionDoubt as AgentCriterionDoubt, applyDoubtsToScenarios } from '../services/ai/criteria-doubts';
 import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '../services/ai/scenario-generation';
 import { RouterLink } from '@angular/router';
-import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, Inject, PLATFORM_ID, Output, EventEmitter, Input, ChangeDetectorRef, Optional } from '@angular/core';
+import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, PLATFORM_ID, Output, EventEmitter, Input, ChangeDetectorRef, inject } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { DetailedTestCase as OriginalDetailedTestCase, TestCaseStep, HUData as OriginalHUData, GenerationMode } from '../models/hu-data.model';
@@ -71,6 +71,19 @@ const COLLAPSIBLE_STEPS: FlowStepId[] = ['hu', 'criteria', 'code'];
   styleUrls: ['./test-case-generator.component.css']
 })
 export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
+  private aiService = inject(AiUnifiedService);
+  private platformId = inject<Object>(PLATFORM_ID);
+  private cdr = inject(ChangeDetectorRef);
+  private elRef = inject(ElementRef);
+  private toastService = inject(ToastService);
+  private azureDevOpsIntegrationService = inject(AzureDevOpsIntegrationService);
+  private cellsConfigService = inject(CellsConfigService);
+  private azureReposService = inject(AzureReposService);
+  private codeExplorerAgent = inject(CodeExplorerAgentService);
+  private criteriaNormalizer = inject(CriteriaNormalizerService);
+  private ngZone = inject(NgZone);
+  private huAgent = inject(HuAgentService, { optional: true });
+
   private readonly AUTO_TECHNIQUE = 'Automática';
 
   @Input() initialGenerationMode: GenerationMode = 'text';
@@ -794,21 +807,6 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
   private readonly macTemplateId = '1FVRJav4D93FeWVq8GqcmYqaVSFBegamT';
   private readonly windowsTemplateId = '1sJ_zIcabBfKmxEgaOWX6_5oq5xol6CkU';
-
-  constructor(
-    private aiService: AiUnifiedService,
-    @Inject(PLATFORM_ID) private platformId: Object,
-    private cdr: ChangeDetectorRef,
-    private elRef: ElementRef,
-    private toastService: ToastService,
-    private azureDevOpsIntegrationService: AzureDevOpsIntegrationService,
-    private cellsConfigService: CellsConfigService,
-    private azureReposService: AzureReposService,
-    private codeExplorerAgent: CodeExplorerAgentService,
-    private criteriaNormalizer: CriteriaNormalizerService,
-    private ngZone: NgZone,
-    @Optional() private huAgent?: HuAgentService
-  ) { }
 
   ngOnInit(): void {
     this.bindPointerTracking();

@@ -1,6 +1,6 @@
 import { buildScenarioOptionsForRisk } from '../shared/utils/risk-scenarios';
 import { compactStaticSectionText, isAiEnhanceableSection } from '../shared/utils/static-section-text';
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, HostListener, inject } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterLink, NavigationEnd } from '@angular/router';
@@ -26,6 +26,16 @@ import { StaticSectionName, RiskStrategyData } from './components/general-sectio
   styleUrls: ['./test-plan-viewer.component.css']
 })
 export class TestPlanViewerComponent implements OnInit, OnDestroy {
+  private databaseService = inject(DatabaseService);
+  private aiService = inject(AiUnifiedService);
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private mapper = inject(TestPlanMapperService);
+  private exportService = inject(ExportService);
+  private huSyncService = inject(HuSyncService);
+  private cdr = inject(ChangeDetectorRef);
+  private toastService = inject(ToastService);
+
   @ViewChild('matrixExporter') matrixExporter!: ExcelMatrixExporterComponent;
 
   Math = Math;
@@ -103,18 +113,6 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
   private structureChanged = false;
   private queryParamsSub?: Subscription;
   private routerEventsSub?: Subscription;
-
-  constructor(
-    private databaseService: DatabaseService,
-    private aiService: AiUnifiedService,
-    private router: Router,
-    private route: ActivatedRoute,
-    private mapper: TestPlanMapperService,
-    private exportService: ExportService,
-    private huSyncService: HuSyncService,
-    private cdr: ChangeDetectorRef,
-    private toastService: ToastService
-  ) { }
 
   async ngOnInit() {
     // Con ?id= se abre el detalle directo: la lista de planes se carga por detrás

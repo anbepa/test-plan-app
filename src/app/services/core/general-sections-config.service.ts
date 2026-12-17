@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { SupabaseClientService } from '../database/supabase-client.service';
@@ -41,6 +41,9 @@ export interface GeneralSectionsSaveResult {
   providedIn: 'root'
 })
 export class GeneralSectionsConfigService {
+  private authService = inject(AuthService);
+  private supabaseClient = inject(SupabaseClientService);
+
   private readonly TABLE = 'user_general_sections';
   /** Clave anterior (global, sin usuario). Solo se lee para migrar. */
   private readonly LEGACY_KEY = 'general_sections_config';
@@ -61,10 +64,7 @@ export class GeneralSectionsConfigService {
   private currentUserId: string | null = null;
   private loading: Promise<void> = Promise.resolve();
 
-  constructor(
-    private authService: AuthService,
-    private supabaseClient: SupabaseClientService
-  ) {
+  constructor() {
     this.authService.user$.subscribe((user) => {
       const userId = user?.id ?? null;
       if (userId === this.currentUserId) return;

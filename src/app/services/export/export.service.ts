@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { saveAs } from 'file-saver';
 import { HUData, PlanExecution } from '../../models/hu-data.model';
 import { ExecutionStorageService } from '../database/execution-storage-supabase.service';
@@ -18,10 +18,10 @@ type ProgressFn = (current: number, total: number) => void;
     providedIn: 'root'
 })
 export class ExportService {
+    private storageService = inject(ExecutionStorageService);
+
 
     private enginePromise?: Promise<ExportEngine>;
-
-    constructor(private storageService: ExecutionStorageService) { }
 
     private engine(): Promise<ExportEngine> {
         if (!this.enginePromise) {

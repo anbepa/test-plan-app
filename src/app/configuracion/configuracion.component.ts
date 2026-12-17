@@ -1,5 +1,5 @@
 import { DEFAULT_PLAN_TITLE_TEMPLATE, PLAN_TITLE_PLACEHOLDERS, buildPlanTitle, validatePlanTitleTemplate } from '../shared/utils/plan-title';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs/operators';
@@ -33,6 +33,17 @@ import { HU_AGENT_PROMPT_LIMITS, HuAgentPrompt, HuAgentPromptsService, newPrompt
   styleUrl: './configuracion.component.css'
 })
 export class ConfiguracionComponent implements OnInit, OnDestroy {
+  private azureService = inject(AzureDevOpsIntegrationService);
+  private githubModelsService = inject(GitHubModelsIntegrationService);
+  private aiProvidersService = inject(AiProvidersService);
+  private toastService = inject(ToastService);
+  private generalSectionsConfigService = inject(GeneralSectionsConfigService);
+  private cellsConfigService = inject(CellsConfigService);
+  private codeReposService = inject(AzureReposService);
+  private planSettings = inject(PlanSettingsService);
+  private huAgentPrompts = inject(HuAgentPromptsService);
+  private route = inject(ActivatedRoute);
+
   organization = 'GrupoBancolombia';
   personalAccessToken = '';
   repositoryLink = '';
@@ -127,19 +138,6 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
   savingCells = false;
   cellsInfoMessage: string | null = null;
   cellsErrorMessage: string | null = null;
-
-  constructor(
-    private azureService: AzureDevOpsIntegrationService,
-    private githubModelsService: GitHubModelsIntegrationService,
-    private aiProvidersService: AiProvidersService,
-    private toastService: ToastService,
-    private generalSectionsConfigService: GeneralSectionsConfigService,
-    private cellsConfigService: CellsConfigService,
-    private codeReposService: AzureReposService,
-    private planSettings: PlanSettingsService,
-    private huAgentPrompts: HuAgentPromptsService,
-    private route: ActivatedRoute
-  ) {}
 
   // ── Prompts del agente de la HU (botones del chat), por usuario en hu_agent_prompts ──
   readonly promptLimits = HU_AGENT_PROMPT_LIMITS;

@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, HostListener, ElementRef, ViewChild } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, HostListener, ElementRef, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PlanExecution, HUData, TestRun } from '../../../models/hu-data.model';
@@ -32,6 +32,11 @@ const UPLOAD_TARGETS: Record<UploadTarget, { label: string; zipPrefix: string; e
   styleUrls: ['./evidence-manager.component.css']
 })
 export class EvidenceManagerComponent implements OnInit, OnDestroy {
+  private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private serenityReportService = inject(SerenityReportService);
+  private azureEvidence = inject(AzureDevOpsEvidenceService);
+  private toastService = inject(ToastService);
+
   @Input() execution: PlanExecution | null = null;
   @Input() testRun: TestRun | null = null;
   @Input() huData: HUData | null = null;
@@ -69,13 +74,6 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
 
   private previousBodyOverflow: string | null = null;
   private lastFocusedElement: HTMLElement | null = null;
-
-  constructor(
-    private hostRef: ElementRef<HTMLElement>,
-    private serenityReportService: SerenityReportService,
-    private azureEvidence: AzureDevOpsEvidenceService,
-    private toastService: ToastService
-  ) {}
 
   ngOnInit(): void {}
 

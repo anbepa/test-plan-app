@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { defer, firstValueFrom, Observable, switchMap } from 'rxjs';
 import { SupabaseClientService } from '../database/supabase-client.service';
@@ -37,6 +37,9 @@ import { RepoRef } from '../ai/code-agent-runner';
   providedIn: 'root'
 })
 export class AzureReposService {
+  private http = inject(HttpClient);
+  private supabaseClient = inject(SupabaseClientService);
+
   private readonly baseUrl = '/api/integrations/code-agent';
 
   /** Origen del código: GitHub (Azure Repos queda solo como respaldo del backend). */
@@ -45,11 +48,6 @@ export class AzureReposService {
   /** Última revisión del índice por prefijo de aplicativo (en memoria: como mucho una cada 30 min). */
   private indexWarmedAt = new Map<string, number>();
   private indexWarming = false;
-
-  constructor(
-    private http: HttpClient,
-    private supabaseClient: SupabaseClientService
-  ) {}
 
   getGithubConnection(): Observable<GithubCodeConnection | null> {
     return defer(() => this.buildAuthHeaders('azure')).pipe(

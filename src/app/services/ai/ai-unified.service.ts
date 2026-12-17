@@ -1,5 +1,5 @@
 import type { ContextSource } from '../../models/code-agent.model';
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, of, map } from 'rxjs';
 import { GeminiService } from './gemini.service';
 import { DeepSeekService } from './deepseek.service';
@@ -21,13 +21,11 @@ import { StreamEvent } from './deepseek-client.service';
     providedIn: 'root'
 })
 export class AiUnifiedService {
+    private geminiService = inject(GeminiService);
+    private deepSeekService = inject(DeepSeekService);
+    private githubModelsService = inject(GitHubModelsService);
+    private providersService = inject(AiProvidersService);
 
-    constructor(
-        private geminiService: GeminiService,
-        private deepSeekService: DeepSeekService,
-        private githubModelsService: GitHubModelsService,
-        private providersService: AiProvidersService
-    ) { }
 
     /**
      * Obtiene el servicio activo según la configuración.

@@ -1,5 +1,6 @@
 import { ChangeDetectorRef, ElementRef } from '@angular/core';
 import { TestCaseGeneratorComponent } from './test-case-generator.component';
+import { createTestCaseGenerator } from '../testing/create-test-case-generator';
 
 describe('TestCaseGeneratorComponent · ramas agregadas a mano', () => {
   const cdrStub = { markForCheck: () => {}, detach: () => {}, detectChanges: () => {} } as unknown as ChangeDetectorRef;
@@ -9,19 +10,12 @@ describe('TestCaseGeneratorComponent · ramas agregadas a mano', () => {
   const branchesOf = (names: string[]) => names.map((name) => ({ name, commitId: name + '-sha' })) as any;
 
   function createComponent(): TestCaseGeneratorComponent {
-    const component = new TestCaseGeneratorComponent(
-      { getActiveProviderName: () => 'mock' } as any,
-      'browser',
-      cdrStub,
-      elementRefStub,
-      { success: () => {}, error: () => {}, warning: () => {}, info: () => {} } as any,
-      {} as any,
-      { cells$: { subscribe: () => ({ unsubscribe: () => {} }) }, getCurrent: () => [] } as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      zoneStub
-    );
+    const component: TestCaseGeneratorComponent = createTestCaseGenerator({
+      cdr: cdrStub,
+      elementRef: elementRefStub,
+      cellsConfig: { cells$: { subscribe: () => ({ unsubscribe: () => {} }) }, getCurrent: () => [] },
+      ngZone: zoneStub,
+    });
     component.codeProject = 'Proyecto';
     component.codeRepositoryId = 'repo-1';
     component.codeRepositories = [{ id: 'repo-1', name: 'NU_ms_maintenance', defaultBranch: 'trunk' } as any];

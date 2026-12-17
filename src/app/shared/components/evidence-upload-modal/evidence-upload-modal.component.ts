@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnInit, OnDestroy } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PlanExecution } from '../../../models/hu-data.model';
@@ -29,6 +29,12 @@ export interface OfficeFormats { docx: boolean; pdf: boolean; excel: boolean; }
   styleUrls: ['./evidence-upload-modal.component.css']
 })
 export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
+  private orchestrator = inject(EvidenceUploadOrchestrator);
+  private evidenceService = inject(AzureDevOpsEvidenceService);
+  private serenityReportService = inject(SerenityReportService);
+  private toastService = inject(ToastService);
+  private exportService = inject(ExportService);
+
   @Input() execution: PlanExecution | null = null;
   @Input() testRun: TestRun | null = null;
   @Input() huData: HUData | null = null;
@@ -69,14 +75,6 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   private lastFailedStep: RetryableStep | null = null;
 
   EvidenceUploadState = EvidenceUploadState;
-
-  constructor(
-    private orchestrator: EvidenceUploadOrchestrator,
-    private evidenceService: AzureDevOpsEvidenceService,
-    private serenityReportService: SerenityReportService,
-    private toastService: ToastService,
-    private exportService: ExportService
-  ) {}
 
   ngOnInit(): void {
     this.serenityDispatched = false;

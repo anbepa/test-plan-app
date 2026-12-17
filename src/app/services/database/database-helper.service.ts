@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { SupabaseClientService } from './supabase-client.service';
 import { DbUserStoryWithRelations, DbTestCase } from '../../models/database.model';
 import { DetailedTestCase } from '../../models/hu-data.model';
@@ -7,9 +7,9 @@ import { DetailedTestCase } from '../../models/hu-data.model';
     providedIn: 'root'
 })
 export class DatabaseHelperService {
-    private static readonly INSERT_CHUNK_SIZE = 200;
+    private supabaseClient = inject(SupabaseClientService);
 
-    constructor(private supabaseClient: SupabaseClientService) { }
+    private static readonly INSERT_CHUNK_SIZE = 200;
 
     /**
      * Inserta filas en lotes para evitar límites de tamaño de request

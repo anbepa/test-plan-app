@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnInit, ChangeDetectorRef, OnDestroy } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, ChangeDetectorRef, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TestRun, HUData, PlanExecution } from '../../../models/hu-data.model';
 import { ExportService } from '../../../services/export/export.service';
@@ -14,6 +14,12 @@ import { SerenityReportService } from '../../../services/export/serenity-report.
   styleUrl: './evidence-download-modal.component.css'
 })
 export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
+  private exportService = inject(ExportService);
+  private toastService = inject(ToastService);
+  private databaseService = inject(DatabaseService);
+  private serenityReportService = inject(SerenityReportService);
+  private cdr = inject(ChangeDetectorRef);
+
   @Input() isOpen = false;
   @Input() testRun: TestRun | null = null;
   @Input() execution: PlanExecution | null = null;
@@ -56,14 +62,6 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       updatedAt: Date.now()
     } as TestRun;
   }
-
-  constructor(
-    private exportService: ExportService,
-    private toastService: ToastService,
-    private databaseService: DatabaseService,
-    private serenityReportService: SerenityReportService,
-    private cdr: ChangeDetectorRef
-  ) {}
 
   async ngOnInit(): Promise<void> {
     try { this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution?.id)).length; } catch { this.serenityHistoryCount = 0; }

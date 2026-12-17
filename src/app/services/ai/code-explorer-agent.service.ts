@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, firstValueFrom } from 'rxjs';
 import { AiProvidersService } from './ai-providers.service';
@@ -23,14 +23,12 @@ import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code
   providedIn: 'root'
 })
 export class CodeExplorerAgentService {
+  private http = inject(HttpClient);
+  private providersService = inject(AiProvidersService);
+  private azureRepos = inject(AzureReposService);
+  private supabaseClient = inject(SupabaseClientService);
+  private usageMeter = inject(AiUsageMeter);
 
-  constructor(
-    private http: HttpClient,
-    private providersService: AiProvidersService,
-    private azureRepos: AzureReposService,
-    private supabaseClient: SupabaseClientService,
-    private usageMeter: AiUsageMeter
-  ) {}
 
   explore(input: CodeExplorationInput): Observable<CodeAgentEvent> {
     return new Observable<CodeAgentEvent>((observer) => {

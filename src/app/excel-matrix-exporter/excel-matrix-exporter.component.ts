@@ -1,6 +1,6 @@
 // src/app/excel-matrix-exporter/excel-matrix-exporter.component.ts
 
-import { Component, Inject, PLATFORM_ID } from '@angular/core';
+import { Component, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import type * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
@@ -13,6 +13,9 @@ import { ToastService } from '../services/core/toast.service';
   styleUrls: ['./excel-matrix-exporter.component.css']
 })
 export class ExcelMatrixExporterComponent {
+  private platformId = inject<Object>(PLATFORM_ID);
+  private toastService = inject(ToastService);
+
   private isBrowser: boolean;
 
   // ── Constantes de diseño ──────────────────────────────────────────────
@@ -47,10 +50,7 @@ export class ExcelMatrixExporterComponent {
     borderStrong: 'FF94A3B8'
   };
 
-  constructor(
-    @Inject(PLATFORM_ID) private platformId: Object,
-    private toastService: ToastService
-  ) {
+  constructor() {
     this.isBrowser = isPlatformBrowser(this.platformId);
   }
 

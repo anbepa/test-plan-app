@@ -1,5 +1,5 @@
 
-import { Component, OnDestroy, OnInit, ViewChild, ChangeDetectorRef, HostListener, ElementRef } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewChild, ChangeDetectorRef, HostListener, ElementRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { ExcelMatrixExporterComponent } from '../../excel-matrix-exporter/excel-matrix-exporter.component';
@@ -22,6 +22,17 @@ import { HuAgentChatComponent } from './hu-agent-chat/hu-agent-chat.component';
   styleUrls: ['./hu-scenarios-view.component.css']
 })
 export class HuScenariosViewComponent implements OnInit, OnDestroy {
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private toastService = inject(ToastService);
+  private exportService = inject(ExportService);
+  private huSyncService = inject(HuSyncService);
+  private databaseService = inject(DatabaseService);
+  private mapper = inject(TestPlanMapperService);
+  private cdr = inject(ChangeDetectorRef);
+  private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private aiService = inject(AiUnifiedService);
+
   @ViewChild('matrixExporter') matrixExporter!: ExcelMatrixExporterComponent;
 
   hu: HUData | null = null;
@@ -66,19 +77,6 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
     'Solo happy path', 'Casos negativos', 'Validaciones de frontera', 'Datos inválidos',
     'Solo 5 escenarios', 'Flujo alternativo', 'Creación de ruta crítica'
   ];
-
-  constructor(
-    private router: Router,
-    private route: ActivatedRoute,
-    private toastService: ToastService,
-    private exportService: ExportService,
-    private huSyncService: HuSyncService,
-    private databaseService: DatabaseService,
-    private mapper: TestPlanMapperService,
-    private cdr: ChangeDetectorRef,
-    private hostRef: ElementRef<HTMLElement>,
-    private aiService: AiUnifiedService
-  ) { }
 
   ngOnInit(): void {
     const state = this.router.getCurrentNavigation()?.extras.state || history.state;

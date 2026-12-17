@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { ExecutionStorageService } from '../database/execution-storage-supabase.service';
 import { PlanExecution, TestRun, TestCaseExecution } from '../../models/hu-data.model';
 
@@ -38,7 +38,8 @@ interface BundleEvidenceRef { name: string; ext: string; }
  */
 @Injectable({ providedIn: 'root' })
 export class SerenityExportService {
-  constructor(private storage: ExecutionStorageService) {}
+  private storage = inject(ExecutionStorageService);
+
 
   /** Builds and triggers the browser download of the Serenity bundle JSON. */
   async downloadBundle(run: TestRun): Promise<void> {

@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef, ChangeDetectorRef, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef, ChangeDetectorRef, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -28,6 +28,18 @@ import { ExecutionPlanSyncService } from '../../../services/core/execution-plan-
   styleUrls: ['./plan-execution.component.css']
 })
 export class PlanExecutionComponent implements OnInit, OnDestroy {
+  private router = inject(Router);
+  private storageService = inject(ExecutionStorageService);
+  private databaseService = inject(DatabaseService);
+  private toastService = inject(ToastService);
+  private exportService = inject(ExportService);
+  private serenityReportService = inject(SerenityReportService);
+  private azureEvidenceService = inject(AzureDevOpsEvidenceService);
+  private http = inject(HttpClient);
+  private huSyncService = inject(HuSyncService);
+  private planSyncService = inject(ExecutionPlanSyncService);
+  private cdr = inject(ChangeDetectorRef);
+
   @ViewChild('fileInput') fileInput!: ElementRef;
   @ViewChild('csvInput') csvInput!: ElementRef;
   private readonly EXEC_CONTEXT_KEY = 'execute_plan_context_v2';
@@ -259,20 +271,6 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   showScenarioDetailsModal = false;
   scenarioDetailsTarget: TestCaseExecution | null = null;
   scenarioDetailsDraft = { title: '', preconditions: '', expectedResults: '' };
-
-  constructor(
-    private router: Router,
-    private storageService: ExecutionStorageService,
-    private databaseService: DatabaseService,
-    private toastService: ToastService,
-    private exportService: ExportService,
-    private serenityReportService: SerenityReportService,
-    private azureEvidenceService: AzureDevOpsEvidenceService,
-    private http: HttpClient,
-    private huSyncService: HuSyncService,
-    private planSyncService: ExecutionPlanSyncService,
-    private cdr: ChangeDetectorRef
-  ) { }
 
   async ngOnInit(): Promise<void> {
     this.isLoading = true;

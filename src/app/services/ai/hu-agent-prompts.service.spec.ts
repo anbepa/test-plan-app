@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { SupabaseClientService } from '../database/supabase-client.service';
 import { DEFAULT_HU_AGENT_PROMPTS, HU_AGENT_PROMPT_LIMITS, HuAgentPromptsService, normalizeHuAgentPrompts } from './hu-agent-prompts.service';
 
 function fakeDb(row: { prompts: unknown } | null, userId = 'u1') {
@@ -15,7 +17,9 @@ function fakeDb(row: { prompts: unknown } | null, userId = 'u1') {
     },
     from: (name: string) => { calls.push(['from', name]); return table; },
   };
-  return { service: new HuAgentPromptsService({ supabase } as any), calls };
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({ providers: [{ provide: SupabaseClientService, useValue: { supabase } }] });
+  return { service: TestBed.runInInjectionContext(() => new HuAgentPromptsService()), calls };
 }
 
 describe('HuAgentPromptsService', () => {

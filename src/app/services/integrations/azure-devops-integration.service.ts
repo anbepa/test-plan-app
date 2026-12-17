@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { from, Observable, switchMap } from 'rxjs';
 import { SupabaseClientService } from '../database/supabase-client.service';
@@ -14,12 +14,10 @@ import {
   providedIn: 'root'
 })
 export class AzureDevOpsIntegrationService {
-  private readonly baseUrl = '/api/integrations/azure-devops';
+  private http = inject(HttpClient);
+  private supabaseClient = inject(SupabaseClientService);
 
-  constructor(
-    private http: HttpClient,
-    private supabaseClient: SupabaseClientService
-  ) {}
+  private readonly baseUrl = '/api/integrations/azure-devops';
 
   saveConnection(payload: AzureDevOpsConnectionPayload): Observable<AzureDevOpsConnectionResponse> {
     return this.authorizedPost<AzureDevOpsConnectionResponse>(`${this.baseUrl}/connections`, payload);

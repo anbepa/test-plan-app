@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnInit, Output, ViewChild, ElementRef, AfterViewInit, OnDestroy, NgZone, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, ViewChild, ElementRef, AfterViewInit, OnDestroy, NgZone, ChangeDetectorRef, ChangeDetectionStrategy, inject } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 
@@ -21,6 +21,9 @@ import { FormsModule } from '@angular/forms';
     `]
 })
 export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
+    private ngZone = inject(NgZone);
+    private cdr = inject(ChangeDetectorRef);
+
     @Input() data: any[][] = [];
     @Input() hasHeader: boolean = true;
     @Input() rowColors?: string[];
@@ -48,8 +51,6 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
         { name: 'Azul', value: '#dbeafe' },
         { name: 'Gris', value: '#f1f5f9' }
     ];
-
-    constructor(private ngZone: NgZone, private cdr: ChangeDetectorRef) { }
 
     ngOnInit() {
         try {

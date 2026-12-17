@@ -1,5 +1,5 @@
 import { sprintNumber } from '../shared/utils/plan-title';
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -42,6 +42,16 @@ interface HuNode {
   styleUrls: ['./manual-execution.component.css']
 })
 export class ManualExecutionComponent implements OnInit, OnDestroy {
+  private router = inject(Router);
+  private toastService = inject(ToastService);
+  private databaseService = inject(DatabaseService);
+  private mapperService = inject(TestPlanMapperService);
+  private storageService = inject(ExecutionStorageService);
+  private supabaseClient = inject(SupabaseClientService);
+  private serenityExport = inject(SerenityExportService);
+  private serenityReportService = inject(SerenityReportService);
+  private cdr = inject(ChangeDetectorRef);
+
 
   // Test runs data
   testRuns: TestRun[] = [];
@@ -108,18 +118,6 @@ export class ManualExecutionComponent implements OnInit, OnDestroy {
   readonly predefinedTags: string[] = ['Regresión', 'Smoke', 'Funcional', 'Integración', 'UAT', 'E2E', 'Sprint', 'Hotfix', 'Exploratoria'];
 
   Math = Math;
-
-  constructor(
-    private router: Router,
-    private toastService: ToastService,
-    private databaseService: DatabaseService,
-    private mapperService: TestPlanMapperService,
-    private storageService: ExecutionStorageService,
-    private supabaseClient: SupabaseClientService,
-    private serenityExport: SerenityExportService,
-    private serenityReportService: SerenityReportService,
-    private cdr: ChangeDetectorRef
-  ) {}
 
   ngOnInit(): void {
     this.loadTestRuns();

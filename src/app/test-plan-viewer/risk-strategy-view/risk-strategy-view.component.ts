@@ -1,4 +1,4 @@
-import { Component, OnInit, AfterViewChecked, AfterViewInit, ElementRef } from '@angular/core';
+import { Component, OnInit, AfterViewChecked, AfterViewInit, ElementRef, inject } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -23,6 +23,16 @@ import { PlanRisk, buildRiskMatrixPayloads, riskMatrixMissing, riskSentence } fr
   styleUrls: ['./risk-strategy-view.component.css', '../../shared/components/plan-export-modal/plan-export-modal.component.css']
 })
 export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, AfterViewInit {
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private databaseService = inject(DatabaseService);
+  private mapper = inject(TestPlanMapperService);
+  private aiService = inject(AiUnifiedService);
+  private toastService = inject(ToastService);
+  private azureEvidence = inject(AzureDevOpsEvidenceService);
+  private planSettings = inject(PlanSettingsService);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   testPlanId: string = '';
   testPlanTitle: string = '';
   isLoading = true;
@@ -59,18 +69,6 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   get uiLocked(): boolean {
     return this.loadingAI || this.isSaving || this.isValidating || this.isSending;
   }
-
-  constructor(
-    private router: Router,
-    private route: ActivatedRoute,
-    private databaseService: DatabaseService,
-    private mapper: TestPlanMapperService,
-    private aiService: AiUnifiedService,
-    private toastService: ToastService,
-    private azureEvidence: AzureDevOpsEvidenceService,
-    private planSettings: PlanSettingsService,
-    private host: ElementRef<HTMLElement>
-  ) { }
 
   async ngOnInit(): Promise<void> {
     this.testPlanId = this.route.snapshot.paramMap.get('id') || '';

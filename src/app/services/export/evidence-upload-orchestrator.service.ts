@@ -3,7 +3,7 @@
  * Coordina validación, generación Serenity, compresión, carga y vinculación
  */
 
-import { Injectable, NgZone } from '@angular/core';
+import { Injectable, NgZone, inject } from '@angular/core';
 import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import {
   EvidenceUploadState,
@@ -51,6 +51,13 @@ export function mimeTypeFor(fileName: string): string {
   providedIn: 'root'
 })
 export class EvidenceUploadOrchestrator {
+  private azureEvidence = inject(AzureDevOpsEvidenceService);
+  private compressionService = inject(EvidenceCompressionService);
+  private serenityReportService = inject(SerenityReportService);
+  private http = inject(HttpClient);
+  private supabaseClient = inject(SupabaseClientService);
+  private ngZone = inject(NgZone);
+
   private progressSubject = new BehaviorSubject<EvidenceUploadProgress>({
     state: EvidenceUploadState.IDLE
   });
@@ -72,14 +79,7 @@ export class EvidenceUploadOrchestrator {
 
   private readonly baseUrl = '/api/integrations/azure-devops';
 
-  constructor(
-    private azureEvidence: AzureDevOpsEvidenceService,
-    private compressionService: EvidenceCompressionService,
-    private serenityReportService: SerenityReportService,
-    private http: HttpClient,
-    private supabaseClient: SupabaseClientService,
-    private ngZone: NgZone
-  ) {
+  constructor() {
     this.cancelSubject.subscribe(() => {
       this.isCancelled = true;
     });

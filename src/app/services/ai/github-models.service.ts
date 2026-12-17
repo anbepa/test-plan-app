@@ -1,5 +1,5 @@
 import type { ContextSource } from '../../models/code-agent.model';
-import { Injectable, NgZone } from '@angular/core';
+import { Injectable, NgZone, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { from, Observable, of } from 'rxjs';
 import { map, switchMap, tap } from 'rxjs/operators';
@@ -26,6 +26,12 @@ import { AiUsageMeter } from './ai-usage-meter.service';
     providedIn: 'root'
 })
 export class GitHubModelsService {
+    private http = inject(HttpClient);
+    private parserService = inject(GeminiParserService);
+    private supabaseClient = inject(SupabaseClientService);
+    private ngZone = inject(NgZone);
+    private usageMeter = inject(AiUsageMeter);
+
 
     private readonly chatUrl = '/api/integrations/github-models/chat';
     private readonly MAX_CONTINUATIONS = 2;
@@ -33,14 +39,6 @@ export class GitHubModelsService {
     // viva enviando tokens en tiempo real, así que no hay 504 aunque la respuesta
     // sea larga; se puede usar un límite alto como en DeepSeek.
     private readonly MAX_GEN_TOKENS = 8000;
-
-    constructor(
-        private http: HttpClient,
-        private parserService: GeminiParserService,
-        private supabaseClient: SupabaseClientService,
-        private ngZone: NgZone,
-        private usageMeter: AiUsageMeter
-    ) { }
 
     // ---- Infra HTTP -------------------------------------------------------
     private getContentFromResponse(response: any): string {

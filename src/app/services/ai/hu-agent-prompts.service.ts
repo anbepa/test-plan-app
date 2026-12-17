@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { SupabaseClientService } from '../database/supabase-client.service';
 
@@ -94,12 +94,12 @@ export function newPromptId(): string {
  */
 @Injectable({ providedIn: 'root' })
 export class HuAgentPromptsService {
+  private supabaseClient = inject(SupabaseClientService);
+
   private readonly subject = new BehaviorSubject<HuAgentPrompt[]>(DEFAULT_HU_AGENT_PROMPTS);
   readonly prompts$ = this.subject.asObservable();
   private inFlight: Promise<HuAgentPrompt[]> | null = null;
   private loadedFor = '';
-
-  constructor(private supabaseClient: SupabaseClientService) {}
 
   private get db() {
     return this.supabaseClient.supabase;

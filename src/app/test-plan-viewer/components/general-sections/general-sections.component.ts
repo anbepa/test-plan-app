@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnChanges, SimpleChanges, Inject, PLATFORM_ID, ElementRef, AfterViewChecked } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnChanges, SimpleChanges, PLATFORM_ID, ElementRef, AfterViewChecked, inject } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { isPlatformBrowser } from '@angular/common';
@@ -23,6 +23,9 @@ export interface RiskStrategyData {
     styleUrls: ['./general-sections.component.css']
 })
 export class GeneralSectionsComponent implements OnChanges, AfterViewChecked {
+    private platformId = inject<Object>(PLATFORM_ID);
+    private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
     @Input() showOnlyRisk: boolean = false;
 
     // Inputs para el contenido
@@ -126,8 +129,6 @@ export class GeneralSectionsComponent implements OnChanges, AfterViewChecked {
                 return { role: line.slice(0, idx).trim(), name: line.slice(idx + 1).trim() };
             });
     }
-
-    constructor(@Inject(PLATFORM_ID) private platformId: Object, private host: ElementRef<HTMLElement>) { }
 
     private needsRiskAutoResize = false;
 

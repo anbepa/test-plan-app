@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, ElementRef } from '@angular/core';
 import { of, throwError } from 'rxjs';
-import { TestCaseGeneratorComponent } from './test-case-generator.component';
+import { createTestCaseGenerator } from '../testing/create-test-case-generator';
 
 describe('TestCaseGeneratorComponent Azure import', () => {
   const aiServiceStub = {
@@ -45,19 +45,17 @@ describe('TestCaseGeneratorComponent Azure import', () => {
       })
     } as any;
 
-    const component = new TestCaseGeneratorComponent(
-      aiServiceStub,
-      'browser',
-      cdrStub,
-      elementRefStub,
-      toastStub,
-      azureServiceStub,
-      cellsConfigStub,
-      azureReposStub,
-      codeAgentStub,
-      criteriaNormalizerStub,
-      { run: (fn: () => unknown) => fn(), runOutsideAngular: (fn: () => unknown) => fn() } as any
-    );
+    const component = createTestCaseGenerator({
+      aiService: aiServiceStub,
+      cdr: cdrStub,
+      elementRef: elementRefStub,
+      toast: toastStub,
+      azureDevOps: azureServiceStub,
+      cellsConfig: cellsConfigStub,
+      azureRepos: azureReposStub,
+      codeAgent: codeAgentStub,
+      criteriaNormalizer: criteriaNormalizerStub,
+    });
 
     component.azureUserStoryIdInput = '7632264';
     component.importFromAzureDevOps();
@@ -77,19 +75,17 @@ describe('TestCaseGeneratorComponent Azure import', () => {
       importUserStory: () => throwError(() => ({ message: 'Error de conexión con Azure DevOps.' }))
     } as any;
 
-    const component = new TestCaseGeneratorComponent(
-      aiServiceStub,
-      'browser',
-      cdrStub,
-      elementRefStub,
-      toastStub,
-      azureServiceStub,
-      cellsConfigStub,
-      azureReposStub,
-      codeAgentStub,
-      criteriaNormalizerStub,
-      { run: (fn: () => unknown) => fn(), runOutsideAngular: (fn: () => unknown) => fn() } as any
-    );
+    const component = createTestCaseGenerator({
+      aiService: aiServiceStub,
+      cdr: cdrStub,
+      elementRef: elementRefStub,
+      toast: toastStub,
+      azureDevOps: azureServiceStub,
+      cellsConfig: cellsConfigStub,
+      azureRepos: azureReposStub,
+      codeAgent: codeAgentStub,
+      criteriaNormalizer: criteriaNormalizerStub,
+    });
 
     component.currentHuTitle = 'Dato manual';
     component.currentDescription = 'Descripción manual';

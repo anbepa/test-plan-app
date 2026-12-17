@@ -1,5 +1,5 @@
 import { compactStaticSectionText, isAiEnhanceableSection } from '../shared/utils/static-section-text';
-import { Component, Inject, PLATFORM_ID, ChangeDetectorRef, ViewChild } from '@angular/core';
+import { Component, PLATFORM_ID, ChangeDetectorRef, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { isPlatformBrowser } from '@angular/common';
 import { Router } from '@angular/router';
@@ -29,6 +29,17 @@ type StaticSectionBaseName = 'repositoryLink' | 'outOfScope' | 'strategy' | 'lim
 ],
 })
 export class TestPlanGeneratorComponent {
+  private aiService = inject(AiUnifiedService);
+  localStorageService = inject(LocalStorageService);
+  private databaseService = inject(DatabaseService);
+  private router = inject(Router);
+  private mapper = inject(TestPlanMapperService);
+  private exportService = inject(ExportService);
+  private platformId = inject<Object>(PLATFORM_ID);
+  private cdr = inject(ChangeDetectorRef);
+  private toastService = inject(ToastService);
+  private generalSectionsConfigService = inject(GeneralSectionsConfigService);
+
   @ViewChild('matrixExporter') matrixExporter!: ExcelMatrixExporterComponent;
 
   currentGenerationMode: GenerationMode | null = null;
@@ -90,19 +101,6 @@ export class TestPlanGeneratorComponent {
   isAppendMode: boolean = false;
   generatorInitialSprint: string = '';
   generatorInitialCellName: string = '';
-
-  constructor(
-    private aiService: AiUnifiedService,
-    public localStorageService: LocalStorageService,
-    private databaseService: DatabaseService,
-    private router: Router,
-    private mapper: TestPlanMapperService,
-    private exportService: ExportService,
-    @Inject(PLATFORM_ID) private platformId: Object,
-    private cdr: ChangeDetectorRef,
-    private toastService: ToastService,
-    private generalSectionsConfigService: GeneralSectionsConfigService
-  ) { }
 
   ngOnInit(): void {
     this.applyGeneralSectionsDefaults();

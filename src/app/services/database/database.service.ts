@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseClientService } from './supabase-client.service';
 import { DatabaseHelperService } from './database-helper.service';
@@ -30,6 +30,9 @@ export type {
   providedIn: 'root'
 })
 export class DatabaseService {
+  private supabaseClient = inject(SupabaseClientService);
+  private dbHelper = inject(DatabaseHelperService);
+
   /**
    * Última versión cargada de cada plan, para mostrar al instante al navegar
    * entre detalle, previsualización, secciones y riesgos mientras se consulta
@@ -47,12 +50,6 @@ export class DatabaseService {
   invalidateTestPlanCache(id?: string): void {
     if (id) this.planCache.delete(id); else this.planCache.clear();
   }
-
-
-  constructor(
-    private supabaseClient: SupabaseClientService,
-    private dbHelper: DatabaseHelperService
-  ) { }
 
   get supabase(): SupabaseClient {
     return this.supabaseClient.supabase;
