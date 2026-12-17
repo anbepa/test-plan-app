@@ -1,4 +1,4 @@
-import { Component, Output, EventEmitter, ChangeDetectorRef, OnInit, OnDestroy, inject, input, model, output } from '@angular/core';
+import { Component, ChangeDetectorRef, OnInit, OnDestroy, inject, input, model, output } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { DetailedTestCase, TestCaseStep } from '@shared/models/hu-data.model';
@@ -28,7 +28,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
   readonly userRefinementContext = model<string>('');
   readonly showRefinementControls = input<boolean>(true);
 
-  @Output() refineWithAI = new EventEmitter<{ technique: string; context: string }>();
+  refineWithAI = output<{ technique: string; context: string }>();
   readonly testCasesChanged = output<UIDetailedTestCase[]>();
   readonly cancelled = output<void>();
 
@@ -286,11 +286,9 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
     }
   }
 
-  onRefinementTechniqueChange(): void {
-  }
+  onRefinementTechniqueChange(): void {}
 
-  onUserRefinementContextChange(): void {
-  }
+  onUserRefinementContextChange(): void {}
 
   confirmDeletion(): void {
     if (!this.pendingDeletion) return;

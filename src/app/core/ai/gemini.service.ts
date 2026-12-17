@@ -98,8 +98,6 @@ export class GeminiService {
       generationConfig: { maxOutputTokens: 8192, temperature: 0.5 },
     };
 
-    const startTime = Date.now();
-
     return this.geminiClient.callGemini('generateTextCases', payload).pipe(
       switchMap((response) => {
         const textContent = this.geminiParser.getTextFromParts(response?.candidates?.[0]?.content?.parts).trim();

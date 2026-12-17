@@ -555,7 +555,9 @@ export class WordExporterComponent {
     // Parsear el contenido del equipo si existe
     if (this.teamContent() && this.teamContent().trim()) {
       // Separar por líneas y crear filas
-      const lines = this.teamContent().split('\n').filter((line) => line.trim());
+      const lines = this.teamContent()
+        .split('\n')
+        .filter((line) => line.trim());
 
       lines.forEach((line) => {
         // Parsear formato: "Rol - Empresa: Nombre" o "Rol – Empresa: Nombre"

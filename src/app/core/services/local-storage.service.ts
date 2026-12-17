@@ -20,7 +20,6 @@ export interface TestPlanState {
 export class LocalStorageService {
   private readonly STORAGE_KEY = 'testPlanState';
 
-
   /**
    * Verifica si hay un estado guardado en localStorage
    */

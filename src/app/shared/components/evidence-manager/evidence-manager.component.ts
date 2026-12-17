@@ -1,14 +1,4 @@
-import {
-  Component,
-  OnInit,
-  OnDestroy,
-  HostListener,
-  ElementRef,
-  ViewChild,
-  inject,
-  input,
-  output,
-} from '@angular/core';
+import { Component, OnDestroy, HostListener, ElementRef, ViewChild, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PlanExecution, HUData, TestRun } from '../../models/hu-data.model';

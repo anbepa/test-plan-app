@@ -6,7 +6,19 @@ import {
   withTechnicalReference,
 } from '@core/ai/scenario-generation';
 import { RouterLink } from '@angular/router';
-import { Component, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, PLATFORM_ID, ChangeDetectorRef, inject, output, input } from '@angular/core';
+import {
+  Component,
+  NgZone,
+  OnInit,
+  OnDestroy,
+  ViewChild,
+  ElementRef,
+  PLATFORM_ID,
+  ChangeDetectorRef,
+  inject,
+  output,
+  input,
+} from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import {

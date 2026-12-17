@@ -182,8 +182,6 @@ export class DeepSeekService {
       response_format: { type: 'json_object' },
     };
 
-    const startTime = Date.now();
-
     return this.deepSeekClient.callDeepSeek('generateTextCases', payload).pipe(
       map((response) => {
         const textContent = this.getContentFromResponse(response).trim();
@@ -229,8 +227,6 @@ export class DeepSeekService {
       thinking: { type: 'disabled' },
       response_format: { type: 'json_object' },
     };
-
-    const startTime = Date.now();
 
     return this.deepSeekClient.callDeepSeek('generateTextCases', payload).pipe(
       switchMap((response) => {
@@ -370,8 +366,6 @@ export class DeepSeekService {
       thinking: { type: 'disabled' },
       response_format: { type: 'json_object' },
     };
-
-    const startTime = Date.now();
 
     return this.deepSeekClient.callDeepSeek('refineDetailedTestCases', payload).pipe(
       map((response) => {

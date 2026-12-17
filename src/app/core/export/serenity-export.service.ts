@@ -33,11 +33,6 @@ interface BundleEvidence {
   name: string;
   base64: string;
 }
-/** Lightweight evidence ref (no base64) for the metadata-only bundle. */
-interface BundleEvidenceRef {
-  name: string;
-  ext: string;
-}
 
 /**
  * Converts a manual PlanExecution (test cases + steps + evidences stored in

@@ -6,7 +6,6 @@ import {
   Component,
   ElementRef,
   NgZone,
-  OnDestroy,
   OnInit,
   ViewChild,
   inject,

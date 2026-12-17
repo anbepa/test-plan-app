@@ -165,7 +165,6 @@ export class DeepSeekClientService {
           let receivedAnyToken = false;
           let streamError: string | null = null;
           let finishReason = '';
-          let usageInfo = '';
 
           const processLine = (line: string) => {
             if (!line.startsWith('data: ')) return;
@@ -180,9 +179,6 @@ export class DeepSeekClientService {
                 return;
               }
               if (parsed?.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason;
-              if (parsed?.usage?.completion_tokens != null) {
-                usageInfo = `prompt=${parsed.usage.prompt_tokens} completion=${parsed.usage.completion_tokens}`;
-              }
               const delta = parsed?.choices?.[0]?.delta;
               if (!delta) return;
 

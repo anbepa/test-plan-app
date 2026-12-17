@@ -1169,7 +1169,6 @@ export class ExportEngine {
                         const format = ev.base64Data.match(/data:image\/([a-zA-Z]+);/)?.[1] || 'PNG';
                         const imgW = ev.naturalWidth || 1280;
                         const imgH = ev.naturalHeight || 720;
-                        const dims = this.scaleImageDimensions(imgW, imgH, layout.maxW, layout.maxH);
 
                         const descStr = ev.description?.trim() || '';
                         const descLineH = descStr ? 20 : 0;

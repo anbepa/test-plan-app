@@ -173,8 +173,10 @@
                     @for (change of proposal.changes; track $index) {
                       <li class="chg" [attr.data-kind]="change.kind">
                         <p class="chg-line">
-                          <span class="chg-tag">{{ changeKindLabel(change.kind) }}</span
-                          ><strong>{{ change.target }}</strong> · {{ change.detail }}
+                          <span class="chg-tag">{{ changeKindLabel(change.kind) }}</span><strong>{{
+                            change.target
+                          }}</strong>
+                          · {{ change.detail }}
                         </p>
                         @if (change.before && change.kind !== 'add') {
                           <p class="chg-before">{{ change.before }}</p>

@@ -1,4 +1,18 @@
-import { Component, OnInit, ViewChild, ElementRef, AfterViewInit, OnDestroy, NgZone, ChangeDetectorRef, ChangeDetectionStrategy, inject, input, output, model } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  ViewChild,
+  ElementRef,
+  AfterViewInit,
+  OnDestroy,
+  NgZone,
+  ChangeDetectorRef,
+  ChangeDetectionStrategy,
+  inject,
+  input,
+  output,
+  model,
+} from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 
