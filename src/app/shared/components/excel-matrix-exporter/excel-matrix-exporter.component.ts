@@ -4,7 +4,7 @@ import { Component, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import type * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
-import { HUData } from '@shared/models/hu-data.model';
+import { HUData } from '../../models/hu-data.model';
 import { ToastService } from '@core/services/toast.service';
 
 @Component({

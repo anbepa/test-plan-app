@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, ElementRef } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { TestCaseGeneratorComponent } from './test-case-generator.component';
-import { createTestCaseGenerator } from '@shared/testing/create-test-case-generator';
+import { createTestCaseGenerator } from '../testing/create-test-case-generator';
 
 describe('TestCaseGeneratorComponent · código de la HU desde GitHub', () => {
   const cdrStub = { markForCheck: () => {}, detach: () => {}, detectChanges: () => {} } as unknown as ChangeDetectorRef;

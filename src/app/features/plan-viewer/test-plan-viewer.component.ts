@@ -13,7 +13,7 @@ import {
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ToastService } from '@core/services/toast.service';
 import { HUData, DetailedTestCase } from '@shared/models/hu-data.model';
-import { ExcelMatrixExporterComponent } from '@features/export/excel-matrix-exporter/excel-matrix-exporter.component';
+import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
 
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';

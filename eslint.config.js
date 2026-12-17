@@ -38,6 +38,31 @@ module.exports = tseslint.config(
     },
   },
   {
+    files: ['src/app/features/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@features/*'],
+              message: 'Una feature no importa de otra: mueve lo común a @shared o @core (dentro de la feature usa rutas relativas).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/app/shared/**/*.ts', 'src/app/core/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['@features/*'], message: 'shared/core no dependen de features.' }] },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.spec.ts'],
     rules: {
       'max-lines': 'off',

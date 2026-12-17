@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { FABRIC_CDN_URL, loadScript } from '@shared/utils/load-script';
+import { FABRIC_CDN_URL, loadScript } from '../../utils/load-script';
 
 declare const fabric: any;
 

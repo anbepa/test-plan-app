@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, ElementRef } from '@angular/core';
 import { TestCaseGeneratorComponent } from './test-case-generator.component';
-import { createTestCaseGenerator } from '@shared/testing/create-test-case-generator';
+import { createTestCaseGenerator } from '../testing/create-test-case-generator';
 
 describe('TestCaseGeneratorComponent · ramas agregadas a mano', () => {
   const cdrStub = { markForCheck: () => {}, detach: () => {}, detectChanges: () => {} } as unknown as ChangeDetectorRef;

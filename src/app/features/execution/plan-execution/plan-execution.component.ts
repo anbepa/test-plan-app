@@ -12,8 +12,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { ImageEditorComponent } from '@features/plan-viewer/components/image-editor/image-editor.component';
-import { DataEditorComponent } from '@features/plan-viewer/components/data-editor/data-editor.component';
+import { ImageEditorComponent } from '@shared/components/image-editor/image-editor.component';
+import { DataEditorComponent } from '@shared/components/data-editor/data-editor.component';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { EvidenceManagerComponent } from '@shared/components/evidence-manager/evidence-manager.component';
 import {

@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, ElementRef, PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { TestCaseGeneratorComponent } from '@features/plan-generator/test-case-generator/test-case-generator.component';
+import { TestCaseGeneratorComponent } from '../test-case-generator/test-case-generator.component';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ToastService } from '@core/services/toast.service';
 import { AzureDevOpsIntegrationService } from '@core/integrations/azure-devops-integration.service';

@@ -16,7 +16,7 @@ import { HUData } from '../../models/hu-data.model';
 import { ValidatedPlanInfo, PlanValidationError } from '../../models/azure-devops-evidence.model';
 import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
 import { ToastService } from '@core/services/toast.service';
-import { WordExporterComponent } from '@features/export/word-exporter/word-exporter.component';
+import { WordExporterComponent } from '../word-exporter/word-exporter.component';
 
 @Component({
   selector: 'app-plan-export-modal',

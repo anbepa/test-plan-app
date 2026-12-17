@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, ElementRef } from '@angular/core';
 import { of, throwError } from 'rxjs';
-import { createTestCaseGenerator } from '@shared/testing/create-test-case-generator';
+import { createTestCaseGenerator } from '../testing/create-test-case-generator';
 
 describe('TestCaseGeneratorComponent Azure import', () => {
   const aiServiceStub = {

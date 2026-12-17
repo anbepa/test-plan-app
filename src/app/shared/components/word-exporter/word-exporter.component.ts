@@ -2,7 +2,7 @@ import { Component, Input, inject } from '@angular/core';
 
 import type { Paragraph, Table, TableRow } from 'docx';
 import { ToastService } from '@core/services/toast.service';
-import { HUData } from '@shared/models/hu-data.model';
+import { HUData } from '../../models/hu-data.model';
 
 /**
  * Módulo `docx` cargado bajo demanda en exportToWord(). Los métodos que

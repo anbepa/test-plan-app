@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
-import { ExcelMatrixExporterComponent } from '@features/export/excel-matrix-exporter/excel-matrix-exporter.component';
+import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { HUData, DetailedTestCase, TestCaseStep } from '@shared/models/hu-data.model';
 import { ToastService } from '@core/services/toast.service';

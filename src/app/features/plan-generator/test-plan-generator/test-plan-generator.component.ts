@@ -13,7 +13,7 @@ import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';
 import { ExportService } from '@core/export/export.service';
 import { catchError, finalize, tap, of } from 'rxjs';
 import { TestCaseGeneratorComponent } from '../test-case-generator/test-case-generator.component';
-import { ExcelMatrixExporterComponent } from '@features/export/excel-matrix-exporter/excel-matrix-exporter.component';
+import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
 import { GeneralSectionsConfigService } from '@core/services/general-sections-config.service';
 
 type StaticSectionBaseName = 'repositoryLink' | 'outOfScope' | 'strategy' | 'limitations' | 'assumptions' | 'team';
