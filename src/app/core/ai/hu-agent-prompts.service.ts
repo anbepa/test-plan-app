@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { SupabaseClientService } from '../database/supabase-client.service';
+import { SessionService } from '@core/auth/session.service';
 
 /** Prompt frecuente del agente de la HU: botón en el chat que llena la pregunta. */
 export interface HuAgentPrompt {
@@ -102,6 +103,7 @@ export function newPromptId(): string {
 @Injectable({ providedIn: 'root' })
 export class HuAgentPromptsService {
   private supabaseClient = inject(SupabaseClientService);
+  private readonly session = inject(SessionService);
 
   private readonly subject = new BehaviorSubject<HuAgentPrompt[]>(DEFAULT_HU_AGENT_PROMPTS);
   readonly prompts$ = this.subject.asObservable();
@@ -164,14 +166,10 @@ export class HuAgentPromptsService {
 
   /** Usuario de la sesión local (sin ir a la red); '' si no hay sesión. */
   private async sessionUserId(): Promise<string> {
-    const { data } = await this.db.auth.getSession();
-    return data?.session?.user?.id || '';
+    return this.session.sessionUserId();
   }
 
   private async userId(): Promise<string> {
-    const { data } = await this.db.auth.getUser();
-    const id = data?.user?.id;
-    if (!id) throw new Error('Sesión inválida. Inicia sesión nuevamente.');
-    return id;
+    return this.session.requireVerifiedUserId('Sesión inválida. Inicia sesión nuevamente.');
   }
 }

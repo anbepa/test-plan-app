@@ -6,7 +6,7 @@ import { map, switchMap, tap } from 'rxjs/operators';
 import { PROMPTS } from '../config/prompts.config';
 import { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
 import { GeminiParserService, PartialParseResult } from './gemini-parser.service';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { SessionService } from '@core/auth/session.service';
 import { StreamEvent } from './deepseek-client.service';
 import { AiUsageMeter } from './ai-usage-meter.service';
 import { API, apiUrl } from '@core/http/api-config';
@@ -29,7 +29,7 @@ import { API, apiUrl } from '@core/http/api-config';
 export class GitHubModelsService {
   private http = inject(HttpClient);
   private parserService = inject(GeminiParserService);
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly session = inject(SessionService);
   private ngZone = inject(NgZone);
   private usageMeter = inject(AiUsageMeter);
 
@@ -68,37 +68,12 @@ export class GitHubModelsService {
   }
 
   private async buildAuthHeaders(): Promise<HttpHeaders> {
-    let { data, error } = await this.supabaseClient.supabase.auth.getSession();
-    let session = data.session;
-
-    const isExpired = !!session?.expires_at && session.expires_at * 1000 <= Date.now() + 60_000;
-
-    if ((!session?.access_token || isExpired) && !error) {
-      const refreshed = await this.supabaseClient.supabase.auth.refreshSession();
-      session = refreshed.data.session ?? null;
-      error = refreshed.error ?? null;
-    }
-
-    if (!session?.access_token) {
-      throw new Error('Sesión inválida o expirada. Inicia sesión nuevamente.');
-    }
-
-    return new HttpHeaders({ Authorization: `Bearer ${session.access_token}` });
+    return this.session.authHeaders();
   }
 
   /** Obtiene un access_token de Supabase válido (refrescando si hace falta). */
   private async getAccessToken(): Promise<string> {
-    const { data, error } = await this.supabaseClient.supabase.auth.getSession();
-    let session = data.session;
-    const isExpired = !!session?.expires_at && session.expires_at * 1000 <= Date.now() + 60_000;
-    if ((!session?.access_token || isExpired) && !error) {
-      const refreshed = await this.supabaseClient.supabase.auth.refreshSession();
-      session = refreshed.data.session ?? null;
-    }
-    if (!session?.access_token) {
-      throw new Error('Sesión inválida o expirada. Inicia sesión nuevamente.');
-    }
-    return session.access_token;
+    return this.session.requireAccessToken();
   }
 
   /**

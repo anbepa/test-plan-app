@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseClientService } from './supabase-client.service';
 import { PlanExecution, AssetEvidence, DetailedTestCase } from '@shared/models/hu-data.model';
+import { SessionService } from '@core/auth/session.service';
 
 /**
  * Servicio que almacena las ejecuciones de plan en Supabase:
@@ -22,6 +23,7 @@ import { PlanExecution, AssetEvidence, DetailedTestCase } from '@shared/models/h
 })
 export class ExecutionStorageService {
   private supabaseClient = inject(SupabaseClientService);
+  private readonly session = inject(SessionService);
 
   private readonly BUCKET = 'execution-evidence';
   private readonly TABLE = 'plan_executions';
@@ -53,9 +55,9 @@ export class ExecutionStorageService {
   >();
 
   constructor() {
-    this.supabaseClient.supabase.auth.onAuthStateChange((event, session) => {
+    this.session.onChange((event, userId) => {
       if (event === 'SIGNED_OUT' || event === 'SIGNED_IN' || event === 'USER_UPDATED') {
-        this.cachedUserId = session?.user?.id || null;
+        this.cachedUserId = userId;
         this.imageCache.clear();
         this.storageIndex.clear();
         this.storageIndexBuilt = false;
@@ -73,31 +75,10 @@ export class ExecutionStorageService {
       return this.cachedUserId;
     }
 
-    // Try getSession first (uses local storage, no network call, avoids lock contention)
-    try {
-      const { data: sessionData } = await this.supabase.auth.getSession();
-      if (sessionData?.session?.user?.id) {
-        this.cachedUserId = sessionData.session.user.id;
-        return this.cachedUserId;
-      }
-    } catch {
-      /* fall through to getUser */
-    }
-
-    // Fallback to getUser with retry
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const { data, error } = await this.supabase.auth.getUser();
-        if (!error && data.user?.id) {
-          this.cachedUserId = data.user.id;
-          return this.cachedUserId;
-        }
-      } catch {
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 100));
-          continue;
-        }
-      }
+    const userId = await this.session.currentUserId();
+    if (userId) {
+      this.cachedUserId = userId;
+      return userId;
     }
 
     throw new Error('No hay usuario autenticado.');
@@ -159,13 +140,9 @@ export class ExecutionStorageService {
     if (this.isAuthError(result.error)) {
       console.warn('⚠️ Error de autenticación detectado (403/401). Forzando refresh de token y reintentando...');
       try {
-        await this.supabase.auth.refreshSession();
+        await this.session.refresh();
       } catch {
-        try {
-          await this.supabase.auth.getUser();
-        } catch {
-          /* noop */
-        }
+        /* noop */
       }
       this.cachedUserId = null; // Invalidar caché
       result = await run();

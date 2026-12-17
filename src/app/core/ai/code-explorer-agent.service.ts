@@ -3,7 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, firstValueFrom } from 'rxjs';
 import { AiProvidersService } from './ai-providers.service';
 import { AzureReposService } from '../integrations/azure-repos.service';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { SessionService } from '@core/auth/session.service';
 import { TRANSIENT_RETRY_DELAYS_MS, isTransientError } from '../services/transient-retry';
 import { readChatStream, streamText } from './chat-stream';
 import {
@@ -34,7 +34,7 @@ export class CodeExplorerAgentService {
   private http = inject(HttpClient);
   private providersService = inject(AiProvidersService);
   private azureRepos = inject(AzureReposService);
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly session = inject(SessionService);
   private usageMeter = inject(AiUsageMeter);
 
   explore(input: CodeExplorationInput): Observable<CodeAgentEvent> {
@@ -400,17 +400,7 @@ export class CodeExplorerAgentService {
   }
 
   private async buildAuthHeaders(): Promise<HttpHeaders> {
-    const { data, error } = await this.supabaseClient.supabase.auth.getSession();
-    let session = data.session;
-    const isExpired = !!session?.expires_at && session.expires_at * 1000 <= Date.now() + 60_000;
-    if ((!session?.access_token || isExpired) && !error) {
-      const refreshed = await this.supabaseClient.supabase.auth.refreshSession();
-      session = refreshed.data.session ?? null;
-    }
-    if (!session?.access_token) {
-      throw new Error('Sesión inválida o expirada. Inicia sesión nuevamente.');
-    }
-    return new HttpHeaders({ Authorization: `Bearer ${session.access_token}` });
+    return this.session.authHeaders();
   }
 }
 

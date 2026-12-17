@@ -10,7 +10,7 @@ import {
   ValidatedPlanInfo,
   PlanValidationError,
 } from '@shared/models/azure-devops-evidence.model';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
 
 @Injectable({
@@ -18,7 +18,7 @@ import { API, apiUrl } from '@core/http/api-config';
 })
 export class AzureDevOpsEvidenceService {
   private http = inject(HttpClient);
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly session = inject(SessionService);
 
   private readonly baseUrl = apiUrl(API.azureDevOps);
   private readonly apiVersion = '7.1';
@@ -369,22 +369,6 @@ export class AzureDevOpsEvidenceService {
    * Construcción de headers de autenticación
    */
   private async buildAuthHeaders(): Promise<HttpHeaders> {
-    let { data, error } = await this.supabaseClient.supabase.auth.getSession();
-    let session = data.session;
-
-    const isExpired = !!session?.expires_at && session.expires_at * 1000 <= Date.now() + 60_000;
-
-    if ((!session?.access_token || isExpired) && !error) {
-      const refreshed = await this.supabaseClient.supabase.auth.refreshSession();
-      session = refreshed.data.session ?? null;
-      error = refreshed.error ?? null;
-    }
-
-    if (!session?.access_token) {
-      await this.supabaseClient.supabase.auth.signOut().catch(() => undefined);
-      throw new Error('Sesión inválida o expirada. Inicia sesión nuevamente.');
-    }
-
-    return new HttpHeaders({ Authorization: `Bearer ${session.access_token}` });
+    return this.session.authHeaders({}, { signOutOnFailure: true });
   }
 }

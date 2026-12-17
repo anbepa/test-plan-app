@@ -9,6 +9,7 @@ import { ExecutionStorageService } from '@core/database/execution-storage-supaba
 import { SupabaseClientService } from '@core/database/supabase-client.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { Subscription } from 'rxjs';
+import { SessionService } from '@core/auth/session.service';
 
 @Component({
   selector: 'app-test-runs',
@@ -23,6 +24,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   private huSyncService = inject(HuSyncService);
   private storageService = inject(ExecutionStorageService);
   private supabaseClient = inject(SupabaseClientService);
+  private readonly session = inject(SessionService);
   private cdr = inject(ChangeDetectorRef);
 
   hu: HUData | null = null;
@@ -244,11 +246,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   }
 
   private async getCurrentUserId(): Promise<string> {
-    const { data } = await this.supabaseClient.supabase.auth.getSession();
-    if (data?.session?.user?.id) return data.session.user.id;
-    const { data: userData } = await this.supabaseClient.supabase.auth.getUser();
-    if (userData?.user?.id) return userData.user.id;
-    throw new Error('No authenticated user');
+    return this.session.requireUserId('No authenticated user');
   }
 
   // ── Filters & Pagination ──

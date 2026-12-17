@@ -5,6 +5,7 @@ import { SerenityExportService } from './serenity-export.service';
 import { TestRun } from '@shared/models/hu-data.model';
 import { ExecutionStorageService } from '../database/execution-storage-supabase.service';
 import { SupabaseClientService } from '../database/supabase-client.service';
+import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
 
 export interface HydrateProgress {
@@ -47,6 +48,7 @@ export class SerenityReportService {
   private serenityExport = inject(SerenityExportService);
   private storage = inject(ExecutionStorageService);
   private supabaseClient = inject(SupabaseClientService);
+  private readonly session = inject(SessionService);
 
   state: SerenityReportState = { phase: 'idle' };
   suppressAutoDownload = false;
@@ -168,9 +170,7 @@ export class SerenityReportService {
    * Azure no puede descargar (curl 400).
    */
   private async uploadBundleDirect(bundleJson: string): Promise<string> {
-    const { data: userData } = await this.supabaseClient.supabase.auth.getUser();
-    const userId = userData?.user?.id;
-    if (!userId) throw new Error('Usuario no autenticado para subir el bundle.');
+    const userId = await this.session.requireVerifiedUserId('Usuario no autenticado para subir el bundle.');
 
     // Limpieza best-effort de bundles previos de este usuario (>1h) antes de
     // subir el nuevo. Como ya no se borra el bundle justo tras el dispatch
@@ -337,23 +337,7 @@ export class SerenityReportService {
   }
 
   private async buildAuthHeaders(): Promise<HttpHeaders> {
-    let { data, error } = await this.supabaseClient.supabase.auth.getSession();
-    let session = data.session;
-
-    const isExpired = !!session?.expires_at && session.expires_at * 1000 <= Date.now() + 60_000;
-
-    if ((!session?.access_token || isExpired) && !error) {
-      const refreshed = await this.supabaseClient.supabase.auth.refreshSession();
-      session = refreshed.data.session ?? null;
-      error = refreshed.error ?? null;
-    }
-
-    if (!session?.access_token) {
-      await this.supabaseClient.supabase.auth.signOut().catch(() => undefined);
-      throw new Error('Sesión inválida o expirada. Inicia sesión nuevamente.');
-    }
-
-    return new HttpHeaders({ Authorization: `Bearer ${session.access_token}` });
+    return this.session.authHeaders({}, { signOutOnFailure: true });
   }
 
   private downloadArtifact(url: string): void {
@@ -404,8 +388,7 @@ export class SerenityReportService {
 
   async loadHistory(executionId?: string): Promise<SerenityReportRecord[]> {
     try {
-      const { data } = await this.supabaseClient.supabase.auth.getUser();
-      const userId = data.user?.id;
+      const userId = await this.session.verifiedUserId();
       if (!userId) return [];
 
       let query = this.supabaseClient.supabase
@@ -468,8 +451,7 @@ export class SerenityReportService {
 
   async saveToHistory(record: SerenityReportRecord): Promise<void> {
     try {
-      const { data } = await this.supabaseClient.supabase.auth.getUser();
-      const userId = data.user?.id;
+      const userId = await this.session.verifiedUserId();
       if (!userId) return;
 
       await this.supabaseClient.supabase.from('serenity_report_results').upsert(
@@ -493,8 +475,7 @@ export class SerenityReportService {
 
   async removeFromHistory(id: string, executionId?: string): Promise<void> {
     try {
-      const { data } = await this.supabaseClient.supabase.auth.getUser();
-      const userId = data.user?.id;
+      const userId = await this.session.verifiedUserId();
       if (!userId) return;
 
       let query = this.supabaseClient.supabase

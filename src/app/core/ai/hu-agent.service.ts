@@ -14,6 +14,7 @@ import {
   mergeNotes,
 } from './hu-agent-runner';
 import { CodeExplorationInput } from '@shared/models/code-agent.model';
+import { SessionService } from '@core/auth/session.service';
 
 /** Cómo el generador llegó al código de la HU: se reutiliza para leerlo en vivo desde el chat. */
 export type HuCodeSource = Pick<
@@ -38,6 +39,7 @@ const MAX_STORED_TURNS = 40;
 @Injectable({ providedIn: 'root' })
 export class HuAgentService {
   private supabaseClient = inject(SupabaseClientService);
+  private readonly session = inject(SessionService);
   private codeAgent = inject(CodeExplorerAgentService);
 
   private get db() {
@@ -265,9 +267,6 @@ export class HuAgentService {
   streaming = typeof fetch === 'function' && typeof TextDecoder !== 'undefined';
 
   private async userId(): Promise<string> {
-    const { data } = await this.db.auth.getUser();
-    const id = data?.user?.id;
-    if (!id) throw new Error('Sesión inválida. Inicia sesión nuevamente.');
-    return id;
+    return this.session.requireVerifiedUserId('Sesión inválida. Inicia sesión nuevamente.');
   }
 }

@@ -13,6 +13,7 @@ import { SupabaseClientService } from '@core/database/supabase-client.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { SerenityExportService } from '@core/export/serenity-export.service';
 import { SerenityReportService, SerenityReportState } from '@core/export/serenity-report.service';
+import { SessionService } from '@core/auth/session.service';
 
 interface PlanNode {
   id: string;
@@ -48,6 +49,7 @@ export class ManualExecutionComponent implements OnInit {
   private mapperService = inject(TestPlanMapperService);
   private storageService = inject(ExecutionStorageService);
   private supabaseClient = inject(SupabaseClientService);
+  private readonly session = inject(SessionService);
   private serenityExport = inject(SerenityExportService);
   private serenityReportService = inject(SerenityReportService);
   private cdr = inject(ChangeDetectorRef);
@@ -267,18 +269,11 @@ export class ManualExecutionComponent implements OnInit {
   }
 
   private async getCurrentUserId(): Promise<string> {
-    // Try session first
-    const { data } = await this.supabaseClient.supabase.auth.getSession();
-    if (data?.session?.user?.id) return data.session.user.id;
-
-    // Session might not be ready yet on first navigation, wait briefly and retry
+    const fromSession = await this.session.sessionUserId();
+    if (fromSession) return fromSession;
+    // La sesión puede no estar lista en la primera navegación: espera un poco y reintenta.
     await new Promise((r) => setTimeout(r, 300));
-    const { data: retry } = await this.supabaseClient.supabase.auth.getSession();
-    if (retry?.session?.user?.id) return retry.session.user.id;
-
-    const { data: userData } = await this.supabaseClient.supabase.auth.getUser();
-    if (userData?.user?.id) return userData.user.id;
-    throw new Error('No authenticated user');
+    return this.session.requireUserId('No authenticated user');
   }
 
   // ── Load Plan Tree ──

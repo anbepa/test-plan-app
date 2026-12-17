@@ -1,13 +1,14 @@
 import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
-import { provideHttpClient, withInterceptorsFromDi, withFetch } from '@angular/common/http';
+import { provideHttpClient, withInterceptors, withInterceptorsFromDi, withFetch } from '@angular/common/http';
 import { provideRouter, withInMemoryScrolling, withComponentInputBinding } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { routes } from './app.routes';
+import { authInterceptor } from '@core/http/auth.interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    // Configura provideHttpClient para usar withInterceptorsFromDi y AHORA también withFetch()
-    provideHttpClient(withInterceptorsFromDi(), withFetch()),
+    // HttpClient con fetch; authInterceptor pone el token en las llamadas a la API propia que no lo traen.
+    provideHttpClient(withInterceptors([authInterceptor]), withInterceptorsFromDi(), withFetch()),
     // Configura el enrutador
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideRouter(
@@ -17,6 +18,5 @@ export const appConfig: ApplicationConfig = {
     ),
     // Deshabilita las animaciones para evitar dependencia de @angular/animations
     provideNoopAnimations(),
-    // provideHttpClient() puede recibir varias opciones, withInterceptorsFromDi() y withFetch() son dos de ellas
   ],
 };

@@ -35,6 +35,7 @@ import { HuSyncService } from '@core/services/hu-sync.service';
 import { Subscription } from 'rxjs';
 import { SyncChange, SyncPreview } from '@core/services/execution-plan-sync';
 import { ExecutionPlanSyncService } from '@core/services/execution-plan-sync.service';
+import { SessionService } from '@core/auth/session.service';
 
 @Component({
   selector: 'app-plan-execution',
@@ -62,6 +63,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   private huSyncService = inject(HuSyncService);
   private planSyncService = inject(ExecutionPlanSyncService);
   private cdr = inject(ChangeDetectorRef);
+  private readonly session = inject(SessionService);
 
   @ViewChild('fileInput') fileInput!: ElementRef;
   @ViewChild('csvInput') csvInput!: ElementRef;
@@ -484,8 +486,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   /** Links an execution ID back to the test_runs table */
   private async linkExecutionToTestRun(testRunId: string, executionId: string): Promise<void> {
     try {
-      const { data } = await this.storageService['supabaseClient'].supabase.auth.getSession();
-      const userId = data?.session?.user?.id;
+      const userId = await this.session.sessionUserId();
       if (!userId) return;
       this.testRunId = testRunId;
       await this.storageService['supabaseClient'].supabase
@@ -502,8 +503,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   private async syncTestRunStatus(): Promise<void> {
     if (!this.testRunId || !this.execution) return;
     try {
-      const { data } = await this.storageService['supabaseClient'].supabase.auth.getSession();
-      const userId = data?.session?.user?.id;
+      const userId = await this.session.sessionUserId();
       if (!userId) return;
 
       const tcs = this.execution.testCases || [];

@@ -13,6 +13,7 @@ import {
   DbTestCaseWithRelations,
 } from '@shared/models/database.model';
 import { DetailedTestCase } from '@shared/models/hu-data.model';
+import { SessionService } from '@core/auth/session.service';
 
 // Re-export para compatibilidad
 export type {
@@ -31,6 +32,7 @@ export type {
 })
 export class DatabaseService {
   private supabaseClient = inject(SupabaseClientService);
+  private readonly session = inject(SessionService);
   private dbHelper = inject(DatabaseHelperService);
 
   /**
@@ -61,13 +63,13 @@ export class DatabaseService {
   }
 
   private async getCurrentUserIdOrThrow(): Promise<string> {
-    const { data, error } = await this.supabase.auth.getUser();
-
-    if (error) {
+    let userId: string | null;
+    try {
+      userId = await this.session.verifiedUserId();
+    } catch (error: any) {
       throw new Error(`No se pudo obtener usuario autenticado: ${error.message}`);
     }
 
-    const userId = data.user?.id;
     if (!userId) {
       throw new Error('No hay usuario autenticado para ejecutar esta operación.');
     }
