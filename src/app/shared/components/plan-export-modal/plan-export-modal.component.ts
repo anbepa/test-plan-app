@@ -1,11 +1,11 @@
 import { Component, Input, Output, EventEmitter, ViewChild, HostListener, ElementRef, OnInit, OnDestroy, inject } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { HUData } from '../../../models/hu-data.model';
-import { ValidatedPlanInfo, PlanValidationError } from '../../../models/azure-devops-evidence.model';
-import { AzureDevOpsEvidenceService } from '../../../services/integrations/azure-devops-evidence.service';
-import { ToastService } from '../../../services/core/toast.service';
-import { WordExporterComponent } from '../../../word-exporter/word-exporter.component';
+import { HUData } from '../../models/hu-data.model';
+import { ValidatedPlanInfo, PlanValidationError } from '../../models/azure-devops-evidence.model';
+import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
+import { ToastService } from '@core/services/toast.service';
+import { WordExporterComponent } from '@features/export/word-exporter/word-exporter.component';
 
 @Component({
   selector: 'app-plan-export-modal',

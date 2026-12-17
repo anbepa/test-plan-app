@@ -5,12 +5,12 @@ import { map } from 'rxjs';
 import { User } from '@supabase/supabase-js';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DestroyRef, inject } from '@angular/core';
-import { ToastComponent } from './toast/toast.component';
-import { AuthUiComponent } from './auth/auth-ui.component';
-import { AuthService } from './services/auth/auth.service';
-import { SupabaseClientService } from './services/database/supabase-client.service';
-import { GitHubModelsIntegrationService } from './services/integrations/github-models-integration.service';
-import { AiProvidersService } from './services/ai/ai-providers.service';
+import { ToastComponent } from '@core/layout/toast/toast.component';
+import { AuthUiComponent } from '@core/auth/ui/auth-ui.component';
+import { AuthService } from '@core/auth/auth.service';
+import { SupabaseClientService } from '@core/database/supabase-client.service';
+import { GitHubModelsIntegrationService } from '@core/integrations/github-models-integration.service';
+import { AiProvidersService } from '@core/ai/ai-providers.service';
 
 interface MenuItem {
   icon: string;

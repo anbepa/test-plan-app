@@ -18,9 +18,14 @@
     "importHelpers": true,
     "target": "ES2022", // Mantenemos el target moderno
     "module": "commonjs", // CAMBIO: Para compilar las funciones serverless a CommonJS
-    "resolveJsonModule": true // Buena práctica, especialmente para backend
-    // "baseUrl": "./", // Descomentar si usas paths, aunque no parece ser el caso aquí
-    // "paths": {}
+    "resolveJsonModule": true, // Buena práctica, especialmente para backend
+    "baseUrl": "./",
+    "paths": {
+      "@core/*": ["src/app/core/*"],
+      "@shared/*": ["src/app/shared/*"],
+      "@features/*": ["src/app/features/*"],
+      "@env/*": ["src/environments/*"]
+    }
   },
   "angularCompilerOptions": {
     "enableI18nLegacyMessageIdFormat": false,

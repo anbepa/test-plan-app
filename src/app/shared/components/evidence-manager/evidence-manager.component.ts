@@ -1,12 +1,12 @@
 import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, HostListener, ElementRef, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { PlanExecution, HUData, TestRun } from '../../../models/hu-data.model';
+import { PlanExecution, HUData, TestRun } from '../../models/hu-data.model';
 import { EvidenceDownloadModalComponent } from '../evidence-download-modal/evidence-download-modal.component';
 import { EvidenceUploadModalComponent, OfficeFormats } from '../evidence-upload-modal/evidence-upload-modal.component';
-import { SerenityReportService, SerenityReportRecord } from '../../../services/export/serenity-report.service';
-import { AzureDevOpsEvidenceService } from '../../../services/integrations/azure-devops-evidence.service';
-import { ToastService } from '../../../services/core/toast.service';
+import { SerenityReportService, SerenityReportRecord } from '@core/export/serenity-report.service';
+import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
+import { ToastService } from '@core/services/toast.service';
 
 /** Destino de una carga a Azure: un formato suelto o un paquete con varios formatos. */
 export type UploadTarget = 'word' | 'pdf' | 'excel' | 'serenity' | 'bundle';

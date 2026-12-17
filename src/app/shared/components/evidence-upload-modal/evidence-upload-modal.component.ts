@@ -1,20 +1,20 @@
 import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { PlanExecution } from '../../../models/hu-data.model';
-import { HUData, TestRun } from '../../../models/hu-data.model';
+import { PlanExecution } from '../../models/hu-data.model';
+import { HUData, TestRun } from '../../models/hu-data.model';
 import { 
   EvidenceUploadProgress, 
   ValidatedPlanInfo, 
   EvidenceUploadState,
   PlanValidationError,
   RetryableStep 
-} from '../../../models/azure-devops-evidence.model';
-import { EvidenceUploadOrchestrator } from '../../../services/export/evidence-upload-orchestrator.service';
-import { AzureDevOpsEvidenceService } from '../../../services/integrations/azure-devops-evidence.service';
-import { SerenityReportService } from '../../../services/export/serenity-report.service';
-import { ToastService } from '../../../services/core/toast.service';
-import { ExportService } from '../../../services/export/export.service';
+} from '../../models/azure-devops-evidence.model';
+import { EvidenceUploadOrchestrator } from '@core/export/evidence-upload-orchestrator.service';
+import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
+import { SerenityReportService } from '@core/export/serenity-report.service';
+import { ToastService } from '@core/services/toast.service';
+import { ExportService } from '@core/export/export.service';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
