@@ -44,7 +44,7 @@
       [assumptionsContent]="testPlan?.assumptions || ''"
       [teamContent]="teamContent"
       [huList]="huList"
-      (onClose)="closeExportModal()"
+      (closed)="closeExportModal()"
     >
     </app-plan-export-modal>
   }

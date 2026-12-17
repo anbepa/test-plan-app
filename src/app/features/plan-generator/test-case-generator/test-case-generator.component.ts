@@ -6,19 +6,7 @@ import {
   withTechnicalReference,
 } from '@core/ai/scenario-generation';
 import { RouterLink } from '@angular/router';
-import {
-  Component,
-  NgZone,
-  OnInit,
-  OnDestroy,
-  ViewChild,
-  ElementRef,
-  PLATFORM_ID,
-  Input,
-  ChangeDetectorRef,
-  inject,
-  output,
-} from '@angular/core';
+import { Component, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, PLATFORM_ID, ChangeDetectorRef, inject, output, input } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import {
@@ -135,10 +123,10 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
   private readonly AUTO_TECHNIQUE = 'Automática';
 
-  @Input() initialGenerationMode: GenerationMode = 'text';
-  @Input() initialSprint: string = '';
-  @Input() initialCellName: string = '';
-  @Input() accumulatedHUsCount: number = 0;
+  readonly initialGenerationMode = input<GenerationMode>('text');
+  readonly initialSprint = input<string>('');
+  readonly initialCellName = input<string>('');
+  readonly accumulatedHUsCount = input<number>(0);
   readonly huGenerated = output<OriginalHUData>();
   readonly huSaved = output<OriginalHUData>();
   readonly generationCancelled = output<void>();
@@ -980,9 +968,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.bindPointerTracking();
     this.loadCodeProvider();
-    this.currentGenerationMode = this.initialGenerationMode;
-    this.currentSprint = this.initialSprint;
-    this.cellName = this.initialCellName;
+    this.currentGenerationMode = this.initialGenerationMode();
+    this.currentSprint = this.initialSprint();
+    this.cellName = this.initialCellName();
     this.resetToInitialForm();
 
     // Lista de "Nombre Célula" configurable por usuario (Configuración -> BD).
@@ -1109,9 +1097,9 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     this.stopAiProgress();
     this.componentState = 'initialForm';
     this.formError = null;
-    const keptSprint = this.currentSprint || this.initialSprint;
+    const keptSprint = this.currentSprint || this.initialSprint();
     const keptTechnique = this.currentSelectedTechnique || this.AUTO_TECHNIQUE;
-    const keptMode = this.currentGenerationMode || this.initialGenerationMode;
+    const keptMode = this.currentGenerationMode || this.initialGenerationMode();
     this.currentHuId = '';
     this.currentHuTitle = '';
     this.currentDescription = '';
@@ -2393,7 +2381,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
    */
   confirmAndEmitHUDataToPlan() {
     // Calcular el número total de HUs que se guardarán
-    const totalHUs = this.generatedHUData ? this.accumulatedHUsCount + 1 : this.accumulatedHUsCount;
+    const totalHUs = this.generatedHUData ? this.accumulatedHUsCount() + 1 : this.accumulatedHUsCount();
 
     if (totalHUs === 0) {
       this.toastService.warning('No hay HUs para guardar');
@@ -2418,7 +2406,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
       console.warn('[WARNING] No hay HU generada para añadir al plan');
 
       // Si hay HUs guardadas previamente, el plan se puede crear igual
-      if (this.accumulatedHUsCount > 0) {
+      if (this.accumulatedHUsCount() > 0) {
         // Emitir evento vacío para indicar que se debe crear el plan con las HUs existentes
         this.huGenerated.emit({} as any);
 

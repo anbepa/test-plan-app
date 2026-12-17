@@ -1,18 +1,4 @@
-import {
-  Component,
-  Input,
-  OnInit,
-  ViewChild,
-  ElementRef,
-  AfterViewInit,
-  OnDestroy,
-  NgZone,
-  ChangeDetectorRef,
-  ChangeDetectionStrategy,
-  inject,
-  input,
-  output,
-} from '@angular/core';
+import { Component, OnInit, ViewChild, ElementRef, AfterViewInit, OnDestroy, NgZone, ChangeDetectorRef, ChangeDetectionStrategy, inject, input, output, model } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 
@@ -41,14 +27,14 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
 
   readonly data = input<any[][]>([]);
-  @Input() hasHeader: boolean = true;
+  readonly hasHeader = model<boolean>(true);
   readonly rowColors = input<string[]>();
   readonly save = output<{
     data: any[][];
     hasHeader: boolean;
     rowColors?: string[];
   }>();
-  readonly cancel = output<void>();
+  readonly cancelled = output<void>();
 
   @ViewChild('tableScrollContainer') tableScrollContainer!: ElementRef<HTMLDivElement>;
 
@@ -165,14 +151,14 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   onSave() {
     this.save.emit({
       data: this.localData,
-      hasHeader: this.hasHeader,
+      hasHeader: this.hasHeader(),
       rowColors: this.localRowColors,
     });
   }
 
   onCancel() {
     // TODO: The 'emit' function requires a mandatory void argument
-    this.cancel.emit();
+    this.cancelled.emit();
   }
 
   trackByFn(index: number, _item: any) {
@@ -181,7 +167,7 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   isNumericColumn(colIndex: number): boolean {
     // Check data rows (skip header row 0 if hasHeader)
-    const startRow = this.hasHeader ? 1 : 0;
+    const startRow = this.hasHeader() ? 1 : 0;
     const sampleRows = this.localData.slice(startRow, startRow + 10);
     if (sampleRows.length === 0) return false;
     return sampleRows.every((row) => {

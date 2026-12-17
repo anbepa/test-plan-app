@@ -1,15 +1,4 @@
-import {
-  Component,
-  Input,
-  ViewChild,
-  HostListener,
-  ElementRef,
-  OnInit,
-  OnDestroy,
-  inject,
-  input,
-  output,
-} from '@angular/core';
+import { Component, ViewChild, HostListener, ElementRef, OnInit, OnDestroy, inject, input, output } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { HUData } from '../../models/hu-data.model';
@@ -30,7 +19,7 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   private toastService = inject(ToastService);
   private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  @Input() testPlanTitle: string = '';
+  readonly testPlanTitle = input<string>('');
   readonly previewHtmlContent = input<string>('');
   readonly repositoryLink = input<string>('');
   readonly outOfScopeContent = input<string>('');
@@ -40,7 +29,7 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   readonly teamContent = input<string>('');
   readonly huList = input<HUData[]>([]);
 
-  readonly onClose = output<void>();
+  readonly closed = output<void>();
 
   @ViewChild('wordExporter') wordExporter!: WordExporterComponent;
 
@@ -123,7 +112,7 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   close(): void {
     if (!this.isValidating && !this.isSending) {
       // TODO: The 'emit' function requires a mandatory void argument
-      this.onClose.emit();
+      this.closed.emit();
     }
   }
 
@@ -309,7 +298,7 @@ ${safeContent}
 
     try {
       const planId = this.validatedPlan.planId;
-      const titleToUpdate = this.testPlanTitle || `Plan de Pruebas ${planId}`;
+      const titleToUpdate = this.testPlanTitle() || `Plan de Pruebas ${planId}`;
       // El work item ya tiene el título (System.Title): la descripción empieza
       // directamente en el repositorio, sin repetir "Plan de Pruebas: …".
       const descriptionToUpdate = (this.previewHtmlContent() || '').replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i, '');

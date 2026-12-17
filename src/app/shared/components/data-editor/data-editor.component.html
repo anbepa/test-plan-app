@@ -48,7 +48,7 @@
           <tbody>
             @for (row of virtualRows; track trackByFn($index, row)) {
               <tr
-                [class.is-header-row]="hasHeader && row.index === 0"
+                [class.is-header-row]="hasHeader() && row.index === 0"
                 [style.background-color]="localRowColors[row.index]"
               >
                 <td
@@ -62,12 +62,12 @@
                 ></td>
 
                 @for (cell of row.data; track trackByFn(c, cell); let c = $index) {
-                  <td [class.cell-numeric]="!(hasHeader && row.index === 0) && isNumericColumn(c)">
+                  <td [class.cell-numeric]="!(hasHeader() && row.index === 0) && isNumericColumn(c)">
                     <input
                       type="text"
                       [(ngModel)]="localData[row.index][c]"
                       class="cell-editor-input"
-                      [class.input-numeric]="!(hasHeader && row.index === 0) && isNumericColumn(c)"
+                      [class.input-numeric]="!(hasHeader() && row.index === 0) && isNumericColumn(c)"
                     />
                   </td>
                 }

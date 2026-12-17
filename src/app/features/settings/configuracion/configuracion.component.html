@@ -1016,7 +1016,7 @@
     cancelText="Cancelar"
     type="warning"
     (confirm)="confirmResetPrompts()"
-    (cancel)="isResetPromptsConfirmOpen = false"
+    (cancelled)="isResetPromptsConfirmOpen = false"
   >
   </app-confirmation-modal>
 
@@ -1028,7 +1028,7 @@
     cancelText="Cancelar"
     type="warning"
     (confirm)="confirmResetCells()"
-    (cancel)="isResetCellsConfirmOpen = false"
+    (cancelled)="isResetCellsConfirmOpen = false"
   >
   </app-confirmation-modal>
 
@@ -1040,7 +1040,7 @@
     cancelText="Cancelar"
     type="danger"
     (confirm)="confirmDisconnect()"
-    (cancel)="closeDisconnectConfirm()"
+    (cancelled)="closeDisconnectConfirm()"
   >
   </app-confirmation-modal>
 </section>

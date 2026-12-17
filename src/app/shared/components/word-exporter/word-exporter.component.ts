@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 
 import type { Paragraph, Table, TableRow } from 'docx';
 import { ToastService } from '@core/services/toast.service';
@@ -17,14 +17,14 @@ let D: typeof import('docx');
   styleUrl: './word-exporter.component.css',
 })
 export class WordExporterComponent {
-  @Input() testPlanTitle: string = '';
-  @Input() repositoryLink: string = '';
-  @Input() outOfScopeContent: string = '';
-  @Input() strategyContent: string = '';
-  @Input() limitationsContent: string = '';
-  @Input() assumptionsContent: string = '';
-  @Input() teamContent: string = '';
-  @Input() huList: HUData[] = [];
+  readonly testPlanTitle = input<string>('');
+  readonly repositoryLink = input<string>('');
+  readonly outOfScopeContent = input<string>('');
+  readonly strategyContent = input<string>('');
+  readonly limitationsContent = input<string>('');
+  readonly assumptionsContent = input<string>('');
+  readonly teamContent = input<string>('');
+  readonly huList = input<HUData[]>([]);
 
   isExporting: boolean = false;
   private toastService = inject(ToastService);
@@ -52,7 +52,7 @@ export class WordExporterComponent {
   }
 
   async downloadScenariosPdf(): Promise<void> {
-    if (!this.testPlanTitle || this.huList.length === 0) {
+    if (!this.testPlanTitle() || this.huList().length === 0) {
       this.toastService.warning('No hay información completa para generar los escenarios');
       return;
     }
@@ -64,7 +64,7 @@ export class WordExporterComponent {
       ]);
       const tableRows: string[][] = [];
 
-      this.huList.forEach((hu) => {
+      this.huList().forEach((hu) => {
         if (hu.detailedTestCases && hu.detailedTestCases.length > 0) {
           hu.detailedTestCases.forEach((tc, index) => {
             const idCaso = `${hu.id}_CP${index + 1}`;
@@ -102,7 +102,7 @@ export class WordExporterComponent {
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(16);
-      doc.text(`Matriz de Ejecución - ${this.testPlanTitle}`, margin, margin);
+      doc.text(`Matriz de Ejecución - ${this.testPlanTitle()}`, margin, margin);
 
       autoTable(doc, {
         startY: margin + 20,
@@ -137,7 +137,7 @@ export class WordExporterComponent {
         showHead: 'everyPage',
       });
 
-      const fileName = `Matriz_Ejecucion_${this.testPlanTitle.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().getTime()}.pdf`;
+      const fileName = `Matriz_Ejecucion_${this.testPlanTitle().replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().getTime()}.pdf`;
       doc.save(fileName);
 
       this.toastService.success('Matriz de ejecución PDF descargada exitosamente');
@@ -148,7 +148,7 @@ export class WordExporterComponent {
   }
 
   async exportToWord(): Promise<void> {
-    if (!this.testPlanTitle || this.huList.length === 0) {
+    if (!this.testPlanTitle() || this.huList().length === 0) {
       this.toastService.warning('No hay información completa para generar el documento');
       return;
     }
@@ -182,7 +182,7 @@ export class WordExporterComponent {
 
       // Generar y descargar archivo
       const blob = await D.Packer.toBlob(doc);
-      const fileName = `Plan_de_Pruebas_${this.testPlanTitle.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().getTime()}.docx`;
+      const fileName = `Plan_de_Pruebas_${this.testPlanTitle().replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().getTime()}.docx`;
 
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -209,7 +209,7 @@ export class WordExporterComponent {
     // Título principal (H1)
     content.push(
       new D.Paragraph({
-        text: `Plan de Pruebas: ${this.testPlanTitle}`,
+        text: `Plan de Pruebas: ${this.testPlanTitle()}`,
         heading: D.HeadingLevel.HEADING_1,
         alignment: D.AlignmentType.CENTER,
         spacing: { after: 400, before: 200 },
@@ -221,7 +221,7 @@ export class WordExporterComponent {
       new D.Paragraph({
         children: [
           new D.TextRun({ text: 'Repositorio: ', bold: true }),
-          new D.TextRun({ text: this.repositoryLink || 'No especificado' }),
+          new D.TextRun({ text: this.repositoryLink() || 'No especificado' }),
         ],
         spacing: { after: 240 },
       }),
@@ -236,7 +236,7 @@ export class WordExporterComponent {
       }),
     );
 
-    this.huList.forEach((hu) => {
+    this.huList().forEach((hu) => {
       // Título de HU
       content.push(
         new D.Paragraph({
@@ -279,7 +279,7 @@ export class WordExporterComponent {
     );
     content.push(
       new D.Paragraph({
-        children: [new D.TextRun({ text: this.outOfScopeContent || 'No especificado' })],
+        children: [new D.TextRun({ text: this.outOfScopeContent() || 'No especificado' })],
         spacing: { after: 240, before: 0, line: 360, lineRule: 'auto' },
         alignment: D.AlignmentType.LEFT,
         indent: { left: 0, right: 0, firstLine: 0, hanging: 0 },
@@ -297,7 +297,7 @@ export class WordExporterComponent {
     );
     content.push(
       new D.Paragraph({
-        children: [new D.TextRun({ text: this.strategyContent || 'No especificada' })],
+        children: [new D.TextRun({ text: this.strategyContent() || 'No especificada' })],
         spacing: { after: 240, before: 0, line: 360, lineRule: 'auto' },
         alignment: D.AlignmentType.LEFT,
         indent: { left: 0, right: 0, firstLine: 0, hanging: 0 },
@@ -314,7 +314,7 @@ export class WordExporterComponent {
       }),
     );
 
-    this.huList.forEach((hu) => {
+    this.huList().forEach((hu) => {
       // 3. Estrategia - MISMO ORDEN QUE PREVIEW
       content.push(
         new D.Paragraph({
@@ -356,7 +356,7 @@ export class WordExporterComponent {
     );
     content.push(
       new D.Paragraph({
-        children: [new D.TextRun({ text: this.limitationsContent || 'No especificadas' })],
+        children: [new D.TextRun({ text: this.limitationsContent() || 'No especificadas' })],
         spacing: { after: 240, before: 0, line: 360, lineRule: 'auto' },
         alignment: D.AlignmentType.LEFT,
         indent: { left: 0, right: 0, firstLine: 0, hanging: 0 },
@@ -374,7 +374,7 @@ export class WordExporterComponent {
     );
     content.push(
       new D.Paragraph({
-        children: [new D.TextRun({ text: this.assumptionsContent || 'No especificados' })],
+        children: [new D.TextRun({ text: this.assumptionsContent() || 'No especificados' })],
         spacing: { after: 240, before: 0, line: 360, lineRule: 'auto' },
         alignment: D.AlignmentType.LEFT,
         indent: { left: 0, right: 0, firstLine: 0, hanging: 0 },
@@ -400,7 +400,7 @@ export class WordExporterComponent {
   private generateHuContent(): Paragraph[] {
     const paragraphs: Paragraph[] = [];
 
-    this.huList.forEach((hu) => {
+    this.huList().forEach((hu) => {
       // Título de la HU
       paragraphs.push(
         new D.Paragraph({
@@ -464,7 +464,7 @@ export class WordExporterComponent {
   private generateTestCasesContent(): Paragraph[] {
     const paragraphs: Paragraph[] = [];
 
-    this.huList.forEach((hu) => {
+    this.huList().forEach((hu) => {
       // Título de la HU para casos de prueba
       paragraphs.push(
         new D.Paragraph({
@@ -553,9 +553,9 @@ export class WordExporterComponent {
     );
 
     // Parsear el contenido del equipo si existe
-    if (this.teamContent && this.teamContent.trim()) {
+    if (this.teamContent() && this.teamContent().trim()) {
       // Separar por líneas y crear filas
-      const lines = this.teamContent.split('\n').filter((line) => line.trim());
+      const lines = this.teamContent().split('\n').filter((line) => line.trim());
 
       lines.forEach((line) => {
         // Parsear formato: "Rol - Empresa: Nombre" o "Rol – Empresa: Nombre"

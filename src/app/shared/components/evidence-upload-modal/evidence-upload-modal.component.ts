@@ -47,8 +47,8 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   /** ID de plan ya validado previamente (misma sesión), para no volver a pedirlo. */
   readonly prefillPlanId = input('');
 
-  readonly onClose = output<void>();
-  readonly onProcessing = output<{
+  readonly closed = output<void>();
+  readonly processing = output<{
     isProcessing: boolean;
     message: string;
   }>();
@@ -111,7 +111,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   close(): void {
     if (!this.isValidating && !this.isUploading) {
       // TODO: The 'emit' function requires a mandatory void argument
-      this.onClose.emit();
+      this.closed.emit();
     }
   }
 
@@ -159,7 +159,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
     this.isValidating = true;
     this.validationError = null;
-    this.onProcessing.emit({ isProcessing: true, message: 'Validando plan...' });
+    this.processing.emit({ isProcessing: true, message: 'Validando plan...' });
 
     try {
       const result = await this.evidenceService.validateTestPlan(this.inputPlanId);
@@ -178,7 +178,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       this.toastService.error(this.getValidationErrorMessage());
     } finally {
       this.isValidating = false;
-      this.onProcessing.emit({ isProcessing: false, message: '' });
+      this.processing.emit({ isProcessing: false, message: '' });
     }
   }
 
@@ -195,7 +195,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     this.isUploading = true;
     this.uploadError = '';
     this.uploadCompleted = false;
-    this.onProcessing.emit({ isProcessing: true, message: 'Generando evidencias...' });
+    this.processing.emit({ isProcessing: true, message: 'Generando evidencias...' });
 
     try {
       const formats = override?.formats || this.selectedFormats;
@@ -230,7 +230,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       this.canRetryStep = true;
     } finally {
       this.isUploading = false;
-      this.onProcessing.emit({ isProcessing: false, message: '' });
+      this.processing.emit({ isProcessing: false, message: '' });
     }
   }
 
@@ -244,7 +244,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     this.isUploading = true;
     this.uploadError = '';
     this.uploadCompleted = false;
-    this.onProcessing.emit({ isProcessing: true, message: 'Generando reporte Serenity...' });
+    this.processing.emit({ isProcessing: true, message: 'Generando reporte Serenity...' });
 
     try {
       const zipNameTemplate = this.sanitizeZipName(this.serenityFileName, 'Reporte_Serenity.zip');
@@ -264,7 +264,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       this.canRetryStep = true;
     } finally {
       this.isUploading = false;
-      this.onProcessing.emit({ isProcessing: false, message: '' });
+      this.processing.emit({ isProcessing: false, message: '' });
     }
   }
 
@@ -369,19 +369,19 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     if (!execution) return files;
 
     if (formats.docx) {
-      this.onProcessing.emit({ isProcessing: true, message: 'Generando documento Word...' });
+      this.processing.emit({ isProcessing: true, message: 'Generando documento Word...' });
       const blob = (await this.exportService.exportExecutionToDOCX(execution, this.huData(), undefined, true)) as Blob;
       files.push({ name: `${baseName}.docx`, base64: await this.blobToBase64(blob) });
     }
 
     if (formats.pdf) {
-      this.onProcessing.emit({ isProcessing: true, message: 'Generando documento PDF...' });
+      this.processing.emit({ isProcessing: true, message: 'Generando documento PDF...' });
       const blob = (await this.exportService.exportExecutionToPDF(execution, this.huData(), undefined, true)) as Blob;
       files.push({ name: `${baseName}.pdf`, base64: await this.blobToBase64(blob) });
     }
 
     if (formats.excel) {
-      this.onProcessing.emit({ isProcessing: true, message: 'Generando documento Excel...' });
+      this.processing.emit({ isProcessing: true, message: 'Generando documento Excel...' });
       const blob = (await this.exportService.exportExecutionToXLSX(execution, this.huData(), undefined, true)) as Blob;
       files.push({ name: `${baseName}.xlsx`, base64: await this.blobToBase64(blob) });
     }
@@ -407,7 +407,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
     this.isUploading = true;
     this.uploadError = '';
-    this.onProcessing.emit({ isProcessing: true, message: 'Reintentando...' });
+    this.processing.emit({ isProcessing: true, message: 'Reintentando...' });
 
     try {
       await this.orchestrator.retryStep(this.lastFailedStep);
@@ -418,7 +418,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       this.toastService.error(this.uploadError);
     } finally {
       this.isUploading = false;
-      this.onProcessing.emit({ isProcessing: false, message: '' });
+      this.processing.emit({ isProcessing: false, message: '' });
     }
   }
 

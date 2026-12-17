@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, ChangeDetectorRef, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, Output, EventEmitter, ChangeDetectorRef, OnInit, OnDestroy, inject, input, model, output } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { DetailedTestCase, TestCaseStep } from '@shared/models/hu-data.model';
@@ -20,19 +20,17 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
 
   private readonly AUTO_TECHNIQUE = 'Automática';
 
-  @Input() testCases: UIDetailedTestCase[] = [];
-  @Input() huId: string = '';
-  @Input() isLoading: boolean = false;
-  @Input() isRefining: boolean = false;
-  @Input() refinementTechnique: string = this.AUTO_TECHNIQUE;
-  @Input() userRefinementContext: string = '';
-  @Input() showRefinementControls: boolean = true;
+  readonly testCases = input<UIDetailedTestCase[]>([]);
+  readonly huId = input<string>('');
+  readonly isLoading = input<boolean>(false);
+  readonly isRefining = input<boolean>(false);
+  readonly refinementTechnique = model<string>(this.AUTO_TECHNIQUE);
+  readonly userRefinementContext = model<string>('');
+  readonly showRefinementControls = input<boolean>(true);
 
   @Output() refineWithAI = new EventEmitter<{ technique: string; context: string }>();
-  @Output() testCasesChanged = new EventEmitter<UIDetailedTestCase[]>();
-  @Output() cancel = new EventEmitter<void>();
-  @Output() refinementTechniqueChange = new EventEmitter<string>();
-  @Output() userRefinementContextChange = new EventEmitter<string>();
+  readonly testCasesChanged = output<UIDetailedTestCase[]>();
+  readonly cancelled = output<void>();
 
   draggedStep: TestCaseStep | null = null;
   draggedStepTestCase: UIDetailedTestCase | null = null;
@@ -48,13 +46,12 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
   private readonly DEBOUNCE_TIME = 1000;
 
   ngOnInit() {
-    if (!this.refinementTechnique) {
-      this.refinementTechnique = this.AUTO_TECHNIQUE;
-      this.refinementTechniqueChange.emit(this.refinementTechnique);
+    if (!this.refinementTechnique()) {
+      this.refinementTechnique.set(this.AUTO_TECHNIQUE);
     }
 
-    if (this.testCases && this.testCases.length > 0 && !this.testCases.some((tc) => tc.isExpanded)) {
-      this.testCases[0].isExpanded = true;
+    if (this.testCases() && this.testCases().length > 0 && !this.testCases().some((tc) => tc.isExpanded)) {
+      this.testCases()[0].isExpanded = true;
     }
   }
 
@@ -83,13 +80,13 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
 
   onRefineWithAI(): void {
     this.refineWithAI.emit({
-      technique: this.refinementTechnique || this.AUTO_TECHNIQUE,
-      context: this.userRefinementContext,
+      technique: this.refinementTechnique() || this.AUTO_TECHNIQUE,
+      context: this.userRefinementContext(),
     });
   }
 
   onCancel(): void {
-    this.cancel.emit();
+    this.cancelled.emit();
   }
 
   addTestCaseStep(testCase: UIDetailedTestCase): void {
@@ -101,7 +98,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
       accion: '',
     });
 
-    const tcIndex = this.testCases.indexOf(testCase);
+    const tcIndex = this.testCases().indexOf(testCase);
 
     this.ensureSingleExpanded(tcIndex);
 
@@ -131,7 +128,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
       step.numero_paso = idx + 1;
     });
 
-    const tcIndex = this.testCases.indexOf(testCase);
+    const tcIndex = this.testCases().indexOf(testCase);
     this.ensureSingleExpanded(tcIndex);
 
     const scrollY = window.scrollY;
@@ -158,8 +155,8 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
       expectedResults: '',
       isExpanded: true,
     };
-    this.testCases.push(newTestCase);
-    const newIndex = this.testCases.length - 1;
+    this.testCases().push(newTestCase);
+    const newIndex = this.testCases().length - 1;
     this.ensureSingleExpanded(newIndex);
     this.emitChanges();
     this.cdr.detectChanges();
@@ -240,9 +237,9 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
   }
 
   getStepDragId(testCase: UIDetailedTestCase, step: TestCaseStep): string {
-    const tcIndex = this.testCases.indexOf(testCase);
+    const tcIndex = this.testCases().indexOf(testCase);
     const stepIndex = testCase.steps?.indexOf(step) ?? -1;
-    return `${this.huId}-tc${tcIndex}-step${stepIndex}`;
+    return `${this.huId()}-tc${tcIndex}-step${stepIndex}`;
   }
 
   autoGrowTextarea(element: any): void {
@@ -254,7 +251,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
 
   autoGrowTextareasInCard(tcIndex: number): void {
     setTimeout(() => {
-      const card = document.getElementById(`test-case-card-${this.huId}-${tcIndex}`);
+      const card = document.getElementById(`test-case-card-${this.huId()}-${tcIndex}`);
       if (card) {
         const textareas = card.querySelectorAll('textarea');
         textareas.forEach((textarea: any) => {
@@ -265,7 +262,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
   }
 
   emitChanges(): void {
-    this.testCasesChanged.emit(this.testCases);
+    this.testCasesChanged.emit(this.testCases());
   }
 
   emitChangesWithDebounce(): void {
@@ -290,24 +287,22 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
   }
 
   onRefinementTechniqueChange(): void {
-    this.refinementTechniqueChange.emit(this.refinementTechnique);
   }
 
   onUserRefinementContextChange(): void {
-    this.userRefinementContextChange.emit(this.userRefinementContext);
   }
 
   confirmDeletion(): void {
     if (!this.pendingDeletion) return;
 
     if (this.pendingDeletion.type === 'testCase' && this.pendingDeletion.testCaseIndex !== undefined) {
-      this.testCases.splice(this.pendingDeletion.testCaseIndex, 1);
+      this.testCases().splice(this.pendingDeletion.testCaseIndex, 1);
     } else if (
       this.pendingDeletion.type === 'step' &&
       this.pendingDeletion.testCaseIndex !== undefined &&
       this.pendingDeletion.stepIndex !== undefined
     ) {
-      const targetTestCase = this.testCases[this.pendingDeletion.testCaseIndex];
+      const targetTestCase = this.testCases()[this.pendingDeletion.testCaseIndex];
       if (targetTestCase?.steps) {
         targetTestCase.steps.splice(this.pendingDeletion.stepIndex, 1);
         targetTestCase.steps.forEach((step, idx) => {
@@ -316,7 +311,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
         this.ensureSingleExpanded(this.pendingDeletion.testCaseIndex);
       }
     } else if (this.pendingDeletion.type === 'allTestCases') {
-      this.testCases.splice(0, this.testCases.length);
+      this.testCases().splice(0, this.testCases().length);
     }
 
     this.emitChanges();
@@ -330,7 +325,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
   }
 
   requestDeleteStep(testCase: UIDetailedTestCase, stepIndex: number): void {
-    const tcIndex = this.testCases.indexOf(testCase);
+    const tcIndex = this.testCases().indexOf(testCase);
     this.pendingDeletion = { type: 'step', testCaseIndex: tcIndex, stepIndex };
     this.deleteModalTitle = 'Eliminar paso';
     this.deleteModalMessage =
@@ -339,7 +334,7 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
   }
 
   private ensureSingleExpanded(activeIndex: number): void {
-    this.testCases.forEach((testCase, idx) => {
+    this.testCases().forEach((testCase, idx) => {
       testCase.isExpanded = idx === activeIndex && activeIndex >= 0;
     });
   }

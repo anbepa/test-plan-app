@@ -1,12 +1,12 @@
-@if (isOpen) {
+@if (isOpen()) {
   <div class="modal-overlay" (click)="onOverlayClick()">
     <div class="modal-container" (click)="$event.stopPropagation()">
       <div class="modal-header">
         <div class="modal-title-block">
-          <h3 class="modal-title">{{ title }}</h3>
+          <h3 class="modal-title">{{ title() }}</h3>
           <!-- Contexto inmediato (código de historia) como subtítulo -->
-          @if (isProgressMode && message && message.trim()) {
-            <p class="modal-subtitle">{{ message }}</p>
+          @if (isProgressMode && message() && message().trim()) {
+            <p class="modal-subtitle">{{ message() }}</p>
           }
         </div>
         @if (!isProgressMode) {
@@ -16,7 +16,7 @@
             </svg>
           </button>
         }
-        @if (isProgressMode && allowCancelProgress) {
+        @if (isProgressMode && allowCancelProgress()) {
           <button
             class="close-button"
             (click)="onCancelProgress()"
@@ -32,7 +32,7 @@
 
       @if (!isProgressMode) {
         <div class="modal-body">
-          <p>{{ message }}</p>
+          <p>{{ message() }}</p>
         </div>
       }
 
@@ -41,7 +41,7 @@
           <!-- Robot + Speech + Thought Bubble Layout -->
           <div class="robot-scene">
             <!-- Top: Thought Bubble (box) -->
-            <div class="thought-bubble-main" [class.is-acceptance]="isAcceptancePhase">
+            <div class="thought-bubble-main" [class.is-acceptance]="isAcceptancePhase()">
               <div class="thought-bubble-content">
                 <!-- Tabular Data: Solo se muestra durante el análisis -->
                 <!-- Copilot-style Accordion for Thought -->
@@ -135,7 +135,7 @@
                 <!-- During generating: show detected case titles -->
                 @if (streamingPhase === 'generating' || streamingCaseTitles.length > 0) {
                   <div class="thought-cases">
-                    @if (!isAcceptancePhase) {
+                    @if (!isAcceptancePhase()) {
                       <div class="thought-cases-header">
                         <span
                           >{{ streamingCaseTitles.length }} caso{{
@@ -145,23 +145,23 @@
                         >
                       </div>
                     }
-                    @if (isAcceptancePhase) {
+                    @if (isAcceptancePhase()) {
                       <div class="thought-cases-header">
                         <span
-                          >{{ acceptedScenarioIndices.length }}/{{ streamingCaseTitles.length }} escenario{{
+                          >{{ acceptedScenarioIndices().length }}/{{ streamingCaseTitles.length }} escenario{{
                             streamingCaseTitles.length !== 1 ? 's' : ''
                           }}
-                          aceptado{{ acceptedScenarioIndices.length !== 1 ? 's' : '' }}</span
+                          aceptado{{ acceptedScenarioIndices().length !== 1 ? 's' : '' }}</span
                         >
                       </div>
                     }
                     <ul class="thought-cases-list">
                       @for (title of streamingCaseTitles; track title; let i = $index) {
-                        <li class="thought-case-item" [class.accepted]="acceptedScenarioIndices.includes(i)">
-                          @if (!acceptedScenarioIndices.includes(i)) {
+                        <li class="thought-case-item" [class.accepted]="acceptedScenarioIndices().includes(i)">
+                          @if (!acceptedScenarioIndices().includes(i)) {
                             <span class="tc-num">{{ i + 1 }}</span>
                           }
-                          @if (acceptedScenarioIndices.includes(i)) {
+                          @if (acceptedScenarioIndices().includes(i)) {
                             <span class="tc-check">
                               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                                 <path
@@ -172,7 +172,7 @@
                               </svg>
                             </span>
                           }
-                          <span class="tc-title" [class.accepted-title]="acceptedScenarioIndices.includes(i)">{{
+                          <span class="tc-title" [class.accepted-title]="acceptedScenarioIndices().includes(i)">{{
                             title
                           }}</span>
                         </li>
@@ -198,38 +198,38 @@
           </div>
 
           <!-- Progress bar -->
-          @if (showProgressBar) {
+          @if (showProgressBar()) {
             <div
               class="progress-track"
               role="progressbar"
               aria-valuemin="0"
               aria-valuemax="100"
-              [attr.aria-valuenow]="isAcceptancePhase ? acceptancePercent : streamProgressPercent"
+              [attr.aria-valuenow]="isAcceptancePhase() ? acceptancePercent : streamProgressPercent"
               aria-label="Progreso en curso"
             >
               <span
                 class="progress-indeterminate"
-                [class.acceptance-bar]="isAcceptancePhase"
-                [style.width.%]="isAcceptancePhase ? acceptancePercent : streamProgress"
+                [class.acceptance-bar]="isAcceptancePhase()"
+                [style.width.%]="isAcceptancePhase() ? acceptancePercent : streamProgress"
               ></span>
-              @if (streamingPhase !== 'idle' || isAcceptancePhase) {
+              @if (streamingPhase !== 'idle' || isAcceptancePhase()) {
                 <span class="progress-percent"
-                  >{{ isAcceptancePhase ? acceptancePercent : streamProgressPercent }}%</span
+                  >{{ isAcceptancePhase() ? acceptancePercent : streamProgressPercent }}%</span
                 >
               }
             </div>
           }
 
           <!-- Hint estático mientras no hay tokens aún -->
-          @if (streamingPhase === 'idle' && progressHint && progressHint.trim()) {
-            <p class="progress-hint">{{ progressHint }}</p>
+          @if (streamingPhase === 'idle' && progressHint() && progressHint().trim()) {
+            <p class="progress-hint">{{ progressHint() }}</p>
           }
 
           <!-- Acción de control del usuario -->
-          @if (allowCancelProgress) {
+          @if (allowCancelProgress()) {
             <div class="progress-actions">
               <button type="button" class="btn-cancel-progress" (click)="onCancelProgress()">
-                {{ cancelProgressText }}
+                {{ cancelProgressText() }}
               </button>
             </div>
           }
@@ -238,9 +238,9 @@
 
       @if (!isProgressMode) {
         <div class="modal-footer">
-          <button class="btn-cancel" (click)="onCancel()">{{ cancelText }}</button>
+          <button class="btn-cancel" (click)="onCancel()">{{ cancelText() }}</button>
           <button class="btn-confirm btn-primary" (click)="onConfirm()">
-            {{ confirmText }}
+            {{ confirmText() }}
           </button>
         </div>
       }

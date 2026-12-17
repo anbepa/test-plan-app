@@ -488,8 +488,8 @@
             [execution]="execution()"
             [testRun]="testRun()"
             [huData]="huData()"
-            (onClose)="closeModal()"
-            (onProcessing)="setProcessing($event)"
+            (closed)="closeModal()"
+            (processing)="setProcessing($event)"
             (openSerenityHistoryRequested)="handleOpenSerenityHistory()"
             (planValidatedEvent)="handlePlanValidated($event)"
           >

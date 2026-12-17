@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, OnDestroy, OnChanges } from '@angular/core';
+import { Component, OnDestroy, OnChanges, input, model, output } from '@angular/core';
 
 @Component({
   selector: 'app-confirmation-modal',
@@ -8,29 +8,29 @@ import { Component, EventEmitter, Input, Output, OnDestroy, OnChanges } from '@a
   styleUrls: ['./confirmation-modal.component.css'],
 })
 export class ConfirmationModalComponent implements OnDestroy, OnChanges {
-  @Input() isOpen = false;
-  @Input() title = 'Confirmación';
-  @Input() message = '¿Estás seguro?';
-  @Input() confirmText = 'Confirmar';
-  @Input() cancelText = 'Cancelar';
-  @Input() type: 'danger' | 'warning' | 'info' = 'info';
-  @Input() mode: 'confirm' | 'progress' = 'confirm';
-  @Input() progressHint = 'Este proceso puede tardar unos segundos.';
-  @Input() progressStep = 'Procesando...';
-  @Input() showProgressBar = true;
-  @Input() allowBackdropClose = true;
-  @Input() allowCancelProgress = true;
-  @Input() cancelProgressText = 'Cancelar generación';
+  readonly isOpen = model(false);
+  readonly title = input('Confirmación');
+  readonly message = input('¿Estás seguro?');
+  readonly confirmText = input('Confirmar');
+  readonly cancelText = input('Cancelar');
+  readonly type = input<'danger' | 'warning' | 'info'>('info');
+  readonly mode = input<'confirm' | 'progress'>('confirm');
+  readonly progressHint = input('Este proceso puede tardar unos segundos.');
+  readonly progressStep = input('Procesando...');
+  readonly showProgressBar = input(true);
+  readonly allowBackdropClose = input(true);
+  readonly allowCancelProgress = input(true);
+  readonly cancelProgressText = input('Cancelar generación');
   /** Texto de razonamiento interno (CoT) del modelo recibido vía stream */
-  @Input() streamingReasoning: string = '';
+  readonly streamingReasoning = input<string>('');
   /** Contenido JSON generándose en tiempo real vía stream */
-  @Input() streamingContent: string = '';
+  readonly streamingContent = input<string>('');
   /** Índices de escenarios ya "aceptados" para la animación de validación */
-  @Input() acceptedScenarioIndices: number[] = [];
+  readonly acceptedScenarioIndices = input<number[]>([]);
   /** Indica si estamos en fase de aceptación visual de escenarios */
-  @Input() isAcceptancePhase: boolean = false;
+  readonly isAcceptancePhase = input<boolean>(false);
   /** Datos del plan de pruebas para contexto de análisis */
-  @Input() testPlanData: any = null;
+  readonly testPlanData = input<any>(null);
 
   /** Texto que se muestra realmente en la UI (con efecto typewriter) */
   displayedReasoning: string = '';
@@ -46,7 +46,7 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
     }
     if (this.streamingPhase === 'generating') {
       // 40-95% mientras genera contenido (JSON)
-      return Math.min(95, 40 + (this.streamingContent?.length ?? 0) / 200);
+      return Math.min(95, 40 + (this.streamingContent()?.length ?? 0) / 200);
     }
     return 0;
   }
@@ -58,9 +58,9 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
 
   /** Fase actual del stream: pensando (CoT), generando (JSON) o inactivo */
   get streamingPhase(): 'idle' | 'thinking' | 'generating' {
-    if (this.streamingContent?.trim()) return 'generating';
+    if (this.streamingContent()?.trim()) return 'generating';
     // Usamos el buffer original para saber la fase real del servicio
-    if (this.streamingReasoning?.trim()) return 'thinking';
+    if (this.streamingReasoning()?.trim()) return 'thinking';
     return 'idle';
   }
 
@@ -251,7 +251,7 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
       // Ignorar si es solo el título de la HU
       if (
         lowerLine.includes('login usuario') ||
-        (this.testPlanData && lowerLine.includes(this.testPlanData.huDescription.toLowerCase()))
+        (this.testPlanData() && lowerLine.includes(this.testPlanData().huDescription.toLowerCase()))
       )
         continue;
 
@@ -319,11 +319,11 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
   /** Almacena los últimos datos válidos para que la tabla no quede vacía al terminar el razonamiento */
   ngOnChanges() {
     // Manejo del efecto Typewriter
-    if (this.streamingReasoning !== this.reasoningBuffer) {
-      this.reasoningBuffer = this.streamingReasoning || '';
+    if (this.streamingReasoning() !== this.reasoningBuffer) {
+      this.reasoningBuffer = this.streamingReasoning() || '';
 
       // Si el servicio ya terminó de pensar o empezó a generar, "limpiamos" el buffer de golpe
-      if (this.streamingPhase === 'generating' || !this.streamingReasoning) {
+      if (this.streamingPhase === 'generating' || !this.streamingReasoning()) {
         this.displayedReasoning = this.reasoningBuffer;
         if (this.typewriterInterval) {
           clearInterval(this.typewriterInterval);
@@ -436,8 +436,8 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
 
   /** Extrae fragmentos clave del razonamiento CoT para mostrar al usuario */
   get reasoningInsights(): string[] {
-    if (!this.streamingReasoning || this.streamingPhase !== 'thinking') return [];
-    const text = this.streamingReasoning;
+    if (!this.streamingReasoning() || this.streamingPhase !== 'thinking') return [];
+    const text = this.streamingReasoning();
     const insights: string[] = [];
 
     const sentences = text
@@ -483,11 +483,11 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
 
   /** Extrae los títulos de casos de prueba del JSON parcial del stream */
   get streamingCaseTitles(): string[] {
-    if (!this.streamingContent) return [];
+    if (!this.streamingContent()) return [];
     const regex = /"title"\s*:\s*"([^"]+)"/g;
     const titles: string[] = [];
     let match;
-    while ((match = regex.exec(this.streamingContent)) !== null) {
+    while ((match = regex.exec(this.streamingContent())) !== null) {
       titles.push(match[1]);
     }
     return titles;
@@ -497,7 +497,7 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
   get acceptancePercent(): number {
     const total = this.streamingCaseTitles.length;
     if (total === 0) return 100;
-    return Math.round((this.acceptedScenarioIndices.length / total) * 100);
+    return Math.round((this.acceptedScenarioIndices().length / total) * 100);
   }
 
   /** Devuelve los últimos N caracteres del texto para mostrar en el modal */
@@ -506,25 +506,25 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
     return text.length > n ? '…' + text.slice(-n) : text;
   }
 
-  @Output() confirm = new EventEmitter<void>();
-  @Output() cancel = new EventEmitter<void>();
-  @Output() cancelProgress = new EventEmitter<void>();
+  readonly confirm = output<void>();
+  readonly cancelled = output<void>();
+  readonly cancelProgress = output<void>();
 
   get isProgressMode(): boolean {
-    return this.mode === 'progress';
+    return this.mode() === 'progress';
   }
 
   onOverlayClick(): void {
     if (this.isProgressMode) {
-      if (this.allowCancelProgress && this.allowBackdropClose) this.onCancelProgress();
+      if (this.allowCancelProgress() && this.allowBackdropClose()) this.onCancelProgress();
       return;
     }
-    if (!this.allowBackdropClose) return;
+    if (!this.allowBackdropClose()) return;
     this.onCancel();
   }
 
   onCancelProgress(): void {
-    if (!this.isProgressMode || !this.allowCancelProgress) return;
+    if (!this.isProgressMode || !this.allowCancelProgress()) return;
     this.cancelProgress.emit();
   }
 
@@ -536,16 +536,16 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
 
   onCancel() {
     if (this.isProgressMode) return;
-    this.cancel.emit();
+    this.cancelled.emit();
     this.close();
   }
 
   close() {
-    this.isOpen = false;
+    this.isOpen.set(false);
   }
 
   open() {
-    this.isOpen = true;
+    this.isOpen.set(true);
   }
 
   ngOnDestroy() {

@@ -24,7 +24,6 @@ export class EvidenceCompressionService {
   private readonly FORBIDDEN_CHARS_REGEX = /[<>:"|?*\\/]/g;
   private readonly MAX_SAFE_NAME_LENGTH = 200;
 
-  constructor() {}
 
   /**
    * Resuelve la plantilla de nombre del ZIP usando variables disponibles

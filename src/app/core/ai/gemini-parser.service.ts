@@ -12,7 +12,6 @@ export interface PartialParseResult {
   providedIn: 'root',
 })
 export class GeminiParserService {
-  constructor() {}
 
   /**
    * Extrae el texto de las partes de la respuesta de Gemini

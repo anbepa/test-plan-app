@@ -33,10 +33,10 @@
 
     <div class="pe-body">
       <!-- Plan que se exporta -->
-      @if (testPlanTitle || huCount > 0) {
+      @if (testPlanTitle() || huCount > 0) {
         <div class="plan-meta">
-          @if (testPlanTitle) {
-            <span class="plan-meta-title" [title]="testPlanTitle">{{ testPlanTitle }}</span>
+          @if (testPlanTitle()) {
+            <span class="plan-meta-title" [title]="testPlanTitle()">{{ testPlanTitle() }}</span>
           }
           <span class="plan-meta-chips">
             @if (huCount > 0) {
@@ -219,7 +219,7 @@
       <div style="display: none">
         <app-word-exporter
           #wordExporter
-          [testPlanTitle]="testPlanTitle"
+          [testPlanTitle]="testPlanTitle()"
           [repositoryLink]="repositoryLink()"
           [outOfScopeContent]="outOfScopeContent()"
           [strategyContent]="strategyContent()"
@@ -356,7 +356,7 @@
               <dl class="send-summary">
                 <div>
                   <dt>Título</dt>
-                  <dd>{{ testPlanTitle || 'Plan de Pruebas' }}</dd>
+                  <dd>{{ testPlanTitle() || 'Plan de Pruebas' }}</dd>
                 </div>
                 @if (huCount > 0) {
                   <div>

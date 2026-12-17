@@ -1089,7 +1089,7 @@
     confirmText="Aceptar"
     cancelText="Cancelar"
     (confirm)="confirmDeleteExecution()"
-    (cancel)="showDeleteModal = false"
+    (cancelled)="showDeleteModal = false"
   >
   </app-confirmation-modal>
 
@@ -1102,7 +1102,7 @@
     confirmText="Eliminar"
     cancelText="Cancelar"
     (confirm)="confirmDeleteTestCase()"
-    (cancel)="showDeleteTestCaseModal = false"
+    (cancelled)="showDeleteTestCaseModal = false"
   >
   </app-confirmation-modal>
 
@@ -1638,7 +1638,7 @@
           [hasHeader]="pendingHasHeader"
           [rowColors]="selectedImage?.rowColors"
           (save)="onDataSaved($event)"
-          (cancel)="showDataEditor = false"
+          (cancelled)="showDataEditor = false"
         >
         </app-data-editor>
       </div>

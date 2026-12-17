@@ -21,7 +21,6 @@ export class ToastService {
 
   private idCounter = 0;
 
-  constructor() {}
 
   /**
    * Muestra un toast de éxito
