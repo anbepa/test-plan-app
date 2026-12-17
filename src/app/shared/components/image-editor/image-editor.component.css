@@ -357,25 +357,6 @@
 }
 
 /* ── Overlay de texto sobre el lienzo ── */
-.text-overlay-input {
-  position: absolute;
-  background: rgba(255, 255, 255, 0.12);
-  border: none;
-  border-bottom: 2px dashed currentColor;
-  outline: none;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
-  font-weight: 700;
-  min-width: 100px;
-  max-width: 400px;
-  padding: 2px 6px;
-  z-index: 10;
-  white-space: nowrap;
-  backdrop-filter: blur(1px);
-}
-.text-overlay-input::placeholder {
-  color: rgba(140, 140, 140, 0.75);
-  font-weight: 400;
-}
 
 /* ── Responsive ── */
 @media (max-width: 680px) {

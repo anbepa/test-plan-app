@@ -13,6 +13,7 @@ import { Subscription } from 'rxjs';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { HuAgentChatComponent } from './hu-agent-chat/hu-agent-chat.component';
 import { UserStoryRepository } from '@core/database/repositories/user-story.repository';
+import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-hu-scenarios-view',
@@ -632,9 +633,9 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
         // Solo los escenarios de ESTA HU, no los del plan completo.
         await this.exportService.exportScenariosToPDF(this.hu, this.testPlanTitle);
         this.toastService.success('Escenarios PDF descargados exitosamente');
-      } catch (error: any) {
+      } catch (error) {
         console.error('Error generando escenarios PDF:', error);
-        this.toastService.error(error?.message || 'Error al generar el PDF de escenarios');
+        this.toastService.error(errorMessage(error) || 'Error al generar el PDF de escenarios');
       }
     }
   }
@@ -850,9 +851,9 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
       }
 
       return true;
-    } catch (error: any) {
+    } catch (error) {
       console.error('❌ Error crítico al guardar (Transaction failed):', error);
-      this.toastService.error(`No se pudo guardar: ${error.message || 'Error de base de datos'}`);
+      this.toastService.error(`No se pudo guardar: ${errorMessage(error) || 'Error de base de datos'}`);
       return false;
     }
   }

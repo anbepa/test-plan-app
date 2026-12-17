@@ -24,7 +24,7 @@ export class DatabaseHelperService {
     }
 
     const chunkSize = DatabaseHelperService.INSERT_CHUNK_SIZE;
-    const accumulated: any[] = [];
+    const accumulated: unknown[] = [];
 
     for (let start = 0; start < rows.length; start += chunkSize) {
       const chunk = rows.slice(start, start + chunkSize);

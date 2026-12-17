@@ -100,39 +100,6 @@
 }
 
 /* ── Auth Tabs ── */
-.auth-tabs {
-  display: flex;
-  gap: 4px;
-  background: rgba(241, 243, 247, 0.9);
-  border: 1px solid rgba(209, 209, 214, 0.6);
-  border-radius: 12px;
-  padding: 4px;
-  margin-top: 14px;
-}
-
-.auth-tabs button {
-  flex: 1;
-  height: 36px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  color: #667085;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.18s ease;
-}
-
-.auth-tabs button.active {
-  background: #fff;
-  color: var(--color-text);
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
-}
-
-.auth-tabs button:not(.active):hover {
-  color: #344054;
-  background: rgba(255, 255, 255, 0.5);
-}
 
 /* ── Input con prefijo @ ── */
 .input-with-prefix {
@@ -179,19 +146,6 @@
 }
 
 /* ── Hints y opcionales ── */
-.field-hint {
-  font-size: 11.5px;
-  color: #98a2b3;
-  font-weight: 400;
-  margin-top: 3px;
-}
-
-.optional {
-  font-weight: 400;
-  color: #98a2b3;
-  font-size: 11.5px;
-  margin-left: 4px;
-}
 
 /* ── Descripción del formulario ── */
 .auth-description {

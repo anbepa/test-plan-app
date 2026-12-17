@@ -96,97 +96,10 @@
 }
 
 /* ── Botón Copiar (icono) ── */
-.btn-copy {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 0.5rem;
-  border: 1px solid #d1d5db;
-  background: var(--color-white);
-  color: #374151;
-  cursor: pointer;
-  transition: all 0.18s ease;
-  flex-shrink: 0;
-  padding: 0;
-  line-height: 1;
-}
-.btn-copy svg {
-  width: 16px;
-  height: 16px;
-  display: block;
-  fill: currentColor;
-  pointer-events: none;
-}
-.btn-copy:hover {
-  background: #f3f4f6;
-  border-color: var(--color-muted-light);
-  color: #111827;
-}
-.btn-copy-done {
-  background: #f0fdf4 !important;
-  border-color: #86efac !important;
-  color: #16a34a !important;
-}
 
 /* ── Dropdown Exportar ── */
 .export-dropdown {
   position: relative;
-}
-
-.btn-export-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.78rem 1.45rem;
-  border-radius: 24px;
-  font-size: 0.95rem;
-  font-weight: 700;
-  cursor: pointer;
-  background: var(--primary-color, var(--color-primary));
-  border: 2px solid var(--primary-color, var(--color-primary));
-  color: var(--color-white);
-  white-space: nowrap;
-  transition: all 0.2s ease;
-  min-height: 50px;
-}
-.btn-export-trigger:hover {
-  background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
-  border-color: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
-}
-.btn-export-trigger svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-}
-.btn-export-trigger .chevron {
-  width: 14px;
-  height: 14px;
-  transition: transform 0.2s ease;
-  margin-left: 0.1rem;
-}
-.btn-export-trigger .chevron-open {
-  transform: rotate(180deg);
-}
-
-.export-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  background: var(--color-white);
-  border: 1px solid var(--color-border);
-  border-radius: 0.6rem;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  min-width: 210px;
-  z-index: 100;
-  overflow: hidden;
-  padding: 0.3rem;
-}
-
-.export-menu-item-wrapper {
-  display: flex;
-  flex-direction: column;
 }
 
 /* Botones del word-exporter dentro del menú dropdown */
@@ -423,10 +336,6 @@
     width: 100%;
   }
 
-  .btn-action {
-    flex: 1;
-  }
-
   .preview-content-wrapper {
     padding: 0.75rem;
   }
@@ -454,11 +363,6 @@
 }
 
 @media (max-width: 480px) {
-  .btn-action {
-    width: 100%;
-    flex: unset;
-  }
-
   .preview-content-wrapper {
     padding: 0.5rem;
   }

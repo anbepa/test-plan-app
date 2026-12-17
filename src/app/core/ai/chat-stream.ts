@@ -109,7 +109,7 @@ export async function readChatStream(
   const message: ChatMessage = {
     role: 'assistant',
     content: content || null,
-    ...(toolCalls.length ? { tool_calls: toolCalls as any } : {}),
+    ...(toolCalls.length ? { tool_calls: toolCalls as unknown } : {}),
     ...(reasoning ? { reasoning_content: reasoning } : {}),
   } as ChatMessage;
   return { message, usage, model, truncated: finishReason === 'length' || (!done && !finishReason) };

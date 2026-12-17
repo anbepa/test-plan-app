@@ -16,6 +16,7 @@ import { ValidatedPlanInfo, PlanValidationError } from '../../models/azure-devop
 import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
 import { ToastService } from '@core/services/toast.service';
 import { WordExporterComponent } from '../word-exporter/word-exporter.component';
+import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-plan-export-modal',
@@ -317,9 +318,9 @@ ${safeContent}
 
       this.sendCompleted = true;
       this.toastService.success(`Plan ${planId} actualizado en Azure DevOps exitosamente`);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error al enviar plan a Azure DevOps:', error);
-      this.sendError = error?.message || 'Error al actualizar el plan en Azure DevOps.';
+      this.sendError = errorMessage(error) || 'Error al actualizar el plan en Azure DevOps.';
       this.toastService.error(this.sendError);
     } finally {
       this.isSending = false;

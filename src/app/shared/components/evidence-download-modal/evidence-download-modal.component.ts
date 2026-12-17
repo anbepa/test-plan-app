@@ -5,6 +5,7 @@ import { ExportService } from '@core/export/export.service';
 import { ToastService } from '@core/services/toast.service';
 import { DatabaseService } from '@core/database/database.service';
 import { SerenityReportService } from '@core/export/serenity-report.service';
+import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-evidence-download-modal',
@@ -107,9 +108,9 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
       });
       this.toastService.success('Documento Word descargado exitosamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error downloading Word:', error);
-      this.toastService.error('Error al descargar documento Word: ' + (error.message || 'Error desconocido'));
+      this.toastService.error('Error al descargar documento Word: ' + (errorMessage(error) || 'Error desconocido'));
     } finally {
       this.isDownloading = false;
       this.downloadingFormat = null;
@@ -138,9 +139,9 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
       });
       this.toastService.success('Documento PDF descargado exitosamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error downloading PDF:', error);
-      this.toastService.error('Error al descargar documento PDF: ' + (error.message || 'Error desconocido'));
+      this.toastService.error('Error al descargar documento PDF: ' + (errorMessage(error) || 'Error desconocido'));
     } finally {
       this.isDownloading = false;
       this.downloadingFormat = null;
@@ -169,9 +170,9 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
       });
       this.toastService.success('Documento Excel descargado exitosamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error downloading Excel:', error);
-      this.toastService.error('Error al descargar documento Excel: ' + (error.message || 'Error desconocido'));
+      this.toastService.error('Error al descargar documento Excel: ' + (errorMessage(error) || 'Error desconocido'));
     } finally {
       this.isDownloading = false;
       this.downloadingFormat = null;
@@ -216,13 +217,13 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       this.cdr.detectChanges();
       // Abrir automáticamente la trazabilidad del reporte recién generado
       this.openSerenityHistory();
-    } catch (error: any) {
+    } catch (error) {
       this.stopSerenityStatusPolling();
       this.isDownloading = false;
       this.downloadingFormat = null;
       this.serenityStatusMessage = '';
       console.error('Error starting Serenity report:', error);
-      this.toastService.error('Error al iniciar generación Serenity: ' + (error.message || 'Error desconocido'));
+      this.toastService.error('Error al iniciar generación Serenity: ' + (errorMessage(error) || 'Error desconocido'));
       this.cdr.detectChanges();
     }
   }

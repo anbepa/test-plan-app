@@ -17,6 +17,7 @@ import { ToastService } from '@core/services/toast.service';
 import { ExportService } from '@core/export/export.service';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
+import { errorMessage } from '@shared/utils/error-message';
 
 /** Formatos ofimáticos que se generan en el cliente. */
 export interface OfficeFormats {
@@ -147,10 +148,10 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       this.serenityDispatching = false;
       this.serenityDispatched = true;
       this.toastService.success('Reporte Serenity enviado a Azure DevOps');
-    } catch (error: any) {
+    } catch (error) {
       this.serenityDispatching = false;
       console.error('Error starting Serenity report:', error);
-      this.toastService.error('Error al iniciar generación Serenity: ' + (error.message || 'Error desconocido'));
+      this.toastService.error('Error al iniciar generación Serenity: ' + (errorMessage(error) || 'Error desconocido'));
     }
   }
 
@@ -222,10 +223,10 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
       this.uploadCompleted = true;
       this.toastService.success('Evidencias subidas y vinculadas correctamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('[startUpload] Error:', error);
 
-      this.uploadError = error?.message || 'Error desconocido al cargar las evidencias';
+      this.uploadError = errorMessage(error) || 'Error desconocido al cargar las evidencias';
       this.toastService.error(this.uploadError);
       this.canRetryStep = true;
     } finally {
@@ -257,9 +258,9 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
       this.uploadCompleted = true;
       this.toastService.success('Reporte Serenity publicado correctamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('[startSerenityUpload] Error:', error);
-      this.uploadError = error?.message || 'Error al publicar el reporte Serenity';
+      this.uploadError = errorMessage(error) || 'Error al publicar el reporte Serenity';
       this.toastService.error(this.uploadError);
       this.canRetryStep = true;
     } finally {
@@ -413,8 +414,8 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       await this.orchestrator.retryStep(this.lastFailedStep);
       this.uploadCompleted = true;
       this.toastService.success('Reintento exitoso');
-    } catch (error: any) {
-      this.uploadError = error?.message || 'Error al reintentar';
+    } catch (error) {
+      this.uploadError = errorMessage(error) || 'Error al reintentar';
       this.toastService.error(this.uploadError);
     } finally {
       this.isUploading = false;

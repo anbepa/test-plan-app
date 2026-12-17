@@ -14,6 +14,7 @@ import {
 } from '@shared/models/database.model';
 import { DetailedTestCase } from '@shared/models/hu-data.model';
 import { SessionService } from '@core/auth/session.service';
+import { errorMessage } from '@shared/utils/error-message';
 
 // Re-export para compatibilidad
 export type {
@@ -66,8 +67,8 @@ export class DatabaseService {
     let userId: string | null;
     try {
       userId = await this.session.verifiedUserId();
-    } catch (error: any) {
-      throw new Error(`No se pudo obtener usuario autenticado: ${error.message}`);
+    } catch (error) {
+      throw new Error(`No se pudo obtener usuario autenticado: ${errorMessage(error)}`);
     }
 
     if (!userId) {
@@ -92,9 +93,9 @@ export class DatabaseService {
       }
 
       return data.id;
-    } catch (error: any) {
+    } catch (error) {
       console.error('❌ Error en saveCompleteTestPlan (RPC):', error);
-      throw new Error(`Error guardando test plan: ${error.message}`);
+      throw new Error(`Error guardando test plan: ${errorMessage(error)}`);
     }
   }
 
@@ -102,7 +103,7 @@ export class DatabaseService {
     this.invalidateTestPlanCache();
 
     try {
-      const userStoryData: any = {
+      const userStoryData: unknown = {
         test_plan_id: null,
         title: userStory.title,
         description: userStory.description,
@@ -487,7 +488,7 @@ export class DatabaseService {
     }
   }
 
-  async upsertRiskStrategy(testPlanId: string, riskData: any): Promise<boolean> {
+  async upsertRiskStrategy(testPlanId: string, riskData: unknown): Promise<boolean> {
     try {
       const payload = {
         test_plan_id: testPlanId,

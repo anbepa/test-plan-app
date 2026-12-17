@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, Location } from '@angular/common';
 import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { map } from 'rxjs';
 import { User } from '@supabase/supabase-js';
@@ -341,6 +341,7 @@ export class AppComponent implements OnInit {
   authService = inject(AuthService);
   router = inject(Router);
   private readonly testPlans = inject(TestPlanRepository);
+  private readonly location = inject(Location);
   private githubModels = inject(GitHubModelsIntegrationService);
   private aiProviders = inject(AiProvidersService);
 
@@ -372,9 +373,11 @@ export class AppComponent implements OnInit {
 
       this.syncAiProvider();
 
-      // Solo navegar a /welcome si estás en la raíz o sin navegar específicamente
-      const currentUrl = this.router.url;
-      if (currentUrl === '/' || currentUrl === '') {
+      // Solo navegar a /welcome si el navegador está en la raíz. Se usa la URL real
+      // (Location) y no router.url: al recargar, router.url aún vale '/' mientras
+      // termina la primera navegación y mandaba a /welcome desde cualquier pantalla.
+      const currentPath = this.location.path();
+      if (currentPath === '' || currentPath === '/') {
         this.router.navigateByUrl('/welcome');
       }
     });
@@ -544,7 +547,7 @@ export class AppComponent implements OnInit {
     } finally {
       // Redirigir siempre al login, aunque la llamada remota haya fallado.
       this.isLoggingOut = false;
-      this.router.navigateByUrl('/login');
+      this.router.navigateByUrl('/auth');
     }
   }
 

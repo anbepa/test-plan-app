@@ -430,7 +430,7 @@ export class CodeAgentRunner {
   runTool(
     session: CodeSession,
     name: string,
-    args: any,
+    args: unknown,
     filesReviewed: Set<string>,
     emit: (event: CodeAgentEvent) => void,
   ): Promise<string> {

@@ -7,6 +7,7 @@ import { ExecutionStorageService } from '../database/execution-storage-supabase.
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
+import { errorMessage } from '@shared/utils/error-message';
 
 export interface HydrateProgress {
   current: number;
@@ -154,9 +155,9 @@ export class SerenityReportService {
       // automáticamente, pero el próximo reporte sobreescribe/limpia los
       // bundles previos del usuario en el backend.
       this.bundlePath = null;
-    } catch (err: any) {
+    } catch (err) {
       this.cleanupBundle();
-      this.state = { phase: 'error', error: err?.message || 'Error desconocido' };
+      this.state = { phase: 'error', error: errorMessage(err) || 'Error desconocido' };
       throw err;
     }
   }
@@ -242,7 +243,9 @@ export class SerenityReportService {
   private async dispatchAzure(bundlePath: string, headers: HttpHeaders, executionId?: string): Promise<void> {
     let startResult: any;
     try {
-      startResult = await firstValueFrom(this.http.post<any>(this.azApiUrl, { bundlePath, executionId }, { headers }));
+      startResult = await firstValueFrom(
+        this.http.post<unknown>(this.azApiUrl, { bundlePath, executionId }, { headers }),
+      );
     } catch (err: any) {
       // Mostrar el mensaje del servidor (p. ej. PAT vencido) y no el genérico
       // "Http failure response … 502".
@@ -330,9 +333,9 @@ export class SerenityReportService {
         this.stopPolling();
         this.state = { ...this.state, phase: 'error', error: result.message || 'Estado desconocido' };
       }
-    } catch (err: any) {
+    } catch (err) {
       this.stopPolling();
-      this.state = { ...this.state, phase: 'error', error: err?.message || 'Error al consultar estado' };
+      this.state = { ...this.state, phase: 'error', error: errorMessage(err) || 'Error al consultar estado' };
     }
   }
 

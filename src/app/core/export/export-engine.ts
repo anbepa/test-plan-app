@@ -595,7 +595,7 @@ export class ExportEngine {
    * Construye un grid anidado (tabla) para las evidencias si el usuario ha configurado cols > 1 o rows > 1
    */
   private buildEvidenceGrid(
-    evidences: any[],
+    evidences: unknown[],
     cols: number = 1,
     rows: number = 1,
     notes?: string,
@@ -1004,7 +1004,7 @@ export class ExportEngine {
           validCols === 1 ? (validRows === 1 ? 675 : Math.min(675, 1100 / validRows)) : Math.min(450, 1100 / validRows);
 
         // Build grid arrays
-        const grid: any[][] = [];
+        const grid: unknown[][] = [];
         const rowHeights: number[] = [];
         let evIndex = 0;
 

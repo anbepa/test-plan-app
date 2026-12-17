@@ -148,7 +148,7 @@ export class AzureDevOpsEvidenceService {
       const payload = fields && Object.keys(fields).length ? { title, description, fields } : { title, description };
 
       const response = await firstValueFrom(
-        this.http.patch<any>(
+        this.http.patch<unknown>(
           `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(planId)}&action=update-fields`,
           payload,
           { headers },

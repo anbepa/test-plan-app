@@ -253,7 +253,7 @@ export class AiUnifiedService {
    * que esperan los componentes que consumen los métodos ...Stream.
    * Emite el contenido como un único evento final (done=true).
    */
-  private toStreamEvent(parsed: any): StreamEvent {
+  private toStreamEvent(parsed: unknown): StreamEvent {
     return {
       reasoning: '',
       content: JSON.stringify(parsed ?? {}),

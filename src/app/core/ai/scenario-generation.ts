@@ -139,7 +139,7 @@ export function coverageRepairRequest(gap: readonly string[], existingTitles: re
 }
 
 /** Casos nuevos que realmente cubren algún criterio del hueco. */
-export function casesCoveringGap(testCases: any[] | undefined, gap: readonly string[]): any[] {
+export function casesCoveringGap(testCases: unknown[] | undefined, gap: readonly string[]): any[] {
   return (testCases || []).filter((tc: any) => (tc.coveredCriteria || []).some((id: string) => gap.includes(id)));
 }
 

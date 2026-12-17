@@ -59,7 +59,7 @@ export interface HuAgentMemory {
 /** Acceso al código en vivo, abierto solo si el agente lo necesita (ahorra llamadas). */
 export interface HuCodeAccess {
   label: string;
-  runTool(name: string, args: any): Promise<string>;
+  runTool(name: string, args: unknown): Promise<string>;
 }
 
 export interface HuAgentGateway {
@@ -400,7 +400,7 @@ export class HuAgentRunner {
                 code = this.gateway.openCode();
               }
               access = await code;
-            } catch (error: any) {
+            } catch (error: unknown) {
               result = `No se pudo abrir el código de la HU (${errorText(error)}). Responde con la memoria usando answer y aclara qué no se pudo verificar.`;
             }
             if (access) {
@@ -408,7 +408,7 @@ export class HuAgentRunner {
                 stats.toolCalls++;
                 result = await access.runTool(name, args);
                 collectSources(name, args, result).forEach((source) => sources.add(source));
-              } catch (error: any) {
+              } catch (error: unknown) {
                 result = `No se pudo ejecutar ${name}: ${errorText(error)}.`;
               }
             }

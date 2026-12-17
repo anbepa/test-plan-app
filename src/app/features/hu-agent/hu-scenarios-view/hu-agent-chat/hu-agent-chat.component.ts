@@ -25,6 +25,7 @@ export type ApplyScenariosFn = (cases: DetailedTestCase[], summary: string) => P
 import { renderAgentMarkdown } from '@shared/utils/agent-markdown';
 import { renderMermaidDiagrams } from '@shared/utils/mermaid-diagrams';
 import { DEFAULT_HU_AGENT_PROMPTS, HuAgentPrompt, HuAgentPromptsService } from '@core/ai/hu-agent-prompts.service';
+import { errorMessage } from '@shared/utils/error-message';
 
 /** Chat del agente de la HU: responde preguntas sobre la HU y el código que la implementó. */
 @Component({
@@ -152,10 +153,10 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
     try {
       this.record = await this.agent.load(this.huKey, this.chatKey);
       this.loadedKey = this.chatKey;
-    } catch (error: any) {
-      this.memoryError = /hu_agent_memory/i.test(error?.message || '')
+    } catch (error) {
+      this.memoryError = /hu_agent_memory/i.test(errorMessage(error) || '')
         ? 'Falta aplicar la migración hu_agent_memory.sql en la base de datos.'
-        : `No se pudo cargar la memoria de la HU: ${error?.message || error}`;
+        : `No se pudo cargar la memoria de la HU: ${errorMessage(error) || error}`;
       this.record = {
         technicalContext: '',
         notes: [],
@@ -260,8 +261,8 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
       // Limpia la conversación de este plan; lo aprendido del código es de la HU y se olvida aparte.
       await this.agent.clearConversation(this.huKey, this.chatKey, this.record.notes);
       this.record = { ...this.record, history: [] };
-    } catch (error: any) {
-      this.runError = `No se pudo limpiar la conversación: ${error?.message || error}`;
+    } catch (error) {
+      this.runError = `No se pudo limpiar la conversación: ${errorMessage(error) || error}`;
     }
     this.cdr.detectChanges();
   }
@@ -307,8 +308,8 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
       );
       if (ok) this.setProposalStatus(index, 'applied');
       else this.runError = 'No se pudo guardar la propuesta. La matriz quedó como estaba.';
-    } catch (error: any) {
-      this.runError = `No se pudo guardar la propuesta: ${error?.message || error}`;
+    } catch (error) {
+      this.runError = `No se pudo guardar la propuesta: ${errorMessage(error) || error}`;
     } finally {
       this.applyingIndex = null;
       this.cdr.detectChanges();
@@ -420,8 +421,8 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
       await this.agent.saveConversation(this.huKey, this.record.history, [], this.chatKey);
       this.record = { ...this.record, notes: [] };
       this.showNotes = false;
-    } catch (error: any) {
-      this.runError = `No se pudo olvidar lo aprendido: ${error?.message || error}`;
+    } catch (error) {
+      this.runError = `No se pudo olvidar lo aprendido: ${errorMessage(error) || error}`;
     }
     this.cdr.detectChanges();
   }

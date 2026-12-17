@@ -37,6 +37,7 @@ import { SyncChange, SyncPreview } from '@core/services/execution-plan-sync';
 import { ExecutionPlanSyncService } from '@core/services/execution-plan-sync.service';
 import { SessionService } from '@core/auth/session.service';
 import { TestRunRepository } from '@core/database/repositories/test-run.repository';
+import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-plan-execution',
@@ -597,7 +598,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     }
   }
 
-  async updateGridConfig(cols: any, rows: any): Promise<void> {
+  async updateGridConfig(cols: unknown, rows: unknown): Promise<void> {
     if (!this.currentStep) return;
     this.currentStep.evidenceColumns = Math.min(10, Math.max(1, Number(cols) || 1));
     this.currentStep.evidenceRows = Math.min(10, Math.max(1, Number(rows) || 1));
@@ -842,7 +843,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
         const worksheet = workbook.Sheets[firstSheetName];
 
         // Use raw: true to get the numbers, then format them ourselves for consistency
-        const json = XLSX.utils.sheet_to_json(worksheet, { header: 1 }) as any[][];
+        const json = XLSX.utils.sheet_to_json(worksheet, { header: 1 }) as unknown[][];
 
         // Format numbers and handle dates
         // Get headers first
@@ -927,7 +928,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     event.target.value = '';
   }
 
-  async onDataSaved(result: { data: any[][]; hasHeader: boolean; rowColors?: string[] }): Promise<void> {
+  async onDataSaved(result: { data: unknown[][]; hasHeader: boolean; rowColors?: string[] }): Promise<void> {
     if (!this.currentStep || !this.selectedImage) return;
 
     const assetIndex = this.currentStep.evidences.findIndex((a) => a.id === this.selectedImage!.id);
@@ -1176,10 +1177,10 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         }
       }, 600000);
-    } catch (err: any) {
+    } catch (err) {
       this.isExportingSerenity = false;
       this.serenityReportPhase = '';
-      this.toastService.error(err?.message || 'Error al iniciar reporte Serenity');
+      this.toastService.error(errorMessage(err) || 'Error al iniciar reporte Serenity');
       this.cdr.markForCheck();
     }
   }
@@ -1690,8 +1691,8 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     let href: string;
     try {
       href = await this.serenityReportService.getFreshDownloadUrl(latest);
-    } catch (err: any) {
-      this.toastService.error(err?.message || 'No se pudo descargar el reporte Serenity');
+    } catch (err) {
+      this.toastService.error(errorMessage(err) || 'No se pudo descargar el reporte Serenity');
       return;
     }
     const a = document.createElement('a');
@@ -1820,8 +1821,8 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       this.lastAttachedPlanUrl = validated.sourceUrl || '';
       this.lastAttachedReportId = report.id;
       this.cancelAttachToPlan();
-    } catch (err: any) {
-      this.toastService.error('Error al vincular: ' + (err?.message || 'Error desconocido'));
+    } catch (err) {
+      this.toastService.error('Error al vincular: ' + (errorMessage(err) || 'Error desconocido'));
     } finally {
       this.isAttaching = false;
     }

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { GeminiTextPart } from './gemini-client.service';
+import { errorMessage } from '@shared/utils/error-message';
 
 export interface PartialParseResult {
   parsed: any;
@@ -167,8 +168,8 @@ export class GeminiParserService {
               possiblyTruncated: true,
             };
           }
-        } catch (extractError: any) {
-          console.error('[cleanAndParseJSON] ❌ Extracción parcial también falló:', extractError.message);
+        } catch (extractError) {
+          console.error('[cleanAndParseJSON] ❌ Extracción parcial también falló:', errorMessage(extractError));
         }
 
         console.error('[cleanAndParseJSON] ❌ No se pudo reparar ni extraer datos del JSON');
@@ -191,7 +192,7 @@ export class GeminiParserService {
    * Busca objetos completos dentro del array "testCases" usando una máquina de estados.
    */
   public extractCompletedTestCases(truncatedJson: string): { scope?: string; testCases: any[] } {
-    const completedTestCases: any[] = [];
+    const completedTestCases: unknown[] = [];
     let scope: string | undefined;
 
     // Intentar extraer el scope primero

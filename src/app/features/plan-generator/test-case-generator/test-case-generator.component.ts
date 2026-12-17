@@ -1281,7 +1281,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     });
   }
 
-  public autoGrowTextarea(element: any): void {
+  public autoGrowTextarea(element: unknown): void {
     if (element && element instanceof HTMLTextAreaElement) {
       // Altura maxima permitida (debe coincidir con max-height de .auto-grow en el CSS)
       const MAX_HEIGHT = 480;
@@ -1325,13 +1325,13 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   }
 
   private normalizeSteps(rawSteps: any): TestCaseStep[] {
-    const normalizeAction = (value: any): string => {
+    const normalizeAction = (value: unknown): string => {
       if (typeof value === 'string') return value.trim();
       if (value === null || value === undefined) return '';
       return String(value).trim();
     };
 
-    const fromArray = (stepsArray: any[]): TestCaseStep[] => {
+    const fromArray = (stepsArray: unknown[]): TestCaseStep[] => {
       const normalized = stepsArray
         .map((step: any, index: number) => {
           if (typeof step === 'string') {
@@ -2009,7 +2009,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
    * Caso de la IA → caso de la pantalla. En "Criterios + código" la referencia técnica llega en
    * campos aparte (executionLayer/technicalReference) y solo se agrega a precondiciones si es de back.
    */
-  private toUiTestCase(tc: any, isExpanded = false): UIDetailedTestCase {
+  private toUiTestCase(tc: unknown, isExpanded = false): UIDetailedTestCase {
     const rest = withTechnicalReference(tc, this.contextSource);
     return {
       ...rest,

@@ -63,7 +63,7 @@ export class GeminiClientService {
    * Método principal para realizar peticiones a Gemini (vía Proxy)
    * Gestiona automáticamente el rate limiting mediante una cola.
    */
-  public callGemini(action: string, payload: any): Observable<GeminiResponse> {
+  public callGemini(action: string, payload: unknown): Observable<GeminiResponse> {
     if (this.useProxy) {
       const requestToProxy: ProxyRequestBody = { action: action as any, payload };
 

@@ -20,6 +20,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
+import { errorMessage } from '@shared/utils/error-message';
 
 export interface EvidenceExtraFile {
   /** Nombre con el que se adjunta el archivo, ej: "Evidencia_7695070.docx" */
@@ -151,8 +152,8 @@ export class EvidenceUploadOrchestrator {
         EvidenceUploadState.COMPLETED,
         `Las evidencias se generaron, cargaron y vincularon correctamente al plan de pruebas ${this.currentValidatedPlan?.planId}.`,
       );
-    } catch (error: any) {
-      const errorMsg = error?.message || 'Error desconocido durante la carga de evidencias';
+    } catch (error) {
+      const errorMsg = errorMessage(error) || 'Error desconocido durante la carga de evidencias';
       console.error('Evidence upload flow error:', error);
       this.setState(EvidenceUploadState.FAILED, errorMsg);
       throw error instanceof Error ? error : new Error(errorMsg);
@@ -195,8 +196,8 @@ export class EvidenceUploadOrchestrator {
         default:
           throw new Error(`No se puede reintentar el paso ${step}`);
       }
-    } catch (error: any) {
-      const errorMsg = error?.message || 'Error durante el reintento';
+    } catch (error) {
+      const errorMsg = errorMessage(error) || 'Error durante el reintento';
       this.setState(EvidenceUploadState.FAILED, errorMsg);
       throw error;
     }
@@ -234,8 +235,8 @@ export class EvidenceUploadOrchestrator {
       this.currentValidatedPlan = validatedPlan;
 
       this.setState(EvidenceUploadState.PLAN_VALIDATED, 'Plan de pruebas validado correctamente');
-    } catch (error: any) {
-      throw new Error(`Validación de plan fallida: ${error.message}`);
+    } catch (error) {
+      throw new Error(`Validación de plan fallida: ${errorMessage(error)}`);
     }
   }
 
@@ -328,7 +329,7 @@ export class EvidenceUploadOrchestrator {
             this.serenityReportService.suppressAutoDownload = false;
             reject(new Error(`Error iniciando Serenity: ${err.message}`));
           });
-      } catch (error: any) {
+      } catch (error: unknown) {
         cleanup();
         this.serenityReportService.suppressAutoDownload = false;
         reject(error);
@@ -519,8 +520,8 @@ export class EvidenceUploadOrchestrator {
 
       // Guardar en memoria para el paso de carga
       this.currentCompressionResult = result;
-    } catch (error: any) {
-      throw new Error(`Error comprimiendo evidencia: ${error.message}`);
+    } catch (error) {
+      throw new Error(`Error comprimiendo evidencia: ${errorMessage(error)}`);
     }
   }
 
@@ -601,8 +602,8 @@ export class EvidenceUploadOrchestrator {
         attachmentUrl: attachment.url,
         attachmentId: attachment.id,
       }));
-    } catch (error: any) {
-      throw new Error(`Error cargando archivo: ${error.message}`);
+    } catch (error) {
+      throw new Error(`Error cargando archivo: ${errorMessage(error)}`);
     }
   }
 
@@ -638,8 +639,8 @@ export class EvidenceUploadOrchestrator {
       if (!response || !response.success) {
         throw new Error(response?.error || 'Error al vincular');
       }
-    } catch (error: any) {
-      throw new Error(`Error vinculando archivo: ${error.message}`);
+    } catch (error) {
+      throw new Error(`Error vinculando archivo: ${errorMessage(error)}`);
     }
   }
 

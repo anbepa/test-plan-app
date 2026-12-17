@@ -15,6 +15,7 @@ import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evid
 import { ValidatedPlanInfo } from '@shared/models/azure-devops-evidence.model';
 import { PlanSettingsService } from '@core/plan/plan-settings.service';
 import { PlanRisk, buildRiskMatrixPayloads, riskMatrixMissing, riskSentence } from '@core/plan/risk-matrix';
+import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-risk-strategy-view',
@@ -285,8 +286,8 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     this.azureError = '';
     try {
       this.validatedPlan = await this.azureEvidence.validateTestPlan(planId);
-    } catch (error: any) {
-      this.azureError = error?.message || 'No se pudo validar el plan en Azure DevOps.';
+    } catch (error) {
+      this.azureError = errorMessage(error) || 'No se pudo validar el plan en Azure DevOps.';
     } finally {
       this.isValidating = false;
     }

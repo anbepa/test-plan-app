@@ -38,6 +38,7 @@ import {
   HuAgentPromptsService,
   newPromptId,
 } from '@core/ai/hu-agent-prompts.service';
+import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-configuracion',
@@ -206,8 +207,8 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     try {
       this.promptRows = (await this.huAgentPrompts.save(this.promptRows)).map((p) => ({ ...p }));
       this.promptsInfoMessage = 'Prompts guardados. Ya aparecen en el chat del agente de la HU.';
-    } catch (error: any) {
-      this.promptsErrorMessage = `No se pudieron guardar: ${error?.message || error}`;
+    } catch (error) {
+      this.promptsErrorMessage = `No se pudieron guardar: ${errorMessage(error) || error}`;
     } finally {
       this.savingPrompts = false;
     }
@@ -221,8 +222,8 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
     try {
       this.promptRows = (await this.huAgentPrompts.reset()).map((p) => ({ ...p }));
       this.promptsInfoMessage = 'Se restauraron los 4 prompts predeterminados.';
-    } catch (error: any) {
-      this.promptsErrorMessage = `No se pudieron restaurar: ${error?.message || error}`;
+    } catch (error) {
+      this.promptsErrorMessage = `No se pudieron restaurar: ${errorMessage(error) || error}`;
     } finally {
       this.savingPrompts = false;
     }
@@ -260,8 +261,8 @@ export class ConfiguracionComponent implements OnInit, OnDestroy {
       await this.planSettings.saveRiskMatrix(config);
       this.riskMatrix = config;
       this.riskInfoMessage = 'Datos de la matriz de riesgos guardados.';
-    } catch (error: any) {
-      this.riskErrorMessage = error?.message || 'No se pudieron guardar los datos.';
+    } catch (error) {
+      this.riskErrorMessage = errorMessage(error) || 'No se pudieron guardar los datos.';
     } finally {
       this.savingRisk = false;
     }

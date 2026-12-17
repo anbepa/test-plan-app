@@ -10,6 +10,7 @@ import { ConfirmationModalComponent } from '@shared/components/confirmation-moda
 import { HuSyncService } from '@core/services/hu-sync.service';
 import { UserStoryRepository } from '@core/database/repositories/user-story.repository';
 import { TestPlanRepository } from '@core/database/repositories/test-plan.repository';
+import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-test-case-refiner',
@@ -432,8 +433,8 @@ export class TestCaseRefinerComponent implements OnInit {
       // Try loading metadata. If not found, we'll try to create it.
       try {
         await this.loadUserStoryData(false);
-      } catch (loadError: any) {
-        console.error(`[Refiner saveData] ⚠️  Error al cargar HU existente:`, loadError.message);
+      } catch (loadError) {
+        console.error(`[Refiner saveData] ⚠️  Error al cargar HU existente:`, errorMessage(loadError));
         this.userStoryDbId = null; // Reset to allow creation
       }
 
@@ -548,8 +549,8 @@ export class TestCaseRefinerComponent implements OnInit {
       userStory = data;
       this.userStoryDbId = userStory?.id || null;
       if (this.hu && this.userStoryDbId) this.hu.dbUuid = this.userStoryDbId;
-    } catch (err: any) {
-      console.error(`[Refiner loadUserStoryData] ❌ Excepción capturada:`, err?.message || err);
+    } catch (err) {
+      console.error(`[Refiner loadUserStoryData] ❌ Excepción capturada:`, errorMessage(err) || err);
       // Re-throw to prevent silent failures and duplicate HU creation
       throw err;
     }

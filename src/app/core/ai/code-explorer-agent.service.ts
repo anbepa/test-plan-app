@@ -333,14 +333,16 @@ export class CodeExplorerAgentService {
         let response: any;
         if (providerId === 'github-models') {
           const headers = await this.buildAuthHeaders();
-          response = await firstValueFrom(this.http.post<any>(apiUrl(API.ai.githubModelsChat), common, { headers }));
+          response = await firstValueFrom(
+            this.http.post<unknown>(apiUrl(API.ai.githubModelsChat), common, { headers }),
+          );
           this.usageMeter.recordResponse(tools.length ? 'code-agent' : 'complete', response?.model, response?.usage, {
             promptText: messages.map((m) => String(m.content || '')).join('\n'),
             completionText: String(response?.choices?.[0]?.message?.content || ''),
           });
         } else {
           response = await firstValueFrom(
-            this.http.post<any>(apiUrl(API.ai.deepseek), {
+            this.http.post<unknown>(apiUrl(API.ai.deepseek), {
               action: 'codeAgent',
               // thinking solo lo pide el agente de la HU; el generador sigue sin razonamiento (límite de 60 s de Vercel).
               payload: {

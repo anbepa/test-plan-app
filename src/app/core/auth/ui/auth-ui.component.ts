@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth.service';
+import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-auth-ui',
@@ -135,8 +136,8 @@ export class AuthUiComponent {
       await this.authService.signInWithUsername(this.username.trim(), this.password);
       this.markMobileOnboardingPending();
       await this.navigateAfterAuth();
-    } catch (error: any) {
-      this.errorMessage = error?.message || 'No fue posible autenticarte.';
+    } catch (error) {
+      this.errorMessage = errorMessage(error) || 'No fue posible autenticarte.';
     } finally {
       this.loading = false;
     }

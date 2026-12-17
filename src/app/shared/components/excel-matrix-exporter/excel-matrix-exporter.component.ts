@@ -1,6 +1,6 @@
 // src/app/excel-matrix-exporter/excel-matrix-exporter.component.ts
 
-import { Component, PLATFORM_ID, inject } from '@angular/core';
+import { Component, PLATFORM_ID, inject, ChangeDetectionStrategy } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import type * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
@@ -8,6 +8,7 @@ import { HUData } from '../../models/hu-data.model';
 import { ToastService } from '@core/services/toast.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-excel-matrix-exporter',
   templateUrl: './excel-matrix-exporter.component.html',
   styleUrls: ['./excel-matrix-exporter.component.css'],

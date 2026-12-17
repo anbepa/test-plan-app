@@ -37,7 +37,7 @@ export class GeminiService {
     huCount: number = 1,
   ): Observable<string> {
     const promptText: string = PROMPTS.STATIC_SECTION_ENHANCEMENT(sectionName, existingContent, huSummary, huCount);
-    const geminiPayload: any = {
+    const geminiPayload: unknown = {
       contents: [{ parts: [{ text: promptText }] }],
       generationConfig: { maxOutputTokens: 700, temperature: 0.2 },
     };
@@ -53,7 +53,7 @@ export class GeminiService {
     previousRisks: string[] = [],
   ): Observable<any> {
     const promptText = PROMPTS.RISK_STRATEGY_PROMPT(huSummary, availableScenarios, previousRisks, huCount);
-    const payload: any = {
+    const payload: unknown = {
       contents: [{ parts: [{ text: promptText }] }],
       generationConfig: {
         maxOutputTokens: 4000,
@@ -75,7 +75,7 @@ export class GeminiService {
    */
   public generateTestCasesDirect(description: string, acceptanceCriteria: string, technique: string): Observable<any> {
     const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique);
-    const payload: any = {
+    const payload: unknown = {
       contents: [{ parts: [{ text: promptText }] }],
       generationConfig: { maxOutputTokens: 8192, temperature: 0.5 },
     };
@@ -93,7 +93,7 @@ export class GeminiService {
    */
   public generateTestCasesSmart(description: string, acceptanceCriteria: string, technique: string): Observable<any> {
     const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique);
-    const payload: any = {
+    const payload: unknown = {
       contents: [{ parts: [{ text: promptText }] }],
       generationConfig: { maxOutputTokens: 8192, temperature: 0.5 },
     };
@@ -149,7 +149,7 @@ export class GeminiService {
       technique,
     );
 
-    const payload: any = {
+    const payload: unknown = {
       contents: [{ parts: [{ text: promptText }] }],
       generationConfig: { maxOutputTokens: 8192, temperature: 0.3 },
     };
@@ -213,7 +213,7 @@ export class GeminiService {
       originalHuInput.codeContext,
       originalHuInput.contextSource,
     );
-    const payload: any = {
+    const payload: unknown = {
       contents: [{ parts: [{ text: promptText }] }],
       generationConfig: { maxOutputTokens: 8192, temperature: 0.3 },
     };

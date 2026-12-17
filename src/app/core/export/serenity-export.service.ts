@@ -234,7 +234,7 @@ export class SerenityExportService {
 
   private convert(execution: PlanExecution, run: TestRun): any {
     const scenarios: BundleScenario[] = [];
-    const results: Record<string, any> = {};
+    const results: Record<string, unknown> = {};
     const evidences: BundleEvidence[] = [];
     const usedNames = new Set<string>();
     let skippedEvidence = 0;
@@ -242,7 +242,7 @@ export class SerenityExportService {
     (execution.testCases || []).forEach((tc, sIdx) => {
       const scenarioName = this.uniqueName(tc.title || `Caso ${sIdx + 1}`, usedNames);
       const steps: BundleStep[] = [];
-      const stepResults: Record<string, any> = {};
+      const stepResults: Record<string, unknown> = {};
 
       // Índice global del paso dentro del escenario. Debe permanecer alineado
       // con las claves de stepResults (evidencias/veredicto por paso), por eso
@@ -397,7 +397,7 @@ export class SerenityExportService {
    * 40 filas). Devuelve '' si no hay datos o no hay canvas (fuera del navegador).
    */
   private renderTableImage(
-    rows: any[][] | undefined,
+    rows: unknown[][] | undefined,
     hasHeader: boolean,
     rowColors?: string[],
     title?: string,

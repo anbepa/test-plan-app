@@ -183,18 +183,6 @@
 }
 
 /* ── Action bar ─────────────────────────────────────────────── */
-.action-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: center;
-  margin-bottom: 2.5rem;
-  padding: 1.5rem;
-  background: linear-gradient(135deg, #f5f9ff 0%, #fafbfc 100%);
-  border: 1px solid #e0e7ff;
-  border-radius: 0.875rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-}
 
 .error-inline {
   color: #dc2626;
@@ -287,31 +275,6 @@
 }
 
 /* ── Copy button ─────────────────────────────────────────────── */
-.copy-btn {
-  font-size: 0.75rem;
-  padding: 0.35rem 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
-  background: var(--color-surface-subtle);
-  cursor: pointer;
-  color: var(--color-muted);
-  transition: all 0.2s ease;
-  white-space: nowrap;
-  font-weight: 500;
-  flex-shrink: 0;
-}
-
-.copy-btn:hover:not(:disabled) {
-  background: var(--primary-color, var(--color-primary-strong));
-  color: #fff;
-  border-color: var(--primary-color, var(--color-primary-strong));
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
-}
-
-.copy-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
 
 /* ── Scenarios block ────────────────────────────────────────── */
 .scenarios-block {
@@ -427,23 +390,6 @@
 .btn-secondary:hover:not(:disabled) {
   background: var(--color-border);
   border-color: var(--color-muted-light);
-}
-
-.btn-generate {
-  background: #7c3aed;
-  color: #fff;
-  border-color: #7c3aed;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3);
-}
-
-.btn-generate:hover:not(:disabled) {
-  background: #6d28d9;
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.4);
-  transform: translateY(-1px);
-}
-
-.btn-generate:active:not(:disabled) {
-  transform: translateY(0);
 }
 
 .btn-icon {

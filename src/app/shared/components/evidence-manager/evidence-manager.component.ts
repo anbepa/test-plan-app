@@ -7,6 +7,7 @@ import { EvidenceUploadModalComponent, OfficeFormats } from '../evidence-upload-
 import { SerenityReportService, SerenityReportRecord } from '@core/export/serenity-report.service';
 import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
 import { ToastService } from '@core/services/toast.service';
+import { errorMessage } from '@shared/utils/error-message';
 
 /** Destino de una carga a Azure: un formato suelto o un paquete con varios formatos. */
 export type UploadTarget = 'word' | 'pdf' | 'excel' | 'serenity' | 'bundle';
@@ -353,8 +354,8 @@ export class EvidenceManagerComponent implements OnDestroy {
         validated.projectId,
       );
       this.toastService.success(`Reporte Serenity cargado al plan ${validated.planId}`);
-    } catch (err: any) {
-      this.toastService.error('Error al cargar el reporte: ' + (err?.message || 'Error desconocido'));
+    } catch (err) {
+      this.toastService.error('Error al cargar el reporte: ' + (errorMessage(err) || 'Error desconocido'));
     } finally {
       this.isProcessing = false;
       this.processingMessage = '';

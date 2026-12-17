@@ -51,7 +51,7 @@ export class ExecutionStorageService {
   private saveDebounceMap = new Map<string, any>();
   private pendingSaves = new Map<
     string,
-    { execution: PlanExecution; resolve: () => void; reject: (e: any) => void }[]
+    { execution: PlanExecution; resolve: () => void; reject: (e: unknown) => void }[]
   >();
 
   constructor() {
@@ -123,13 +123,13 @@ export class ExecutionStorageService {
    * - error de red/timeout → reintenta con backoff exponencial
    */
   private async withRetry<T>(
-    operation: () => Promise<{ data: T | null; error: any }>,
+    operation: () => Promise<{ data: T | null; error: unknown }>,
     maxNetworkRetries = 3,
   ): Promise<{ data: T | null; error: any }> {
     const run = async (): Promise<{ data: T | null; error: any }> => {
       try {
         return await operation();
-      } catch (e: any) {
+      } catch (e: unknown) {
         // supabase-js normalmente no lanza, pero el fetch puede fallar antes de entrar
         return { data: null, error: e };
       }
@@ -867,7 +867,7 @@ export class ExecutionStorageService {
     const filePath = `${userId}/${executionId}/${asset.id}.json`;
 
     // Serializar todo el asset (sin base64, porque CSV no tiene)
-    const serialized: any = {
+    const serialized: unknown = {
       id: asset.id,
       stepId: asset.stepId,
       fileName: asset.fileName,

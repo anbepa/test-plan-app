@@ -1,4 +1,4 @@
-import { Component, inject, input } from '@angular/core';
+import { Component, inject, input, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 
 import type { Paragraph, Table, TableRow } from 'docx';
 import { ToastService } from '@core/services/toast.service';
@@ -11,12 +11,14 @@ import { HUData } from '../../models/hu-data.model';
 let D: typeof import('docx');
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-word-exporter',
   imports: [],
   templateUrl: './word-exporter.component.html',
   styleUrl: './word-exporter.component.css',
 })
 export class WordExporterComponent {
+  private readonly cdr = inject(ChangeDetectorRef);
   readonly testPlanTitle = input<string>('');
   readonly repositoryLink = input<string>('');
   readonly outOfScopeContent = input<string>('');
@@ -198,6 +200,7 @@ export class WordExporterComponent {
       this.toastService.error('Error al generar el documento Word');
     } finally {
       this.isExporting = false;
+      this.cdr.markForCheck();
     }
   }
 

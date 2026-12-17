@@ -1,6 +1,17 @@
-import { Component, OnDestroy, OnChanges, input, model, output } from '@angular/core';
+import {
+  Component,
+  OnDestroy,
+  OnChanges,
+  input,
+  model,
+  output,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  inject,
+} from '@angular/core';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-confirmation-modal',
   standalone: true,
   imports: [],
@@ -8,6 +19,7 @@ import { Component, OnDestroy, OnChanges, input, model, output } from '@angular/
   styleUrls: ['./confirmation-modal.component.css'],
 })
 export class ConfirmationModalComponent implements OnDestroy, OnChanges {
+  private readonly cdr = inject(ChangeDetectorRef);
   readonly isOpen = model(false);
   readonly title = input('Confirmación');
   readonly message = input('¿Estás seguro?');
@@ -339,6 +351,7 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
               this.displayedReasoning.length + 3,
             );
             this.displayedReasoning += nextChars;
+            this.cdr.markForCheck();
           } else if (this.streamingPhase === 'generating') {
             clearInterval(this.typewriterInterval);
             this.typewriterInterval = null;

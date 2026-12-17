@@ -80,44 +80,6 @@
 }
 
 /* ── Options ── */
-.download-options {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.download-option-btn {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 13px 15px;
-  border: 1.5px solid var(--border-color, var(--color-border-apple));
-  border-radius: 12px;
-  background: var(--background-color, #fff);
-  cursor: pointer;
-  transition:
-    border-color 150ms,
-    background 150ms;
-  width: 100%;
-  text-align: left;
-}
-.download-option-btn:hover:not(:disabled) {
-  border-color: var(--primary-color, var(--color-primary));
-  background: rgba(0, 122, 255, 0.04);
-}
-.download-option-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.download-option-btn.is-loading {
-  border-color: var(--primary-color, var(--color-primary));
-  background: rgba(0, 122, 255, 0.04);
-}
-
-.serenity-card {
-  align-items: flex-start;
-  cursor: default;
-}
 
 /* icon containers */
 .opt-icon {
@@ -141,123 +103,14 @@
   background: rgba(33, 115, 70, 0.1);
   color: #217346;
 }
-.opt-icon-serenity {
-  background: rgba(52, 199, 89, 0.12);
-  color: #34c759;
-}
 
 /* text */
-.opt-content {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
 
 /* title row with 'Ver reporte' link */
-.opt-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.opt-title-row .opt-title {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--text-color, #1c1c1e);
-  line-height: 1.2;
-  white-space: nowrap;
-}
 
 /* 'Ver reporte' link in button row */
-.opt-title-row .ver-reporte-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--color-primary-strong);
-  text-decoration: none;
-  cursor: pointer;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--color-primary-soft);
-  border: 1px solid #bfdbfe;
-  transition:
-    background 150ms,
-    border-color 150ms;
-  flex-shrink: 0;
-}
-.opt-title-row .ver-reporte-link:hover {
-  background: #dbeafe;
-  border-color: #93c5fd;
-}
-
-.opt-desc {
-  font-size: 12px;
-  color: var(--text-secondary, #8e8e93);
-  line-height: 1.3;
-}
-
-.serenity-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-  flex-wrap: wrap;
-}
-
-.serenity-action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 10px;
-  cursor: pointer;
-  transition: all 150ms;
-}
-
-.serenity-action-btn.secondary {
-  color: var(--color-primary-strong);
-  background: var(--color-primary-soft);
-  border-color: #bfdbfe;
-}
-
-.serenity-action-btn.secondary:hover:not(:disabled) {
-  background: #dbeafe;
-  border-color: #93c5fd;
-}
-
-.serenity-action-btn.primary {
-  color: #fff;
-  background: var(--primary-color, var(--color-primary));
-}
-
-.serenity-action-btn.primary:hover:not(:disabled) {
-  opacity: 0.92;
-}
-
-.serenity-action-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.serenity-action-btn .opt-spinner {
-  width: 12px;
-  height: 12px;
-  border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.5);
-  border-top-color: #fff;
-}
 
 /* chevron */
-.opt-chevron {
-  color: var(--primary-color, var(--color-primary));
-  flex-shrink: 0;
-}
 
 /* spinner */
 .opt-spinner {
@@ -276,30 +129,8 @@
 }
 
 /* ── Serenity generating message ── */
-.serenity-generating-msg {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  margin-top: 4px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  border-radius: 10px;
-  font-size: 12.5px;
-  color: #92400e;
-  line-height: 1.4;
-  font-weight: 600;
-}
-.opt-spinner.opt-spinner-blue {
-  border-color: #fde68a;
-  border-top-color: #d97706;
-}
 
 /* Cuando el botón muestra texto de estado, permitir que crezca cómodo */
-.serenity-action-btn.primary.is-loading {
-  white-space: normal;
-  max-width: 100%;
-}
 
 /* ── Serenity dispatched message ── */
 .serenity-dispatched-msg {
@@ -426,50 +257,17 @@
     width: 95%;
   }
   .modal-header,
-  .modal-body,
-  .modal-footer {
+  .modal-body {
     padding-left: 16px;
     padding-right: 16px;
-  }
-  .download-option-btn {
-    padding: 12px;
-    gap: 10px;
-  }
-  .serenity-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .serenity-action-btn {
-    width: 100%;
-    justify-content: center;
   }
 }
 
 /* Texto guía al inicio del panel */
-.download-hint {
-  margin: 0 0 4px;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--text-secondary, var(--color-text-secondary));
-}
 
 /* Badge "Asíncrono" junto al título de Serenity */
-.opt-badge {
-  flex-shrink: 0;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(52, 199, 89, 0.12);
-  color: #1f8f42;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  white-space: nowrap;
-}
 
 /* Foco accesible en todas las acciones del panel */
-.download-option-btn:focus-visible,
-.serenity-action-btn:focus-visible,
 .close-btn:focus-visible,
 .btn-cancel:focus-visible {
   outline: 2px solid var(--primary-color, var(--color-primary));
@@ -480,8 +278,7 @@
   .evidence-download-modal,
   .evidence-download-modal-backdrop,
   .progress-bar-fill,
-  .progress-bar-indeterminate,
-  .download-option-btn {
+  .progress-bar-indeterminate {
     animation: none !important;
     transition: none !important;
   }

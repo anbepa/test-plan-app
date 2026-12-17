@@ -618,9 +618,9 @@ export class TestPlanGeneratorComponent implements OnInit {
         return;
     }
     const wasEditing = this[editingProp] as boolean;
-    (this[editingProp] as any) = !wasEditing;
+    (this[editingProp] as unknown) = !wasEditing;
     if (this[editingProp]) {
-      (this[detailsOpenProp] as any) = true;
+      (this[detailsOpenProp] as unknown) = true;
     }
     if (wasEditing && !(this[editingProp] as boolean)) {
       this.updatePreview();
@@ -798,9 +798,9 @@ export class TestPlanGeneratorComponent implements OnInit {
     }
     // Repositorio y Equipo son datos del equipo (Configuración): la IA solo podría inventarlos.
     if (!isAiEnhanceableSection(sectionNameDisplay)) return;
-    if (loadingFlag) (this[loadingFlag] as any) = true;
-    if (errorFlag) (this[errorFlag] as any) = null;
-    if (detailsOpenFlag) (this[detailsOpenFlag] as any) = true;
+    if (loadingFlag) (this[loadingFlag] as unknown) = true;
+    if (errorFlag) (this[errorFlag] as unknown) = null;
+    if (detailsOpenFlag) (this[detailsOpenFlag] as unknown) = true;
     this.aiService
       .generateEnhancedStaticSectionContent(
         sectionNameDisplay,
@@ -810,7 +810,7 @@ export class TestPlanGeneratorComponent implements OnInit {
       )
       .pipe(
         finalize(() => {
-          if (loadingFlag) (this[loadingFlag] as any) = false;
+          if (loadingFlag) (this[loadingFlag] as unknown) = false;
           this.updatePreview();
           this.saveCurrentState(); // Guardar cambios
           this.cdr.markForCheck();
@@ -842,11 +842,12 @@ export class TestPlanGeneratorComponent implements OnInit {
                 break;
             }
           } else if (errorFlag) {
-            (this[errorFlag] as any) = 'La IA no generó contenido adicional o la respuesta fue vacía.';
+            (this[errorFlag] as unknown) = 'La IA no generó contenido adicional o la respuesta fue vacía.';
           }
         },
         error: (err: any) => {
-          if (errorFlag) (this[errorFlag] as any) = err.message || `Error regenerando sección "${sectionNameDisplay}".`;
+          if (errorFlag)
+            (this[errorFlag] as unknown) = err.message || `Error regenerando sección "${sectionNameDisplay}".`;
         },
       });
   }

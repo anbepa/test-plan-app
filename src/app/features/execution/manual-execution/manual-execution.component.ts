@@ -14,6 +14,7 @@ import { SerenityExportService } from '@core/export/serenity-export.service';
 import { SerenityReportService, SerenityReportState } from '@core/export/serenity-report.service';
 import { SessionService } from '@core/auth/session.service';
 import { TestRunRepository } from '@core/database/repositories/test-run.repository';
+import { errorMessage } from '@shared/utils/error-message';
 
 interface PlanNode {
   id: string;
@@ -808,10 +809,10 @@ export class ManualExecutionComponent implements OnInit {
           this.cdr.detectChanges();
         }
       }, 600000);
-    } catch (err: any) {
+    } catch (err) {
       this.clearSerenityState();
       this.generatingReportFor.delete(run.id);
-      this.toastService.error(err?.message || 'Error al iniciar reporte Serenity');
+      this.toastService.error(errorMessage(err) || 'Error al iniciar reporte Serenity');
       this.cdr.detectChanges();
     }
   }

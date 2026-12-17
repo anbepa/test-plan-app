@@ -82,8 +82,7 @@
   transform: rotate(180deg);
 }
 
-.config-card,
-.status-card {
+.config-card {
   background: #fff;
   border: 1px solid var(--color-border);
   border-radius: 10px;
@@ -370,8 +369,7 @@ textarea.form-control {
     column-gap: 0;
   }
 
-  .config-card,
-  .status-card {
+  .config-card {
     padding: 20px;
   }
 
@@ -523,10 +521,6 @@ textarea.form-control {
 }
 
 /* ── GitHub Models: toggle (switch) y select ──────────────────────── */
-.toggle-label {
-  display: block;
-  margin-bottom: 8px;
-}
 
 .switch {
   position: relative;
@@ -972,14 +966,6 @@ button:disabled {
   .dirty-hint {
     text-align: center;
   }
-}
-
-.checkbox-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 500;
-  cursor: pointer;
 }
 
 /* ===== Configuración más limpia ===== */

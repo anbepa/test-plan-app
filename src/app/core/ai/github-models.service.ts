@@ -92,7 +92,7 @@ export class GitHubModelsService {
   ): Observable<StreamEvent> {
     return new Observable<StreamEvent>((observer) => {
       let accContent = '';
-      let streamUsage: any = null;
+      let streamUsage: unknown = null;
       let streamModel: string | undefined;
       let pendingEmit = false;
       const scheduleEmit = (done: boolean) => {
