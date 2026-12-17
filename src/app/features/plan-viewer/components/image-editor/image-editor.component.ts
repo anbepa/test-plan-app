@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, ViewChild, ElementRef, AfterViewInit, HostListener, DoCheck, OnDestroy } from '@angular/core';
+import { Component, ViewChild, ElementRef, AfterViewInit, HostListener, DoCheck, OnDestroy, input, output } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { FABRIC_CDN_URL, loadScript } from '@shared/utils/load-script';
@@ -20,10 +20,13 @@ interface DrawingTool {
   styleUrls: ['./image-editor.component.css']
 })
 export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
-  @Input() imageBase64: string = '';
-  @Input() clearBase64: string = '';
-  @Input() editorStateJson?: string;
-  @Output() imageSaved = new EventEmitter<{ base64: string, stateJson: string }>();
+  readonly imageBase64 = input<string>('');
+  readonly clearBase64 = input<string>('');
+  readonly editorStateJson = input<string>();
+  readonly imageSaved = output<{
+    base64: string;
+    stateJson: string;
+}>();
 
   @ViewChild('canvasContainer') canvasContainerRef!: ElementRef<HTMLDivElement>;
 
@@ -73,8 +76,9 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
     this.setupEvents();
     this.setupTool();
 
-    if (this.imageBase64) {
-      this.loadImage(this.imageBase64);
+    const imageBase64 = this.imageBase64();
+    if (imageBase64) {
+      this.loadImage(imageBase64);
     } else {
       this.canvas.setWidth(800);
       this.canvas.setHeight(600);
@@ -154,8 +158,9 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
       this.canvas.setHeight(img.height * scale);
       this.canvas.setZoom(scale);
 
-      if (this.editorStateJson) {
-        this.canvas.loadFromJSON(this.editorStateJson, () => {
+      const editorStateJson = this.editorStateJson();
+      if (editorStateJson) {
+        this.canvas.loadFromJSON(editorStateJson, () => {
           this.canvas.renderAll();
         });
       }
@@ -382,7 +387,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   clearCanvas(): void {
     if (!this.canvas) return;
     this.canvas.clear();
-    const baseToClear = this.clearBase64 || this.imageBase64;
+    const baseToClear = this.clearBase64() || this.imageBase64();
     if (baseToClear) {
       this.loadImage(baseToClear);
     } else {

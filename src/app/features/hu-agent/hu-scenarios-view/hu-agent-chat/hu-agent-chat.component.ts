@@ -1,4 +1,4 @@
-import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild, inject } from '@angular/core';
+import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, OnChanges, OnDestroy, SimpleChanges, ViewChild, inject, input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -28,9 +28,9 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   private prompts = inject(HuAgentPromptsService);
   private cdr = inject(ChangeDetectorRef);
 
-  @Input() hu: HUData | null = null;
+  readonly hu = input<HUData | null>(null);
   /** Sin esta función el agente puede proponer, pero no aplicar. */
-  @Input() applyScenarios: ApplyScenariosFn | null = null;
+  readonly applyScenarios = input<ApplyScenariosFn | null>(null);
   @ViewChild('scroller') scroller?: ElementRef<HTMLElement>;
   @ViewChild('questionBox') questionBox?: ElementRef<HTMLTextAreaElement>;
 
@@ -78,7 +78,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   /** Los bloques ```mermaid de las respuestas se dibujan cuando ya están en pantalla. */
   ngAfterViewChecked(): void {
     const root = this.scroller?.nativeElement;
-    if (root?.querySelector('.md-diagram:not([data-state])')) void renderMermaidDiagrams(root, `diagrama-hu-${this.hu?.id || 'agente'}`);
+    if (root?.querySelector('.md-diagram:not([data-state])')) void renderMermaidDiagrams(root, `diagrama-hu-${this.hu()?.id || 'agente'}`);
   }
 
   ngOnDestroy(): void {
@@ -87,12 +87,12 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   }
 
   get huKey(): string {
-    return String(this.hu?.id || '').trim();
+    return String(this.hu()?.id || '').trim();
   }
 
   /** La conversación y sus propuestas son de la HU dentro de este plan; el contexto técnico es de la HU. */
   get chatKey(): string {
-    const dbUuid = String(this.hu?.dbUuid || '').trim();
+    const dbUuid = String(this.hu()?.dbUuid || '').trim();
     return dbUuid ? `${this.huKey}#${dbUuid}` : this.huKey;
   }
 
@@ -165,7 +165,8 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
 
   async send(): Promise<void> {
     const question = this.question.trim();
-    if (!question || this.running || !this.hu || !this.record) return;
+    const hu = this.hu();
+    if (!question || this.running || !hu || !this.record) return;
     // El id del registro de la HU en el plan puede llegar después de abrir el chat: memoria del plan correcto.
     if (this.chatKey !== this.loadedKey) await this.loadMemory();
     if (!this.record || this.running) return;
@@ -182,7 +183,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
     this.scrollToEnd();
 
     const record = this.record;
-    this.sub = this.agent.ask(question, this.toAgentHu(this.hu), record, this.deep).subscribe({
+    this.sub = this.agent.ask(question, this.toAgentHu(hu), record, this.deep).subscribe({
       next: (event) => {
         if (event.type === 'plan') { this.runPlan = event.steps; this.runNeedsCode = event.needsCode; }
         else if (event.type === 'tool' || event.type === 'progress') this.runActivity = [...this.runActivity, event.message].slice(-6);
@@ -240,16 +241,18 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   async applyProposal(index: number, confirmed = false): Promise<void> {
     const turn = this.history[index];
     const proposal = turn?.proposal;
-    if (!proposal?.cases || proposal.status !== 'pending' || !this.hu || this.applyingIndex !== null) return;
+    const hu = this.hu();
+    if (!proposal?.cases || proposal.status !== 'pending' || !hu || this.applyingIndex !== null) return;
     if (!confirmed && this.deletedCases(proposal).length) {
       this.confirmIndex = index;
       this.cdr.detectChanges();
       return;
     }
     this.confirmIndex = null;
-    if (!this.applyScenarios) { this.runError = 'Esta vista no permite aplicar cambios a la matriz.'; return; }
+    const applyScenarios = this.applyScenarios();
+    if (!applyScenarios) { this.runError = 'Esta vista no permite aplicar cambios a la matriz.'; return; }
     // Si la matriz cambió desde la propuesta (edición manual u otra propuesta), aplicar pisaría esos cambios.
-    if (scenariosSignature(this.hu.detailedTestCases || []) !== proposal.baseSignature) {
+    if (scenariosSignature(hu.detailedTestCases || []) !== proposal.baseSignature) {
       this.setProposalStatus(index, 'expired');
       this.runError = 'La matriz cambió desde que el agente hizo la propuesta. Pídele de nuevo el cambio para que lo haga sobre la versión actual.';
       return;
@@ -259,7 +262,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
     this.cdr.detectChanges();
     try {
       const n = proposal.changes.length;
-      const ok = await this.applyScenarios(proposal.cases.map((tc) => ({ ...tc, steps: tc.steps.map((s) => ({ ...s })) })),
+      const ok = await applyScenarios(proposal.cases.map((tc) => ({ ...tc, steps: tc.steps.map((s) => ({ ...s })) })),
         `Agente: ${n} cambio${n === 1 ? '' : 's'} aplicado${n === 1 ? '' : 's'} a la matriz`);
       if (ok) this.setProposalStatus(index, 'applied');
       else this.runError = 'No se pudo guardar la propuesta. La matriz quedó como estaba.';

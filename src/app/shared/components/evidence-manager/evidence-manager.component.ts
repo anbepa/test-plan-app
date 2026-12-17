@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, HostListener, ElementRef, ViewChild, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, ElementRef, ViewChild, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PlanExecution, HUData, TestRun } from '../../models/hu-data.model';
@@ -37,14 +37,17 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
   private azureEvidence = inject(AzureDevOpsEvidenceService);
   private toastService = inject(ToastService);
 
-  @Input() execution: PlanExecution | null = null;
-  @Input() testRun: TestRun | null = null;
-  @Input() huData: HUData | null = null;
-  @Output() openSerenityHistory = new EventEmitter<void>();
+  readonly execution = input<PlanExecution | null>(null);
+  readonly testRun = input<TestRun | null>(null);
+  readonly huData = input<HUData | null>(null);
+  readonly openSerenityHistory = output<void>();
   /** Se emite para descargar el reporte Serenity (.zip) generado. */
-  @Output() downloadSerenityZip = new EventEmitter<void>();
+  readonly downloadSerenityZip = output<void>();
   /** Se emite cuando el usuario valida un Plan ID de Azure DevOps, para recordarlo y no volver a pedirlo. */
-  @Output() planValidated = new EventEmitter<{ planId: string; planTitle: string }>();
+  readonly planValidated = output<{
+    planId: string;
+    planTitle: string;
+}>();
 
   /** Referencias a los subcomponentes embebidos (ocultos): reutilizamos su lógica sin duplicarla. */
   @ViewChild('down') down!: EvidenceDownloadModalComponent;
@@ -137,7 +140,7 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
     if (!this.fileNames[this.uploadMode].trim()) return false;
     if (this.uploadMode === 'serenity') return this.serenityReady;
     if (this.uploadMode === 'bundle') return this.hasBundleFormat;
-    return !!this.execution;
+    return !!this.execution();
   }
 
   openModal(): void {
@@ -200,6 +203,7 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
   /** Descargar el reporte Serenity (.zip) ya generado. */
   downloadSerenityZipEmit(): void {
     this.activeMenu = null;
+    // TODO: The 'emit' function requires a mandatory void argument
     this.downloadSerenityZip.emit();
   }
 
@@ -246,7 +250,7 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
   async loadSerenityReport(): Promise<void> {
     this.isLoadingSerenityReport = true;
     try {
-      const list = await this.serenityReportService.loadHistory(this.execution?.id);
+      const list = await this.serenityReportService.loadHistory(this.execution()?.id);
       this.serenityReport = list[0] || null;
       if (this.serenityReport?.status === 'pending') {
         this.startSerenityPolling();
@@ -368,6 +372,7 @@ export class EvidenceManagerComponent implements OnInit, OnDestroy {
   handleOpenSerenityHistory(): void {
     this.showModal = false;
     this.unlockBodyScroll();
+    // TODO: The 'emit' function requires a mandatory void argument
     this.openSerenityHistory.emit();
   }
 

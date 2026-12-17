@@ -1,6 +1,6 @@
-@if (!embedded) {
+@if (!embedded()) {
 
-  @if (isOpen) {
+  @if (isOpen()) {
 <div class="evidence-download-modal-backdrop" (click)="closeModal()">
     <div class="evidence-download-modal" (click)="$event.stopPropagation()">
 
@@ -27,10 +27,10 @@
         <span class="dl-group-label">Descargar como</span>
         <div class="dl-format-row" role="group" aria-label="Formato de descarga">
           <button class="dl-format-btn" type="button" (click)="downloadWord()"
-            [disabled]="isDownloading || !execution"
+            [disabled]="isDownloading || !execution()"
             [class.is-loading]="isDownloading && downloadingFormat === 'word'"
             [attr.aria-busy]="isDownloading && downloadingFormat === 'word'"
-            [title]="!execution ? 'No hay una ejecución cargada' : 'Descargar en Word (DOCX)'">
+            [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar en Word (DOCX)'">
             <span class="opt-icon opt-icon-word" aria-hidden="true">
               @if (isDownloading && downloadingFormat === 'word') {
 <span class="opt-spinner"></span>
@@ -46,10 +46,10 @@
           </button>
 
           <button class="dl-format-btn" type="button" (click)="downloadPDF()"
-            [disabled]="isDownloading || !execution"
+            [disabled]="isDownloading || !execution()"
             [class.is-loading]="isDownloading && downloadingFormat === 'pdf'"
             [attr.aria-busy]="isDownloading && downloadingFormat === 'pdf'"
-            [title]="!execution ? 'No hay una ejecución cargada' : 'Descargar en PDF'">
+            [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar en PDF'">
             <span class="opt-icon opt-icon-pdf" aria-hidden="true">
               @if (isDownloading && downloadingFormat === 'pdf') {
 <span class="opt-spinner"></span>
@@ -65,10 +65,10 @@
           </button>
 
           <button class="dl-format-btn" type="button" (click)="downloadExcel()"
-            [disabled]="isDownloading || !execution"
+            [disabled]="isDownloading || !execution()"
             [class.is-loading]="isDownloading && downloadingFormat === 'excel'"
             [attr.aria-busy]="isDownloading && downloadingFormat === 'excel'"
-            [title]="!execution ? 'No hay una ejecución cargada' : 'Descargar en Excel (XLSX)'">
+            [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar en Excel (XLSX)'">
             <span class="opt-icon opt-icon-excel" aria-hidden="true">
               @if (isDownloading && downloadingFormat === 'excel') {
 <span class="opt-spinner"></span>
@@ -93,9 +93,9 @@
             type="button"
             class="dl-action-btn primary"
             (click)="downloadSerenity()"
-            [title]="!execution ? 'No hay una ejecución cargada' : 'Generar reporte Serenity en el pipeline de Azure DevOps'"
+            [title]="!execution() ? 'No hay una ejecución cargada' : 'Generar reporte Serenity en el pipeline de Azure DevOps'"
             [attr.aria-busy]="isDownloading && downloadingFormat === 'serenity'"
-            [disabled]="(isDownloading && downloadingFormat !== 'serenity') || !execution"
+            [disabled]="(isDownloading && downloadingFormat !== 'serenity') || !execution()"
             [class.is-loading]="isDownloading && downloadingFormat === 'serenity'">
             @if (isDownloading && downloadingFormat === 'serenity') {
 <span class="opt-spinner" aria-hidden="true"></span>
@@ -154,7 +154,7 @@ Generar reporte
       </div>
 }
 
-      @if (!embedded) {
+      @if (!embedded()) {
 <div class="modal-close-row">
         <button class="btn-cancel" (click)="closeModal()" type="button" [disabled]="isDownloading">Cerrar</button>
       </div>
@@ -172,10 +172,10 @@ Generar reporte
         <span class="dl-group-label">Descargar como</span>
         <div class="dl-format-row" role="group" aria-label="Formato de descarga">
           <button class="dl-format-btn" type="button" (click)="downloadWord()"
-            [disabled]="isDownloading || !execution"
+            [disabled]="isDownloading || !execution()"
             [class.is-loading]="isDownloading && downloadingFormat === 'word'"
             [attr.aria-busy]="isDownloading && downloadingFormat === 'word'"
-            [title]="!execution ? 'No hay una ejecución cargada' : 'Descargar en Word (DOCX)'">
+            [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar en Word (DOCX)'">
             <span class="opt-icon opt-icon-word" aria-hidden="true">
               @if (isDownloading && downloadingFormat === 'word') {
 <span class="opt-spinner"></span>
@@ -191,10 +191,10 @@ Generar reporte
           </button>
 
           <button class="dl-format-btn" type="button" (click)="downloadPDF()"
-            [disabled]="isDownloading || !execution"
+            [disabled]="isDownloading || !execution()"
             [class.is-loading]="isDownloading && downloadingFormat === 'pdf'"
             [attr.aria-busy]="isDownloading && downloadingFormat === 'pdf'"
-            [title]="!execution ? 'No hay una ejecución cargada' : 'Descargar en PDF'">
+            [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar en PDF'">
             <span class="opt-icon opt-icon-pdf" aria-hidden="true">
               @if (isDownloading && downloadingFormat === 'pdf') {
 <span class="opt-spinner"></span>
@@ -210,10 +210,10 @@ Generar reporte
           </button>
 
           <button class="dl-format-btn" type="button" (click)="downloadExcel()"
-            [disabled]="isDownloading || !execution"
+            [disabled]="isDownloading || !execution()"
             [class.is-loading]="isDownloading && downloadingFormat === 'excel'"
             [attr.aria-busy]="isDownloading && downloadingFormat === 'excel'"
-            [title]="!execution ? 'No hay una ejecución cargada' : 'Descargar en Excel (XLSX)'">
+            [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar en Excel (XLSX)'">
             <span class="opt-icon opt-icon-excel" aria-hidden="true">
               @if (isDownloading && downloadingFormat === 'excel') {
 <span class="opt-spinner"></span>
@@ -238,9 +238,9 @@ Generar reporte
             type="button"
             class="dl-action-btn primary"
             (click)="downloadSerenity()"
-            [title]="!execution ? 'No hay una ejecución cargada' : 'Generar reporte Serenity en el pipeline de Azure DevOps'"
+            [title]="!execution() ? 'No hay una ejecución cargada' : 'Generar reporte Serenity en el pipeline de Azure DevOps'"
             [attr.aria-busy]="isDownloading && downloadingFormat === 'serenity'"
-            [disabled]="(isDownloading && downloadingFormat !== 'serenity') || !execution"
+            [disabled]="(isDownloading && downloadingFormat !== 'serenity') || !execution()"
             [class.is-loading]="isDownloading && downloadingFormat === 'serenity'">
             @if (isDownloading && downloadingFormat === 'serenity') {
 <span class="opt-spinner" aria-hidden="true"></span>
@@ -299,7 +299,7 @@ Generar reporte
       </div>
 }
 
-      @if (!embedded) {
+      @if (!embedded()) {
 <div class="modal-close-row">
         <button class="btn-cancel" (click)="closeModal()" type="button" [disabled]="isDownloading">Cerrar</button>
       </div>

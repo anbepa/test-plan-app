@@ -96,8 +96,8 @@
           </div>
           <div class="ev-row-actions">
             <button type="button" class="opt-btn" (click)="copyToClipboard()" [class.is-done]="copiedToClipboard"
-              [disabled]="!previewHtmlContent || isBusy"
-              [title]="!previewHtmlContent ? 'No hay contenido de plan para copiar' : 'Copiar el plan al portapapeles'">
+              [disabled]="!previewHtmlContent() || isBusy"
+              [title]="!previewHtmlContent() ? 'No hay contenido de plan para copiar' : 'Copiar el plan al portapapeles'">
               @if (copiedToClipboard) {
 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
 }
@@ -123,8 +123,8 @@ Actualiza el título y la descripción de un plan de pruebas
             </span>
           </div>
           <div class="ev-row-actions">
-            <button type="button" class="opt-btn" (click)="openAzureModal()" [disabled]="isBusy || !previewHtmlContent"
-              [title]="!previewHtmlContent ? 'No hay contenido de plan para enviar' : 'Enviar el plan a Azure DevOps'">
+            <button type="button" class="opt-btn" (click)="openAzureModal()" [disabled]="isBusy || !previewHtmlContent()"
+              [title]="!previewHtmlContent() ? 'No hay contenido de plan para enviar' : 'Enviar el plan a Azure DevOps'">
               Enviar…
             </button>
           </div>
@@ -142,13 +142,13 @@ Actualiza el título y la descripción de un plan de pruebas
         <app-word-exporter
           #wordExporter
           [testPlanTitle]="testPlanTitle"
-          [repositoryLink]="repositoryLink"
-          [outOfScopeContent]="outOfScopeContent"
-          [strategyContent]="strategyContent"
-          [limitationsContent]="limitationsContent"
-          [assumptionsContent]="assumptionsContent"
-          [teamContent]="teamContent"
-          [huList]="huList">
+          [repositoryLink]="repositoryLink()"
+          [outOfScopeContent]="outOfScopeContent()"
+          [strategyContent]="strategyContent()"
+          [limitationsContent]="limitationsContent()"
+          [assumptionsContent]="assumptionsContent()"
+          [teamContent]="teamContent()"
+          [huList]="huList()">
         </app-word-exporter>
       </div>
     </div>

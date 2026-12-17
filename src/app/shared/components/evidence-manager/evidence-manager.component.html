@@ -75,10 +75,10 @@
             </div>
             <div class="ev-row-actions">
               <button type="button" class="opt-btn" (click)="downloadWord()"
-                [disabled]="isBusy || !execution"
+                [disabled]="isBusy || !execution()"
                 aria-label="Descargar Word (.docx)"
                 [class.is-loading]="downloadingFormat === 'word'"
-                [title]="!execution ? 'No hay una ejecución cargada' : 'Descargar Word (.docx)'">
+                [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar Word (.docx)'">
                 @if (downloadingFormat === 'word') {
 <span class="opt-spinner" aria-hidden="true"></span>
 }
@@ -91,7 +91,7 @@
                 </button>
                 @if (activeMenu === 'word') {
 <div class="row-menu" role="menu">
-                  <button type="button" role="menuitem" (click)="openUploadModal('word')" [disabled]="!execution">
+                  <button type="button" role="menuitem" (click)="openUploadModal('word')" [disabled]="!execution()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                     Cargar a Azure…
                   </button>
@@ -109,10 +109,10 @@
             </div>
             <div class="ev-row-actions">
               <button type="button" class="opt-btn" (click)="downloadPDF()"
-                [disabled]="isBusy || !execution"
+                [disabled]="isBusy || !execution()"
                 aria-label="Descargar PDF (.pdf)"
                 [class.is-loading]="downloadingFormat === 'pdf'"
-                [title]="!execution ? 'No hay una ejecución cargada' : 'Descargar PDF (.pdf)'">
+                [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar PDF (.pdf)'">
                 @if (downloadingFormat === 'pdf') {
 <span class="opt-spinner" aria-hidden="true"></span>
 }
@@ -125,7 +125,7 @@
                 </button>
                 @if (activeMenu === 'pdf') {
 <div class="row-menu" role="menu">
-                  <button type="button" role="menuitem" (click)="openUploadModal('pdf')" [disabled]="!execution">
+                  <button type="button" role="menuitem" (click)="openUploadModal('pdf')" [disabled]="!execution()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                     Cargar a Azure…
                   </button>
@@ -143,10 +143,10 @@
             </div>
             <div class="ev-row-actions">
               <button type="button" class="opt-btn" (click)="downloadExcel()"
-                [disabled]="isBusy || !execution"
+                [disabled]="isBusy || !execution()"
                 aria-label="Descargar Excel (.xlsx)"
                 [class.is-loading]="downloadingFormat === 'excel'"
-                [title]="!execution ? 'No hay una ejecución cargada' : 'Descargar Excel (.xlsx)'">
+                [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar Excel (.xlsx)'">
                 @if (downloadingFormat === 'excel') {
 <span class="opt-spinner" aria-hidden="true"></span>
 }
@@ -159,7 +159,7 @@
                 </button>
                 @if (activeMenu === 'excel') {
 <div class="row-menu" role="menu">
-                  <button type="button" role="menuitem" (click)="openUploadModal('excel')" [disabled]="!execution">
+                  <button type="button" role="menuitem" (click)="openUploadModal('excel')" [disabled]="!execution()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                     Cargar a Azure…
                   </button>
@@ -235,7 +235,7 @@
 
         <!-- Acción secundaria: varios formatos a la vez (cada uno en su formato) -->
         <div class="bundle-upload">
-          <button type="button" class="link-btn" (click)="openUploadModal('bundle')" [disabled]="isBusy || !execution">
+          <button type="button" class="link-btn" (click)="openUploadModal('bundle')" [disabled]="isBusy || !execution()">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             Cargar varios formatos a la vez…
           </button>
@@ -256,9 +256,9 @@
           #down
           [embedded]="true"
           [isOpen]="true"
-          [execution]="execution"
-          [testRun]="testRun"
-          [huData]="huData"
+          [execution]="execution()"
+          [testRun]="testRun()"
+          [huData]="huData()"
           (closeRequested)="closeModal()"
           (openSerenityHistoryRequested)="handleOpenSerenityHistory()">
         </app-evidence-download-modal>
@@ -266,9 +266,9 @@
         <app-evidence-upload-modal
           #up
           [embedded]="true"
-          [execution]="execution"
-          [testRun]="testRun"
-          [huData]="huData"
+          [execution]="execution()"
+          [testRun]="testRun()"
+          [huData]="huData()"
           (onClose)="closeModal()"
           (onProcessing)="setProcessing($event)"
           (openSerenityHistoryRequested)="handleOpenSerenityHistory()"

@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnInit, ChangeDetectorRef, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, OnDestroy, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TestRun, HUData, PlanExecution } from '../../models/hu-data.model';
 import { ExportService } from '@core/export/export.service';
@@ -20,14 +20,14 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   private serenityReportService = inject(SerenityReportService);
   private cdr = inject(ChangeDetectorRef);
 
-  @Input() isOpen = false;
-  @Input() testRun: TestRun | null = null;
-  @Input() execution: PlanExecution | null = null;
-  @Input() huData: HUData | null = null;
+  readonly isOpen = input(false);
+  readonly testRun = input<TestRun | null>(null);
+  readonly execution = input<PlanExecution | null>(null);
+  readonly huData = input<HUData | null>(null);
   /** Cuando es true, el componente renderiza solo el contenido (sin backdrop ni header propios), para ser embebido en un modal contenedor. */
-  @Input() embedded = false;
-  @Output() closeRequested = new EventEmitter<void>();
-  @Output() openSerenityHistoryRequested = new EventEmitter<void>();
+  readonly embedded = input(false);
+  readonly closeRequested = output<void>();
+  readonly openSerenityHistoryRequested = output<void>();
 
   isDownloading = false;
   downloadingFormat: 'word' | 'pdf' | 'excel' | 'serenity' | null = null;
@@ -40,14 +40,16 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
 
 
   get effectiveTestRun(): TestRun | null {
-    if (this.testRun) return this.testRun;
-    if (!this.execution) return null;
+    const testRun = this.testRun();
+    if (testRun) return testRun;
+    const execution = this.execution();
+    if (!execution) return null;
     return {
-      id: this.execution.id,
-      executionId: this.execution.id,
-      name: this.execution.huTitle || 'Reporte',
-      huId: this.execution.huId || '',
-      huTitle: this.execution.huTitle || '',
+      id: execution.id,
+      executionId: execution.id,
+      name: execution.huTitle || 'Reporte',
+      huId: execution.huId || '',
+      huTitle: execution.huTitle || '',
       testPlanId: '',
       testPlanTitle: '',
       status: 'In Progress',
@@ -64,7 +66,7 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   }
 
   async ngOnInit(): Promise<void> {
-    try { this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution?.id)).length; } catch { this.serenityHistoryCount = 0; }
+    try { this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution()?.id)).length; } catch { this.serenityHistoryCount = 0; }
     this.serenityDispatched = false;
   }
 
@@ -74,15 +76,18 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   }
 
   openSerenityHistory(): void {
+    // TODO: The 'emit' function requires a mandatory void argument
     this.openSerenityHistoryRequested.emit();
   }
 
   closeModal(): void {
+    // TODO: The 'emit' function requires a mandatory void argument
     this.closeRequested.emit();
   }
 
   async downloadWord(): Promise<void> {
-    if (!this.execution) {
+    const execution = this.execution();
+    if (!execution) {
       this.toastService.warning('No hay información disponible para descargar');
       return;
     }
@@ -95,8 +100,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
 
     try {
       await this.exportService.exportExecutionToDOCX(
-        this.execution,
-        this.huData,
+        execution,
+        this.huData(),
         (current, total) => {
           this.downloadProgressPercent = Math.round((current / total) * 100);
           this.cdr.detectChanges();
@@ -116,7 +121,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   }
 
   async downloadPDF(): Promise<void> {
-    if (!this.execution) {
+    const execution = this.execution();
+    if (!execution) {
       this.toastService.warning('No hay información disponible para descargar');
       return;
     }
@@ -129,8 +135,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
 
     try {
       await this.exportService.exportExecutionToPDF(
-        this.execution,
-        this.huData,
+        execution,
+        this.huData(),
         (current, total) => {
           this.downloadProgressPercent = Math.round((current / total) * 100);
           this.cdr.detectChanges();
@@ -150,7 +156,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   }
 
   async downloadExcel(): Promise<void> {
-    if (!this.execution) {
+    const execution = this.execution();
+    if (!execution) {
       this.toastService.warning('No hay información disponible para descargar');
       return;
     }
@@ -163,8 +170,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
 
     try {
       await this.exportService.exportExecutionToXLSX(
-        this.execution,
-        this.huData,
+        execution,
+        this.huData(),
         (current, total) => {
           this.downloadProgressPercent = Math.round((current / total) * 100);
           this.cdr.detectChanges();
@@ -214,7 +221,7 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       this.serenityStatusMessage = '';
       this.serenityDispatched = true;
       this.toastService.success('Reporte Serenity enviado a Azure DevOps');
-      this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution?.id)).length;
+      this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution()?.id)).length;
       this.cdr.detectChanges();
       // Abrir automáticamente la trazabilidad del reporte recién generado
       this.openSerenityHistory();

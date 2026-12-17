@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, ViewChild, HostListener, ElementRef, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, Input, ViewChild, HostListener, ElementRef, OnInit, OnDestroy, inject, input, output } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { HUData } from '../../models/hu-data.model';
@@ -20,16 +20,16 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
   @Input() testPlanTitle: string = '';
-  @Input() previewHtmlContent: string = '';
-  @Input() repositoryLink: string = '';
-  @Input() outOfScopeContent: string = '';
-  @Input() strategyContent: string = '';
-  @Input() limitationsContent: string = '';
-  @Input() assumptionsContent: string = '';
-  @Input() teamContent: string = '';
-  @Input() huList: HUData[] = [];
+  readonly previewHtmlContent = input<string>('');
+  readonly repositoryLink = input<string>('');
+  readonly outOfScopeContent = input<string>('');
+  readonly strategyContent = input<string>('');
+  readonly limitationsContent = input<string>('');
+  readonly assumptionsContent = input<string>('');
+  readonly teamContent = input<string>('');
+  readonly huList = input<HUData[]>([]);
 
-  @Output() onClose = new EventEmitter<void>();
+  readonly onClose = output<void>();
 
   @ViewChild('wordExporter') wordExporter!: WordExporterComponent;
 
@@ -85,12 +85,12 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
 
   /** Nº de historias de usuario incluidas en el plan (solo informativo). */
   get huCount(): number {
-    return this.huList?.length || 0;
+    return this.huList()?.length || 0;
   }
 
   /** Nº total de casos de prueba del plan (solo informativo). */
   get scenarioCount(): number {
-    return (this.huList || []).reduce((sum, hu) => sum + (hu.detailedTestCases?.length || 0), 0);
+    return (this.huList() || []).reduce((sum, hu) => sum + (hu.detailedTestCases?.length || 0), 0);
   }
 
   /** true si no hay escenarios que exportar: permite avisar antes de intentarlo. */
@@ -111,6 +111,7 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
 
   close(): void {
     if (!this.isValidating && !this.isSending) {
+      // TODO: The 'emit' function requires a mandatory void argument
       this.onClose.emit();
     }
   }
@@ -156,7 +157,7 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   // --- LÓGICA DE EXPORTACIÓN LOCAL ---
 
   private buildPlainTextFromPreviewHtml(): string {
-    return (this.previewHtmlContent || '')
+    return (this.previewHtmlContent() || '')
       .replace(/<h1[^>]*>(.*?)<\/h1>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
       .replace(/<h2[^>]*>(.*?)<\/h2>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
       .replace(/<h3[^>]*>(.*?)<\/h3>/gi, (match, title) => `\n\n${title}\n\n`)
@@ -174,7 +175,7 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   }
 
   private buildApaClipboardHtml(): string {
-    const safeContent = this.previewHtmlContent || '';
+    const safeContent = this.previewHtmlContent() || '';
     return `<!doctype html>
 <html lang="es">
 <head>
@@ -200,7 +201,7 @@ ${safeContent}
   }
 
   async copyToClipboard(): Promise<void> {
-    if (!this.previewHtmlContent) return;
+    if (!this.previewHtmlContent()) return;
 
     const textContent = this.buildPlainTextFromPreviewHtml();
     const htmlContent = this.buildApaClipboardHtml();
@@ -296,7 +297,7 @@ ${safeContent}
       const titleToUpdate = this.testPlanTitle || `Plan de Pruebas ${planId}`;
       // El work item ya tiene el título (System.Title): la descripción empieza
       // directamente en el repositorio, sin repetir "Plan de Pruebas: …".
-      const descriptionToUpdate = (this.previewHtmlContent || '')
+      const descriptionToUpdate = (this.previewHtmlContent() || '')
         .replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i, '');
 
       await this.evidenceService.updateTestPlanFields(planId, titleToUpdate, descriptionToUpdate);

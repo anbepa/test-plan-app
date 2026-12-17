@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PlanExecution } from '../../models/hu-data.model';
@@ -35,19 +35,25 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   private toastService = inject(ToastService);
   private exportService = inject(ExportService);
 
-  @Input() execution: PlanExecution | null = null;
-  @Input() testRun: TestRun | null = null;
-  @Input() huData: HUData | null = null;
+  readonly execution = input<PlanExecution | null>(null);
+  readonly testRun = input<TestRun | null>(null);
+  readonly huData = input<HUData | null>(null);
   /** Cuando es true, el componente renderiza solo el contenido (sin overlay ni header propios), para ser embebido en un modal contenedor. */
-  @Input() embedded = false;
+  readonly embedded = input(false);
   /** ID de plan ya validado previamente (misma sesión), para no volver a pedirlo. */
-  @Input() prefillPlanId = '';
+  readonly prefillPlanId = input('');
 
-  @Output() onClose = new EventEmitter<void>();
-  @Output() onProcessing = new EventEmitter<{ isProcessing: boolean; message: string }>();
-  @Output() openSerenityHistoryRequested = new EventEmitter<void>();
+  readonly onClose = output<void>();
+  readonly onProcessing = output<{
+    isProcessing: boolean;
+    message: string;
+}>();
+  readonly openSerenityHistoryRequested = output<void>();
   /** Emitido cuando un plan es validado exitosamente, para que el padre lo recuerde. */
-  @Output() planValidatedEvent = new EventEmitter<{ planId: string; planTitle: string }>();
+  readonly planValidatedEvent = output<{
+    planId: string;
+    planTitle: string;
+}>();
 
   // Estado del modal
   inputPlanId = '';
@@ -78,8 +84,9 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.serenityDispatched = false;
-    if (this.prefillPlanId) {
-      this.inputPlanId = this.prefillPlanId;
+    const prefillPlanId = this.prefillPlanId();
+    if (prefillPlanId) {
+      this.inputPlanId = prefillPlanId;
     }
     this.progress$
       .pipe(takeUntil(this.destroy$))
@@ -101,11 +108,13 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
   close(): void {
     if (!this.isValidating && !this.isUploading) {
+      // TODO: The 'emit' function requires a mandatory void argument
       this.onClose.emit();
     }
   }
 
   openSerenityHistory(): void {
+    // TODO: The 'emit' function requires a mandatory void argument
     this.openSerenityHistoryRequested.emit();
   }
 
@@ -178,7 +187,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
    * nombre del formulario; `override` permite cargar un formato suelto con su propio nombre.
    */
   async startUpload(override?: { formats: OfficeFormats; fileName: string }): Promise<void> {
-    if (!this.validatedPlan || !this.execution) {
+    if (!this.validatedPlan || !this.execution()) {
       this.toastService.error('Falta información necesaria para la carga');
       return;
     }
@@ -234,7 +243,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
   /** Publica el reporte Serenity: lo genera, empaqueta de forma independiente y lo vincula al plan validado. */
   async startSerenityUpload(): Promise<void> {
-    if (!this.validatedPlan || !this.execution) {
+    if (!this.validatedPlan || !this.execution()) {
       this.toastService.error('Falta información necesaria para publicar el reporte');
       return;
     }
@@ -269,34 +278,36 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   }
 
   private buildEffectiveTestRun(): TestRun {
-    if (this.testRun?.executionId) {
-      return this.testRun;
+    const testRun = this.testRun();
+    if (testRun?.executionId) {
+      return testRun;
     }
 
-    const executionId = this.execution?.id;
+    const execution = this.execution();
+    const executionId = execution?.id;
     if (!executionId) {
       throw new Error('No se encontró executionId para generar el reporte Serenity.');
     }
 
     const now = Date.now();
     return {
-      id: this.testRun?.id || `adhoc-${executionId}`,
-      name: this.testRun?.name || `Ejecución ${this.execution?.huTitle || 'manual'}`,
-      huId: this.testRun?.huId || this.execution?.huId || '',
-      huTitle: this.testRun?.huTitle || this.execution?.huTitle || 'HU',
-      testPlanId: this.testRun?.testPlanId || this.validatedPlan?.planId || '',
-      testPlanTitle: this.testRun?.testPlanTitle || this.validatedPlan?.planTitle || 'Plan',
-      status: this.testRun?.status || 'In Progress',
-      notes: this.testRun?.notes || '',
-      tags: this.testRun?.tags || [],
-      milestone: this.testRun?.milestone || '',
-      selectedTestCaseIds: this.testRun?.selectedTestCaseIds || [],
-      includeAllTestCases: this.testRun?.includeAllTestCases ?? true,
-      totalTestCases: this.testRun?.totalTestCases || this.execution?.testCases?.length || 0,
-      completedTestCases: this.testRun?.completedTestCases || 0,
+      id: testRun?.id || `adhoc-${executionId}`,
+      name: testRun?.name || `Ejecución ${execution?.huTitle || 'manual'}`,
+      huId: testRun?.huId || execution?.huId || '',
+      huTitle: testRun?.huTitle || execution?.huTitle || 'HU',
+      testPlanId: testRun?.testPlanId || this.validatedPlan?.planId || '',
+      testPlanTitle: testRun?.testPlanTitle || this.validatedPlan?.planTitle || 'Plan',
+      status: testRun?.status || 'In Progress',
+      notes: testRun?.notes || '',
+      tags: testRun?.tags || [],
+      milestone: testRun?.milestone || '',
+      selectedTestCaseIds: testRun?.selectedTestCaseIds || [],
+      includeAllTestCases: testRun?.includeAllTestCases ?? true,
+      totalTestCases: testRun?.totalTestCases || execution?.testCases?.length || 0,
+      completedTestCases: testRun?.completedTestCases || 0,
       executionId,
-      createdAt: this.testRun?.createdAt || now,
-      updatedAt: this.testRun?.updatedAt || now
+      createdAt: testRun?.createdAt || now,
+      updatedAt: testRun?.updatedAt || now
     };
   }
 
@@ -359,23 +370,24 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
   private async buildExtraFiles(formats: OfficeFormats, baseName: string): Promise<{ name: string; base64: string }[]> {
     const files: { name: string; base64: string }[] = [];
-    if (!this.execution) return files;
+    const execution = this.execution();
+    if (!execution) return files;
 
     if (formats.docx) {
       this.onProcessing.emit({ isProcessing: true, message: 'Generando documento Word...' });
-      const blob = await this.exportService.exportExecutionToDOCX(this.execution, this.huData, undefined, true) as Blob;
+      const blob = await this.exportService.exportExecutionToDOCX(execution, this.huData(), undefined, true) as Blob;
       files.push({ name: `${baseName}.docx`, base64: await this.blobToBase64(blob) });
     }
 
     if (formats.pdf) {
       this.onProcessing.emit({ isProcessing: true, message: 'Generando documento PDF...' });
-      const blob = await this.exportService.exportExecutionToPDF(this.execution, this.huData, undefined, true) as Blob;
+      const blob = await this.exportService.exportExecutionToPDF(execution, this.huData(), undefined, true) as Blob;
       files.push({ name: `${baseName}.pdf`, base64: await this.blobToBase64(blob) });
     }
 
     if (formats.excel) {
       this.onProcessing.emit({ isProcessing: true, message: 'Generando documento Excel...' });
-      const blob = await this.exportService.exportExecutionToXLSX(this.execution, this.huData, undefined, true) as Blob;
+      const blob = await this.exportService.exportExecutionToXLSX(execution, this.huData(), undefined, true) as Blob;
       files.push({ name: `${baseName}.xlsx`, base64: await this.blobToBase64(blob) });
     }
 

@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnInit, Output, ViewChild, ElementRef, AfterViewInit, OnDestroy, NgZone, ChangeDetectorRef, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, Input, OnInit, ViewChild, ElementRef, AfterViewInit, OnDestroy, NgZone, ChangeDetectorRef, ChangeDetectionStrategy, inject, input, output } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 
@@ -24,11 +24,15 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     private ngZone = inject(NgZone);
     private cdr = inject(ChangeDetectorRef);
 
-    @Input() data: any[][] = [];
+    readonly data = input<any[][]>([]);
     @Input() hasHeader: boolean = true;
-    @Input() rowColors?: string[];
-    @Output() save = new EventEmitter<{ data: any[][], hasHeader: boolean, rowColors?: string[] }>();
-    @Output() cancel = new EventEmitter<void>();
+    readonly rowColors = input<string[]>();
+    readonly save = output<{
+    data: any[][];
+    hasHeader: boolean;
+    rowColors?: string[];
+}>();
+    readonly cancel = output<void>();
 
     @ViewChild('tableScrollContainer') tableScrollContainer!: ElementRef<HTMLDivElement>;
 
@@ -54,15 +58,17 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
     ngOnInit() {
         try {
-            if (this.data && Array.isArray(this.data)) {
-                this.localData = JSON.parse(JSON.stringify(this.data));
+            const data = this.data();
+            if (data && Array.isArray(data)) {
+                this.localData = JSON.parse(JSON.stringify(data));
             } else {
                 this.localData = [['', ''], ['', '']];
             }
 
             // Initialize or copy row colors
-            if (this.rowColors && this.rowColors.length === this.localData.length) {
-                this.localRowColors = [...this.rowColors];
+            const rowColors = this.rowColors();
+            if (rowColors && rowColors.length === this.localData.length) {
+                this.localRowColors = [...rowColors];
             } else {
                 this.localRowColors = new Array(this.localData.length).fill('transparent');
             }
@@ -143,6 +149,7 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     onCancel() {
+        // TODO: The 'emit' function requires a mandatory void argument
         this.cancel.emit();
     }
 

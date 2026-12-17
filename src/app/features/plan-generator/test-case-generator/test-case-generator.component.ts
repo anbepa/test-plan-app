@@ -1,7 +1,7 @@
 import { CriterionDoubt as AgentCriterionDoubt, applyDoubtsToScenarios } from '@core/ai/criteria-doubts';
 import { parseStreamResult, coverageRepairRequest, casesCoveringGap, withTechnicalReference } from '@core/ai/scenario-generation';
 import { RouterLink } from '@angular/router';
-import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, PLATFORM_ID, Output, EventEmitter, Input, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, HostListener, NgZone, OnInit, OnDestroy, ViewChild, ElementRef, PLATFORM_ID, Input, ChangeDetectorRef, inject, output } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { DetailedTestCase as OriginalDetailedTestCase, TestCaseStep, HUData as OriginalHUData, GenerationMode } from '@shared/models/hu-data.model';
@@ -90,10 +90,10 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   @Input() initialSprint: string = '';
   @Input() initialCellName: string = '';
   @Input() accumulatedHUsCount: number = 0;
-  @Output() huGenerated = new EventEmitter<OriginalHUData>();
-  @Output() huSaved = new EventEmitter<OriginalHUData>();
-  @Output() generationCancelled = new EventEmitter<void>();
-  @Output() cellNameChanged = new EventEmitter<string>();
+  readonly huGenerated = output<OriginalHUData>();
+  readonly huSaved = output<OriginalHUData>();
+  readonly generationCancelled = output<void>();
+  readonly cellNameChanged = output<string>();
 
   componentState: ComponentState = 'initialForm';
   currentGenerationMode: GenerationMode = 'text';
@@ -1929,18 +1929,21 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     } else {
       // No hay datos que guardar, cancelar directamente
       this.resetToInitialForm();
+      // TODO: The 'emit' function requires a mandatory void argument
       this.generationCancelled.emit();
     }
   }
 
   confirmSaveOnCancel(): void {
     this.saveCurrentHU();
+    // TODO: The 'emit' function requires a mandatory void argument
     this.generationCancelled.emit();
     this.isCancelModalOpen = false;
   }
 
   discardOnCancel(): void {
     this.resetToInitialForm();
+    // TODO: The 'emit' function requires a mandatory void argument
     this.generationCancelled.emit();
     this.isCancelModalOpen = false;
   }
