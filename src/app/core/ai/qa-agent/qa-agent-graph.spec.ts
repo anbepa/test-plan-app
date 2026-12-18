@@ -227,4 +227,17 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     const { result } = await run({ llm, openCode: null, tools: fakeReaders() }, 'mis planes');
     expect(result?.answer).toBe(long.trim());
   });
+  it('un estado de release dicho de memoria (texto sin herramientas) se devuelve una vez para consultarlo', async () => {
+    const { llm, seen } = scripted([
+      { message: { role: 'assistant', content: 'Release 2735293: succeeded, la suite terminó sin fallos.' } },
+      { message: { role: 'assistant', content: 'Release 2735293: rejected (consultado de nuevo).' } },
+    ]);
+    const { result } = await run(
+      { llm, openCode: null, tools: fakeReaders() },
+      'Revisa el estado del release 2735293 de la estabilización',
+    );
+    expect(seen.length).toBe(2);
+    expect(JSON.stringify(seen[1].messages)).toContain('No respondas estados de memoria');
+    expect(result?.answer).toContain('rejected');
+  });
 });

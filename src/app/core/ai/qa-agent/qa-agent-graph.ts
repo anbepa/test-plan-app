@@ -34,7 +34,7 @@ import { cleanDomains, createQaToolRegistry, mentionedWorkItemId, routeByKeyword
 import { CODE_DOMAIN, CODE_MODEL_TOOLS } from './tools/code.tools';
 import { selectDomainsTool } from './tools/common.tools';
 import { partialJsonString } from '../chat-stream';
-import { pendingActionsFor, runCall } from './qa-agent-calls';
+import { needsFreshStatus, pendingActionsFor, runCall } from './qa-agent-calls';
 import { draftContext, withDraftCalls } from './qa-agent-draft';
 import { AUTOMATION_DOMAIN } from './tools/automation.tools';
 
@@ -269,8 +269,15 @@ async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConf
   };
 }
 
-function textNode(state: QaAgentGraphState): Update {
+function textNode(state: QaAgentGraphState, config: LangGraphRunnableConfig): Update {
   const answer = replyText(state.reply!).trim();
+  // Igual que con answer: un estado de build/release sin consultarlo en el turno se devuelve una vez.
+  if (answer && !state.overBudget && needsFreshStatus(runContext(config).question, answer, state.messages)) {
+    return {
+      reply: null,
+      messages: [new AIMessage(answer), new HumanMessage(QA_AGENT_PROMPTS.FRESH_STATUS)],
+    };
+  }
   if (answer && (state.overBudget || state.textNudged || !looksLikeIntent(answer))) {
     return { reply: null, final: { answer, sources: [] } };
   }
