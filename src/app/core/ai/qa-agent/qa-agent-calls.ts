@@ -15,6 +15,7 @@ import type { QaAgentGraphState, QaAgentRunContext } from './qa-agent-graph';
 import type { QaActionOutcome, QaAgentEvent, QaPendingAction, QaToolContext } from './qa-agent.models';
 import { QA_DOMAINS, cleanDomains } from './qa-agent-tools';
 import { CODE_DOMAIN, codeSources, isCodeTool } from './tools/code.tools';
+import { describeDraft, draftAfterValidation } from './qa-agent-draft';
 
 /** Ejecución de cada llamada del modelo dentro del nodo `tools` del Agente de QA. */
 
@@ -47,7 +48,12 @@ export async function runCall(call: ToolCall, scope: CallScope): Promise<CallOut
   emit({ type: 'tool', message: def.description.split('.')[0] });
   state.stats.toolCalls++;
   const result = await executeTool(def, raw, withProgress(ctx.toolCtx, emit));
-  return { result: result.ok ? String(result.data) : `Error: ${result.error}` };
+  const text = result.ok ? String(result.data) : `Error: ${result.error}`;
+  if (name === 'validate_automation' && result.ok) {
+    const automationDraft = draftAfterValidation(raw, text);
+    if (automationDraft) return { result: text, update: { automationDraft } };
+  }
+  return { result: text };
 }
 
 // ─── Escrituras con aprobación ──────────────────────────────────────────────
@@ -187,6 +193,8 @@ function runCommonTool(name: string, raw: Record<string, unknown>, { state, emit
         update: { facts: [...state.facts, fact].slice(-25) },
       };
     }
+    case 'get_automation_draft':
+      return { result: describeDraft(state.automationDraft, raw['path'] ? String(raw['path']) : undefined) };
     case 'switch_domains': {
       const requested = cleanDomains(listOf(raw['domains']));
       if (!requested.length) return { result: `Dominios no válidos. Usa: ${QA_DOMAINS.join(', ')}.` };

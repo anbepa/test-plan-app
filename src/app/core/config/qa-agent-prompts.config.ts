@@ -68,7 +68,7 @@ export const QA_AGENT_PROMPTS = {
   CONTEXT: (facts: readonly string[]) =>
     facts.length ? `Hechos recordados en esta conversación:\n- ${facts.join('\n- ')}` : '',
   AUTOMATION_WRITE_NOW:
-    'Ya leíste suficiente del repositorio. En ESTE paso escribe los archivos nuevos de la automatización con lo que ya sabes (imita la feature, el step definition y las tasks que leíste; reutiliza los pasos existentes tal cual) y llama validate_automation con todos ellos. Lo que no sepas con certeza (un endpoint, una columna) déjalo como TODO en un comentario y menciónalo en la respuesta. No leas más archivos salvo que la validación lo pida.',
+    'Ya leíste suficiente del repositorio. En ESTE paso escribe los archivos nuevos de la automatización con lo que ya sabes (imita la feature, el step definition y las tasks que leíste; reutiliza los pasos existentes tal cual) y llama validate_automation con todos ellos. No inventes lo que no sabes con certeza (un endpoint, una columna) ni dejes TODO: valida lo verificable y pregúntale al usuario lo que falte. No leas más archivos salvo que la validación lo pida.',
   FORCE_ANSWER:
     'Se agotó el presupuesto: responde ya con la herramienta answer usando lo que sabes, y aclara lo que no se pudo verificar.',
   CONTINUE: 'Sigue: usa las herramientas que necesites y termina con answer.',

@@ -8,6 +8,7 @@ import {
   type QaPendingAction,
   type QaAgentTurn,
   type QaConversation,
+  type QaAutomationDraft,
   type QaConversationContext,
   type QaConversationSummary,
 } from '@core/ai/qa-agent/qa-agent.models';
@@ -208,6 +209,25 @@ export function toConversation(row: ConversationRow): QaConversation {
       facts: Array.isArray(context.facts) ? context.facts.map(String) : [],
       domains: Array.isArray(context.domains) ? context.domains.map(String) : [],
       ...(typeof context.workItemId === 'number' ? { workItemId: context.workItemId } : {}),
+      ...(draftOf(context.automationDraft) ? { automationDraft: draftOf(context.automationDraft) } : {}),
     },
+  };
+}
+
+/** Borrador de automatización guardado en el contexto (se descarta si no tiene la forma esperada). */
+function draftOf(value: unknown): QaAutomationDraft | undefined {
+  const d = value as Partial<QaAutomationDraft> | undefined;
+  if (!d || !Array.isArray(d.files) || !d.files.length) return undefined;
+  const files = d.files
+    .filter((f) => f && typeof f.path === 'string' && typeof f.content === 'string')
+    .map((f) => ({ path: f.path, content: f.content }));
+  if (!files.length) return undefined;
+  return {
+    ...(typeof d.huId === 'number' ? { huId: d.huId } : {}),
+    files,
+    ...(d.validation && typeof d.validation.ok === 'boolean'
+      ? { validation: { ok: d.validation.ok, errors: (d.validation.errors ?? []).map(String) } }
+      : {}),
+    updatedAt: String(d.updatedAt ?? ''),
   };
 }

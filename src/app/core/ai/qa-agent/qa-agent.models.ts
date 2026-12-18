@@ -638,6 +638,15 @@ export interface QaConversationContext {
   facts: string[];
   domains: string[];
   workItemId?: number;
+  /** Última automatización validada en la conversación (para corregirla sin reescribirla). */
+  automationDraft?: QaAutomationDraft;
+}
+
+export interface QaAutomationDraft {
+  huId?: number;
+  files: QaAutomationFile[];
+  validation?: { ok: boolean; errors: string[] };
+  updatedAt: string;
 }
 
 export interface QaConversationSummary {

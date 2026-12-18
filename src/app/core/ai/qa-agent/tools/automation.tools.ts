@@ -29,6 +29,12 @@ const file = z.object({
 });
 
 const MAX_CHARS = 14_000;
+const draftFlag = z
+  .boolean()
+  .optional()
+  .describe('true: parte del borrador guardado y reemplaza/agrega solo los files enviados');
+const removePaths = z.array(z.string().max(400)).max(25).optional().describe('Archivos a quitar del borrador');
+const NO_FILES = 'No hay archivos: envía files o valida primero (el borrador se guarda al validar).';
 
 export function describeIndex(index: QaAutomationIndex): string {
   const byKind = new Map<string, string[]>();
@@ -179,12 +185,17 @@ export const validateAutomationTool = defineTool({
   domain: AUTOMATION_DOMAIN,
   schema: z.object({
     hu_id: numericId().describe('Id de la HU que se automatiza'),
-    files: z.array(file).min(1).max(25),
+    files: z.array(file).max(25).optional().describe('Archivos completos; con from_draft, solo los que cambian'),
+    from_draft: draftFlag,
+    remove_paths: removePaths,
   }),
-  run: async (args, ctx: QaToolContext) => ({
-    ok: true,
-    data: describeValidation(await ctx.automation.validateAutomation(args.files, args.hu_id)),
-  }),
+  run: async (args, ctx: QaToolContext) => {
+    if (!args.files?.length) return { ok: false, error: NO_FILES };
+    return {
+      ok: true,
+      data: describeValidation(await ctx.automation.validateAutomation(args.files, args.hu_id)),
+    };
+  },
 });
 
 export const automationBuildStatus = defineTool({
@@ -268,13 +279,16 @@ export const commitAutomation = defineTool({
     branch,
     hu_id: numericId().optional(),
     message: z.string().trim().min(5).max(300).describe('Mensaje del commit'),
-    files: z.array(file).min(1).max(25),
+    files: z.array(file).max(25).optional().describe('Sin files sube el borrador validado de la conversación'),
+    from_draft: draftFlag,
+    remove_paths: removePaths,
   }),
   argLabels: { branch: 'Rama', hu_id: 'HU', message: 'Mensaje', files: 'Archivos' },
   hiddenArgs: ['files'],
   title: (args) =>
-    `Commit de la automatización en ${args.branch} (${args.files.length} archivo${args.files.length === 1 ? '' : 's'})`,
+    `Commit de la automatización en ${args.branch} (${args.files?.length ?? 0} archivo${args.files?.length === 1 ? '' : 's'})`,
   preview: async (args, ctx: QaToolContext) => {
+    if (!args.files?.length) return [{ label: 'Archivos', value: NO_FILES }];
     let validation = '';
     try {
       validation = describeValidation(await ctx.automation.validateAutomation(args.files, args.hu_id));
@@ -291,6 +305,7 @@ export const commitAutomation = defineTool({
     ];
   },
   run: async (args, ctx: QaToolContext) => {
+    if (!args.files?.length) return { ok: false, error: NO_FILES };
     const r = await ctx.automation.commitAutomation({
       branch: args.branch,
       message: args.message,
@@ -368,7 +383,19 @@ export const runStabilizationTool = defineTool({
   },
 });
 
+/** Lo ejecuta el grafo (lee el borrador del estado de la conversación). */
+export const getAutomationDraft = defineTool({
+  name: 'get_automation_draft',
+  description:
+    'Devuelve el borrador de automatización guardado en esta conversación (archivos completos de la última validación y sus errores). Úsalo antes de corregir en vez de reescribir de memoria.',
+  kind: 'read',
+  domain: AUTOMATION_DOMAIN,
+  schema: z.object({ path: z.string().trim().max(400).optional().describe('Un solo archivo del borrador') }),
+  run: async () => ({ ok: true, data: '' }),
+});
+
 export const AUTOMATION_TOOLS = [
+  getAutomationDraft,
   automationOverview,
   listAutomationFiles,
   readAutomationFile,

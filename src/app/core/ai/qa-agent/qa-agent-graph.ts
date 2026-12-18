@@ -25,6 +25,7 @@ import type {
   QaPendingAction,
   QaAgentGateway,
   QaAgentStats,
+  QaAutomationDraft,
   QaAgentTurn,
   QaConversationContext,
   QaToolContext,
@@ -34,6 +35,7 @@ import { CODE_DOMAIN, CODE_MODEL_TOOLS } from './tools/code.tools';
 import { selectDomainsTool } from './tools/common.tools';
 import { partialJsonString } from '../chat-stream';
 import { pendingActionsFor, runCall } from './qa-agent-calls';
+import { draftContext, withDraftCalls } from './qa-agent-draft';
 
 /**
  * Agente de QA como grafo de LangGraph.js.
@@ -89,6 +91,7 @@ export const QaAgentState = Annotation.Root({
   workItemId: replace<number | undefined>(() => undefined),
   plan: replace<string[]>(() => []),
   facts: replace<string[]>(() => []),
+  automationDraft: replace<QaAutomationDraft | undefined>(() => undefined),
   sources: replace<string[]>(() => []),
   toolOutputChars: replace<number>(() => 0),
   textNudged: replace<boolean>(() => false),
@@ -235,7 +238,7 @@ async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConf
   });
   emit({ type: 'draft', text: '' });
 
-  const reply = await ctx.model.invoke(
+  const modelReply = await ctx.model.invoke(
     [systemFor(ctx, state.domains), ...compact([...state.messages, ...added], state.domains)],
     {
       tools: toolsFor(ctx, state.domains),
@@ -245,6 +248,8 @@ async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConf
     },
   );
   if (ctx.isCancelled()) return { cancelled: true };
+  // validate/commit sin archivos (o con from_draft) usan el borrador guardado: se resuelve antes de aprobar.
+  const reply = withDraftCalls(modelReply, state.automationDraft);
   // Escrituras del paso (con argumentos válidos): el grafo se detendrá a pedir aprobación.
   const pendingActions = await pendingActionsFor(ctx.registry, rawCalls(reply), state.domains, ctx.toolCtx);
   return {
@@ -292,6 +297,7 @@ async function toolsNode(state: QaAgentGraphState, config: LangGraphRunnableConf
     actions: state.actions,
     plan: state.plan,
     facts: state.facts,
+    automationDraft: state.automationDraft,
     domains: state.domains,
     workItemId: state.workItemId,
     stats: { ...state.stats },
@@ -447,7 +453,9 @@ export async function startQaAgentGraph(
   hooks: RunHooks,
 ): Promise<QaRunOutcome | null> {
   const { context } = conversation;
-  const contextText = QA_AGENT_PROMPTS.CONTEXT(context.facts);
+  const contextText = [QA_AGENT_PROMPTS.CONTEXT(context.facts), draftContext(context.automationDraft)]
+    .filter(Boolean)
+    .join('\n\n');
   const initial: BaseMessage[] = [
     ...(contextText ? [new HumanMessage(contextText), new AIMessage('Entendido.')] : []),
     ...historyMessages(conversation.messages),
@@ -467,7 +475,13 @@ export async function startQaAgentGraph(
     rateKey: conversation.id || threadId,
     elapsedMs: 0,
   };
-  const input = { messages: initial, domains: context.domains, facts: context.facts, workItemId: context.workItemId };
+  const input = {
+    messages: initial,
+    domains: context.domains,
+    facts: context.facts,
+    workItemId: context.workItemId,
+    automationDraft: context.automationDraft,
+  };
   return execute(input, ctx, hooks);
 }
 
@@ -578,7 +592,12 @@ function toAnswer(last: QaAgentGraphState, startedAt: number): QaAgentAnswer {
     sources: Array.from(new Set([...last.sources, ...final.sources])).slice(0, 20),
     plan: last.plan,
     stats: { ...last.stats, durationMs: Date.now() - startedAt },
-    context: { facts: last.facts, domains: last.domains, ...(last.workItemId ? { workItemId: last.workItemId } : {}) },
+    context: {
+      facts: last.facts,
+      domains: last.domains,
+      ...(last.workItemId ? { workItemId: last.workItemId } : {}),
+      ...(last.automationDraft ? { automationDraft: last.automationDraft } : {}),
+    },
     actions: last.actions,
   };
 }
