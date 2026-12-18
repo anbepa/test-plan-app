@@ -93,6 +93,33 @@ export interface QaPipelineDiagnosis {
   warnings: string[];
 }
 
+export interface QaReleaseRun {
+  id: number;
+  name?: string;
+  status?: string;
+  reason?: string;
+  created?: string;
+  createdBy?: string;
+  pipeline?: { id?: number; name?: string; folder?: string };
+  artifact?: { name?: string; version?: string; branch?: string };
+  environments: { name?: string; status?: string }[];
+  url?: string;
+}
+
+export interface QaReleaseDiagnosis {
+  project: string;
+  release: QaReleaseRun;
+  environments: { name?: string; status?: string; failed: boolean }[];
+  failedSteps: {
+    environment?: string;
+    name?: string;
+    job?: string;
+    result?: string;
+    errors: string[];
+    logTail?: string;
+  }[];
+}
+
 export interface QaAzureReader {
   /** Cualquier API de lectura (GET) de la organización: ruta con "_apis/" o URL de la organización. */
   apiGet(route: string): Promise<unknown>;
@@ -105,6 +132,12 @@ export interface QaAzureReader {
     top?: number;
     project?: string;
   }): Promise<{ project: string; builds: QaPipelineRun[] }>;
+  /** Pipelines clásicos (Release). */
+  releaseRun(releaseId: number, project?: string): Promise<QaReleaseDiagnosis>;
+  releaseRuns(filter: { definitionId?: number; top?: number; project?: string }): Promise<{
+    project: string;
+    releases: QaReleaseRun[];
+  }>;
   searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemSummary[]>;
   getWorkItem(id: number): Promise<QaWorkItemDetail>;
   searchTestPlans(filter: { name?: string; top?: number; project?: string }): Promise<QaTestPlanSummary[]>;

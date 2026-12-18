@@ -13,7 +13,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const project = z
   .string()
   .trim()
-  .regex(/^[\w .\-()]{1,64}$/, 'Nombre de proyecto no válido')
+  .regex(/^[\p{L}\p{N}_ .\-()]{1,64}$/u, 'Nombre de proyecto no válido')
   .optional()
   .describe('Proyecto de Azure DevOps (solo si hace falta)');
 

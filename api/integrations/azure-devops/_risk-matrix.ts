@@ -127,12 +127,10 @@ export async function handleRiskMatrix(req: VercelRequest, res: VercelResponse, 
 
   const apiKey = (process.env['RISK_MATRIX_API_KEY'] || '').trim();
   if (!apiKey) {
-    res
-      .status(501)
-      .json({
-        code: 'RISK_MATRIX_NOT_CONFIGURED',
-        message: 'La integración con la Matriz de Riesgos no está configurada (falta RISK_MATRIX_API_KEY en Vercel).',
-      });
+    res.status(501).json({
+      code: 'RISK_MATRIX_NOT_CONFIGURED',
+      message: 'La integración con la Matriz de Riesgos no está configurada (falta RISK_MATRIX_API_KEY en Vercel).',
+    });
     return;
   }
   const baseUrl = ((process.env['RISK_MATRIX_BASE_URL'] || '').trim() || DEFAULT_BASE_URL).replace(/\/+$/, '');

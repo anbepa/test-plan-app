@@ -34,6 +34,8 @@ function ctx() {
     'queryWorkItems',
     'pipelineRun',
     'pipelineRuns',
+    'releaseRun',
+    'releaseRuns',
   ]);
   const azureWrite = jasmine.createSpyObj('azureWrite', ['updateWorkItemFields']);
   return { azure, azureWrite, c: { azure, azureWrite } as unknown as QaToolContext };
@@ -41,26 +43,34 @@ function ctx() {
 
 describe('pipelines · parsePipelineUrl', () => {
   it('entiende URLs de ejecución, de pipeline y de la API', () => {
-    expect(parsePipelineUrl('https://dev.azure.com/org/Mi%20Proyecto/_build/results?buildId=123&view=logs')).toEqual({
-      project: 'Mi Proyecto',
-      buildId: 123,
-      definitionId: undefined,
-    });
-    expect(parsePipelineUrl('https://org.visualstudio.com/P/_build?definitionId=42')).toEqual({
-      project: 'P',
-      buildId: undefined,
-      definitionId: 42,
-    });
-    expect(parsePipelineUrl('https://dev.azure.com/org/P/_apis/pipelines/42/runs/900')).toEqual({
-      project: 'P',
-      buildId: 900,
-      definitionId: 42,
-    });
+    const run = parsePipelineUrl('https://dev.azure.com/org/Mi%20Proyecto/_build/results?buildId=123&view=logs');
+    expect(run).toEqual(jasmine.objectContaining({ kind: 'build', project: 'Mi Proyecto', buildId: 123 }));
+    expect(run.definitionId).toBeUndefined();
+    const pipeline = parsePipelineUrl('https://org.visualstudio.com/P/_build?definitionId=42');
+    expect(pipeline).toEqual(jasmine.objectContaining({ kind: 'build', project: 'P', definitionId: 42 }));
+    expect(pipeline.buildId).toBeUndefined();
+    expect(parsePipelineUrl('https://dev.azure.com/org/P/_apis/pipelines/42/runs/900')).toEqual(
+      jasmine.objectContaining({ kind: 'build', project: 'P', buildId: 900, definitionId: 42 }),
+    );
   });
 
-  it('rechaza URLs ajenas, de Release o sin ids', () => {
+  it('entiende pipelines clásicos de Release (definición, release y API vsrm)', () => {
+    const p = 'https://dev.azure.com/org/Vicepresidencia%20Servicios%20de%20Tecnolog%C3%ADa';
+    expect(parsePipelineUrl(`${p}/_release?_a=releases&view=mine&definitionId=42727`)).toEqual({
+      kind: 'release',
+      project: 'Vicepresidencia Servicios de Tecnología',
+      releaseId: undefined,
+      definitionId: 42727,
+    });
+    expect(parsePipelineUrl(`${p}/_releaseProgress?_a=release-pipeline-progress&releaseId=901`).releaseId).toBe(901);
+    expect(parsePipelineUrl('https://vsrm.dev.azure.com/org/P/_apis/release/releases/77')).toEqual(
+      jasmine.objectContaining({ kind: 'release', project: 'P', releaseId: 77 }),
+    );
+    expect(() => parsePipelineUrl(`${p}/_release`)).toThrowError(/releaseId/);
+  });
+
+  it('rechaza URLs ajenas o sin ids', () => {
     expect(() => parsePipelineUrl('https://github.com/x/_build?buildId=1')).toThrowError(/no es de Azure/);
-    expect(() => parsePipelineUrl('https://dev.azure.com/org/P/_releaseProgress?releaseId=1')).toThrowError(/Release/);
     expect(() => parsePipelineUrl('https://dev.azure.com/org/P/_build')).toThrowError(/buildId/);
     expect(() => parsePipelineUrl('no es url')).toThrowError(/URL válida/);
   });
@@ -97,6 +107,52 @@ describe('pipelines · herramientas', () => {
     expect(azure.pipelineRuns).toHaveBeenCalledWith({ definitionId: 42, top: 8, project: 'P' });
     expect(azure.pipelineRun).toHaveBeenCalledWith(77, 'P');
     expect(result.ok && String(result.data)).toContain('Ejecuciones recientes');
+  });
+
+  it('inspect_pipeline con URL de Release revisa el último release y muestra la tarea fallida', async () => {
+    const { azure, c } = ctx();
+    azure.pipelineRuns.and.resolveTo({ project: 'P', builds: [] });
+    azure.releaseRuns.and.resolveTo({
+      project: 'P',
+      releases: [
+        { id: 901, name: 'Release-12', status: 'active', environments: [{ name: 'E2E', status: 'rejected' }] },
+      ],
+    });
+    azure.releaseRun.and.resolveTo({
+      project: 'P',
+      release: { id: 901, name: 'Release-12', environments: [], pipeline: { id: 42727, name: 'SAF_MR_Test' } },
+      environments: [{ name: 'E2E', status: 'rejected', failed: true }],
+      failedSteps: [
+        {
+          environment: 'E2E',
+          job: 'Agent job',
+          name: 'Serenity',
+          result: 'failed',
+          errors: ['exit code 1'],
+          logTail: 'FAILURE',
+        },
+      ],
+    });
+    const result = await executeTool(
+      inspectPipeline,
+      { url: 'https://dev.azure.com/org/P/_release?definitionId=42727' },
+      c,
+    );
+    expect(azure.pipelineRuns).not.toHaveBeenCalled();
+    expect(azure.releaseRuns).toHaveBeenCalledWith({ definitionId: 42727, top: 8, project: 'P' });
+    expect(azure.releaseRun).toHaveBeenCalledWith(901, 'P');
+    const text = result.ok ? String(result.data) : '';
+    expect(text).toContain('E2E › Agent job › Serenity');
+    expect(text).toContain('exit code 1');
+  });
+
+  it('inspect_pipeline solo con definition_id: si no hay builds busca como Release', async () => {
+    const { azure, c } = ctx();
+    azure.pipelineRuns.and.resolveTo({ project: 'P', builds: [] });
+    azure.releaseRuns.and.resolveTo({ project: 'P', releases: [] });
+    const result = await executeTool(inspectPipeline, { definition_id: 42727, project: 'P' }, c);
+    expect(azure.releaseRuns).toHaveBeenCalled();
+    expect(result.ok && String(result.data)).toContain('ni de build ni de Release');
   });
 
   it('inspect_pipeline sin datos no llama a Azure', async () => {

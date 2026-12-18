@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
-import type { QaPipelineDiagnosis, QaPipelineRun, QaToolContext } from '../qa-agent.models';
+import type {
+  QaPipelineDiagnosis,
+  QaPipelineRun,
+  QaReleaseDiagnosis,
+  QaReleaseRun,
+  QaToolContext,
+} from '../qa-agent.models';
 import { compactJson } from './azure-explore.tools';
 import { numericId } from './azure.tools';
 
@@ -11,8 +17,11 @@ import { numericId } from './azure.tools';
 export const PIPELINES_DOMAIN = 'pipelines';
 
 export interface PipelineRef {
+  /** build = pipeline YAML / de build; release = pipeline clásico de Release. */
+  kind?: 'build' | 'release';
   project?: string;
   buildId?: number;
+  releaseId?: number;
   definitionId?: number;
 }
 
@@ -26,19 +35,38 @@ export function parsePipelineUrl(raw: string): PipelineRef {
   }
   const host = url.hostname.toLowerCase();
   const segments = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-  if (host === 'dev.azure.com') segments.shift();
+  if (host === 'dev.azure.com' || host === 'vsrm.dev.azure.com') segments.shift();
   else if (!host.endsWith('.visualstudio.com')) throw new Error('La URL no es de Azure DevOps.');
-  if (segments.some((s) => /^_release/i.test(s))) {
-    throw new Error('Es un pipeline de Release (clásico): por ahora solo se analizan pipelines de build/YAML.');
-  }
   const project = segments[0] && !segments[0].startsWith('_') ? segments[0] : undefined;
   const num = (value: string | null | undefined) => (value && /^\d{1,10}$/.test(value) ? Number(value) : undefined);
+  const param = (name: string) => num(url.searchParams.get(name));
+
+  const isRelease =
+    host.startsWith('vsrm.') ||
+    host.includes('.vsrm.') ||
+    segments.some((s) => /^_release/i.test(s)) ||
+    /_apis\/release\//i.test(url.pathname);
+  if (isRelease) {
+    const apiRelease = url.pathname.match(/_apis\/release\/releases\/(\d+)/i);
+    const apiDefinition = url.pathname.match(/_apis\/release\/definitions\/(\d+)/i);
+    const ref: PipelineRef = {
+      kind: 'release',
+      project,
+      releaseId: param('releaseId') ?? num(apiRelease?.[1]),
+      definitionId: param('definitionId') ?? num(apiDefinition?.[1]),
+    };
+    if (!ref.releaseId && !ref.definitionId) {
+      throw new Error('La URL de Release no trae releaseId ni definitionId (ábrela desde el release o el pipeline).');
+    }
+    return ref;
+  }
   const apiBuild = url.pathname.match(/_apis\/build\/builds\/(\d+)/i);
   const apiRun = url.pathname.match(/_apis\/pipelines\/(\d+)\/runs\/(\d+)/i);
   const ref: PipelineRef = {
+    kind: 'build',
     project,
-    buildId: num(url.searchParams.get('buildId')) ?? num(apiBuild?.[1]) ?? num(apiRun?.[2]),
-    definitionId: num(url.searchParams.get('definitionId')) ?? num(apiRun?.[1]),
+    buildId: param('buildId') ?? num(apiBuild?.[1]) ?? num(apiRun?.[2]),
+    definitionId: param('definitionId') ?? num(apiRun?.[1]),
   };
   if (!ref.buildId && !ref.definitionId) {
     throw new Error('La URL no trae buildId ni definitionId (ábrela desde la ejecución o el pipeline en Azure).');
@@ -77,37 +105,92 @@ export function describeDiagnosis(d: QaPipelineDiagnosis): string {
   return lines.join('\n');
 }
 
+function releaseLine(r: QaReleaseRun): string {
+  const envs = r.environments.map((e) => `${e.name}: ${e.status}`).join(', ');
+  return `| ${r.id} | ${r.name || ''} | ${r.status || ''} | ${envs} | ${r.artifact?.branch || ''} | ${r.created || ''} |`;
+}
+
+const RELEASE_HEADER = ['| Id | Release | Estado | Ambientes | Rama | Fecha |', '|---|---|---|---|---|---|'];
+
+export function describeReleaseDiagnosis(d: QaReleaseDiagnosis): string {
+  const r = d.release;
+  const lines = [
+    `# Release ${r.id} (${r.name || ''}) de «${r.pipeline?.name || '?'}» (pipeline de Release ${r.pipeline?.id ?? '?'}) · proyecto ${d.project}`,
+    `Estado: ${r.status || '?'} · Motivo: ${r.reason || '?'} · Creado: ${r.created || '?'} por ${r.createdBy || '?'}${r.url ? ` · ${r.url}` : ''}`,
+    r.artifact
+      ? `Artefacto: ${r.artifact.name || '?'} ${r.artifact.version || ''} · Rama: ${r.artifact.branch || '?'}`
+      : '',
+    `\n## Ambientes\n${d.environments.map((e) => `- ${e.name}: ${e.status}${e.failed ? ' ⚠' : ''}`).join('\n') || 'Sin ambientes.'}`,
+  ];
+  if (d.failedSteps.length) {
+    lines.push('\n## Tareas fallidas');
+    for (const step of d.failedSteps) {
+      lines.push(
+        `### ${step.environment ? `${step.environment} › ` : ''}${step.job ? `${step.job} › ` : ''}${step.name} (${step.result || '?'})`,
+      );
+      if (step.errors.length) lines.push(`Errores:\n- ${step.errors.join('\n- ')}`);
+      if (step.logTail) lines.push(`Final del log:\n\`\`\`\n${step.logTail}\n\`\`\``);
+    }
+  } else if (d.environments.some((e) => e.failed)) {
+    lines.push('\nNo hay tareas con error registradas (puede haberse rechazado una aprobación o cancelado).');
+  }
+  return lines.filter(Boolean).join('\n');
+}
+
 const project = z.string().trim().max(64).optional().describe('Proyecto de Azure DevOps');
 
 export const inspectPipeline = defineTool({
   name: 'inspect_pipeline',
   description:
-    'Analiza un pipeline de Azure DevOps a partir de su URL (de la ejecución o del pipeline) o de su id: estado, etapas, pasos fallidos con sus errores y el final de sus logs, rama, commit y archivo YAML. Si la URL es del pipeline (definitionId), revisa su última ejecución y lista las recientes.',
+    'Analiza un pipeline de Azure DevOps (YAML/build o clásico de Release) a partir de su URL (de la ejecución, del release o del pipeline) o de su id: estado, etapas o ambientes, pasos fallidos con sus errores y el final de sus logs, rama, commit y archivo YAML. Si la URL es del pipeline (definitionId), revisa su última ejecución y lista las recientes.',
   kind: 'read',
   domain: PIPELINES_DOMAIN,
   schema: z
     .object({
       url: z.string().trim().max(1000).optional().describe('URL de Azure DevOps de la ejecución o del pipeline'),
-      build_id: numericId().optional().describe('Id de la ejecución (buildId)'),
+      build_id: numericId().optional().describe('Id de la ejecución de build (buildId)'),
+      release_id: numericId().optional().describe('Id del release (pipelines clásicos de Release)'),
+      kind: z.enum(['build', 'release']).optional().describe('Tipo de pipeline si solo das definition_id'),
       definition_id: numericId().optional().describe('Id del pipeline (definitionId)'),
       project,
     })
-    .refine((v) => v.url || v.build_id || v.definition_id, { message: 'Indica url, build_id o definition_id' }),
+    .refine((v) => v.url || v.build_id || v.release_id || v.definition_id, {
+      message: 'Indica url, build_id, release_id o definition_id',
+    }),
   run: async (args, ctx: QaToolContext) => {
     const ref: PipelineRef = args.url ? parsePipelineUrl(args.url) : {};
     const projectName = args.project || ref.project;
-    const buildId = args.build_id ?? ref.buildId;
+    const kind = args.kind ?? ref.kind;
     const definitionId = args.definition_id ?? ref.definitionId;
+    const buildId = args.build_id ?? ref.buildId;
+    const releaseId = args.release_id ?? ref.releaseId;
+
+    if (releaseId)
+      return { ok: true, data: describeReleaseDiagnosis(await ctx.azure.releaseRun(releaseId, projectName)) };
     if (buildId) return { ok: true, data: describeDiagnosis(await ctx.azure.pipelineRun(buildId, projectName)) };
-    const runs = await ctx.azure.pipelineRuns({ definitionId, top: 8, project: projectName });
-    if (!runs.builds.length) return { ok: true, data: `El pipeline ${definitionId} no tiene ejecuciones.` };
-    const latest = await ctx.azure.pipelineRun(runs.builds[0].id, runs.project);
-    const table = [
-      '| Id | Número | Resultado | Rama | Motivo | Fecha |',
-      '|---|---|---|---|---|---|',
-      ...runs.builds.map(runLine),
-    ];
-    return { ok: true, data: `## Ejecuciones recientes\n${table.join('\n')}\n\n${describeDiagnosis(latest)}` };
+
+    // Solo el pipeline: su última ejecución (build; si no tiene, se busca como Release).
+    if (kind !== 'release') {
+      const runs = await ctx.azure.pipelineRuns({ definitionId, top: 8, project: projectName });
+      if (runs.builds.length) {
+        const latest = await ctx.azure.pipelineRun(runs.builds[0].id, runs.project);
+        const table = [
+          '| Id | Número | Resultado | Rama | Motivo | Fecha |',
+          '|---|---|---|---|---|---|',
+          ...runs.builds.map(runLine),
+        ];
+        return { ok: true, data: `## Ejecuciones recientes\n${table.join('\n')}\n\n${describeDiagnosis(latest)}` };
+      }
+      if (kind === 'build') return { ok: true, data: `El pipeline ${definitionId} no tiene ejecuciones de build.` };
+    }
+    const releases = await ctx.azure.releaseRuns({ definitionId, top: 8, project: projectName });
+    if (!releases.releases.length)
+      return { ok: true, data: `El pipeline ${definitionId} no tiene ejecuciones (ni de build ni de Release).` };
+    const latest = await ctx.azure.releaseRun(releases.releases[0].id, releases.project);
+    return {
+      ok: true,
+      data: `## Releases recientes\n${[...RELEASE_HEADER, ...releases.releases.map(releaseLine)].join('\n')}\n\n${describeReleaseDiagnosis(latest)}`,
+    };
   },
 });
 
@@ -119,11 +202,24 @@ export const pipelineRuns = defineTool({
   domain: PIPELINES_DOMAIN,
   schema: z.object({
     definition_id: numericId().optional().describe('Id del pipeline'),
+    kind: z.enum(['build', 'release']).optional().describe('release = pipeline clásico de Release'),
     branch: z.string().trim().max(200).optional().describe('Rama (main, feature/x…)'),
     top: z.number().int().min(1).max(20).optional(),
     project,
   }),
   run: async (args, ctx: QaToolContext) => {
+    if (args.kind === 'release') {
+      const r = await ctx.azure.releaseRuns({
+        definitionId: args.definition_id,
+        top: args.top ?? 10,
+        project: args.project,
+      });
+      if (!r.releases.length) return { ok: true, data: 'Sin releases para ese filtro.' };
+      return {
+        ok: true,
+        data: [`Proyecto ${r.project}`, ...RELEASE_HEADER, ...r.releases.map(releaseLine)].join('\n'),
+      };
+    }
     const runs = await ctx.azure.pipelineRuns({
       definitionId: args.definition_id,
       branch: args.branch,

@@ -8,7 +8,12 @@ function env(route: Route) {
   const fetch = async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
     calls.push({ url, method: init.method, body: init.body });
     const { status = 200, body } = route(url);
-    return { ok: status < 400, status, json: async () => body } as FetchResponse;
+    return {
+      ok: status < 400,
+      status,
+      json: async () => body,
+      text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+    } as FetchResponse;
   };
   const e: DevopsEnv = { organization: 'org', defaultProject: 'Proyecto', authorization: 'Basic X', fetch };
   return { calls, env: e };
@@ -129,5 +134,100 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     await routeDevops(get(['builds'], { definitionId: '42', branch: 'main' }), e2);
     expect(calls[0].url).toContain('definitions=42');
     expect(calls[0].url).toContain('branchName=refs%2Fheads%2Fmain');
+  });
+
+  it('apiUrl manda las APIs de Release al host vsrm y acepta URLs vsrm de la organización', () => {
+    expect(apiUrl(e, 'P/_apis/release/releases?definitionId=4')).toBe(
+      'https://vsrm.dev.azure.com/org/P/_apis/release/releases?definitionId=4',
+    );
+    expect(apiUrl(e, 'https://vsrm.dev.azure.com/org/P/_apis/release/definitions/4')).toBe(
+      'https://vsrm.dev.azure.com/org/P/_apis/release/definitions/4',
+    );
+    expect(() => apiUrl(e, 'https://vsrm.dev.azure.com/otra/P/_apis/release/releases')).toThrow();
+  });
+
+  it('proyecto con tilde es válido', async () => {
+    const { calls, env: e2 } = env(() => ({ body: { value: [] } }));
+    await routeDevops(get(['builds'], { project: 'Vicepresidencia Servicios de Tecnología' }), e2);
+    expect(calls[0].url).toContain('Vicepresidencia%20Servicios%20de%20Tecnolog%C3%ADa/_apis/build/builds');
+  });
+
+  it('GET releases/{id}: ambientes, tarea fallida del último intento, errores y final del log en texto', async () => {
+    const log = Array.from({ length: 300 }, (_, i) => `l${i + 1}`).join('\r\n');
+    const { calls, env: e2 } = env((url) => {
+      if (url.includes('/logs')) return { body: log };
+      return {
+        body: {
+          id: 901,
+          name: 'Release-12',
+          status: 'active',
+          releaseDefinition: { id: 42727, name: 'SAF_MR_Test' },
+          environments: [
+            {
+              id: 5,
+              name: 'E2E',
+              status: 'rejected',
+              deploySteps: [
+                {
+                  attempt: 1,
+                  releaseDeployPhases: [
+                    { id: 1, deploymentJobs: [{ tasks: [{ id: 3, name: 'Viejo', status: 'failed' }] }] },
+                  ],
+                },
+                {
+                  attempt: 2,
+                  releaseDeployPhases: [
+                    {
+                      id: 7,
+                      name: 'Agent job',
+                      deploymentJobs: [
+                        {
+                          job: { id: 1, name: 'Agent job' },
+                          tasks: [
+                            { id: 8, name: 'Checkout', status: 'succeeded' },
+                            {
+                              id: 9,
+                              name: 'Serenity',
+                              status: 'failed',
+                              issues: [{ issueType: 'Error', message: 'exit code 1' }],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      };
+    });
+    const result = (await routeDevops(get(['releases', '901'], { project: 'P' }), e2)) as {
+      release: { pipeline: { id: number } };
+      environments: { name: string; failed: boolean }[];
+      failedSteps: { name: string; job: string; errors: string[]; logTail: string }[];
+    };
+    expect(calls[0].url).toBe('https://vsrm.dev.azure.com/org/P/_apis/release/releases/901?api-version=7.1');
+    expect(calls.every((c) => c.method === 'GET')).toBeTrue();
+    expect(result.release.pipeline.id).toBe(42727);
+    expect(result.environments).toEqual([{ name: 'E2E', status: 'rejected', failed: true } as never]);
+    expect(result.failedSteps.map((s) => s.name)).toEqual(['Serenity']);
+    expect(result.failedSteps[0].errors).toEqual(['exit code 1']);
+    expect(calls.some((c) => c.url.includes('/environments/5/deployPhases/7/tasks/9/logs'))).toBeTrue();
+    expect(result.failedSteps[0].logTail.split('\n').length).toBe(150);
+  });
+
+  it('GET releases?definitionId lista los últimos releases con sus ambientes', async () => {
+    const { calls, env: e2 } = env(() => ({
+      body: { value: [{ id: 1, environments: [{ name: 'E2E', status: 'succeeded' }] }] },
+    }));
+    const result = (await routeDevops(get(['releases'], { definitionId: '42727', project: 'P' }), e2)) as {
+      releases: { environments: unknown[] }[];
+    };
+    expect(calls[0].url).toContain(
+      'vsrm.dev.azure.com/org/P/_apis/release/releases?$top=5&$expand=environments&definitionId=42727',
+    );
+    expect(result.releases[0].environments).toEqual([{ name: 'E2E', status: 'succeeded' }]);
   });
 });

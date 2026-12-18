@@ -9,6 +9,8 @@ import type {
   QaCreatedTestPlan,
   QaPipelineDiagnosis,
   QaPipelineRun,
+  QaReleaseDiagnosis,
+  QaReleaseRun,
   QaTestPlanDetail,
   QaTestPlanSummary,
   QaWorkItemDetail,
@@ -54,6 +56,18 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter {
     project?: string;
   }): Promise<{ project: string; builds: QaPipelineRun[] }> {
     return this.get('builds', toParams(filter));
+  }
+
+  releaseRun(releaseId: number, project?: string): Promise<QaReleaseDiagnosis> {
+    return this.get<QaReleaseDiagnosis>(`releases/${encodeURIComponent(String(releaseId))}`, toParams({ project }));
+  }
+
+  releaseRuns(filter: {
+    definitionId?: number;
+    top?: number;
+    project?: string;
+  }): Promise<{ project: string; releases: QaReleaseRun[] }> {
+    return this.get('releases', toParams(filter));
   }
 
   searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemSummary[]> {

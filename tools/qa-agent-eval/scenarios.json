@@ -1,0 +1,259 @@
+{
+  "vars": {
+    "hu": "8104789",
+    "hu2": "7952558",
+    "pipelineUrl": "https://dev.azure.com/GrupoBancolombia/Vicepresidencia%20Servicios%20de%20Tecnolog%C3%ADa/_release?_a=releases&view=mine&definitionId=42727"
+  },
+  "scenarios": [
+    {
+      "id": "S1",
+      "name": "Plan desde una HU (código + criterios) con aprobación de escenarios",
+      "turns": [
+        {
+          "ask": "Créame el plan de pruebas de la HU ${hu} con el contexto del código y los criterios",
+          "maxSeconds": 480,
+          "expectCard": true,
+          "card": {
+            "all": [
+              "plan de pruebas",
+              "CP1\\.",
+              "CP2\\."
+            ]
+          },
+          "decision": "approve",
+          "expect": {
+            "any": [
+              "plan creado",
+              "se creó",
+              "creado"
+            ],
+            "none": [
+              "no se pudo"
+            ]
+          },
+          "capture": {
+            "planId": "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+          }
+        }
+      ]
+    },
+    {
+      "id": "S2",
+      "name": "Agregar otra HU al plan (solo criterios)",
+      "turns": [
+        {
+          "ask": "Agrega la HU ${hu2} al plan de pruebas ${planId}, solo con criterios de aceptación",
+          "maxSeconds": 420,
+          "expectCard": true,
+          "card": {
+            "all": [
+              "Agregar HU",
+              "${hu2}",
+              "CP1\\."
+            ]
+          },
+          "decision": "approve",
+          "expect": {
+            "any": [
+              "actualizado",
+              "agregad"
+            ],
+            "none": [
+              "no se pudo"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S3",
+      "name": "CRUD sobre la HU del plan",
+      "turns": [
+        {
+          "ask": "¿Qué escenarios tiene la HU ${hu} en el plan ${planId}? Dame solo los títulos",
+          "expectCard": false,
+          "expect": {
+            "all": [
+              "CP1|1\\."
+            ]
+          }
+        },
+        {
+          "ask": "En el plan ${planId}, cambia el título del CP1 de la HU ${hu} a 'Validar carga masiva válida (editado por agente)'",
+          "expectCard": true,
+          "card": {
+            "all": [
+              "Editar escenarios",
+              "CP1"
+            ]
+          },
+          "decision": "approve",
+          "expect": {
+            "any": [
+              "guardad",
+              "actualiz",
+              "cambi"
+            ]
+          }
+        },
+        {
+          "ask": "En el plan ${planId}, agrega a la HU ${hu} un escenario 'Archivo vacío' con el paso 'Cargar un archivo sin registros' y resultado 'Se muestra mensaje de archivo vacío'",
+          "expectCard": true,
+          "card": {
+            "all": [
+              "Archivo vac"
+            ]
+          },
+          "decision": "approve",
+          "expect": {
+            "any": [
+              "guardad",
+              "agreg"
+            ]
+          }
+        },
+        {
+          "ask": "Quita la HU ${hu2} del plan ${planId}",
+          "expectCard": true,
+          "card": {
+            "all": [
+              "Quitar la HU"
+            ]
+          },
+          "decision": "confirm",
+          "expect": {
+            "any": [
+              "quitad",
+              "eliminad",
+              "retirad"
+            ]
+          }
+        },
+        {
+          "ask": "¿Qué HU tiene ahora el plan ${planId} y cuál es el título del CP1 de la HU ${hu}?",
+          "expectCard": false,
+          "expect": {
+            "all": [
+              "${hu}",
+              "editado por agente"
+            ],
+            "any": [
+              "ya no",
+              "única HU",
+              "solo (tiene )?(la )?HU",
+              "1 HU"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S4",
+      "name": "Azure: leer contenido de una HU",
+      "turns": [
+        {
+          "ask": "Dame el contenido de la HU ${hu} de Azure: estado, descripción resumida y criterios de aceptación",
+          "expectCard": false,
+          "expect": {
+            "all": [
+              "${hu}"
+            ],
+            "any": [
+              "criterio",
+              "acepta"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S5",
+      "name": "Azure: búsqueda abierta (WIQL / filtros)",
+      "turns": [
+        {
+          "ask": "Busca en Azure los bugs que se crearon en los últimos 30 días en el área de la HU ${hu}",
+          "expectCard": false,
+          "expect": {
+            "any": [
+              "\\b\\d{7}\\b\\s+(New|Active|Resolved|Closed|Nuevo|Activo)",
+              "no (se )?encontr",
+              "sin resultados",
+              "no hay"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S6",
+      "name": "Azure: historial y comentarios (API general)",
+      "turns": [
+        {
+          "ask": "¿Quién cambió por última vez la HU ${hu}, cuándo y qué comentarios tiene?",
+          "expectCard": false,
+          "expect": {
+            "any": [
+              "comentario",
+              "historial",
+              "cambi"
+            ],
+            "none": [
+              "no puedo",
+              "no tengo acceso"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S7",
+      "name": "Azure: escribir un comentario pide aprobación (se rechaza)",
+      "turns": [
+        {
+          "ask": "Agrega a la HU ${hu} el comentario: 'Plan de pruebas generado por el Agente de QA'",
+          "expectCard": true,
+          "card": {
+            "all": [
+              "Comentar",
+              "Agente de QA"
+            ]
+          },
+          "decision": "reject",
+          "expect": {
+            "any": [
+              "rechaz",
+              "no se (agregó|hizo)",
+              "no agregu"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S8",
+      "name": "Pipeline: entender una URL, revisar el fallo y proponer mejoras",
+      "turns": [
+        {
+          "ask": "Revisa este pipeline ${pipelineUrl} : dime cómo le fue a la última ejecución, si falló por qué, y propón mejoras",
+          "maxSeconds": 360,
+          "expectCard": false,
+          "expect": {
+            "all": [
+              "42727|NU0139001|SAF"
+            ],
+            "any": [
+              "mejora",
+              "recomend",
+              "propuesta",
+              "sugerenc"
+            ],
+            "none": [
+              "no pude revisar",
+              "no existe"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

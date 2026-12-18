@@ -33,6 +33,10 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
   const [resource, rawId, ...rest] = req.segments;
   if (resource === 'api' && req.method === 'GET' && !rawId) return apiGet(env, req.query['route']);
   if (resource === 'wiql' && req.method === 'POST' && !rawId) return wiql(env, req.body);
+  if (resource === 'releases' && req.method === 'GET' && !rest.length) {
+    const project = await resolveProject(env, req.query['project']);
+    return rawId ? diagnoseRelease(env, project, parseId(rawId)) : recentReleases(env, project, req.query);
+  }
   if (resource === 'builds' && req.method === 'GET' && !rest.length) {
     const project = await resolveProject(env, req.query['project']);
     return rawId ? diagnoseBuild(env, project, parseId(rawId)) : recentBuilds(env, project, req.query);
@@ -54,9 +58,13 @@ export function apiUrl(env: DevopsEnv, raw: string | undefined): string {
     const url = new URL(path);
     const org = env.organization.toLowerCase();
     const segments = url.pathname.split('/').filter(Boolean);
-    if (url.hostname.toLowerCase() === 'dev.azure.com' && decodeURIComponent(segments[0] || '').toLowerCase() === org) {
+    const host = url.hostname.toLowerCase();
+    if (
+      (host === 'dev.azure.com' || host === 'vsrm.dev.azure.com') &&
+      decodeURIComponent(segments[0] || '').toLowerCase() === org
+    ) {
       segments.shift();
-    } else if (url.hostname.toLowerCase() !== `${org}.visualstudio.com`) {
+    } else if (host !== `${org}.visualstudio.com` && host !== `${org}.vsrm.visualstudio.com`) {
       throw new DevopsError(400, 'Solo se pueden leer URLs de la organización de Azure DevOps configurada.');
     }
     path = `${segments.join('/')}${url.search}`;
@@ -69,7 +77,12 @@ export function apiUrl(env: DevopsEnv, raw: string | undefined): string {
   }
   if (BLOCKED_API.test(pathname))
     throw new DevopsError(403, 'Esa API no está permitida para el agente (credenciales o permisos).');
-  return `${orgUrl(env)}/${path}`;
+  // Las APIs de Release (pipelines clásicos) viven en el host vsrm.
+  return `${/(^|\/)_apis\/release\//i.test(pathname) ? vsrmUrl(env) : orgUrl(env)}/${path}`;
+}
+
+export function vsrmUrl(env: DevopsEnv): string {
+  return `https://vsrm.dev.azure.com/${encodeURIComponent(env.organization)}`;
 }
 
 async function apiGet(env: DevopsEnv, raw: string | undefined): Promise<unknown> {
@@ -227,6 +240,138 @@ async function logTail(env: DevopsEnv, base: string, logId: number, lines: numbe
   try {
     const data = (await azure(env, `${base}/logs/${logId}`)) as { value?: string[] };
     return (data.value ?? []).slice(-lines).join('\n').slice(-12_000);
+  } catch {
+    return '(no se pudo leer el log)';
+  }
+}
+
+// ─── Releases (pipelines clásicos) ──────────────────────────────────────────
+
+interface AzureRelease {
+  id: number;
+  name?: string;
+  status?: string;
+  reason?: string;
+  createdOn?: string;
+  createdBy?: { displayName?: string };
+  releaseDefinition?: { id?: number; name?: string; path?: string };
+  artifacts?: { alias?: string; definitionReference?: Record<string, { name?: string; id?: string }> }[];
+  environments?: AzureReleaseEnvironment[];
+  _links?: { web?: { href?: string } };
+}
+
+interface AzureReleaseTask {
+  id: number;
+  name?: string;
+  status?: string;
+  issues?: { issueType?: string; message?: string }[];
+}
+
+interface AzureReleaseEnvironment {
+  id: number;
+  name?: string;
+  status?: string;
+  deploySteps?: {
+    attempt?: number;
+    status?: string;
+    releaseDeployPhases?: {
+      id: number;
+      name?: string;
+      status?: string;
+      deploymentJobs?: { job?: AzureReleaseTask; tasks?: AzureReleaseTask[] }[];
+    }[];
+  }[];
+}
+
+function releaseSummary(r: AzureRelease) {
+  const artifact = r.artifacts?.[0]?.definitionReference;
+  return {
+    id: r.id,
+    name: r.name,
+    status: r.status,
+    reason: r.reason,
+    created: r.createdOn,
+    createdBy: r.createdBy?.displayName,
+    pipeline: r.releaseDefinition
+      ? { id: r.releaseDefinition.id, name: r.releaseDefinition.name, folder: r.releaseDefinition.path }
+      : undefined,
+    artifact: artifact
+      ? { name: artifact['definition']?.name, version: artifact['version']?.name, branch: artifact['branch']?.name }
+      : undefined,
+    environments: (r.environments ?? []).map((e) => ({ name: e.name, status: e.status })),
+    url: r._links?.web?.href,
+  };
+}
+
+async function recentReleases(env: DevopsEnv, project: string, query: DevopsRequest['query']) {
+  const definitionId = query['definitionId'] ? parseId(query['definitionId']) : undefined;
+  const top = Math.min(Math.max(Number(query['top']) || 5, 1), 20);
+  const params = [`$top=${top}`, '$expand=environments', ...(definitionId ? [`definitionId=${definitionId}`] : [])];
+  const data = (await azure(
+    env,
+    `${vsrmUrl(env)}/${encodeURIComponent(project)}/_apis/release/releases?${params.join('&')}`,
+  )) as { value?: AzureRelease[] };
+  return { project, releases: (data.value ?? []).map(releaseSummary) };
+}
+
+const FAILED_RELEASE = new Set(['failed', 'rejected', 'canceled', 'partiallySucceeded', 'skipped']);
+
+/** Release con sus ambientes, las tareas fallidas (último intento), sus errores y el final del log. */
+async function diagnoseRelease(env: DevopsEnv, project: string, id: number) {
+  const base = `${vsrmUrl(env)}/${encodeURIComponent(project)}/_apis/release/releases/${id}`;
+  const release = (await azure(env, base)) as AzureRelease;
+  const failed: {
+    environment: AzureReleaseEnvironment;
+    phase: { id: number; name?: string };
+    job?: string;
+    task: AzureReleaseTask;
+  }[] = [];
+  for (const environment of release.environments ?? []) {
+    const attempt = [...(environment.deploySteps ?? [])].sort((a, b) => (b.attempt ?? 0) - (a.attempt ?? 0))[0];
+    for (const phase of attempt?.releaseDeployPhases ?? []) {
+      for (const job of phase.deploymentJobs ?? []) {
+        for (const task of job.tasks ?? []) {
+          const errors = (task.issues ?? []).some((i) => i.issueType === 'Error' || i.issueType === 'error');
+          if (task.status === 'failed' || errors) failed.push({ environment, phase, job: job.job?.name, task });
+        }
+      }
+    }
+  }
+  const failedSteps = await Promise.all(
+    failed.slice(0, MAX_FAILED_STEPS).map(async ({ environment, phase, job, task }) => ({
+      environment: environment.name,
+      name: task.name,
+      job: job || phase.name,
+      result: task.status,
+      errors: (task.issues ?? [])
+        .filter((i) => /error/i.test(i.issueType || ''))
+        .map((i) => (i.message || '').slice(0, 600))
+        .slice(0, 10),
+      logTail: await textTail(
+        env,
+        `${base}/environments/${environment.id}/deployPhases/${phase.id}/tasks/${task.id}/logs`,
+        MAX_LOG_LINES,
+      ),
+    })),
+  );
+  const environments = (release.environments ?? []).map((e) => ({
+    name: e.name,
+    status: e.status,
+    failed: FAILED_RELEASE.has(e.status || ''),
+  }));
+  return { project, release: releaseSummary(release), environments, failedSteps };
+}
+
+/** Log en texto plano (Release): las últimas líneas. */
+async function textTail(env: DevopsEnv, url: string, lines: number): Promise<string> {
+  try {
+    const full = `${url}${url.includes('?') ? '&' : '?'}api-version=7.1`;
+    const response = await env.fetch(full, {
+      method: 'GET',
+      headers: { Authorization: env.authorization, Accept: 'text/plain' },
+    });
+    if (!response.ok || !response.text) return '(no se pudo leer el log)';
+    return (await response.text()).split(/\r?\n/).slice(-lines).join('\n').slice(-12_000);
   } catch {
     return '(no se pudo leer el log)';
   }

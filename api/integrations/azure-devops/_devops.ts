@@ -12,6 +12,8 @@ export interface FetchResponse {
   ok: boolean;
   status: number;
   json(): Promise<unknown>;
+  /** Cuerpo como texto (logs de Release, que Azure devuelve en texto plano). */
+  text?(): Promise<string>;
 }
 
 export type Fetcher = (
@@ -99,7 +101,7 @@ function safeTop(raw: string | undefined): number {
   return Number.isInteger(top) && top > 0 ? Math.min(top, MAX_ITEMS) : 15;
 }
 
-const PROJECT_NAME = /^[\w .\-()]{1,64}$/;
+const PROJECT_NAME = /^[\p{L}\p{N}_ .\-()]{1,64}$/u;
 
 export async function resolveProject(env: DevopsEnv, raw: string | undefined): Promise<string> {
   const requested = safeText(raw, 64) || env.defaultProject;
