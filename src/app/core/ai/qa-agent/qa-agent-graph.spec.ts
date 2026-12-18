@@ -238,6 +238,8 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     );
     expect(seen.length).toBe(2);
     expect(JSON.stringify(seen[1].messages)).toContain('No respondas estados de memoria');
+    // Tras el aviso, el paso siguiente queda obligado a consultar el estado real.
+    expect(seen[1].options.forceTool).toBe('stabilization_status');
     expect(result?.answer).toContain('rejected');
   });
 });

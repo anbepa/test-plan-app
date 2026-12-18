@@ -34,7 +34,7 @@ import { cleanDomains, createQaToolRegistry, mentionedWorkItemId, routeByKeyword
 import { CODE_DOMAIN, CODE_MODEL_TOOLS } from './tools/code.tools';
 import { selectDomainsTool } from './tools/common.tools';
 import { partialJsonString } from '../chat-stream';
-import { needsFreshStatus, pendingActionsFor, runCall } from './qa-agent-calls';
+import { freshStatusTool, needsFreshStatus, pendingActionsFor, runCall } from './qa-agent-calls';
 import { draftContext, withDraftCalls } from './qa-agent-draft';
 import { AUTOMATION_DOMAIN } from './tools/automation.tools';
 
@@ -222,6 +222,14 @@ export function needsWriteNudge(state: Pick<QaAgentGraphState, 'domains' | 'mess
   });
 }
 
+/** Justo después del aviso FRESH_STATUS, la herramienta de estado que el modelo debe llamar. */
+function forcedStatusTool(state: QaAgentGraphState, question: string, tools: unknown[]): string | undefined {
+  const last = state.messages[state.messages.length - 1];
+  if (!last || last.content !== QA_AGENT_PROMPTS.FRESH_STATUS) return undefined;
+  const names = (tools as { function?: { name?: string } }[]).map((t) => t.function?.name ?? '');
+  return freshStatusTool(question, names);
+}
+
 async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConfig): Promise<Update> {
   const ctx = runContext(config);
   const emit = emitter(config);
@@ -244,11 +252,12 @@ async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConf
   });
   emit({ type: 'draft', text: '' });
 
+  const tools = toolsFor(ctx, state.domains);
   const modelReply = await ctx.model.invoke(
     [systemFor(ctx, state.domains), ...compact([...state.messages, ...added], state.domains)],
     {
-      tools: toolsFor(ctx, state.domains),
-      forceTool: overBudget ? 'answer' : undefined,
+      tools,
+      forceTool: overBudget ? 'answer' : forcedStatusTool(state, ctx.question, tools),
       onText: (draft: string) => emit({ type: 'draft', text: draft }),
       signal: ctx.signal,
     },

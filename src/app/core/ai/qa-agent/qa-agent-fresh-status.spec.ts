@@ -1,6 +1,6 @@
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
-import { needsFreshStatus } from './qa-agent-calls';
+import { freshStatusTool, needsFreshStatus } from './qa-agent-calls';
 
 describe('Agente de QA · estados de pipeline sin consultar', () => {
   const question = 'Consulta stabilization_status del release 2735293 y dime el resultado.';
@@ -35,5 +35,14 @@ describe('Agente de QA · estados de pipeline sin consultar', () => {
 
   it('reconoce palabras con tilde (pasó, falló)', () => {
     expect(needsFreshStatus('¿Pasó la estabilización?', 'Sí, pasó.', [])).toBeTrue();
+  });
+
+  it('elige la herramienta de estado que se fuerza tras el aviso', () => {
+    const all = ['stabilization_status', 'automation_build_status', 'inspect_pipeline'];
+    expect(freshStatusTool('estado de la estabilización del release 2735293', all)).toBe('stabilization_status');
+    expect(freshStatusTool('¿Cómo va el build de la rama?', all)).toBe('automation_build_status');
+    expect(freshStatusTool('estado del pipeline 42727', all)).toBe('inspect_pipeline');
+    expect(freshStatusTool('estado del release', ['inspect_pipeline'])).toBe('inspect_pipeline');
+    expect(freshStatusTool('estado del build', [])).toBeUndefined();
   });
 });

@@ -234,6 +234,19 @@ export function needsFreshStatus(question: string, answer: string, messages: rea
   });
 }
 
+/**
+ * Tras el aviso de FRESH_STATUS el modelo a veces repite el estado inventado (lo arrastra el historial):
+ * el siguiente paso se obliga a llamar a la herramienta de estado que corresponde a la pregunta.
+ */
+export function freshStatusTool(question: string, available: readonly string[]): string | undefined {
+  const wanted = [
+    /estabilizaci|release|suite/i.test(question) ? 'stabilization_status' : '',
+    /\bbuild/i.test(question) ? 'automation_build_status' : '',
+    /pipeline|despliegue|release/i.test(question) ? 'inspect_pipeline' : '',
+  ];
+  return wanted.find((name) => name && available.includes(name));
+}
+
 type BaseLike = { content?: unknown; tool_calls?: { name?: string }[] };
 
 function listOf(value: unknown): string[] {
