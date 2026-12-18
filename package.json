@@ -26,6 +26,8 @@
     "@angular/platform-server": "^19.2.0",
     "@angular/router": "^19.2.0",
     "@angular/ssr": "^19.2.11",
+    "@langchain/core": "1.5.2",
+    "@langchain/langgraph": "1.7.7",
     "@supabase/supabase-js": "^2.58.0",
     "@types/fabric": "^5.3.11",
     "cors": "^2.8.5",
