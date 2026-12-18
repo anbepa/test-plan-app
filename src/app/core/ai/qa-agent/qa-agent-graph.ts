@@ -128,8 +128,23 @@ export function toolsFor(ctx: QaAgentRunContext, domains: readonly string[]): un
   return domains.includes(CODE_DOMAIN) && ctx.openCode ? [...tools, ...CODE_MODEL_TOOLS] : tools;
 }
 
+/** Presupuesto del turno: automatizar (leer el repo, escribir y validar) necesita más que una consulta. */
+export function budgetFor(domains: readonly string[]): { steps: number; chars: number; ms: number } {
+  return domains.includes('automatizacion')
+    ? {
+        steps: QA_AGENT_BUDGET.automationSteps,
+        chars: QA_AGENT_BUDGET.automationToolOutputChars,
+        ms: QA_AGENT_BUDGET.automationDurationMs,
+      }
+    : { steps: QA_AGENT_BUDGET.maxSteps, chars: QA_AGENT_BUDGET.maxToolOutputChars, ms: QA_AGENT_BUDGET.maxDurationMs };
+}
+
+export function stepsFor(domains: readonly string[]): number {
+  return budgetFor(domains).steps;
+}
+
 export function systemFor(ctx: QaAgentRunContext, domains: readonly string[]): SystemMessage {
-  return new SystemMessage(QA_AGENT_PROMPTS.SYSTEM(domains, QA_AGENT_BUDGET.maxSteps, !!ctx.openCode));
+  return new SystemMessage(QA_AGENT_PROMPTS.SYSTEM(domains, stepsFor(domains), !!ctx.openCode));
 }
 
 // ─── Nodos ────────────────────────────────────────────────────────────────────
@@ -167,12 +182,12 @@ async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConf
   const emit = emitter(config);
   if (ctx.isCancelled()) return { cancelled: true };
   const step = state.step + 1;
-  if (step > QA_AGENT_BUDGET.maxSteps + 1) return { step, final: { answer: QA_AGENT_PROMPTS.FALLBACK, sources: [] } };
+  if (step > stepsFor(state.domains) + 1) return { step, final: { answer: QA_AGENT_PROMPTS.FALLBACK, sources: [] } };
 
   const overBudget =
-    step > QA_AGENT_BUDGET.maxSteps ||
-    Date.now() - ctx.startedAt > QA_AGENT_BUDGET.maxDurationMs ||
-    state.toolOutputChars > QA_AGENT_BUDGET.maxToolOutputChars;
+    step > stepsFor(state.domains) ||
+    Date.now() - ctx.startedAt > budgetFor(state.domains).ms ||
+    state.toolOutputChars > budgetFor(state.domains).chars;
   const added: BaseMessage[] = overBudget ? [new HumanMessage(QA_AGENT_PROMPTS.FORCE_ANSWER)] : [];
   emit({
     type: 'progress',
@@ -337,7 +352,7 @@ export const qaAgentGraph = createAgentGraph({
   interruptBefore: ['approval'],
 });
 
-const RECURSION_LIMIT = recursionLimitFor(QA_AGENT_BUDGET.maxSteps, 1);
+const RECURSION_LIMIT = recursionLimitFor(Math.max(QA_AGENT_BUDGET.maxSteps, QA_AGENT_BUDGET.automationSteps), 1);
 
 /** Turnos anteriores que viajan al modelo (recortados). */
 function historyMessages(history: readonly QaAgentTurn[]): BaseMessage[] {

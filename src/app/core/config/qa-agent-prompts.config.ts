@@ -3,8 +3,11 @@ import { HU_AGENT_BUDGET } from './hu-agent-prompts.config';
 /** Presupuesto del Agente de QA: parte del del agente HU y ajusta lo propio. */
 export const QA_AGENT_BUDGET = {
   ...HU_AGENT_BUDGET,
-  /** 12: automatizar una HU (leer repo, generar, validar, corregir, subir) necesita más pasos. */
-  maxSteps: 12,
+  maxSteps: 8,
+  /** Automatizar una HU (leer el repo, generar, validar, corregir, subir) necesita más pasos. */
+  automationSteps: 24,
+  automationToolOutputChars: 160_000,
+  automationDurationMs: 480_000,
   /** Turnos anteriores de la conversación que se envían al modelo. */
   historyTurns: 6,
   historyChars: 2_000,

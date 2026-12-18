@@ -385,11 +385,12 @@
       "turns": [
         {
           "ask": "automatiza la HU ${hu2} en el repositorio de automatización siguiendo sus buenas prácticas. Por ahora solo genera los archivos y valídalos con validate_automation; no crees rama ni commit.",
-          "maxSeconds": 480,
+          "maxSeconds": 600,
           "expectCard": false,
           "expect": {
-            "any": ["@HU7952558", "Feature:", "validaci"],
-            "none": ["no tengo acceso al repositorio"]
+            "all": ["@HU7952558"],
+            "any": ["validate_automation", "validaci"],
+            "none": ["No generé", "no tengo acceso al repositorio"]
           }
         }
       ]

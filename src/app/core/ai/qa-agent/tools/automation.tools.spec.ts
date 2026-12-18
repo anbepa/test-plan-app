@@ -1,4 +1,6 @@
 import { executeTool } from '../../agent-kit/tool-definition';
+import { budgetFor } from '../qa-agent-graph';
+import { QA_AGENT_BUDGET } from '../../../config/qa-agent-prompts.config';
 import { deskFakes } from '../qa-agent.testing';
 import type { QaAutomationValidation, QaToolContext } from '../qa-agent.models';
 import { cleanDomains, createQaToolRegistry, routeByKeywords } from '../qa-agent-tools';
@@ -105,5 +107,16 @@ describe('automatización · herramientas', () => {
     });
     expect(text).toContain('A > nuevo FAILED');
     expect(text).toContain('B > viejo FAILED');
+  });
+});
+
+describe('automatización · presupuesto', () => {
+  it('el dominio automatizacion tiene más pasos, salida y tiempo que una consulta', () => {
+    const normal = budgetFor(['azure']);
+    const auto = budgetFor(['automatizacion', 'azure']);
+    expect(normal.steps).toBe(QA_AGENT_BUDGET.maxSteps);
+    expect(auto.steps).toBeGreaterThan(normal.steps);
+    expect(auto.chars).toBeGreaterThan(normal.chars);
+    expect(auto.ms).toBeGreaterThan(normal.ms);
   });
 });
