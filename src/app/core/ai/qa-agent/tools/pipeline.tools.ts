@@ -1,0 +1,215 @@
+import { z } from 'zod';
+import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
+import type { QaPipelineDiagnosis, QaPipelineRun, QaToolContext } from '../qa-agent.models';
+import { compactJson } from './azure-explore.tools';
+import { numericId } from './azure.tools';
+
+/**
+ * Dominio `pipelines`: entender una ejecución a partir de su URL (o id), ver por qué falló, leer
+ * logs y el YAML del pipeline para proponer mejoras. Solo lectura: no lanza pipelines.
+ */
+export const PIPELINES_DOMAIN = 'pipelines';
+
+export interface PipelineRef {
+  project?: string;
+  buildId?: number;
+  definitionId?: number;
+}
+
+/** Saca proyecto, buildId y definitionId de una URL de Azure DevOps (web o API). */
+export function parsePipelineUrl(raw: string): PipelineRef {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new Error('No es una URL válida.');
+  }
+  const host = url.hostname.toLowerCase();
+  const segments = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  if (host === 'dev.azure.com') segments.shift();
+  else if (!host.endsWith('.visualstudio.com')) throw new Error('La URL no es de Azure DevOps.');
+  if (segments.some((s) => /^_release/i.test(s))) {
+    throw new Error('Es un pipeline de Release (clásico): por ahora solo se analizan pipelines de build/YAML.');
+  }
+  const project = segments[0] && !segments[0].startsWith('_') ? segments[0] : undefined;
+  const num = (value: string | null | undefined) => (value && /^\d{1,10}$/.test(value) ? Number(value) : undefined);
+  const apiBuild = url.pathname.match(/_apis\/build\/builds\/(\d+)/i);
+  const apiRun = url.pathname.match(/_apis\/pipelines\/(\d+)\/runs\/(\d+)/i);
+  const ref: PipelineRef = {
+    project,
+    buildId: num(url.searchParams.get('buildId')) ?? num(apiBuild?.[1]) ?? num(apiRun?.[2]),
+    definitionId: num(url.searchParams.get('definitionId')) ?? num(apiRun?.[1]),
+  };
+  if (!ref.buildId && !ref.definitionId) {
+    throw new Error('La URL no trae buildId ni definitionId (ábrela desde la ejecución o el pipeline en Azure).');
+  }
+  return ref;
+}
+
+function runLine(b: QaPipelineRun): string {
+  const when = b.finished || b.started || '';
+  return `| ${b.id} | ${b.number || ''} | ${b.result || b.status || ''} | ${(b.branch || '').replace('refs/heads/', '')} | ${b.reason || ''} | ${when} |`;
+}
+
+export function describeDiagnosis(d: QaPipelineDiagnosis): string {
+  const b = d.build;
+  const lines = [
+    `# Ejecución ${b.id} (${b.number || ''}) de «${b.pipeline?.name || '?'}» (pipeline ${b.pipeline?.id ?? '?'}) · proyecto ${d.project}`,
+    `Estado: ${b.status || '?'} · Resultado: ${b.result || 'en curso'} · Rama: ${b.branch || '?'} · Commit: ${b.commit || '?'} · Motivo: ${b.reason || '?'} · Lanzado por: ${b.requestedFor || '?'}`,
+    `Inicio: ${b.started || '?'} · Fin: ${b.finished || '?'}${b.url ? ` · ${b.url}` : ''}`,
+    `Repositorio: ${b.repository?.name || '?'}${d.yamlFile ? ` · YAML: ${d.yamlFile}` : ''}`,
+  ];
+  if (d.stages.length)
+    lines.push(`\n## Etapas\n${d.stages.map((s) => `- ${s.name}: ${s.result || s.state || '?'}`).join('\n')}`);
+  if (d.failedSteps.length) {
+    lines.push('\n## Pasos fallidos');
+    for (const step of d.failedSteps) {
+      lines.push(
+        `### ${step.job ? `${step.job} › ` : ''}${step.name} (${step.result || '?'})${step.logId ? ` · log ${step.logId}` : ''}`,
+      );
+      if (step.errors.length) lines.push(`Errores:\n- ${step.errors.join('\n- ')}`);
+      if (step.logTail) lines.push(`Final del log:\n\`\`\`\n${step.logTail}\n\`\`\``);
+    }
+  } else if (b.result && b.result !== 'succeeded') {
+    lines.push('\nNo hay pasos con error en la línea de tiempo (puede haberse cancelado o no haber arrancado).');
+  }
+  if (d.warnings.length) lines.push(`\n## Advertencias\n- ${d.warnings.join('\n- ')}`);
+  return lines.join('\n');
+}
+
+const project = z.string().trim().max(64).optional().describe('Proyecto de Azure DevOps');
+
+export const inspectPipeline = defineTool({
+  name: 'inspect_pipeline',
+  description:
+    'Analiza un pipeline de Azure DevOps a partir de su URL (de la ejecución o del pipeline) o de su id: estado, etapas, pasos fallidos con sus errores y el final de sus logs, rama, commit y archivo YAML. Si la URL es del pipeline (definitionId), revisa su última ejecución y lista las recientes.',
+  kind: 'read',
+  domain: PIPELINES_DOMAIN,
+  schema: z
+    .object({
+      url: z.string().trim().max(1000).optional().describe('URL de Azure DevOps de la ejecución o del pipeline'),
+      build_id: numericId().optional().describe('Id de la ejecución (buildId)'),
+      definition_id: numericId().optional().describe('Id del pipeline (definitionId)'),
+      project,
+    })
+    .refine((v) => v.url || v.build_id || v.definition_id, { message: 'Indica url, build_id o definition_id' }),
+  run: async (args, ctx: QaToolContext) => {
+    const ref: PipelineRef = args.url ? parsePipelineUrl(args.url) : {};
+    const projectName = args.project || ref.project;
+    const buildId = args.build_id ?? ref.buildId;
+    const definitionId = args.definition_id ?? ref.definitionId;
+    if (buildId) return { ok: true, data: describeDiagnosis(await ctx.azure.pipelineRun(buildId, projectName)) };
+    const runs = await ctx.azure.pipelineRuns({ definitionId, top: 8, project: projectName });
+    if (!runs.builds.length) return { ok: true, data: `El pipeline ${definitionId} no tiene ejecuciones.` };
+    const latest = await ctx.azure.pipelineRun(runs.builds[0].id, runs.project);
+    const table = [
+      '| Id | Número | Resultado | Rama | Motivo | Fecha |',
+      '|---|---|---|---|---|---|',
+      ...runs.builds.map(runLine),
+    ];
+    return { ok: true, data: `## Ejecuciones recientes\n${table.join('\n')}\n\n${describeDiagnosis(latest)}` };
+  },
+});
+
+export const pipelineRuns = defineTool({
+  name: 'list_pipeline_runs',
+  description:
+    'Lista las últimas ejecuciones de un pipeline (o del proyecto), opcionalmente de una rama: para ver si falla siempre o desde cuándo.',
+  kind: 'read',
+  domain: PIPELINES_DOMAIN,
+  schema: z.object({
+    definition_id: numericId().optional().describe('Id del pipeline'),
+    branch: z.string().trim().max(200).optional().describe('Rama (main, feature/x…)'),
+    top: z.number().int().min(1).max(20).optional(),
+    project,
+  }),
+  run: async (args, ctx: QaToolContext) => {
+    const runs = await ctx.azure.pipelineRuns({
+      definitionId: args.definition_id,
+      branch: args.branch,
+      top: args.top ?? 10,
+      project: args.project,
+    });
+    if (!runs.builds.length) return { ok: true, data: 'Sin ejecuciones para ese filtro.' };
+    const name = runs.builds[0].pipeline?.name;
+    return {
+      ok: true,
+      data: [
+        `${name ? `Pipeline «${name}» · ` : ''}proyecto ${runs.project}`,
+        '| Id | Número | Resultado | Rama | Motivo | Fecha |',
+        '|---|---|---|---|---|---|',
+        ...runs.builds.map(runLine),
+      ].join('\n'),
+    };
+  },
+});
+
+export const getBuildLog = defineTool({
+  name: 'get_build_log',
+  description: 'Lee un log de una ejecución (log_id sale de inspect_pipeline), completo o por rango de líneas.',
+  kind: 'read',
+  domain: PIPELINES_DOMAIN,
+  schema: z.object({
+    build_id: numericId(),
+    log_id: numericId(),
+    project: z.string().trim().min(1).max(64).describe('Proyecto (sale de inspect_pipeline)'),
+    start_line: z.number().int().min(1).optional(),
+    end_line: z.number().int().min(1).optional(),
+  }),
+  run: async (args, ctx: QaToolContext) => {
+    const range = [
+      args.start_line ? `startLine=${args.start_line}` : '',
+      args.end_line ? `endLine=${args.end_line}` : '',
+    ]
+      .filter(Boolean)
+      .join('&');
+    const route = `${encodeURIComponent(args.project)}/_apis/build/builds/${args.build_id}/logs/${args.log_id}${range ? `?${range}` : ''}`;
+    const data = (await ctx.azure.apiGet(route)) as { value?: string[] } | null;
+    const lines = data?.value ?? [];
+    const text = lines.join('\n');
+    return {
+      ok: true,
+      data:
+        text.length > 14_000
+          ? `…[${lines.length} líneas; se muestran las últimas]\n${text.slice(-14_000)}`
+          : text || 'Log vacío.',
+    };
+  },
+});
+
+export const readRepoFile = defineTool({
+  name: 'read_repo_file',
+  description:
+    'Lee un archivo de un repositorio Git de Azure DevOps (p. ej. el YAML del pipeline, un pom.xml o un test) en una rama o commit. Útil para proponer mejoras al pipeline.',
+  kind: 'read',
+  domain: PIPELINES_DOMAIN,
+  schema: z.object({
+    project: z.string().trim().min(1).max(64),
+    repository: z.string().trim().min(1).max(200).describe('Nombre o id del repositorio'),
+    path: z.string().trim().min(1).max(500).describe('Ruta del archivo (p. ej. /azure-pipelines.yml)'),
+    version: z.string().trim().max(200).optional().describe('Rama o commit (por defecto, la rama principal)'),
+  }),
+  run: async (args, ctx: QaToolContext) => {
+    const version = args.version?.replace(/^refs\/heads\//, '');
+    const isCommit = !!version && /^[0-9a-f]{40}$/i.test(version);
+    const params = [
+      `path=${encodeURIComponent(args.path)}`,
+      'includeContent=true',
+      ...(version
+        ? [
+            `versionDescriptor.version=${encodeURIComponent(version)}`,
+            `versionDescriptor.versionType=${isCommit ? 'commit' : 'branch'}`,
+          ]
+        : []),
+    ];
+    const route = `${encodeURIComponent(args.project)}/_apis/git/repositories/${encodeURIComponent(args.repository)}/items?${params.join('&')}`;
+    const data = (await ctx.azure.apiGet(route)) as { content?: string } | null;
+    const content = data?.content ?? compactJson(data);
+    return { ok: true, data: content.length > 14_000 ? `${content.slice(0, 14_000)}\n…[recortado]` : content };
+  },
+});
+
+export const PIPELINE_TOOLS = [inspectPipeline, pipelineRuns, getBuildLog, readRepoFile] as unknown as ToolDefinition<
+  z.ZodType,
+  QaToolContext
+>[];

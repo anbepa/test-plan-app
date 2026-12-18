@@ -62,17 +62,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 }
 
 function extractRouteParams(req: VercelRequest): { workItemId: string; action?: string } {
-  const queryWorkItemId = typeof req.query['workItemId'] === 'string'
-    ? req.query['workItemId'].trim()
-    : '';
-  const queryAction = typeof req.query['action'] === 'string'
-    ? req.query['action'].trim()
-    : undefined;
+  const queryWorkItemId = typeof req.query['workItemId'] === 'string' ? req.query['workItemId'].trim() : '';
+  const queryAction = typeof req.query['action'] === 'string' ? req.query['action'].trim() : undefined;
 
   if (queryWorkItemId) {
     return {
       workItemId: queryWorkItemId,
-      action: queryAction
+      action: queryAction,
     };
   }
 
@@ -80,7 +76,7 @@ function extractRouteParams(req: VercelRequest): { workItemId: string; action?: 
   if (Array.isArray(catchAllPath) && catchAllPath.length > 0) {
     return {
       workItemId: String(catchAllPath[0] || ''),
-      action: catchAllPath[1] ? String(catchAllPath[1]) : undefined
+      action: catchAllPath[1] ? String(catchAllPath[1]) : undefined,
     };
   }
 
@@ -88,7 +84,7 @@ function extractRouteParams(req: VercelRequest): { workItemId: string; action?: 
     const segments = catchAllPath.split('/').filter(Boolean);
     return {
       workItemId: segments[0] || '',
-      action: segments[1]
+      action: segments[1],
     };
   }
 
@@ -98,7 +94,7 @@ function extractRouteParams(req: VercelRequest): { workItemId: string; action?: 
     const segments = rawQueryCatchAll.split('/').filter(Boolean);
     return {
       workItemId: segments[0] || '',
-      action: segments[1]
+      action: segments[1],
     };
   }
 
@@ -111,7 +107,7 @@ function extractRouteParams(req: VercelRequest): { workItemId: string; action?: 
     const segments = trailing.split('/').filter(Boolean);
     return {
       workItemId: segments[0] || '',
-      action: segments[1]
+      action: segments[1],
     };
   }
 
@@ -137,7 +133,7 @@ async function handleGetWorkItem(req: VercelRequest, res: VercelResponse, workIt
   if (!connection) {
     res.status(401).json({
       error: 'No hay conexión configurada con Azure DevOps',
-      code: 'NO_CONNECTION'
+      code: 'NO_CONNECTION',
     });
     return;
   }
@@ -149,10 +145,10 @@ async function handleGetWorkItem(req: VercelRequest, res: VercelResponse, workIt
     const response = await fetch(url, {
       method: 'GET',
       headers: {
-        'Authorization': `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
+        Authorization: `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
         'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      }
+        Accept: 'application/json',
+      },
     });
 
     if (!response.ok) {
@@ -208,7 +204,7 @@ async function handleGetUploadConfig(req: VercelRequest, res: VercelResponse, wo
     uploadUrl,
     authHeader: `Basic ${basicToken}`,
     organization: connection.organization,
-    workItemId
+    workItemId,
   });
 }
 
@@ -246,11 +242,11 @@ async function handleUploadAttachment(req: VercelRequest, res: VercelResponse, w
     const response = await fetch(attachmentUrl, {
       method: 'POST',
       headers: {
-        'Authorization': `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
+        Authorization: `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
         'Content-Type': 'application/octet-stream',
-        'Accept': 'application/json'
+        Accept: 'application/json',
       },
-      body: fileBuffer
+      body: fileBuffer,
     });
 
     if (!response.ok) {
@@ -265,7 +261,7 @@ async function handleUploadAttachment(req: VercelRequest, res: VercelResponse, w
     res.status(201).json({
       id: attachment.id,
       url: attachment.url,
-      size: attachment.size
+      size: attachment.size,
     });
   } catch (error: any) {
     console.error('Error uploading attachment:', error);
@@ -344,10 +340,10 @@ async function handleUploadEvidence(req: VercelRequest, res: VercelResponse, wor
     }
 
     // Generar ZIP con máxima compresión
-    const zipBuffer = await zip.generateAsync({ 
-      type: 'nodebuffer', 
+    const zipBuffer = await zip.generateAsync({
+      type: 'nodebuffer',
       compression: 'DEFLATE',
-      compressionOptions: { level: 9 } // Máxima compresión (0-9)
+      compressionOptions: { level: 9 }, // Máxima compresión (0-9)
     });
 
     const basicToken = Buffer.from(`:${connection.personal_access_token}`).toString('base64');
@@ -360,9 +356,9 @@ async function handleUploadEvidence(req: VercelRequest, res: VercelResponse, wor
       headers: {
         Authorization: `Basic ${basicToken}`,
         'Content-Type': 'application/octet-stream',
-        Accept: 'application/json'
+        Accept: 'application/json',
       },
-      body: zipBuffer as any
+      body: zipBuffer as any,
     });
 
     const uploadData = await uploadRes.json().catch(() => ({}));
@@ -384,10 +380,10 @@ async function handleUploadEvidence(req: VercelRequest, res: VercelResponse, wor
           rel: 'AttachedFile',
           url: uploadData.url,
           attributes: {
-            comment: `Evidencia adjunta al plan: ${planTitle || workItemId}`
-          }
-        }
-      }
+            comment: `Evidencia adjunta al plan: ${planTitle || workItemId}`,
+          },
+        },
+      },
     ];
 
     const linkRes = await fetch(patchUrl, {
@@ -395,9 +391,9 @@ async function handleUploadEvidence(req: VercelRequest, res: VercelResponse, wor
       headers: {
         Authorization: `Basic ${basicToken}`,
         'Content-Type': 'application/json-patch+json',
-        Accept: 'application/json'
+        Accept: 'application/json',
       },
-      body: JSON.stringify(patchBody)
+      body: JSON.stringify(patchBody),
     });
 
     const linkData = await linkRes.json().catch(() => ({}));
@@ -415,7 +411,7 @@ async function handleUploadEvidence(req: VercelRequest, res: VercelResponse, wor
       attachmentUrl: uploadData.url,
       fileName,
       workItemId: linkData.id,
-      message: `Evidencia "${fileName}" cargada y vinculada al plan ${workItemId}`
+      message: `Evidencia "${fileName}" cargada y vinculada al plan ${workItemId}`,
     });
   } catch (error: any) {
     console.error('Error uploading evidence ZIP:', error);
@@ -459,20 +455,20 @@ async function handleLinkAttachment(req: VercelRequest, res: VercelResponse, wor
           rel: 'AttachedFile',
           url: attachmentUrl,
           attributes: {
-            comment: `Evidencia Serenity adjunta al plan de pruebas`
-          }
-        }
-      }
+            comment: `Evidencia Serenity adjunta al plan de pruebas`,
+          },
+        },
+      },
     ];
 
     const response = await fetch(patchUrl, {
       method: 'PATCH',
       headers: {
-        'Authorization': `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
+        Authorization: `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
         'Content-Type': 'application/json-patch+json',
-        'Accept': 'application/json'
+        Accept: 'application/json',
       },
-      body: JSON.stringify(patchBody)
+      body: JSON.stringify(patchBody),
     });
 
     if (!response.ok) {
@@ -487,7 +483,7 @@ async function handleLinkAttachment(req: VercelRequest, res: VercelResponse, wor
     res.status(200).json({
       success: true,
       workItemId: result.id,
-      message: `Evidencia vinculada al plan ${workItemId}`
+      message: `Evidencia vinculada al plan ${workItemId}`,
     });
   } catch (error: any) {
     console.error('Error linking attachment:', error);
@@ -495,11 +491,7 @@ async function handleLinkAttachment(req: VercelRequest, res: VercelResponse, wor
   }
 }
 
-async function handleUpdateFields(
-  req: VercelRequest,
-  res: VercelResponse,
-  workItemId: string
-): Promise<void> {
+async function handleUpdateFields(req: VercelRequest, res: VercelResponse, workItemId: string): Promise<void> {
   try {
     const user = await getAuthenticatedUser(req.headers);
     const apiVersion = '7.1';
@@ -517,7 +509,7 @@ async function handleUpdateFields(
       patchBody.push({
         op: 'add',
         path: '/fields/System.Title',
-        value: title.trim()
+        value: title.trim(),
       });
     }
 
@@ -527,12 +519,12 @@ async function handleUpdateFields(
       const withMentions = await convertHuMarkersToMentions(
         description.trim(),
         connection.organization,
-        connection.personal_access_token
+        connection.personal_access_token,
       );
       patchBody.push({
         op: 'add',
         path: '/fields/System.Description',
-        value: withMentions
+        value: withMentions,
       });
     }
 
@@ -557,11 +549,11 @@ async function handleUpdateFields(
     const response = await fetch(patchUrl, {
       method: 'PATCH',
       headers: {
-        'Authorization': `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
+        Authorization: `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
         'Content-Type': 'application/json-patch+json',
-        'Accept': 'application/json'
+        Accept: 'application/json',
       },
-      body: JSON.stringify(patchBody)
+      body: JSON.stringify(patchBody),
     });
 
     if (!response.ok) {
@@ -577,14 +569,13 @@ async function handleUpdateFields(
       success: true,
       id: result.id,
       rev: result.rev,
-      message: `Plan ${workItemId} actualizado correctamente en Azure DevOps`
+      message: `Plan ${workItemId} actualizado correctamente en Azure DevOps`,
     });
   } catch (error: any) {
     console.error('Error updating work item fields:', error);
     res.status(500).json({ error: 'Error actualizando campos en Azure DevOps' });
   }
 }
-
 
 const HU_MARKER_REGEX = /<span data-azure-hu="([^"]*)"[^>]*>([\s\S]*?)<\/span>/g;
 
@@ -596,13 +587,15 @@ const HU_MARKER_REGEX = /<span data-azure-hu="([^"]*)"[^>]*>([\s\S]*?)<\/span>/g
 export async function convertHuMarkersToMentions(
   html: string,
   organization: string,
-  personalAccessToken: string
+  personalAccessToken: string,
 ): Promise<string> {
-  const ids = Array.from(new Set(
-    Array.from(html.matchAll(HU_MARKER_REGEX))
-      .map(m => m[1].trim())
-      .filter(id => /^\d{1,10}$/.test(id) && Number(id) > 0)
-  ));
+  const ids = Array.from(
+    new Set(
+      Array.from(html.matchAll(HU_MARKER_REGEX))
+        .map((m) => m[1].trim())
+        .filter((id) => /^\d{1,10}$/.test(id) && Number(id) > 0),
+    ),
+  );
 
   let projects = new Map<string, string>();
   if (ids.length) {
@@ -632,7 +625,7 @@ export function applyHuMentions(html: string, organization: string, projects: Ma
 async function fetchWorkItemProjects(
   organization: string,
   personalAccessToken: string,
-  ids: string[]
+  ids: string[],
 ): Promise<Map<string, string>> {
   const result = new Map<string, string>();
   for (let i = 0; i < ids.length; i += 200) {
@@ -640,13 +633,13 @@ async function fetchWorkItemProjects(
     const url = `https://dev.azure.com/${encodeURIComponent(organization)}/_apis/wit/workitems?ids=${chunk.join(',')}&fields=System.Id,System.TeamProject&errorPolicy=omit&api-version=7.1`;
     const response = await fetch(url, {
       headers: {
-        'Authorization': `Basic ${Buffer.from(`:${personalAccessToken}`).toString('base64')}`,
-        'Accept': 'application/json'
-      }
+        Authorization: `Basic ${Buffer.from(`:${personalAccessToken}`).toString('base64')}`,
+        Accept: 'application/json',
+      },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status} al validar work items`);
-    const data = await response.json() as any;
-    for (const item of (data?.value || [])) {
+    const data = (await response.json()) as any;
+    for (const item of data?.value || []) {
       const id = item?.id ?? item?.fields?.['System.Id'];
       const project = item?.fields?.['System.TeamProject'];
       if (id && project) result.set(String(id), String(project));

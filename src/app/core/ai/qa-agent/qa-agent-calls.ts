@@ -1,7 +1,13 @@
 import type { z } from 'zod';
 import { QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
 import { parseArgs } from '../agent-kit/create-agent-graph';
-import { executeTool, parseToolArgs, type ToolDefinition, type ToolRegistry } from '../agent-kit/tool-definition';
+import {
+  executeTool,
+  parseToolArgs,
+  toolErrorText,
+  type ToolDefinition,
+  type ToolRegistry,
+} from '../agent-kit/tool-definition';
 import { WriteRateLimiter, checkApproval, pendingAction, requiresApproval } from '../agent-kit/approval';
 import type { ToolCall } from '../code-agent-runner';
 import { normalizeNote } from '../hu-agent-runner';
@@ -40,7 +46,7 @@ export async function runCall(call: ToolCall, scope: CallScope): Promise<CallOut
   if (requiresApproval(def.kind)) return runWriteCall(def, call, scope);
   emit({ type: 'tool', message: def.description.split('.')[0] });
   state.stats.toolCalls++;
-  const result = await executeTool(def, raw, ctx.toolCtx);
+  const result = await executeTool(def, raw, withProgress(ctx.toolCtx, emit));
   return { result: result.ok ? String(result.data) : `Error: ${result.error}` };
 }
 
@@ -76,7 +82,7 @@ async function runWriteCall(
   }
   emit({ type: 'tool', message: title });
   state.stats.toolCalls++;
-  const result = await executeTool(def, check.args, ctx.toolCtx);
+  const result = await executeTool(def, check.args, withProgress(ctx.toolCtx, emit));
   return result.ok
     ? record('executed', String(result.data), String(result.data))
     : record('failed', result.error, `Error: ${result.error}. No se completó la acción.`);
@@ -95,17 +101,39 @@ export function writeCallsIn(
 }
 
 /** Acciones que verá el usuario en la tarjeta. Las de argumentos inválidos no se muestran (fallan solas). */
-export function pendingActionsFor(
+export async function pendingActionsFor(
   registry: ToolRegistry<QaToolContext>,
   calls: readonly ToolCall[],
   domains: readonly string[],
-): QaPendingAction[] {
+  toolCtx?: QaToolContext,
+): Promise<QaPendingAction[]> {
   const actions: QaPendingAction[] = [];
   for (const call of writeCallsIn(registry, calls, domains)) {
     const def = registry.get(call.function.name)!;
     const parsed = parseToolArgs(def, parseArgs(call.function.arguments));
     if (!parsed.ok) continue;
     const args = parsed.args as Record<string, unknown>;
+    const details: QaPendingAction['details'] = Object.entries(args)
+      .filter(([, value]) => value !== undefined && value !== '')
+      .map(([key, value]) => ({
+        key,
+        label: def.argLabels?.[key] ?? key,
+        value: typeof value === 'string' ? value : JSON.stringify(value),
+        editable: typeof value === 'string',
+      }));
+    if (def.preview && toolCtx) {
+      try {
+        const extra = await def.preview(args, toolCtx);
+        extra.forEach((row, index) => details.push({ key: `_preview${index}`, ...row, editable: false }));
+      } catch (error: unknown) {
+        details.push({
+          key: '_preview',
+          label: 'Vista previa',
+          value: `No disponible: ${toolErrorText(error)}`,
+          editable: false,
+        });
+      }
+    }
     actions.push({
       ...pendingAction({
         id: call.id,
@@ -114,17 +142,15 @@ export function pendingActionsFor(
         args,
         title: def.title?.(args) ?? def.description.split('.')[0],
       }),
-      details: Object.entries(args)
-        .filter(([, value]) => value !== undefined && value !== '')
-        .map(([key, value]) => ({
-          key,
-          label: def.argLabels?.[key] ?? key,
-          value: typeof value === 'string' ? value : JSON.stringify(value),
-          editable: typeof value === 'string',
-        })),
+      details,
     });
   }
   return actions;
+}
+
+/** Las herramientas largas (generar escenarios) informan su avance en el chat. */
+function withProgress(toolCtx: QaToolContext, emit: (event: QaAgentEvent) => void): QaToolContext {
+  return { ...toolCtx, progress: (message) => emit({ type: 'tool', message }) };
 }
 
 /** Herramientas comunes: cambian el estado del grafo. null si no es una de ellas. */

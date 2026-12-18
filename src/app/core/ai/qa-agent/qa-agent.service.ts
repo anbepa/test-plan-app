@@ -1,3 +1,4 @@
+import { QaScenarioWorkbenchService } from '@core/plan/qa-scenario-workbench.service';
 import { Injectable, inject } from '@angular/core';
 import { CodeExplorerAgentService } from '../code-explorer-agent.service';
 import { CodeAgentRunner, type ChatMessage, type CodeSession } from '../code-agent-runner';
@@ -31,6 +32,7 @@ export class QaAgentService {
   private readonly codeAgent = inject(CodeExplorerAgentService);
   private readonly azure = inject(AzureTestPlansService);
   private readonly plans = inject(QaPlanReaderService);
+  private readonly scenarios = inject(QaScenarioWorkbenchService);
 
   /** Se puede apagar (p. ej. en pruebas) para usar siempre la llamada normal. */
   streaming = typeof fetch === 'function' && typeof TextDecoder !== 'undefined';
@@ -170,7 +172,12 @@ export class QaAgentService {
     return {
       llm: (messages, options) => this.callLlm(providerId, messages, options),
       openCode: (workItemId) => this.openCode(workItemId, providerId, emit),
-      tools: { azure: this.azure, azureWrite: this.azure, plans: this.plans },
+      tools: {
+        azure: this.azure,
+        azureWrite: this.azure,
+        plans: this.plans,
+        scenarios: this.scenarios,
+      },
     };
   }
 

@@ -6,6 +6,8 @@
  * longitud y caracteres limitados). Nunca se reenvía una URL que venga del cliente o del modelo.
  */
 
+import { NOT_HANDLED, routeExplore } from './_devops-explore';
+
 export interface FetchResponse {
   ok: boolean;
   status: number;
@@ -46,7 +48,7 @@ export class DevopsError extends Error {
 
 const API_VERSION = '7.1';
 const MAX_TEXT = 4_000;
-const MAX_ITEMS = 25;
+export const MAX_ITEMS = 25;
 const MAX_SUITES = 30;
 const WORK_ITEM_FIELDS = [
   'System.Id',
@@ -59,6 +61,8 @@ const WORK_ITEM_FIELDS = [
 
 /** Enruta `devops/<recurso>/<id?>/<acción?>` al handler que corresponde. */
 export async function routeDevops(req: DevopsRequest, env: DevopsEnv): Promise<unknown> {
+  const explored = await routeExplore(req, env);
+  if (explored !== NOT_HANDLED) return explored;
   if (req.method === 'POST' || req.method === 'PATCH') return routeWrite(req, env);
   if (req.method !== 'GET') throw new DevopsError(405, 'Método no permitido.');
   const [resource, rawId, ...rest] = req.segments;
@@ -97,7 +101,7 @@ function safeTop(raw: string | undefined): number {
 
 const PROJECT_NAME = /^[\w .\-()]{1,64}$/;
 
-async function resolveProject(env: DevopsEnv, raw: string | undefined): Promise<string> {
+export async function resolveProject(env: DevopsEnv, raw: string | undefined): Promise<string> {
   const requested = safeText(raw, 64) || env.defaultProject;
   if (requested) {
     if (!PROJECT_NAME.test(requested)) throw new DevopsError(400, 'Nombre de proyecto no válido.');
@@ -134,9 +138,13 @@ export function buildWiql(query: DevopsRequest['query']): string {
 }
 
 async function searchWorkItems(env: DevopsEnv, query: DevopsRequest['query']): Promise<{ items: unknown[] }> {
-  const top = safeTop(query['top']);
+  return runWiql(env, buildWiql(query), safeTop(query['top']));
+}
+
+/** Ejecuta una consulta WIQL y devuelve el resumen de los work items encontrados. */
+export async function runWiql(env: DevopsEnv, wiql: string, top: number): Promise<{ items: unknown[] }> {
   const result = (await azure(env, `${orgUrl(env)}/_apis/wit/wiql?$top=${top}`, 'POST', {
-    query: buildWiql(query),
+    query: wiql,
   })) as { workItems?: { id: number }[] };
   const ids = (result.workItems ?? []).slice(0, top).map((w) => w.id);
   if (!ids.length) return { items: [] };
@@ -365,7 +373,7 @@ function patchWorkItem(env: DevopsEnv, id: number, ops: unknown[]): Promise<unkn
 
 // ─── HTTP ───────────────────────────────────────────────────────────────────
 
-function orgUrl(env: DevopsEnv): string {
+export function orgUrl(env: DevopsEnv): string {
   return `https://dev.azure.com/${encodeURIComponent(env.organization)}`;
 }
 
@@ -373,14 +381,14 @@ function projectUrl(env: DevopsEnv, project: string): string {
   return `${orgUrl(env)}/${encodeURIComponent(project)}`;
 }
 
-async function azure(
+export async function azure(
   env: DevopsEnv,
   url: string,
   method = 'GET',
   body?: unknown,
   contentType = 'application/json',
 ): Promise<unknown> {
-  const full = `${url}${url.includes('?') ? '&' : '?'}api-version=${API_VERSION}`;
+  const full = /[?&]api-version=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}api-version=${API_VERSION}`;
   const response = await env.fetch(full, {
     method,
     headers: {

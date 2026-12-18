@@ -1,6 +1,8 @@
 import type { HuAgentGateway, HuCodeAccess } from '../hu-agent-runner';
 import type { AgentStats } from '../agent-kit/create-agent-graph';
 import type { ApprovalDecision, PendingAction } from '../agent-kit/approval';
+import type { ScenarioEditResult, ScenarioOp } from '../hu-scenario-ops';
+import type { DetailedTestCase } from '@shared/models/hu-data.model';
 
 /** Tipos del Agente de QA (sin Angular): lo que leen las herramientas y lo que se guarda. */
 
@@ -59,7 +61,50 @@ export interface QaTestPlanDetail extends QaTestPlanSummary {
 }
 
 /** Lecturas de Azure DevOps (las implementa el backend `devops/*`). */
+export interface QaPipelineRun {
+  id: number;
+  number?: string;
+  status?: string;
+  result?: string;
+  reason?: string;
+  branch?: string;
+  commit?: string;
+  started?: string;
+  finished?: string;
+  pipeline?: { id?: number; name?: string; folder?: string };
+  repository?: { id?: string; name?: string; type?: string };
+  requestedFor?: string;
+  url?: string;
+}
+
+export interface QaPipelineDiagnosis {
+  project: string;
+  build: QaPipelineRun;
+  yamlFile?: string;
+  stages: { name?: string; state?: string; result?: string | null }[];
+  failedSteps: {
+    name?: string;
+    job?: string;
+    result?: string | null;
+    logId?: number;
+    errors: string[];
+    logTail?: string;
+  }[];
+  warnings: string[];
+}
+
 export interface QaAzureReader {
+  /** Cualquier API de lectura (GET) de la organización: ruta con "_apis/" o URL de la organización. */
+  apiGet(route: string): Promise<unknown>;
+  /** Consulta WIQL libre (solo SELECT). */
+  queryWorkItems(query: string, top?: number): Promise<QaWorkItemSummary[]>;
+  pipelineRun(buildId: number, project?: string): Promise<QaPipelineDiagnosis>;
+  pipelineRuns(filter: {
+    definitionId?: number;
+    branch?: string;
+    top?: number;
+    project?: string;
+  }): Promise<{ project: string; builds: QaPipelineRun[] }>;
   searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemSummary[]>;
   getWorkItem(id: number): Promise<QaWorkItemDetail>;
   searchTestPlans(filter: { name?: string; top?: number; project?: string }): Promise<QaTestPlanSummary[]>;
@@ -136,10 +181,54 @@ export interface QaAzureWriter {
 }
 
 /** Dependencias que reciben las herramientas (ya inyectadas por el servicio). */
+// ─── Escenarios y planes de la app (mismo flujo que "Generar planes de prueba") ───
+
+/** Contexto de la generación: solo criterios, o criterios + código de la HU (PRs/commits vinculados). */
+export type QaScenarioContext = 'criteria' | 'code';
+
+/** Borrador de escenarios de una HU, aún no guardado en un plan. */
+export interface QaScenarioDraft {
+  id: string;
+  huId: string;
+  huTitle: string;
+  sprint: string;
+  context: QaScenarioContext;
+  cases: DetailedTestCase[];
+  /** Criterios que quedaron sin escenario. */
+  coverageGap: string[];
+}
+
+export interface QaSavedPlan {
+  planId: string;
+  title: string;
+  created: boolean;
+  userStories: string[];
+}
+
+export interface QaScenarioWorkbench {
+  generate(
+    input: { huId: number; context: QaScenarioContext; instructions?: string },
+    progress: (message: string) => void,
+  ): Promise<QaScenarioDraft>;
+  draft(id: string): QaScenarioDraft | undefined;
+  /** Cambia el borrador (en memoria, sin guardar). */
+  editDraft(id: string, ops: ScenarioOp[]): ScenarioEditResult;
+  /** Guarda los borradores en un plan nuevo o los agrega a uno existente. */
+  saveToPlan(input: { draftIds: string[]; planId?: string; title?: string }): Promise<QaSavedPlan>;
+  /** Escenarios actuales de una HU guardada en un plan (por id de HU de Azure o id de la app). */
+  planScenarios(planId: string, huId: string): Promise<{ huTitle: string; cases: DetailedTestCase[] }>;
+  /** Aplica cambios a los escenarios de una HU guardada. `dryRun` solo calcula los cambios. */
+  editPlanScenarios(planId: string, huId: string, ops: ScenarioOp[], dryRun?: boolean): Promise<ScenarioEditResult>;
+  removeUserStory(planId: string, huId: string): Promise<void>;
+}
+
 export interface QaToolContext {
   azure: QaAzureReader;
   azureWrite: QaAzureWriter;
   plans: QaPlanReader;
+  scenarios: QaScenarioWorkbench;
+  /** Avance de herramientas largas (generar escenarios). */
+  progress?: (message: string) => void;
 }
 
 // ─── Aprobaciones ───────────────────────────────────────────────────────────

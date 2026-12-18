@@ -38,15 +38,21 @@ export interface RiskMatrixPayload {
   repository_table: string;
 }
 
-const text = (value: unknown, max = MAX_TEXT): string => String(value ?? '').trim().slice(0, max);
+const text = (value: unknown, max = MAX_TEXT): string =>
+  String(value ?? '')
+    .trim()
+    .slice(0, max);
 
 function sanitizeScenarios(raw: unknown): RiskMatrixScenario[] {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, MAX_SCENARIOS).map((s: any) => ({
-    uid: text(s?.uid, 64),
-    description: text(s?.description, 1000),
-    type_of_scenario: text(s?.type_of_scenario, 40) || 'Manual',
-  })).filter((s) => s.uid && s.description);
+  return raw
+    .slice(0, MAX_SCENARIOS)
+    .map((s: any) => ({
+      uid: text(s?.uid, 64),
+      description: text(s?.description, 1000),
+      type_of_scenario: text(s?.type_of_scenario, 40) || 'Manual',
+    }))
+    .filter((s) => s.uid && s.description);
 }
 
 /** Valida y recorta lo que manda el cliente. Devuelve null si algo obligatorio falta. */
@@ -66,26 +72,43 @@ export function sanitizeRiskPayload(raw: any, planId: string): RiskMatrixPayload
     clasificacion_riesgo: text(raw?.clasificacion_riesgo, 20),
     repository_table: text(raw?.repository_table, 120),
   };
-  const valid = /^\d{1,20}$/.test(payload.id_riesgo)
-    && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(payload.fecha_identificacion_riesgo)
-    && payload.id_testplan === planId
-    && !!payload.descripcion && !!payload.codigo_aplicacion && !!payload.nombre_responsable
-    && ['Alto', 'Medio', 'Bajo'].includes(payload.clasificacion_riesgo);
+  const valid =
+    /^\d{1,20}$/.test(payload.id_riesgo) &&
+    /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(payload.fecha_identificacion_riesgo) &&
+    payload.id_testplan === planId &&
+    !!payload.descripcion &&
+    !!payload.codigo_aplicacion &&
+    !!payload.nombre_responsable &&
+    ['Alto', 'Medio', 'Bajo'].includes(payload.clasificacion_riesgo);
   return valid ? payload : null;
 }
 
-async function callService(baseUrl: string, apiKey: string, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; data: any }> {
+async function callService(
+  baseUrl: string,
+  apiKey: string,
+  method: 'GET' | 'POST',
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; data: any }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const response = await fetch(`${baseUrl}${path}`, {
       method,
-      headers: { 'x-api-key': apiKey, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: {
+        'x-api-key': apiKey,
+        Accept: 'application/json',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
     let data: any = null;
-    try { data = await response.json(); } catch { /* sin cuerpo */ }
+    try {
+      data = await response.json();
+    } catch {
+      /* sin cuerpo */
+    }
     return { status: response.status, data };
   } catch (error: any) {
     const reason = error?.name === 'AbortError' ? 'no respondió a tiempo' : 'no es alcanzable desde el servidor';
@@ -104,7 +127,12 @@ export async function handleRiskMatrix(req: VercelRequest, res: VercelResponse, 
 
   const apiKey = (process.env['RISK_MATRIX_API_KEY'] || '').trim();
   if (!apiKey) {
-    res.status(501).json({ code: 'RISK_MATRIX_NOT_CONFIGURED', message: 'La integración con la Matriz de Riesgos no está configurada (falta RISK_MATRIX_API_KEY en Vercel).' });
+    res
+      .status(501)
+      .json({
+        code: 'RISK_MATRIX_NOT_CONFIGURED',
+        message: 'La integración con la Matriz de Riesgos no está configurada (falta RISK_MATRIX_API_KEY en Vercel).',
+      });
     return;
   }
   const baseUrl = ((process.env['RISK_MATRIX_BASE_URL'] || '').trim() || DEFAULT_BASE_URL).replace(/\/+$/, '');
@@ -114,10 +142,12 @@ export async function handleRiskMatrix(req: VercelRequest, res: VercelResponse, 
   const rawRisks = Array.isArray(req.body?.risks) ? req.body.risks : [];
   if (!rawRisks.length || rawRisks.length > MAX_RISKS) throw new ApiError(400, `Envía entre 1 y ${MAX_RISKS} riesgos.`);
   const risks = rawRisks.map((r: unknown) => sanitizeRiskPayload(r, planId));
-  if (risks.some((r: RiskMatrixPayload | null) => !r)) throw new ApiError(400, 'Hay riesgos con datos incompletos o inválidos.');
+  if (risks.some((r: RiskMatrixPayload | null) => !r))
+    throw new ApiError(400, 'Hay riesgos con datos incompletos o inválidos.');
 
   const existing = await callService(baseUrl, apiKey, 'GET', `/testplan/riesgos/${encodeURIComponent(planId)}`);
-  if (existing.status === 401 || existing.status === 403) throw new ApiError(424, 'La Matriz de Riesgos rechazó la clave configurada.');
+  if (existing.status === 401 || existing.status === 403)
+    throw new ApiError(424, 'La Matriz de Riesgos rechazó la clave configurada.');
   const already = new Set<string>(
     (Array.isArray(existing.data) ? existing.data : []).map((r: any) => text(r?.descripcion).toLowerCase()),
   );
@@ -132,9 +162,11 @@ export async function handleRiskMatrix(req: VercelRequest, res: VercelResponse, 
     // La extensión registra primero el riesgo en la aplicación y luego lo asocia al plan.
     const { repository_name: _omit, ...appBody } = risk;
     const app = await callService(baseUrl, apiKey, 'POST', '/testplan/aplicacion', appBody);
-    if (app.status >= 300) throw new ApiError(502, `La Matriz de Riesgos respondió ${app.status} al registrar el riesgo en la aplicación.`);
+    if (app.status >= 300)
+      throw new ApiError(502, `La Matriz de Riesgos respondió ${app.status} al registrar el riesgo en la aplicación.`);
     const plan = await callService(baseUrl, apiKey, 'POST', '/testplan/riesgos', risk);
-    if (plan.status >= 300) throw new ApiError(502, `La Matriz de Riesgos respondió ${plan.status} al asociar el riesgo al plan.`);
+    if (plan.status >= 300)
+      throw new ApiError(502, `La Matriz de Riesgos respondió ${plan.status} al asociar el riesgo al plan.`);
     created.push(risk.id_riesgo);
   }
 

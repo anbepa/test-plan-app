@@ -41,14 +41,17 @@ function requiredEnv(name: string): string {
 export function getSupabaseClients(): { authClient: SupabaseClient; adminClient: SupabaseClient } {
   const supabaseUrl = requiredEnv('SUPABASE_URL');
   const anonKey = process.env['SUPABASE_ANON_KEY'] || process.env['SUPABASE_KEY'] || requiredEnv('SUPABASE_ANON_KEY');
-  const serviceRoleKey = process.env['SUPABASE_SERVICE_ROLE_KEY'] || process.env['SUPABASE_SERVICE_KEY'] || requiredEnv('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceRoleKey =
+    process.env['SUPABASE_SERVICE_ROLE_KEY'] ||
+    process.env['SUPABASE_SERVICE_KEY'] ||
+    requiredEnv('SUPABASE_SERVICE_ROLE_KEY');
 
   const authClient = createClient(supabaseUrl, anonKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
       detectSessionInUrl: false,
-    }
+    },
   });
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
@@ -56,7 +59,7 @@ export function getSupabaseClients(): { authClient: SupabaseClient; adminClient:
       autoRefreshToken: false,
       persistSession: false,
       detectSessionInUrl: false,
-    }
+    },
   });
 
   return { authClient, adminClient };
@@ -78,7 +81,9 @@ export function getAuthTokenFromRequest(headers: Record<string, string | string[
   return token.trim();
 }
 
-export async function getAuthenticatedUser(headers: Record<string, string | string[] | undefined>): Promise<AuthenticatedUser> {
+export async function getAuthenticatedUser(
+  headers: Record<string, string | string[] | undefined>,
+): Promise<AuthenticatedUser> {
   const token = getAuthTokenFromRequest(headers);
   const { authClient } = getSupabaseClients();
 
@@ -89,7 +94,7 @@ export async function getAuthenticatedUser(headers: Record<string, string | stri
 
   return {
     id: data.user.id,
-    email: data.user.email
+    email: data.user.email,
   };
 }
 
@@ -125,7 +130,11 @@ export async function validateAzureConnection(organization: string, personalAcce
   await azureGet(endpoint, personalAccessToken);
 }
 
-export async function importAzureUserStory(organization: string, personalAccessToken: string, userStoryId: number): Promise<AzureImportedUserStory> {
+export async function importAzureUserStory(
+  organization: string,
+  personalAccessToken: string,
+  userStoryId: number,
+): Promise<AzureImportedUserStory> {
   const baseUrl = buildAzureBaseUrl(organization);
   const endpoint = `${baseUrl}/_apis/wit/workitems/${userStoryId}?fields=System.Title,System.Description,System.NodeName,Microsoft.VSTS.Common.AcceptanceCriteria,System.IterationLevel3&api-version=7.1`;
 
@@ -165,9 +174,9 @@ async function azureGet(url: string, personalAccessToken: string): Promise<any> 
       method: 'GET',
       headers: {
         Authorization: `Basic ${basicToken}`,
-        Accept: 'application/json'
+        Accept: 'application/json',
       },
-      signal: controller.signal as any
+      signal: controller.signal as any,
     });
 
     const data = await response.json().catch(() => ({}));
@@ -207,7 +216,7 @@ export async function upsertAzureConnection(
   userId: string,
   organization: string,
   personalAccessToken: string,
-  status: AzureConnectionRecord['status'] = 'connected'
+  status: AzureConnectionRecord['status'] = 'connected',
 ): Promise<AzureConnectionRecord> {
   const { adminClient } = getSupabaseClients();
 
@@ -242,7 +251,10 @@ export async function upsertAzureConnection(
   return row as AzureConnectionRecord;
 }
 
-export async function getAzureConnection(userId: string, organization?: string | null): Promise<AzureConnectionRecord | null> {
+export async function getAzureConnection(
+  userId: string,
+  organization?: string | null,
+): Promise<AzureConnectionRecord | null> {
   const { adminClient } = getSupabaseClients();
 
   const { data, error } = await adminClient.rpc('azure_get_connection', {
@@ -258,7 +270,10 @@ export async function getAzureConnection(userId: string, organization?: string |
   return row || null;
 }
 
-export async function getAzureConnectionWithSecret(userId: string, organization?: string | null): Promise<AzureSecretRecord | null> {
+export async function getAzureConnectionWithSecret(
+  userId: string,
+  organization?: string | null,
+): Promise<AzureSecretRecord | null> {
   const { adminClient } = getSupabaseClients();
 
   const { data, error } = await adminClient.rpc('azure_get_connection_secret', {
@@ -277,7 +292,7 @@ export async function getAzureConnectionWithSecret(userId: string, organization?
 export async function updateAzureConnectionStatus(
   userId: string,
   organization: string,
-  status: AzureConnectionRecord['status']
+  status: AzureConnectionRecord['status'],
 ): Promise<void> {
   const { adminClient } = getSupabaseClients();
 
@@ -315,7 +330,10 @@ export function cleanHtmlContent(inputHtml: string): string {
     return '';
   }
 
-  const withTables = inputHtml.replace(/<\s*table\b[^>]*>([\s\S]*?)<\s*\/\s*table\s*>/gi, (_, table: string) => `\n${htmlTableToMarkdown(table)}\n`);
+  const withTables = inputHtml.replace(
+    /<\s*table\b[^>]*>([\s\S]*?)<\s*\/\s*table\s*>/gi,
+    (_, table: string) => `\n${htmlTableToMarkdown(table)}\n`,
+  );
 
   const listStack: { ordered: boolean; index: number }[] = [];
   const normalizedHtml = withTables
@@ -340,32 +358,37 @@ export function cleanHtmlContent(inputHtml: string): string {
   const withoutTags = normalizedHtml.replace(/<[^>]*>/g, ' ');
   const decoded = decodeHtmlEntities(withoutTags);
 
-  return decoded
-    .replace(/\u00A0/g, ' ')
-    .replace(/\t/g, ' ')
-    .split('\n')
-    // Conserva la sangría inicial (listas anidadas) y colapsa el resto de espacios.
-    .map((line) => {
-      const indent = line.match(/^ */)?.[0] || '';
-      const text = line.trim().replace(/[ ]{2,}/g, ' ');
-      return text ? (/^(-|\d+\.) /.test(text) ? indent + text : text) : '';
-    })
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    // Ítems de lista consecutivos, sin línea en blanco entre ellos.
-    .replace(/(^|\n)( *(?:-|\d+\.) [^\n]*)\n\n(?= *(?:-|\d+\.) )/g, '$1$2\n')
-    .replace(/(^|\n)( *(?:-|\d+\.) [^\n]*)\n\n(?= *(?:-|\d+\.) )/g, '$1$2\n')
-    .trim();
+  return (
+    decoded
+      .replace(/\u00A0/g, ' ')
+      .replace(/\t/g, ' ')
+      .split('\n')
+      // Conserva la sangría inicial (listas anidadas) y colapsa el resto de espacios.
+      .map((line) => {
+        const indent = line.match(/^ */)?.[0] || '';
+        const text = line.trim().replace(/[ ]{2,}/g, ' ');
+        return text ? (/^(-|\d+\.) /.test(text) ? indent + text : text) : '';
+      })
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      // Ítems de lista consecutivos, sin línea en blanco entre ellos.
+      .replace(/(^|\n)( *(?:-|\d+\.) [^\n]*)\n\n(?= *(?:-|\d+\.) )/g, '$1$2\n')
+      .replace(/(^|\n)( *(?:-|\d+\.) [^\n]*)\n\n(?= *(?:-|\d+\.) )/g, '$1$2\n')
+      .trim()
+  );
 }
 
 function htmlTableToMarkdown(tableHtml: string): string {
   const rows = [...tableHtml.matchAll(/<\s*tr\b[^>]*>([\s\S]*?)<\s*\/\s*tr\s*>/gi)]
-    .map(([, row]) => [...row.matchAll(/<\s*t[hd]\b[^>]*>([\s\S]*?)<\s*\/\s*t[hd]\s*>/gi)]
-      .map(([, cell]) => decodeHtmlEntities(cell.replace(/<\s*br\s*\/?\s*>/gi, ' ').replace(/<[^>]*>/g, ' '))
-        .replace(/\u00A0/g, ' ')
-        .replace(/\s+/g, ' ')
-        .replace(/\|/g, '/')
-        .trim()))
+    .map(([, row]) =>
+      [...row.matchAll(/<\s*t[hd]\b[^>]*>([\s\S]*?)<\s*\/\s*t[hd]\s*>/gi)].map(([, cell]) =>
+        decodeHtmlEntities(cell.replace(/<\s*br\s*\/?\s*>/gi, ' ').replace(/<[^>]*>/g, ' '))
+          .replace(/\u00A0/g, ' ')
+          .replace(/\s+/g, ' ')
+          .replace(/\|/g, '/')
+          .trim(),
+      ),
+    )
     .filter((cells) => cells.some(Boolean));
 
   if (!rows.length) return '';
@@ -381,7 +404,7 @@ function decodeHtmlEntities(value: string): string {
     lt: '<',
     gt: '>',
     quot: '"',
-    apos: "'"
+    apos: "'",
   };
 
   return value
@@ -394,14 +417,17 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
-    public readonly debug: Record<string, unknown> | null = null
+    public readonly debug: Record<string, unknown> | null = null,
   ) {
     super(message);
     this.name = 'ApiError';
   }
 }
 
-export function toErrorResponse(error: unknown): { status: number; body: { message: string; debug?: Record<string, unknown> } } {
+export function toErrorResponse(error: unknown): {
+  status: number;
+  body: { message: string; debug?: Record<string, unknown> };
+} {
   if (error instanceof ApiError) {
     const body: { message: string; debug?: Record<string, unknown> } = { message: error.message };
     if (process.env['NODE_ENV'] !== 'production' && error.debug) {
@@ -410,13 +436,13 @@ export function toErrorResponse(error: unknown): { status: number; body: { messa
 
     return {
       status: error.status,
-      body
+      body,
     };
   }
 
   return {
     status: 500,
-    body: { message: 'Error interno del servidor.' }
+    body: { message: 'Error interno del servidor.' },
   };
 }
 
@@ -447,14 +473,18 @@ export async function respondAzureAuthFailure(
   res: { status: (code: number) => { json: (body: unknown) => unknown } },
   azureStatus: number,
   userId: string,
-  organization?: string | null
+  organization?: string | null,
 ): Promise<void> {
   if (azureStatus === 401) {
     await markAzureConnectionExpired(userId, organization);
-    res.status(424).json({ error: AZURE_PAT_EXPIRED_MESSAGE, message: AZURE_PAT_EXPIRED_MESSAGE, code: 'AZURE_PAT_INVALID' });
+    res
+      .status(424)
+      .json({ error: AZURE_PAT_EXPIRED_MESSAGE, message: AZURE_PAT_EXPIRED_MESSAGE, code: 'AZURE_PAT_INVALID' });
     return;
   }
-  res.status(424).json({ error: AZURE_PAT_FORBIDDEN_MESSAGE, message: AZURE_PAT_FORBIDDEN_MESSAGE, code: 'AZURE_PAT_FORBIDDEN' });
+  res
+    .status(424)
+    .json({ error: AZURE_PAT_FORBIDDEN_MESSAGE, message: AZURE_PAT_FORBIDDEN_MESSAGE, code: 'AZURE_PAT_FORBIDDEN' });
 }
 
 /** true si el error es el rechazo del PAT por Azure (401 lanzado por las utilidades de Azure). */

@@ -3,9 +3,12 @@ import { QA_AGENT_BUDGET, QA_AGENT_DOMAINS } from '../../config/qa-agent-prompts
 import type { QaToolContext } from './qa-agent.models';
 import { AZURE_READ_TOOLS } from './tools/azure.tools';
 import { AZURE_WRITE_TOOLS } from './tools/azure-write.tools';
+import { AZURE_EXPLORE_TOOLS } from './tools/azure-explore.tools';
+import { PIPELINE_TOOLS, PIPELINES_DOMAIN } from './tools/pipeline.tools';
 import { CODE_DOMAIN } from './tools/code.tools';
 import { COMMON_TOOLS } from './tools/common.tools';
 import { PLAN_READ_TOOLS } from './tools/plan.tools';
+import { SCENARIO_TOOLS } from './tools/scenario.tools';
 
 /** Registro de herramientas del Agente de QA y reglas del nodo `route`. */
 
@@ -14,7 +17,10 @@ export function createQaToolRegistry(): ToolRegistry<QaToolContext> {
     ...COMMON_TOOLS,
     ...AZURE_READ_TOOLS,
     ...AZURE_WRITE_TOOLS,
+    ...AZURE_EXPLORE_TOOLS,
+    ...PIPELINE_TOOLS,
     ...PLAN_READ_TOOLS,
+    ...SCENARIO_TOOLS,
   );
 }
 
@@ -22,6 +28,11 @@ export const QA_DOMAINS = Object.keys(QA_AGENT_DOMAINS);
 
 /** Palabras clave → dominio. El orden importa solo para desempatar (el primero gana). */
 const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
+  {
+    domain: PIPELINES_DOMAIN,
+    pattern:
+      /(_build|\bpipelines?\b|\bbuilds?\b|\bejecuci[oó]n(es)? del pipeline|\bstages?\b|\byaml\b|\bdefinitionId\b|\bbuildId\b)/i,
+  },
   {
     domain: CODE_DOMAIN,
     pattern:

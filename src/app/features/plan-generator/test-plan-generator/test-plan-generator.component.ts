@@ -1,4 +1,4 @@
-import { TestPlanCreationService, TestPlanDraft } from '@core/plan/test-plan-creation.service';
+import { PLAN_SECTION_DEFAULTS, TestPlanCreationService, TestPlanDraft } from '@core/plan/test-plan-creation.service';
 import { compactStaticSectionText, isAiEnhanceableSection } from '@shared/utils/static-section-text';
 import { Component, DestroyRef, PLATFORM_ID, ChangeDetectorRef, ViewChild, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -60,12 +60,10 @@ export class TestPlanGeneratorComponent implements OnInit {
 
   testPlanTitle: string = '';
   repositoryLink: string = '';
-  outOfScopeContent: string = 'No se probarán funcionalidades o secciones diferentes a los definidos en el alcance.';
-  strategyContent: string =
-    'Trabajar en coordinación con el equipo de desarrollo para identificar y/o corregir errores en etapas tempranas del proyecto.\nReportar bugs de manera inmediata, con el fin de que sean corregidos lo más pronto posible y no se vean afectadas las fechas planteadas para las entregas que generan valor al cliente.\nEl ambiente de certificación se encuentra estable.';
-  limitationsContent: string = 'No tener los permisos requeridos para la aplicación.';
-  assumptionsContent: string =
-    'El equipo de desarrollo ha realizado pruebas unitarias y de aceptación.\nSe cuenta con los insumos necesarios para realizar las pruebas.\nSe cuenta con las herramientas necesarias para la ejecución de las pruebas.\nSe cuenta con los permisos y accesos requeridos para las pruebas.\nEl equipo de desarrollo tendrá disponibilidad para la corrección de errores.';
+  outOfScopeContent: string = PLAN_SECTION_DEFAULTS.outOfScope;
+  strategyContent: string = PLAN_SECTION_DEFAULTS.strategy;
+  limitationsContent: string = PLAN_SECTION_DEFAULTS.limitations;
+  assumptionsContent: string = PLAN_SECTION_DEFAULTS.assumptions;
   teamContent: string = '';
 
   cellName: string = '';

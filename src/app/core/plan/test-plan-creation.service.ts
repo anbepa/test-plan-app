@@ -17,6 +17,16 @@ export interface TestPlanDraft {
   userStories: HUData[];
 }
 
+/** Textos por defecto de las secciones del plan (los mismos de "Generar planes de prueba"). */
+export const PLAN_SECTION_DEFAULTS = {
+  outOfScope: 'No se probarán funcionalidades o secciones diferentes a los definidos en el alcance.',
+  strategy:
+    'Trabajar en coordinación con el equipo de desarrollo para identificar y/o corregir errores en etapas tempranas del proyecto.\nReportar bugs de manera inmediata, con el fin de que sean corregidos lo más pronto posible y no se vean afectadas las fechas planteadas para las entregas que generan valor al cliente.\nEl ambiente de certificación se encuentra estable.',
+  limitations: 'No tener los permisos requeridos para la aplicación.',
+  assumptions:
+    'El equipo de desarrollo ha realizado pruebas unitarias y de aceptación.\nSe cuenta con los insumos necesarios para realizar las pruebas.\nSe cuenta con las herramientas necesarias para la ejecución de las pruebas.\nSe cuenta con los permisos y accesos requeridos para las pruebas.\nEl equipo de desarrollo tendrá disponibilidad para la corrección de errores.',
+} as const;
+
 /**
  * Creación y actualización del plan de pruebas de la app, fuera de la pantalla: la usan el
  * generador y el Agente de QA para guardar exactamente lo mismo.
@@ -30,6 +40,22 @@ export class TestPlanCreationService {
   /** Nombre del plan según la plantilla de Configuración → Parámetros globales. */
   planTitle(userStories: HUData[]): string {
     return this.mapper.generateTestPlanTitle(userStories, this.generalSections.getConfig().planTitleTemplate);
+  }
+
+  /** Plan nuevo con los valores por defecto y los parámetros globales (repositorio, equipo). */
+  async newDraft(userStories: HUData[], title?: string): Promise<TestPlanDraft> {
+    const config = await this.generalSections.ready();
+    return {
+      title: title?.trim() || this.mapper.generateTestPlanTitle(userStories, config.planTitleTemplate),
+      cellName: '',
+      repositoryLink: config.repositoryLink,
+      outOfScope: PLAN_SECTION_DEFAULTS.outOfScope,
+      strategy: PLAN_SECTION_DEFAULTS.strategy,
+      limitations: PLAN_SECTION_DEFAULTS.limitations,
+      assumptions: PLAN_SECTION_DEFAULTS.assumptions,
+      team: config.teamContent,
+      userStories,
+    };
   }
 
   isReady(): boolean {

@@ -7,6 +7,8 @@ import type {
   QaAzureReader,
   QaAzureWriter,
   QaCreatedTestPlan,
+  QaPipelineDiagnosis,
+  QaPipelineRun,
   QaTestPlanDetail,
   QaTestPlanSummary,
   QaWorkItemDetail,
@@ -25,6 +27,34 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter {
   private readonly http = inject(HttpClient);
   private readonly riskUpload = inject(RiskMatrixUploadService);
   private readonly baseUrl = `${apiUrl(API.azureDevOps)}/devops`;
+
+  apiGet(route: string): Promise<unknown> {
+    return this.get<{ data: unknown }>('api', toParams({ route })).then((r) => r.data);
+  }
+
+  async queryWorkItems(query: string, top?: number): Promise<QaWorkItemSummary[]> {
+    try {
+      const result = await firstValueFrom(
+        this.http.post<{ items: QaWorkItemSummary[] }>(`${this.baseUrl}/wiql`, { query, top }),
+      );
+      return result.items;
+    } catch (error: unknown) {
+      throw new Error(backendMessage(error));
+    }
+  }
+
+  pipelineRun(buildId: number, project?: string): Promise<QaPipelineDiagnosis> {
+    return this.get<QaPipelineDiagnosis>(`builds/${encodeURIComponent(String(buildId))}`, toParams({ project }));
+  }
+
+  pipelineRuns(filter: {
+    definitionId?: number;
+    branch?: string;
+    top?: number;
+    project?: string;
+  }): Promise<{ project: string; builds: QaPipelineRun[] }> {
+    return this.get('builds', toParams(filter));
+  }
 
   searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemSummary[]> {
     return this.get<{ items: QaWorkItemSummary[] }>('work-items', toParams({ ...query })).then((r) => r.items);

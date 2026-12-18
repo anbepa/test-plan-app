@@ -25,6 +25,11 @@ export interface ToolDefinition<S extends z.ZodType = z.ZodType, C = unknown> {
   title?: (args: z.infer<S>) => string;
   /** Etiquetas en español de los argumentos (tarjeta de aprobación). */
   argLabels?: Record<string, string>;
+  /**
+   * Vista previa para la tarjeta de aprobación (p. ej. los escenarios que se van a guardar). Se
+   * agrega a los argumentos; si falla, la tarjeta muestra solo los argumentos.
+   */
+  preview?: (args: z.infer<S>, ctx: C) => Promise<{ label: string; value: string }[]>;
   run: (args: z.infer<S>, ctx: C) => Promise<ToolResult>;
 }
 

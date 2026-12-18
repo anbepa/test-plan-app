@@ -188,7 +188,7 @@ async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConf
   });
   if (ctx.isCancelled()) return { cancelled: true };
   // Escrituras del paso (con argumentos válidos): el grafo se detendrá a pedir aprobación.
-  const pendingActions = pendingActionsFor(ctx.registry, rawCalls(reply), state.domains);
+  const pendingActions = await pendingActionsFor(ctx.registry, rawCalls(reply), state.domains, ctx.toolCtx);
   return {
     step,
     overBudget,
