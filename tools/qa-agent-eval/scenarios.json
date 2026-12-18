@@ -362,6 +362,22 @@
           }
         }
       ]
+    },
+    {
+      "id": "S20",
+      "name": "Plan de pruebas de una HU en Azure = work item «Plan Evidencia Pruebas» que la nombra en la descripción",
+      "turns": [
+        {
+          "ask": "esta hu ${hu2} tiene plan de pruebas en azure?",
+          "maxSeconds": 240,
+          "expectCard": false,
+          "expect": {
+            "all": ["8118561"],
+            "any": ["Plan Evidencia Pruebas", "TEST PLAN EVC"],
+            "none": ["^\\s*No\\.? La HU", "no tiene (Test Plan|plan)"]
+          }
+        }
+      ]
     }
   ]
 }

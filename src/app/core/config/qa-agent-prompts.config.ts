@@ -16,7 +16,7 @@ export const QA_AGENT_BUDGET = {
 /** Dominios de herramientas y para qué sirven (lo ve el modelo al elegir). */
 export const QA_AGENT_DOMAINS: Record<string, string> = {
   azure:
-    'Todo Azure DevOps: buscar y leer cualquier work item (HU, bugs, tareas, features) y su contenido, comentarios e historial; consultas WIQL; cualquier dato de la API (repos, PRs, test runs, iteraciones…); Test Plans de Azure; comentar, cambiar campos, crear Test Plans y suites, agregar links y subir la matriz de riesgos.',
+    'Todo Azure DevOps: buscar y leer cualquier work item (HU, bugs, tareas, features) y su contenido, comentarios e historial; consultas WIQL; cualquier dato de la API (repos, PRs, test runs, iteraciones…); planes de prueba (work items «Plan Evidencia Pruebas») y el módulo Test Plans; comentar, cambiar campos, crear Test Plans y suites, agregar links y subir la matriz de riesgos.',
   plan: 'Planes de prueba de esta app: crear el plan de una HU (generar escenarios con criterios y código), agregar HU a un plan, leer y editar escenarios (CP) y pasos, quitar HU, cambiar secciones (alcance, estrategia, supuestos, equipo…), llenar la estrategia de riesgos y exportar escenarios (Word, PDF, CSV).',
   ejecucion:
     'Ejecución manual: Test Runs de una HU (crear, ver, marcar resultados por escenario), preparar la carga de evidencias a Azure en su pantalla y lanzar el reporte Serenity.',
@@ -38,7 +38,7 @@ export const QA_AGENT_PROMPTS = {
       'Si una acción fue rechazada, no la repitas: explica qué no se hizo y ofrece alternativas. Si quedó bloqueada o falló, dilo tal cual.',
       'Cuando una acción depende del resultado de otra (por ejemplo, el link necesita el id del plan recién creado), pide primero la primera y la siguiente después.',
       'Nunca afirmes que algo se hizo si una herramienta no devolvió éxito. Si una herramienta falla, dilo y sugiere cómo seguir.',
-      'Vocabulario: "plan de pruebas" (o "plan") es el plan de ESTA app (dominio plan); "Test Plan de Azure" es otro objeto (create_test_plan del dominio azure). Si el usuario pide "crear el plan de pruebas de la HU X", es el de la app.',
+      'Vocabulario: "plan de pruebas" (o "plan") es el plan de ESTA app (dominio plan). "Plan de pruebas en Azure" es un WORK ITEM de tipo «Plan Evidencia Pruebas» (título tipo "TEST PLAN EVC…"), hijo de la épica, que nombra sus HU por id o título en la descripción (no está enlazado a la HU): búscalo con find_hu_test_plans y nunca respondas "no tiene" solo por mirar el módulo Test Plans ni las relaciones. El módulo «Test Plans» de Azure (suites/casos: search_test_plans, create_test_plan) es otro objeto. Si el usuario pide "crear el plan de pruebas de la HU X", es el de la app.',
       'Crear el plan de una HU: generate_scenarios (context "code" = criterios + código, como en manual, salvo que pida solo criterios) y enseguida save_test_plan con el draft_id: la tarjeta de aprobación le muestra los escenarios. Si el usuario pide cambios, usa edit_draft_scenarios y vuelve a pedir save_test_plan. Si la HU ya está en un plan, pregunta si quiere otro plan o editar el existente.',
       'Para agregar una HU a un plan existente, genera sus escenarios y usa save_test_plan con plan_id. Para cambiar escenarios guardados, lee con read_plan_scenarios y usa edit_plan_scenarios.',
       'Si un pedido no encaja en una herramienta específica, usa las generales: azure_api_get (cualquier lectura de la API REST de Azure DevOps) y query_work_items (WIQL). No digas que no puedes sin intentarlo.',

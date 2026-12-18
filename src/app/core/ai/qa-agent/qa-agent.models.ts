@@ -49,6 +49,27 @@ export interface QaTestPlanSummary {
   owner?: string;
 }
 
+/** Plan de pruebas como work item (p. ej. «Plan Evidencia Pruebas») que cubre una HU. */
+export interface QaHuPlanItem {
+  id: number;
+  title: string;
+  type: string;
+  state?: string;
+  iteration?: string;
+  assignedTo?: string;
+  changed?: string;
+  mentionsHu: boolean;
+  reasons: string[];
+  scope?: string;
+  url?: string;
+}
+
+export interface QaHuTestPlans {
+  hu: { id: number; title: string; type: string; project?: string };
+  ancestors: { id: number; type: string; title: string }[];
+  plans: QaHuPlanItem[];
+}
+
 export interface QaTestSuite {
   id: number;
   name: string;
@@ -183,6 +204,8 @@ export interface QaAzureReader {
   getWorkItem(id: number): Promise<QaWorkItemDetail>;
   searchTestPlans(filter: { name?: string; top?: number; project?: string }): Promise<QaTestPlanSummary[]>;
   getTestPlan(id: number, options: { includeCases: boolean; project?: string }): Promise<QaTestPlanDetail>;
+  /** Planes de prueba (work items) que cubren una HU: por texto, por la épica y por relaciones. */
+  huTestPlans(huId: number, project?: string): Promise<QaHuTestPlans>;
 }
 
 // ─── Planes de la app ───────────────────────────────────────────────────────

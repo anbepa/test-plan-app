@@ -1,6 +1,8 @@
 import { routeDevops, type DevopsEnv, type FetchResponse } from '../../../../api/integrations/azure-devops/_devops';
 import {
   apiUrl,
+  huTitleKey,
+  planScopeFor,
   logDigest,
   logHighlights,
   logLines,
@@ -337,6 +339,99 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     };
     expect(bad.text).toBe('Sin coincidencias.');
     await expectAsync(routeDevops(get(['releases', '901', 'log'], { project: 'P' }), e2)).toBeRejected();
+  });
+});
+
+describe('Backend devops · planes de prueba (work items) de una HU', () => {
+  const wi = (id: number) => `https://dev.azure.com/org/x/_apis/wit/workItems/${id}`;
+  const planHtml =
+    '<h2>1. ALCANCE</h2><p><strong>HU <a href="x">#7900264</a></strong></p><p>Carga masiva.</p>' +
+    '<p><strong>HU <a href="x">#7952558</a></strong></p><p>Validaciones del archivo: estado Rechazado.</p><h2>2. Fuera de Alcance</h2>';
+
+  it('busca por texto, épica y relacionados; marca el plan que nombra la HU y descarta lo que no es plan', async () => {
+    const { calls, env: e2 } = env((url) => {
+      if (url.includes('/workitems/7952558?'))
+        return {
+          body: {
+            id: 7952558,
+            fields: {
+              'System.Title': 'MYC- Archivo de Error de validación de la carga masiva',
+              'System.WorkItemType': 'User Story',
+              'System.TeamProject': 'P',
+            },
+            relations: [
+              { rel: 'System.LinkTypes.Hierarchy-Reverse', url: wi(7861798) },
+              { rel: 'System.LinkTypes.Related', url: wi(8118561) },
+            ],
+          },
+        };
+      if (url.includes('/workitems/7861798?'))
+        return {
+          body: {
+            id: 7861798,
+            fields: { 'System.Title': 'HE03', 'System.WorkItemType': 'Epic' },
+            relations: [7952558, 7900264, 8118561, 7695070].map((id) => ({
+              rel: 'System.LinkTypes.Hierarchy-Forward',
+              url: wi(id),
+            })),
+          },
+        };
+      if (url.includes('/wiql')) return { body: { workItems: [{ id: 8118561 }] } };
+      if (url.includes('workitemsbatch'))
+        return {
+          body: {
+            value: [
+              {
+                id: 8118561,
+                fields: {
+                  'System.WorkItemType': 'Plan Evidencia Pruebas',
+                  'System.Title': 'TEST PLAN EVC00057_ 8104789 SPRINT 259',
+                  'System.Description': planHtml,
+                  'System.State': 'New',
+                },
+              },
+              { id: 7900264, fields: { 'System.WorkItemType': 'User Story', 'System.Title': 'Otra HU' } },
+              {
+                id: 7695070,
+                fields: {
+                  'System.WorkItemType': 'Plan Evidencia Pruebas',
+                  'System.Title': 'TEST PLAN viejo',
+                  'System.Description': '<p>HU #7900264</p>',
+                },
+              },
+            ],
+          },
+        };
+      return { status: 404, body: {} };
+    });
+    const r = (await routeDevops(get(['work-items', '7952558', 'test-plans']), e2)) as {
+      ancestors: { id: number; type: string; title: string }[];
+      plans: { id: number; mentionsHu: boolean; reasons: string[]; scope?: string }[];
+    };
+    expect(r.ancestors).toEqual([{ id: 7861798, type: 'Epic', title: 'HE03' }]);
+    expect(r.plans.map((p) => p.id)).toEqual([8118561, 7695070]);
+    expect(r.plans[0].mentionsHu).toBeTrue();
+    expect(r.plans[0].reasons).toEqual([
+      'la descripción menciona la HU por id',
+      'relacionado con la HU',
+      'hijo de Epic 7861798',
+    ]);
+    expect(r.plans[0].scope).toContain('Validaciones del archivo');
+    expect(r.plans[0].scope).not.toContain('Fuera de Alcance');
+    expect(r.plans[1]).toEqual(
+      jasmine.objectContaining({ mentionsHu: false, reasons: ['hijo de Epic 7861798'] }) as never,
+    );
+    const wiql = calls.filter((c) => c.url.includes('/wiql')).map((c) => JSON.parse(c.body || '{}').query as string);
+    expect(wiql[0]).toContain("[System.WorkItemType] IN ('Plan Evidencia Pruebas', 'Test Plan')");
+    expect(wiql[0]).toContain("[System.Description] CONTAINS WORDS '7952558'");
+    expect(wiql[1]).toContain("CONTAINS WORDS 'Archivo de Error de validación de la carga'");
+    expect(calls.filter((c) => c.method !== 'GET').every((c) => /wiql|workitemsbatch/.test(c.url))).toBeTrue();
+  });
+
+  it('huTitleKey quita el prefijo del equipo y planScopeFor corta en la siguiente HU', () => {
+    expect(huTitleKey('MYC- Archivo de Error de validación')).toBe('archivo de error de validacion');
+    expect(planScopeFor('HU #1\nuno\nHU #22\ndos', 22)).toBe('#22 dos');
+    expect(planScopeFor('nada', 22)).toBeUndefined();
   });
 });
 

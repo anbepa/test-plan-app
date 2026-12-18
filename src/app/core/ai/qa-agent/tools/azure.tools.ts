@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import { QA_AGENT_BUDGET } from '../../../config/qa-agent-prompts.config';
-import type { QaTestPlanDetail, QaToolContext, QaWorkItemDetail } from '../qa-agent.models';
+import type {
+  QaHuPlanItem,
+  QaHuTestPlans,
+  QaTestPlanDetail,
+  QaToolContext,
+  QaWorkItemDetail,
+} from '../qa-agent.models';
 
 /** Dominio `azure` (solo lectura en la Fase 2): work items y Test Plans de Azure DevOps. */
 
@@ -70,7 +76,7 @@ export const getWorkItem = defineTool({
 export const searchTestPlans = defineTool({
   name: 'search_test_plans',
   description:
-    'Busca Test Plans del módulo Test Plans de Azure DevOps por nombre. Devuelve id, nombre, estado e iteración.',
+    'Busca en el MÓDULO «Test Plans» de Azure DevOps (suites y casos) por nombre. OJO: cuando el usuario dice «plan de pruebas» de una HU se refiere al work item tipo «Plan Evidencia Pruebas»; para eso usa find_hu_test_plans.',
   kind: 'read',
   domain: 'azure',
   schema: z.object({
@@ -85,6 +91,52 @@ export const searchTestPlans = defineTool({
     return { ok: true, data: ['| Id | Nombre | Estado | Iteración |', '|---|---|---|---|', ...rows].join('\n') };
   },
 });
+
+export const findHuTestPlans = defineTool({
+  name: 'find_hu_test_plans',
+  description:
+    '¿Qué plan de pruebas tiene una HU en Azure? Busca los work items de plan de pruebas (tipo «Plan Evidencia Pruebas») que cubren la HU: los que la mencionan por id o título en su descripción o título, los hijos de su épica y los relacionados. Úsala siempre que pregunten por el plan de pruebas de una HU en Azure.',
+  kind: 'read',
+  domain: 'azure',
+  schema: z.object({
+    hu_id: id.describe('Id de la HU (work item)'),
+    project: projectArg,
+  }),
+  run: async (args, ctx: QaToolContext) => ({
+    ok: true,
+    data: describeHuTestPlans(await ctx.azure.huTestPlans(args.hu_id, args.project)),
+  }),
+});
+
+export function describeHuTestPlans(r: QaHuTestPlans): string {
+  const epic = r.ancestors.map((a) => `${a.type} ${a.id}: ${a.title}`).join(' › ');
+  const head = [`# Planes de prueba de la HU ${r.hu.id}: ${r.hu.title}`, epic ? `Padres: ${epic}` : 'Sin padre.'];
+  const covering = r.plans.filter((p) => p.mentionsHu);
+  const others = r.plans.filter((p) => !p.mentionsHu);
+  if (!r.plans.length) {
+    return [
+      ...head,
+      '\nNo se encontró ningún work item de plan de pruebas que mencione la HU, ni entre los hijos de su épica ni entre sus relacionados.',
+    ].join('\n');
+  }
+  const row = (p: QaHuPlanItem) =>
+    `| ${p.id} | ${p.title} | ${p.type} | ${p.state || ''} | ${(p.iteration || '').split('\\').pop()} | ${p.reasons.join('; ')} |`;
+  const table = (list: QaHuPlanItem[]) => [
+    '| Id | Título | Tipo | Estado | Iteración | Por qué |',
+    '|---|---|---|---|---|---|',
+    ...list.map(row),
+  ];
+  const out = [...head];
+  if (covering.length) {
+    out.push(`\n## Planes que cubren la HU (${covering.length})`, ...table(covering));
+    for (const p of covering.filter((x) => x.scope)) out.push(`\nAlcance de la HU en el plan ${p.id}: ${p.scope}`);
+  } else {
+    out.push('\nNingún plan menciona la HU por id o título.');
+  }
+  if (others.length)
+    out.push(`\n## Otros planes de la épica o relacionados (no mencionan la HU) (${others.length})`, ...table(others));
+  return out.join('\n');
+}
 
 export const getTestPlan = defineTool({
   name: 'get_test_plan',
@@ -107,6 +159,7 @@ export const getTestPlan = defineTool({
 export const AZURE_READ_TOOLS: ToolDefinition<z.ZodType, QaToolContext>[] = [
   searchWorkItems,
   getWorkItem,
+  findHuTestPlans,
   searchTestPlans,
   getTestPlan,
 ] as ToolDefinition<z.ZodType, QaToolContext>[];

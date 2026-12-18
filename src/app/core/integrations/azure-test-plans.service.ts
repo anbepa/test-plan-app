@@ -13,6 +13,7 @@ import type {
   QaPipelineRun,
   QaReleaseDiagnosis,
   QaReleaseLog,
+  QaHuTestPlans,
   QaReleaseLogQuery,
   QaReleaseRun,
   QaTestPlanDetail,
@@ -91,6 +92,10 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter {
 
   searchTestPlans(filter: { name?: string; top?: number; project?: string }): Promise<QaTestPlanSummary[]> {
     return this.get<{ plans: QaTestPlanSummary[] }>('test-plans', toParams(filter)).then((r) => r.plans);
+  }
+
+  huTestPlans(huId: number, project?: string): Promise<QaHuTestPlans> {
+    return this.get<QaHuTestPlans>(`work-items/${encodeURIComponent(String(huId))}/test-plans`, toParams({ project }));
   }
 
   getTestPlan(id: number, options: { includeCases: boolean; project?: string }): Promise<QaTestPlanDetail> {

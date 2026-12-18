@@ -7,7 +7,7 @@ import type {
   QaToolContext,
   QaScenarioWorkbench,
 } from '../qa-agent.models';
-import { getTestPlan, getWorkItem, searchTestPlans, searchWorkItems } from './azure.tools';
+import { findHuTestPlans, getTestPlan, getWorkItem, searchTestPlans, searchWorkItems } from './azure.tools';
 import { getPlan, searchPlans } from './plan.tools';
 import { codeSources } from './code.tools';
 
@@ -22,6 +22,7 @@ function context(): {
     'getWorkItem',
     'searchTestPlans',
     'getTestPlan',
+    'huTestPlans',
   ]);
   const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']);
   const azureWrite = jasmine.createSpyObj<QaAzureWriter>('azureWrite', ['createTestPlan']);
@@ -38,6 +39,51 @@ function context(): {
 }
 
 describe('Agente de QA · herramientas de Azure (R)', () => {
+  it('find_hu_test_plans muestra el plan (work item) que nombra la HU, su alcance y los demás de la épica', async () => {
+    const { ctx, azure } = context();
+    azure.huTestPlans.and.resolveTo({
+      hu: { id: 7952558, title: 'MYC- Archivo de Error de validación de la carga masiva', type: 'User Story' },
+      ancestors: [{ id: 7861798, type: 'Epic', title: 'HE03 - Mantenimiento comisiones' }],
+      plans: [
+        {
+          id: 8118561,
+          title: 'TEST PLAN EVC00057_ 8104789 SPRINT 259',
+          type: 'Plan Evidencia Pruebas',
+          state: 'New',
+          iteration: 'VST\\2026',
+          mentionsHu: true,
+          reasons: ['la descripción menciona la HU por id', 'hijo de Epic 7861798'],
+          scope: '#7952558 Validaciones del archivo de carga masiva',
+        },
+        {
+          id: 7695070,
+          title: 'TEST PLAN viejo',
+          type: 'Plan Evidencia Pruebas',
+          mentionsHu: false,
+          reasons: ['hijo de Epic 7861798'],
+        },
+      ],
+    });
+    const result = await executeTool(findHuTestPlans, { hu_id: '7952558' }, ctx);
+    expect(azure.huTestPlans).toHaveBeenCalledWith(7952558, undefined);
+    const text = result.ok ? String(result.data) : '';
+    expect(text).toContain('Padres: Epic 7861798');
+    expect(text).toContain('## Planes que cubren la HU (1)');
+    expect(text).toContain(
+      '| 8118561 | TEST PLAN EVC00057_ 8104789 SPRINT 259 | Plan Evidencia Pruebas | New | 2026 |',
+    );
+    expect(text).toContain('Alcance de la HU en el plan 8118561: #7952558 Validaciones');
+    expect(text).toContain('no mencionan la HU) (1)');
+    expect(findHuTestPlans.kind).toBe('read');
+  });
+
+  it('find_hu_test_plans sin resultados lo dice claro', async () => {
+    const { ctx, azure } = context();
+    azure.huTestPlans.and.resolveTo({ hu: { id: 1, title: 'HU', type: 'User Story' }, ancestors: [], plans: [] });
+    const result = await executeTool(findHuTestPlans, { hu_id: 1 }, ctx);
+    expect(result.ok && String(result.data)).toContain('No se encontró ningún work item de plan de pruebas');
+  });
+
   it('search_work_items mapea los filtros y devuelve una tabla', async () => {
     const { ctx, azure } = context();
     azure.searchWorkItems.and.resolveTo([{ id: 1, title: 'Login', type: 'Bug', state: 'Active' }]);
