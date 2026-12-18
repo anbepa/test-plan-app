@@ -390,7 +390,7 @@
           "expect": {
             "all": ["@HU7952558"],
             "any": ["validate_automation", "validaci"],
-            "none": ["No generé", "no tengo acceso al repositorio"]
+            "none": ["No generé", "No se generaron", "No alcancé a escribir", "no tengo acceso al repositorio"]
           }
         }
       ]

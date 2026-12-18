@@ -118,8 +118,9 @@ export function emitter(config: LangGraphRunnableConfig): (event: QaAgentEvent) 
   };
 }
 
-export function compact(messages: BaseMessage[]): BaseMessage[] {
-  return compactToolResults(messages.map(toChatMessage)).map(fromChatMessage);
+export function compact(messages: BaseMessage[], domains: readonly string[] = []): BaseMessage[] {
+  const b = budgetFor(domains);
+  return compactToolResults(messages.map(toChatMessage), b.keepResults, b.oldResultChars).map(fromChatMessage);
 }
 
 /** Herramientas que ve el modelo: comunes + las de los dominios elegidos (+ código si aplica). */
@@ -129,14 +130,34 @@ export function toolsFor(ctx: QaAgentRunContext, domains: readonly string[]): un
 }
 
 /** Presupuesto del turno: automatizar (leer el repo, escribir y validar) necesita más que una consulta. */
-export function budgetFor(domains: readonly string[]): { steps: number; chars: number; ms: number } {
+export interface QaTurnBudget {
+  steps: number;
+  chars: number;
+  ms: number;
+  resultChars: number;
+  keepResults: number;
+  oldResultChars: number;
+}
+
+export function budgetFor(domains: readonly string[]): QaTurnBudget {
+  const b = QA_AGENT_BUDGET;
   return domains.includes('automatizacion')
     ? {
-        steps: QA_AGENT_BUDGET.automationSteps,
-        chars: QA_AGENT_BUDGET.automationToolOutputChars,
-        ms: QA_AGENT_BUDGET.automationDurationMs,
+        steps: b.automationSteps,
+        chars: b.automationToolOutputChars,
+        ms: b.automationDurationMs,
+        resultChars: b.automationToolResultChars,
+        keepResults: b.automationKeepToolResults,
+        oldResultChars: b.automationOldToolResultChars,
       }
-    : { steps: QA_AGENT_BUDGET.maxSteps, chars: QA_AGENT_BUDGET.maxToolOutputChars, ms: QA_AGENT_BUDGET.maxDurationMs };
+    : {
+        steps: b.maxSteps,
+        chars: b.maxToolOutputChars,
+        ms: b.maxDurationMs,
+        resultChars: b.maxToolResultChars,
+        keepResults: b.keepRecentToolResults,
+        oldResultChars: b.oldToolResultChars,
+      };
 }
 
 export function stepsFor(domains: readonly string[]): number {
@@ -195,12 +216,15 @@ async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConf
   });
   emit({ type: 'draft', text: '' });
 
-  const reply = await ctx.model.invoke([systemFor(ctx, state.domains), ...compact([...state.messages, ...added])], {
-    tools: toolsFor(ctx, state.domains),
-    forceTool: overBudget ? 'answer' : undefined,
-    onText: (draft: string) => emit({ type: 'draft', text: draft }),
-    signal: ctx.signal,
-  });
+  const reply = await ctx.model.invoke(
+    [systemFor(ctx, state.domains), ...compact([...state.messages, ...added], state.domains)],
+    {
+      tools: toolsFor(ctx, state.domains),
+      forceTool: overBudget ? 'answer' : undefined,
+      onText: (draft: string) => emit({ type: 'draft', text: draft }),
+      signal: ctx.signal,
+    },
+  );
   if (ctx.isCancelled()) return { cancelled: true };
   // Escrituras del paso (con argumentos válidos): el grafo se detendrá a pedir aprobación.
   const pendingActions = await pendingActionsFor(ctx.registry, rawCalls(reply), state.domains, ctx.toolCtx);
@@ -261,7 +285,7 @@ async function toolsNode(state: QaAgentGraphState, config: LangGraphRunnableConf
     Object.assign(next, outcome.update);
     outcome.sources?.forEach((s) => s && sources.add(s));
     if (outcome.final) return { ...next, ...cleared, messages, sources: Array.from(sources), final: outcome.final };
-    const clipped = clip(outcome.result, QA_AGENT_BUDGET.maxToolResultChars);
+    const clipped = clip(outcome.result, budgetFor(state.domains).resultChars);
     toolOutputChars += clipped.length;
     messages.push(new ToolMessage({ content: clipped, tool_call_id: call.id }));
   }
@@ -292,7 +316,7 @@ async function continueAnswer(state: QaAgentGraphState, config: LangGraphRunnabl
       reply = await ctx.model.invoke(
         [
           systemFor(ctx, state.domains),
-          ...compact(state.messages),
+          ...compact(state.messages, state.domains),
           new AIMessage(full),
           new HumanMessage(QA_AGENT_PROMPTS.CONTINUE_CUT(full.slice(-300))),
         ],

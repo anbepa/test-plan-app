@@ -134,16 +134,20 @@ export function recentHistory(history: HuChatTurn[], turns: number): ChatMessage
 }
 
 /** Cada paso reenvía la conversación: solo los últimos resultados de herramientas viajan completos. */
-export function compactToolResults(messages: ChatMessage[]): ChatMessage[] {
+export function compactToolResults(
+  messages: ChatMessage[],
+  keep: number = HU_AGENT_BUDGET.keepRecentToolResults,
+  oldChars: number = HU_AGENT_BUDGET.oldToolResultChars,
+): ChatMessage[] {
   const toolIndexes = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter((i) => i >= 0);
-  const old = new Set(toolIndexes.slice(0, Math.max(0, toolIndexes.length - HU_AGENT_BUDGET.keepRecentToolResults)));
+  const old = new Set(toolIndexes.slice(0, Math.max(0, toolIndexes.length - keep)));
   if (!old.size) return messages;
   return messages.map((m, i) => {
     const content = typeof m.content === 'string' ? m.content : '';
-    if (!old.has(i) || content.length <= HU_AGENT_BUDGET.oldToolResultChars) return m;
+    if (!old.has(i) || content.length <= oldChars) return m;
     return {
       ...m,
-      content: `${content.slice(0, HU_AGENT_BUDGET.oldToolResultChars)}\n…[resultado anterior recortado; si lo necesitas, vuelve a pedirlo o guarda lo útil con remember]`,
+      content: `${content.slice(0, oldChars)}\n…[resultado anterior recortado; si lo necesitas, vuelve a pedirlo o guarda lo útil con remember]`,
     };
   });
 }

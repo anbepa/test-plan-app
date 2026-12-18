@@ -8,6 +8,10 @@ export const QA_AGENT_BUDGET = {
   automationSteps: 24,
   automationToolOutputChars: 160_000,
   automationDurationMs: 480_000,
+  /** Al automatizar, el modelo necesita tener a la vista varios archivos del repo a la vez para imitarlos. */
+  automationToolResultChars: 16_000,
+  automationKeepToolResults: 8,
+  automationOldToolResultChars: 3_000,
   /** Turnos anteriores de la conversación que se envían al modelo. */
   historyTurns: 6,
   historyChars: 2_000,
