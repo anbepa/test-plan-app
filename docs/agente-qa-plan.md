@@ -495,7 +495,8 @@ Claude devuelve el resultado como aprobado o con fallas, y la siguiente fase arr
 | 3 | 938056a | Ver "Fases 3 a 5" abajo | OK: tarjeta de aprobación, rechazo y doble confirmación (S3, S7) |
 | 4 | 1b08e24 | Ver "Fases 3 a 5" abajo | OK: plan desde HU con código + criterios, agregar HU, CRUD (S1–S3) |
 | 5 | 1b08e24, 969d143 | Ver "Fases 3 a 5" abajo | OK: Azure general (S4–S7) y Release 42727 (S8) |
-| 6 | | | pendiente (ejecución y evidencias; Git con escritura sigue opcional) |
+| 6 | cf49be3, da9d278 | Ver "Fases 6 y 7" abajo | OK: secciones, riesgos, exportar, Test Runs, resultados, botón de evidencias; Serenity y adjunto rechazados en la tarjeta (S9–S16) |
+| 7 | cd6790e, 3783baa | Ver "Fases 6 y 7" abajo | OK: tarjeta peligrosa de crear rama (rechazada) y negativa a escribir en main (S17, S18) |
 
 ### Nota de entrega · Fase 1 (base compartida y extracción de lógica)
 
@@ -592,4 +593,41 @@ Build de producción OK; carga inicial +2,1 KB (645,4 → 647,6 KB); LangGraph s
 - Los borradores de escenarios viven en memoria del navegador: si se recarga la página antes de aprobar, hay que generarlos de nuevo.
 - Los logs completos de Release no se leen con `get_build_log`; el diagnóstico trae las últimas 150 líneas de cada tarea fallida.
 - No lanza pipelines (decisión de seguridad; el 42727 no se ejecuta en pruebas).
+
+### Nota de entrega · Fases 6 y 7 (Claude)
+
+**Herramientas nuevas (escritura = tarjeta de aprobación; peligrosa = además, doble confirmación):**
+
+| Dominio | Lectura | Escritura |
+|---|---|---|
+| `plan` | `export_scenarios` (Word, PDF o CSV; descarga en el navegador) | `update_plan_sections` (la tarjeta muestra antes → después), `update_risk_strategy` (muestra el resultado y lo que falta) |
+| `ejecucion` (nuevo) | `list_test_runs`, `read_test_run`, `open_evidence_upload` | `create_test_run`, `update_test_results` (muestra los cambios y el estado final), `generate_serenity_report` (peligrosa) |
+| `azure` | `azure_api_get` acepta `fields` y `filter` para listas grandes | `attach_file_to_work_item` (archivo adjuntado en el chat con 📎, máx. 3 MB) |
+| `pipelines` | | `create_branch`, `commit_changes`, `create_pull_request` (las tres peligrosas) |
+
+**Evidencias (enfoque híbrido):**
+- *Evidencias de un Test Run.* `open_evidence_upload` deja en el chat un botón que abre la ejecución con la ventana "Cargar evidencias" abierta y el Test Plan de Azure ya lleno. El usuario elige los archivos allí: los archivos nunca pasan por el agente ni por el modelo.
+- *Un archivo suelto.* Se adjunta con 📎 en el chat. El modelo solo ve el nombre, el tipo y el tamaño. Se sube a Azure con la ruta `work-items/{id}/attachments` solo si el usuario aprueba.
+
+**Reglas de Git, aplicadas en el backend (`_devops-git.ts`) además de en las herramientas:**
+- Solo se crean ramas y se hacen commits en ramas `feature/*`. Nunca en main, master, develop, trunk ni release.
+- El PR sale de `feature/*` y se crea en borrador por defecto. El agente no aprueba ni completa PRs.
+- Límites por commit: 20 archivos, 200 KB por archivo y 1 MB en total. Las rutas no pueden tener `..` ni tocar `.git`.
+
+**Otros cambios:**
+- `testRunFromRecord` y `testRunProgressOf` ahora se comparten entre las pantallas de ejecución y el agente, con la misma lógica de estado.
+- `switch_domains` agrega dominios en lugar de reemplazarlos. Antes, al pedir `azure` se perdía `pipelines`.
+
+**Pruebas de código:** suite 395/396 (solo TestCaseRefiner, que ya fallaba). Lint 0 errores. Build: carga inicial 657,6 KB.
+
+**Pruebas funcionales** (`tools/qa-agent-eval`, escenarios S9–S18):
+- Todo pasó después de los ajustes. Serenity, el adjunto y crear rama se rechazaron en la tarjeta: no se escribió nada en Azure y el 42727 no se lanzó.
+- Incidente en la ronda 1: S1 no creó un plan nuevo porque la HU ya estaba en un plan real del usuario. El evaluador tomó ese id y S9–S13 escribieron en ese plan.
+  - Se borró lo creado en la prueba: la estrategia de riesgos, el Test Run y su ejecución.
+  - La estrategia y los supuestos de ese plan quedaron cambiados. No hay backups en Supabase (PITR apagado) y solo se conocen sus primeros 160 caracteres.
+  - Corrección del evaluador: solo captura ids de turnos que pasaron, omite los turnos que dependen de un id no capturado, y S1 crea siempre un plan nuevo con título EVAL.
+
+**Limitaciones conocidas:**
+- `commit_changes` recibe el contenido completo de cada archivo, no un diff. Para archivos grandes conviene editarlos en el IDE.
+- El botón de evidencias necesita que el Test Run ya tenga resultados (una ejecución guardada).
 
