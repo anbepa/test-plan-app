@@ -249,7 +249,7 @@
             ],
             "none": [
               "no pude revisar",
-              "no existe"
+              "no existe en (ese|el) proyecto"
             ]
           }
         }

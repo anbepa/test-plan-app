@@ -490,12 +490,12 @@ Claude devuelve el resultado como aprobado o con fallas, y la siguiente fase arr
 
 | Fase | Commit | Nota de entrega | Validación funcional (Claude) |
 |---|---|---|---|
-| 1 | ver commit "feat(agente-qa): fase 1" en `feature/35535_optimizarAngular` | Ver "Fase 1" abajo | pendiente |
-| 2 | ver commit "feat(agente-qa): fase 2" en `feature/35535_optimizarAngular` | Ver "Fase 2" abajo | pendiente |
-| 3 | | | pendiente |
-| 4 | | | pendiente |
-| 5 | | | pendiente |
-| 6 | | | pendiente |
+| 1 | 9bb56b8 | Ver "Fase 1" abajo | OK: suite 277/278 (solo TestCaseRefiner, ya fallaba); agente HU 19/19 en preview |
+| 2 | cad3d0b | Ver "Fase 2" abajo | OK: lectura de Azure y planes (S4) |
+| 3 | 938056a | Ver "Fases 3 a 5" abajo | OK: tarjeta de aprobación, rechazo y doble confirmación (S3, S7) |
+| 4 | 1b08e24 | Ver "Fases 3 a 5" abajo | OK: plan desde HU con código + criterios, agregar HU, CRUD (S1–S3) |
+| 5 | 1b08e24, 969d143 | Ver "Fases 3 a 5" abajo | OK: Azure general (S4–S7) y Release 42727 (S8) |
+| 6 | | | pendiente (ejecución y evidencias; Git con escritura sigue opcional) |
 
 ### Nota de entrega · Fase 1 (base compartida y extracción de lógica)
 
@@ -562,3 +562,34 @@ Build de producción OK; carga inicial +2,1 KB (645,4 → 647,6 KB); LangGraph s
 - `local-api-server.js` no expone `devops/*` (probar en Vercel).
 - `search_test_plans` filtra solo la primera página de Azure.
 - Sin escritura todavía (Fase 3).
+
+### Nota de entrega · Fases 3 a 5 (Claude)
+
+**Pedido del usuario que cambió el diseño:** herramientas generales y abiertas, no muy específicas, para que el agente
+"entienda todo". Por eso, además de las herramientas puntuales, hay dos lecturas generales de Azure
+(`azure_api_get` y `query_work_items`) y una herramienta de pipelines que entiende cualquier URL.
+
+**Herramientas por dominio (escritura = tarjeta de aprobación; peligrosa = además, doble confirmación):**
+
+| Dominio | Lectura | Escritura |
+|---|---|---|
+| `plan` | `search_plans`, `get_plan`, `generate_scenarios`, `edit_draft_scenarios`, `read_plan_scenarios` | `save_test_plan` (la tarjeta muestra los escenarios), `edit_plan_scenarios` (muestra los cambios), `remove_user_story_from_plan` (peligrosa) |
+| `azure` | `search_work_items`, `get_work_item`, `search_test_plans`, `get_test_plan`, `azure_api_get`, `query_work_items` | `add_comment`, `update_work_item_fields`, `create_test_plan`, `create_test_suite`, `add_link_to_work_item`, `upload_risk_matrix` |
+| `pipelines` | `inspect_pipeline` (build/YAML y Release clásico, por URL o id), `list_pipeline_runs`, `get_build_log`, `read_repo_file` | (no lanza pipelines) |
+
+**Seguridad del backend (`devops/[...path]`, sin funciones nuevas en Vercel):**
+- `api`: solo GET, solo el host de la organización (`dev.azure.com/<org>`, `vsrm`), exige `_apis/`, rechaza `..`, y bloquea las APIs de credenciales y permisos (service endpoints, secure files, tokens, security).
+- `wiql`: solo consultas `SELECT`.
+- `builds` / `releases`: diagnóstico de solo lectura (etapas o ambientes, tareas fallidas, errores, final del log).
+
+**Pruebas de código:** suite 352/353 (solo TestCaseRefiner, ya fallaba). Lint 0 errores. Build: carga inicial 658,8 KB; LangGraph sigue diferido.
+
+**Pruebas funcionales:** `tools/qa-agent-eval` (8 escenarios con los casos del usuario).
+- Ronda 1: 5/8. Se corrigieron dos bugs: el proyecto con tilde se rechazaba, y 42727 es un pipeline de Release que no se entendía. Las otras dos fallas eran falsos positivos del evaluador.
+- Ronda 2: 8/8. Las escrituras en Azure se rechazaron en la tarjeta: no se escribió nada en Azure. Los planes y conversaciones de prueba se borraron al terminar.
+
+**Limitaciones conocidas:**
+- Los borradores de escenarios viven en memoria del navegador: si se recarga la página antes de aprobar, hay que generarlos de nuevo.
+- Los logs completos de Release no se leen con `get_build_log`; el diagnóstico trae las últimas 150 líneas de cada tarea fallida.
+- No lanza pipelines (decisión de seguridad; el 42727 no se ejecuta en pruebas).
+
