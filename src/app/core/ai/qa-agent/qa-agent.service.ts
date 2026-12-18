@@ -7,13 +7,18 @@ import { AzureTestPlansService } from '@core/integrations/azure-test-plans.servi
 import { QaPlanReaderService } from '@core/plan/qa-plan-reader.service';
 import type { CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
 import { errorMessage } from '@shared/utils/error-message';
+import { hashArgs } from '../agent-kit/approval';
+import type { QaRunOutcome } from './qa-agent-graph';
 import type {
   QaAgentAnswer,
   QaAgentEvent,
   QaAgentGateway,
+  QaAgentPause,
   QaAgentStreamEvent,
+  QaApprovalDecision,
   QaConversation,
   QaConversationSummary,
+  QaPendingAction,
 } from './qa-agent.models';
 
 /**
@@ -34,8 +39,11 @@ export class QaAgentService {
     return this.repository.list();
   }
 
-  openConversation(id: string): Promise<QaConversation | null> {
-    return this.repository.get(id);
+  /** Al abrir una conversación, las acciones que quedaron sin decidir (página recargada) vencen. */
+  async openConversation(id: string): Promise<QaConversation | null> {
+    const conversation = await this.repository.get(id);
+    if (conversation) void this.audit(() => this.repository.expirePending(conversation.id));
+    return conversation;
   }
 
   createConversation(title: string): Promise<QaConversation> {
@@ -67,42 +75,112 @@ export class QaAgentService {
           plan: result.plan,
           sources: result.sources,
           stats: result.stats,
+          ...(result.actions?.length ? { actions: result.actions } : {}),
         },
       ].slice(-QA_MAX_STORED_TURNS),
     };
   }
 
-  /** Responde un pedido: eventos del grafo y, al final, `done` con el resultado. */
-  async *ask(question: string, conversation: QaConversation, signal: AbortSignal): AsyncGenerator<QaAgentStreamEvent> {
+  /**
+   * Responde un pedido: eventos del grafo y, al final, `done` con la respuesta o `approval` si
+   * quedó esperando que el usuario apruebe acciones de escritura.
+   */
+  ask(question: string, conversation: QaConversation, signal: AbortSignal): AsyncGenerator<QaAgentStreamEvent> {
+    const providerId = this.codeAgent.agentProviderId();
+    return this.pump(conversation.id, signal, null, (hooks) =>
+      import('./qa-agent-graph').then(({ startQaAgentGraph }) =>
+        startQaAgentGraph(this.gateway(providerId, hooks.emit), question, conversation, hooks),
+      ),
+    );
+  }
+
+  /** Reanuda una pregunta detenida con las decisiones del usuario. */
+  resume(
+    conversation: QaConversation,
+    pause: QaAgentPause,
+    decisions: QaApprovalDecision[],
+    signal: AbortSignal,
+  ): AsyncGenerator<QaAgentStreamEvent> {
+    void this.audit(() => this.repository.recordDecisions(conversation.id, auditDecisions(pause, decisions)));
+    return this.pump(conversation.id, signal, pause.threadId, (hooks) =>
+      import('./qa-agent-graph').then(({ resumeQaAgentGraph }) => resumeQaAgentGraph(pause.threadId, decisions, hooks)),
+    );
+  }
+
+  /** Descarta una pregunta detenida (cancelar, nueva conversación) y marca sus acciones como vencidas. */
+  async discard(conversation: QaConversation | null, pause: QaAgentPause): Promise<void> {
+    const { discardQaAgentThread } = await import('./qa-agent-graph');
+    await discardQaAgentThread(pause.threadId);
+    if (conversation) await this.audit(() => this.repository.expirePending(conversation.id));
+  }
+
+  /** Decisión del usuario sobre una acción, con el hash de los argumentos que aprobó (o editó). */
+  decision(
+    action: QaPendingAction,
+    approved: boolean,
+    options: { editedArgs?: Record<string, unknown>; confirmed?: boolean } = {},
+  ): QaApprovalDecision {
+    const args = options.editedArgs ?? action.args;
+    return {
+      id: action.id,
+      approved,
+      argsHash: hashArgs(args),
+      ...(options.editedArgs ? { editedArgs: options.editedArgs } : {}),
+      ...(options.confirmed ? { confirmed: true } : {}),
+    };
+  }
+
+  /** Ejecuta el grafo en segundo plano y entrega sus eventos en orden (cola + `for await`). */
+  private async *pump(
+    conversationId: string,
+    signal: AbortSignal,
+    resumedThread: string | null,
+    start: (hooks: { emit: (event: QaAgentEvent) => void; isCancelled: () => boolean }) => Promise<QaRunOutcome | null>,
+  ): AsyncGenerator<QaAgentStreamEvent> {
     const queue: QaAgentEvent[] = [];
     let wake: (() => void) | null = null;
     const push = (event: QaAgentEvent) => {
       queue.push(event);
+      if (event.type === 'action' && resumedThread) {
+        const outcome = { ...event.outcome, id: `${resumedThread}:${event.outcome.id}` };
+        void this.audit(() => this.repository.recordOutcome(conversationId, outcome));
+      }
       wake?.();
     };
-    const providerId = this.codeAgent.agentProviderId();
-    const gateway: QaAgentGateway = {
-      llm: (messages, options) => this.callLlm(providerId, messages, options),
-      openCode: (workItemId) => this.openCode(workItemId, providerId, push),
-      tools: { azure: this.azure, plans: this.plans },
-    };
     let finished = false;
-    const run = import('./qa-agent-graph')
-      .then(({ runQaAgentGraph }) =>
-        runQaAgentGraph(gateway, question, conversation, { emit: push, isCancelled: () => signal.aborted }),
-      )
-      .finally(() => {
-        finished = true;
-        wake?.();
-      });
+    const run = start({ emit: push, isCancelled: () => signal.aborted }).finally(() => {
+      finished = true;
+      wake?.();
+    });
     run.catch(() => undefined); // el error se relanza abajo, al esperar `run`
     while (!finished || queue.length) {
       if (!queue.length) await new Promise<void>((resolve) => (wake = resolve));
       wake = null;
       while (queue.length) yield queue.shift()!;
     }
-    const result = await run;
-    if (result && !signal.aborted) yield { type: 'done', result };
+    const outcome = await run;
+    if (!outcome || signal.aborted) return;
+    if (outcome.kind === 'pause') {
+      void this.audit(() => this.repository.recordPending(conversationId, auditActions(outcome.pause)));
+      yield { type: 'approval', pause: outcome.pause };
+    } else yield { type: 'done', result: outcome.answer };
+  }
+
+  private gateway(providerId: string, emit: (event: QaAgentEvent) => void): QaAgentGateway {
+    return {
+      llm: (messages, options) => this.callLlm(providerId, messages, options),
+      openCode: (workItemId) => this.openCode(workItemId, providerId, emit),
+      tools: { azure: this.azure, azureWrite: this.azure, plans: this.plans },
+    };
+  }
+
+  /** La auditoría nunca interrumpe al agente: si falla, se registra en consola. */
+  private async audit(write: () => Promise<void>): Promise<void> {
+    try {
+      await write();
+    } catch (error: unknown) {
+      console.warn('[QA_AGENT] No se pudo registrar la auditoría de acciones:', errorMessage(error) || error);
+    }
   }
 
   private async openCode(
@@ -155,4 +233,13 @@ export class QaAgentService {
     }
     return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, {});
   }
+}
+
+/** Las filas de auditoría se identifican por hilo + llamada (los ids del modelo se pueden repetir). */
+function auditActions(pause: QaAgentPause): QaPendingAction[] {
+  return pause.actions.map((a) => ({ ...a, id: `${pause.threadId}:${a.id}` }));
+}
+
+function auditDecisions(pause: QaAgentPause, decisions: QaApprovalDecision[]): QaApprovalDecision[] {
+  return decisions.map((d) => ({ ...d, id: `${pause.threadId}:${d.id}` }));
 }

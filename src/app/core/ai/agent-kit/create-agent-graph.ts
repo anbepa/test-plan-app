@@ -62,6 +62,11 @@ export interface AgentGraphSpec<SD extends StateDefinition, S> {
   /** Tras approval (si existe): ejecutar lo aprobado o volver al agente. */
   routeAfterApproval?: (state: S) => 'tools' | 'agent';
   checkpointer?: BaseCheckpointSaver;
+  /**
+   * Nodos antes de los que el grafo se detiene (pausa estática). Se usa para las aprobaciones:
+   * funciona en el navegador, a diferencia de `interrupt()`, que necesita AsyncLocalStorage.
+   */
+  interruptBefore?: AgentNodeName[];
 }
 
 /** Interfaz mínima del constructor: las rutas se arman en tiempo de ejecución según los nodos presentes. */
@@ -69,7 +74,7 @@ interface Builder {
   addNode(name: string, fn: unknown): Builder;
   addEdge(from: string, to: string): Builder;
   addConditionalEdges(from: string, fn: unknown, ends: string[]): Builder;
-  compile(options: { name: string; checkpointer?: BaseCheckpointSaver }): unknown;
+  compile(options: { name: string; checkpointer?: BaseCheckpointSaver; interruptBefore?: string[] }): unknown;
 }
 
 export type AgentGraph<SD extends StateDefinition> = CompiledStateGraph<StateType<SD>, UpdateType<SD>, string>;
@@ -96,7 +101,11 @@ export function createAgentGraph<SD extends StateDefinition>(spec: AgentGraphSpe
     .addConditionalEdges('tools', spec.routeToAgentOrEnd, ['agent', END])
     .addConditionalEdges('text', spec.routeToAgentOrEnd, ['agent', END])
     .addEdge('continue_answer', END)
-    .compile({ name: spec.name, ...(spec.checkpointer ? { checkpointer: spec.checkpointer } : {}) }) as AgentGraph<SD>;
+    .compile({
+      name: spec.name,
+      ...(spec.checkpointer ? { checkpointer: spec.checkpointer } : {}),
+      ...(spec.interruptBefore?.length ? { interruptBefore: spec.interruptBefore } : {}),
+    }) as AgentGraph<SD>;
 }
 
 /** Pasos del grafo como máximo: cada paso del agente son dos nodos, más los extra. */

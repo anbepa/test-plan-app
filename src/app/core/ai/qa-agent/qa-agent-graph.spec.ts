@@ -1,5 +1,5 @@
 import type { ChatMessage } from '../code-agent-runner';
-import type { QaAgentEvent, QaAgentGateway, QaAzureReader, QaPlanReader } from './qa-agent.models';
+import type { QaAgentEvent, QaAgentGateway, QaAzureReader, QaAzureWriter, QaPlanReader } from './qa-agent.models';
 import { runQaAgentGraph } from './qa-agent-graph';
 
 type LlmOptions = { tools: unknown[]; forceTool?: string };
@@ -28,7 +28,14 @@ function fakeReaders() {
       userStories: [{ id: 'u1', customId: '8104789', title: 'Carga', testCases: 3 }],
     },
   ]);
-  return { azure, plans };
+  const azureWrite = jasmine.createSpyObj<QaAzureWriter>('azureWrite', [
+    'createTestPlan',
+    'createTestSuite',
+    'addWorkItemLink',
+    'updateWorkItemFields',
+    'uploadRiskMatrix',
+  ]);
+  return { azure, azureWrite, plans };
 }
 
 /** LLM guionado: devuelve las respuestas en orden y registra lo que recibió. */

@@ -1,5 +1,5 @@
 import { executeTool, toModelTool } from '../../agent-kit/tool-definition';
-import type { QaAzureReader, QaPlanReader, QaToolContext } from '../qa-agent.models';
+import type { QaAzureReader, QaAzureWriter, QaPlanReader, QaToolContext } from '../qa-agent.models';
 import { getTestPlan, getWorkItem, searchTestPlans, searchWorkItems } from './azure.tools';
 import { getPlan, searchPlans } from './plan.tools';
 import { codeSources } from './code.tools';
@@ -12,7 +12,8 @@ function context(): { ctx: QaToolContext; azure: jasmine.SpyObj<QaAzureReader>; 
     'getTestPlan',
   ]);
   const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']);
-  return { ctx: { azure, plans }, azure, plans };
+  const azureWrite = jasmine.createSpyObj<QaAzureWriter>('azureWrite', ['createTestPlan']);
+  return { ctx: { azure, azureWrite, plans }, azure, plans };
 }
 
 describe('Agente de QA · herramientas de Azure (R)', () => {

@@ -1,5 +1,6 @@
 import type { HuAgentGateway, HuCodeAccess } from '../hu-agent-runner';
 import type { AgentStats } from '../agent-kit/create-agent-graph';
+import type { ApprovalDecision, PendingAction } from '../agent-kit/approval';
 
 /** Tipos del Agente de QA (sin Angular): lo que leen las herramientas y lo que se guarda. */
 
@@ -102,10 +103,62 @@ export interface QaPlanReader {
   getPlan(id: string): Promise<QaAppPlanDetail | null>;
 }
 
+// ─── Escrituras en Azure (requieren aprobación) ────────────────────────────
+
+export interface QaCreatedTestPlan {
+  id: number;
+  name: string;
+  rootSuiteId?: number;
+  url?: string;
+}
+
+/** Escrituras en Azure DevOps (las implementa el backend `devops/*` y los servicios actuales). */
+export interface QaAzureWriter {
+  createTestPlan(input: {
+    name: string;
+    areaPath?: string;
+    iteration?: string;
+    project?: string;
+  }): Promise<QaCreatedTestPlan>;
+  createTestSuite(input: {
+    planId: number;
+    name: string;
+    parentSuiteId?: number;
+    project?: string;
+  }): Promise<{ id: number; name: string }>;
+  addWorkItemLink(input: { workItemId: number; url: string; comment?: string }): Promise<{ workItemId: number }>;
+  updateWorkItemFields(input: {
+    workItemId: number;
+    fields: Record<string, string>;
+  }): Promise<{ workItemId: number; updated: string[] }>;
+  /** Sube a Azure el riesgo guardado en la estrategia de riesgos del plan de la app. */
+  uploadRiskMatrix(input: { azurePlanId: number; appPlanId: string }): Promise<{ created: number; skipped: number }>;
+}
+
 /** Dependencias que reciben las herramientas (ya inyectadas por el servicio). */
 export interface QaToolContext {
   azure: QaAzureReader;
+  azureWrite: QaAzureWriter;
   plans: QaPlanReader;
+}
+
+// ─── Aprobaciones ───────────────────────────────────────────────────────────
+
+/** Acción que espera la decisión del usuario, con lo que muestra la tarjeta. */
+export interface QaPendingAction extends PendingAction {
+  /** Datos en forma legible (etiqueta → valor), en el orden del esquema. */
+  details: { key: string; label: string; value: string; editable: boolean }[];
+}
+
+export type QaApprovalDecision = ApprovalDecision;
+
+/** Resultado de una acción aprobada o rechazada (para el chat y la auditoría). */
+export interface QaActionOutcome {
+  id: string;
+  tool: string;
+  title: string;
+  status: 'executed' | 'failed' | 'rejected' | 'blocked';
+  message: string;
 }
 
 // ─── Ejecución ──────────────────────────────────────────────────────────────
@@ -123,7 +176,8 @@ export type QaAgentEvent =
   | { type: 'plan'; steps: string[] }
   | { type: 'draft'; text: string }
   | { type: 'note'; note: string }
-  | { type: 'domains'; domains: string[] };
+  | { type: 'domains'; domains: string[] }
+  | { type: 'action'; outcome: QaActionOutcome };
 
 export type QaAgentStats = AgentStats;
 
@@ -134,9 +188,18 @@ export interface QaAgentAnswer {
   stats: QaAgentStats;
   /** Contexto actualizado de la conversación (hechos, dominios, HU activa). */
   context: QaConversationContext;
+  /** Acciones de escritura decididas en este turno. */
+  actions?: QaActionOutcome[];
 }
 
-export type QaAgentStreamEvent = QaAgentEvent | { type: 'done'; result: QaAgentAnswer };
+/** El grafo se detuvo a esperar la aprobación del usuario. */
+export interface QaAgentPause {
+  threadId: string;
+  actions: QaPendingAction[];
+}
+
+export type QaAgentStreamEvent =
+  QaAgentEvent | { type: 'done'; result: QaAgentAnswer } | { type: 'approval'; pause: QaAgentPause };
 
 // ─── Conversaciones ─────────────────────────────────────────────────────────
 
@@ -147,6 +210,8 @@ export interface QaAgentTurn {
   plan?: string[];
   sources?: string[];
   stats?: QaAgentStats;
+  /** Acciones de escritura del turno (aprobadas, rechazadas, fallidas). */
+  actions?: QaActionOutcome[];
 }
 
 export interface QaConversationContext {

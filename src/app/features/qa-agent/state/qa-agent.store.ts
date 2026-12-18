@@ -1,11 +1,24 @@
 import { Injectable, computed, inject, isDevMode, signal } from '@angular/core';
 import { QaAgentService } from '@core/ai/qa-agent/qa-agent.service';
-import type { QaAgentStreamEvent, QaConversation, QaConversationSummary } from '@core/ai/qa-agent/qa-agent.models';
+import type {
+  QaActionOutcome,
+  QaAgentPause,
+  QaAgentStreamEvent,
+  QaApprovalDecision,
+  QaConversation,
+  QaConversationSummary,
+} from '@core/ai/qa-agent/qa-agent.models';
+import type { ApprovalChoice } from '../action-approval-card/action-approval-card.component';
 import type { AgentChatRun, AgentChatTurn } from '@shared/components/agent-chat/agent-chat.models';
 import { renderAgentMarkdown } from '@shared/utils/agent-markdown';
 import { errorMessage } from '@shared/utils/error-message';
 import { ToastService } from '@core/services/toast.service';
 import { QA_AGENT_TEXTS } from '../qa-agent.texts';
+
+/** Turno del chat con las acciones de escritura que se decidieron en él. */
+export interface QaChatTurn extends AgentChatTurn {
+  actions?: QaActionOutcome[];
+}
 
 /** Respuesta en curso (lo que ve el chat mientras el agente trabaja). */
 interface LiveRun {
@@ -35,17 +48,21 @@ export class QaAgentStore {
   readonly runError = signal<string | null>(null);
   readonly question = signal('');
   private readonly live = signal<LiveRun | null>(null);
+  /** Pregunta detenida esperando que el usuario apruebe acciones de escritura. */
+  readonly approval = signal<{ pause: QaAgentPause; question: string } | null>(null);
+  readonly awaitingApproval = computed(() => this.approval() !== null);
 
   readonly isRunning = computed(() => this.live() !== null);
   readonly activeId = computed(() => this.conversation()?.id ?? null);
   readonly domains = computed(() => this.live()?.domains ?? this.conversation()?.context.domains ?? []);
-  readonly turns = computed<AgentChatTurn[]>(() =>
-    (this.conversation()?.messages ?? []).map(({ role, content, plan, sources, stats }) => ({
+  readonly turns = computed<QaChatTurn[]>(() =>
+    (this.conversation()?.messages ?? []).map(({ role, content, plan, sources, stats, actions }) => ({
       role,
       content,
       plan,
       sources,
       stats,
+      actions,
     })),
   );
   readonly run = computed<AgentChatRun | null>(() => {
@@ -75,6 +92,7 @@ export class QaAgentStore {
 
   async openConversation(id: string): Promise<void> {
     if (this.isRunning() || this.activeId() === id) return;
+    await this.dropApproval();
     this.loadingConversation.set(true);
     this.runError.set(null);
     try {
@@ -89,6 +107,7 @@ export class QaAgentStore {
 
   newConversation(): void {
     if (this.isRunning()) return;
+    void this.dropApproval();
     this.conversation.set(null);
     this.runError.set(null);
     this.question.set('');
@@ -108,23 +127,73 @@ export class QaAgentStore {
   /** Envía el pedido. Crea la conversación si es la primera pregunta. */
   async send(text = this.question()): Promise<void> {
     const question = text.trim();
-    if (!question || this.isRunning()) return;
+    if (!question || this.isRunning() || this.awaitingApproval()) return;
     this.question.set('');
     this.runError.set(null);
     this.live.set({ question, plan: [], domains: [], activity: [QA_AGENT_TEXTS.progress.start], notes: [], draft: '' });
+    await this.consume(question, QA_AGENT_TEXTS.errors.run, async (signal) => {
+      const conversation = this.conversation() ?? (await this.agent.createConversation(question));
+      if (!this.conversation()) this.conversation.set(conversation);
+      return { conversation, stream: this.agent.ask(question, conversation, signal) };
+    });
+  }
+
+  /** Decisiones de la tarjeta → se reanuda la pregunta detenida. */
+  async decide(choices: ApprovalChoice[]): Promise<void> {
+    const pending = this.approval();
+    const conversation = this.conversation();
+    if (!pending || !conversation || this.isRunning()) return;
+    const decisions = choices.map((choice) => this.toDecision(pending.pause, choice));
+    this.approval.set(null);
+    this.runError.set(null);
+    const { question } = pending;
+    this.live.set({
+      question,
+      plan: [],
+      domains: [],
+      activity: [QA_AGENT_TEXTS.approval.resuming],
+      notes: [],
+      draft: '',
+    });
+    await this.consume(question, QA_AGENT_TEXTS.errors.resume, async (signal) => ({
+      conversation,
+      stream: this.agent.resume(conversation, pending.pause, decisions, signal),
+    }));
+  }
+
+  /** Detiene la respuesta en curso (o descarta la aprobación pendiente) y devuelve el pedido a la caja. */
+  cancel(): void {
+    const pending = this.approval();
+    if (pending) {
+      void this.dropApproval();
+      this.question.set(pending.question);
+      return;
+    }
+    const run = this.live();
+    if (!run || !this.abort) return;
+    this.abort.abort();
+    this.question.set(run.question);
+  }
+
+  /** Consume el stream del agente: eventos, pausa para aprobar o respuesta final. */
+  private async consume(
+    question: string,
+    errorText: string,
+    open: (signal: AbortSignal) => Promise<{ conversation: QaConversation; stream: AsyncIterable<QaAgentStreamEvent> }>,
+  ): Promise<void> {
     const abort = new AbortController();
     this.abort = abort;
     try {
-      const conversation = this.conversation() ?? (await this.agent.createConversation(question));
-      if (!this.conversation()) this.conversation.set(conversation);
-      for await (const event of this.agent.ask(question, conversation, abort.signal)) {
+      const { conversation, stream } = await open(abort.signal);
+      for await (const event of stream) {
         if (abort.signal.aborted) break;
         if (event.type === 'done') await this.finish(conversation, question, event.result);
+        else if (event.type === 'approval') this.approval.set({ pause: event.pause, question });
         else this.onEvent(event);
       }
     } catch (error: unknown) {
       if (!abort.signal.aborted) {
-        this.runError.set(`${QA_AGENT_TEXTS.errors.run} ${errorMessage(error) || ''}`.trim());
+        this.runError.set(`${errorText} ${errorMessage(error) || ''}`.trim());
         this.question.set(question);
         this.logError(error);
       }
@@ -134,15 +203,24 @@ export class QaAgentStore {
     }
   }
 
-  /** Detiene la respuesta en curso y devuelve el pedido a la caja de texto. */
-  cancel(): void {
-    const run = this.live();
-    if (!run || !this.abort) return;
-    this.abort.abort();
-    this.question.set(run.question);
+  private toDecision(pause: QaAgentPause, choice: ApprovalChoice): QaApprovalDecision {
+    const action = pause.actions.find((a) => a.id === choice.id)!;
+    const editedArgs = choice.edited ? { ...(action.args as Record<string, unknown>), ...choice.edited } : undefined;
+    return this.agent.decision(action, choice.approved, { editedArgs, confirmed: choice.confirmed });
   }
 
-  private onEvent(event: Exclude<QaAgentStreamEvent, { type: 'done' }>): void {
+  private async dropApproval(): Promise<void> {
+    const pending = this.approval();
+    if (!pending) return;
+    this.approval.set(null);
+    try {
+      await this.agent.discard(this.conversation(), pending.pause);
+    } catch (error: unknown) {
+      this.logError(error);
+    }
+  }
+
+  private onEvent(event: Exclude<QaAgentStreamEvent, { type: 'done' } | { type: 'approval' }>): void {
     this.live.update((run) => {
       if (!run) return run;
       switch (event.type) {
@@ -154,6 +232,14 @@ export class QaAgentStore {
           return { ...run, notes: [...run.notes, event.note] };
         case 'draft':
           return { ...run, draft: event.text };
+        case 'action':
+          return {
+            ...run,
+            activity: [
+              ...run.activity,
+              `${QA_AGENT_TEXTS.outcome[event.outcome.status] ?? event.outcome.status}: ${event.outcome.title}`,
+            ].slice(-8),
+          };
         default:
           return { ...run, activity: [...run.activity, event.message].slice(-8) };
       }

@@ -1,6 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { QaAgentService } from '@core/ai/qa-agent/qa-agent.service';
-import type { QaAgentAnswer, QaAgentStreamEvent, QaConversation } from '@core/ai/qa-agent/qa-agent.models';
+import type {
+  QaAgentAnswer,
+  QaAgentPause,
+  QaAgentStreamEvent,
+  QaConversation,
+  QaPendingAction,
+} from '@core/ai/qa-agent/qa-agent.models';
 import { ToastService } from '@core/services/toast.service';
 import { QaAgentStore } from './qa-agent.store';
 
@@ -38,8 +44,37 @@ function fakeService(events: QaAgentStreamEvent[], options: { waitAbort?: boolea
       if (options.fail) throw new Error('sin proveedor');
       if (options.waitAbort) await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
     },
+    resume: jasmine.createSpy('resume').and.callFake(async function* (): AsyncGenerator<QaAgentStreamEvent> {
+      yield { type: 'done', result: { ...ANSWER, answer: 'Plan creado.' } };
+    }),
+    discard: jasmine.createSpy('discard').and.resolveTo(),
+    decision: jasmine
+      .createSpy('decision')
+      .and.callFake(
+        (action: QaPendingAction, approved: boolean, extra: { editedArgs?: unknown; confirmed?: boolean }) => ({
+          id: action.id,
+          approved,
+          argsHash: extra.editedArgs ? 'edited' : action.argsHash,
+          ...(extra.editedArgs ? { editedArgs: extra.editedArgs } : {}),
+        }),
+      ),
   };
 }
+
+const PAUSE: QaAgentPause = {
+  threadId: 't1',
+  actions: [
+    {
+      id: 'a1',
+      tool: 'create_test_plan',
+      kind: 'write',
+      args: { name: 'Plan' },
+      argsHash: 'h1',
+      title: 'Crear Test Plan',
+      details: [{ key: 'name', label: 'Nombre', value: 'Plan', editable: true }],
+    },
+  ],
+};
 
 function setup(service: ReturnType<typeof fakeService>) {
   const toast = jasmine.createSpyObj<ToastService>('toast', ['error', 'success']);
@@ -119,5 +154,54 @@ describe('QaAgentStore', () => {
     await store.deleteConversation('c0');
     expect(store.conversations()).toEqual([]);
     expect(store.conversation()).toBeNull();
+  });
+
+  describe('aprobaciones', () => {
+    it('la pausa muestra la tarjeta y bloquea nuevos envíos', async () => {
+      const service = fakeService([{ type: 'approval', pause: PAUSE }]);
+      const { store } = setup(service);
+      await store.send('Crea el plan');
+      expect(store.awaitingApproval()).toBeTrue();
+      expect(store.approval()?.question).toBe('Crea el plan');
+      expect(store.isRunning()).toBeFalse();
+      await store.send('otra cosa');
+      expect(service.createConversation).toHaveBeenCalledTimes(1);
+    });
+
+    it('decide reanuda con las decisiones (incluye lo editado) y guarda la respuesta', async () => {
+      const service = fakeService([{ type: 'approval', pause: PAUSE }]);
+      const { store } = setup(service);
+      await store.send('Crea el plan');
+      await store.decide([{ id: 'a1', approved: true, edited: { name: 'Plan 2' } }]);
+      expect(service.decision).toHaveBeenCalledWith(PAUSE.actions[0], true, {
+        editedArgs: { name: 'Plan 2' },
+        confirmed: undefined,
+      });
+      const decisions = service.resume.calls.mostRecent().args[2];
+      expect(decisions).toEqual([{ id: 'a1', approved: true, argsHash: 'edited', editedArgs: { name: 'Plan 2' } }]);
+      expect(store.awaitingApproval()).toBeFalse();
+      expect(store.turns().at(-1)?.content).toBe('Plan creado.');
+    });
+
+    it('cancelar con una aprobación pendiente la descarta y devuelve el pedido', async () => {
+      const service = fakeService([{ type: 'approval', pause: PAUSE }]);
+      const { store } = setup(service);
+      await store.send('Crea el plan');
+      store.cancel();
+      await Promise.resolve();
+      expect(service.discard).toHaveBeenCalled();
+      expect(store.awaitingApproval()).toBeFalse();
+      expect(store.question()).toBe('Crea el plan');
+      expect(service.resume).not.toHaveBeenCalled();
+    });
+
+    it('abrir otra conversación descarta la aprobación pendiente', async () => {
+      const service = fakeService([{ type: 'approval', pause: PAUSE }]);
+      const { store } = setup(service);
+      await store.send('Crea el plan');
+      await store.openConversation('c9');
+      expect(service.discard).toHaveBeenCalled();
+      expect(store.awaitingApproval()).toBeFalse();
+    });
   });
 });

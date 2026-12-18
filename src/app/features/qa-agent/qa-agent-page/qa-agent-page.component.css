@@ -106,3 +106,42 @@ h1 {
     min-height: 70vh;
   }
 }
+
+.pending-question {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.turn-actions {
+  list-style: none;
+  margin: var(--spacing-sm) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--spacing-xs);
+}
+
+.turn-action {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: center;
+  font-size: var(--font-size-sm);
+}
+
+.turn-action .badge {
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+}
+
+.turn-action[data-status='executed'] .badge {
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+.turn-action[data-status='failed'] .badge,
+.turn-action[data-status='blocked'] .badge {
+  border-color: var(--error-color);
+  color: var(--error-color);
+}

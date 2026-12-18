@@ -29,7 +29,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
     organization = connection.organization;
     const result = await routeDevops(
-      { method: req.method || 'GET', segments: segmentsOf(req), query: queryOf(req) },
+      { method: req.method || 'GET', segments: segmentsOf(req), query: queryOf(req), body: req.body },
       {
         organization,
         defaultProject: process.env['AZURE_DEVOPS_DEFAULT_PROJECT'] || undefined,

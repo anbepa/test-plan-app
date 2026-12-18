@@ -3,6 +3,9 @@ import { SupabaseClientService } from '../supabase-client.service';
 import { SessionService } from '@core/auth/session.service';
 import {
   emptyContext,
+  type QaActionOutcome,
+  type QaApprovalDecision,
+  type QaPendingAction,
   type QaAgentTurn,
   type QaConversation,
   type QaConversationContext,
@@ -32,7 +35,19 @@ export abstract class QaAgentRepository {
   abstract create(title: string): Promise<QaConversation>;
   abstract save(conversation: QaConversation): Promise<void>;
   abstract remove(id: string): Promise<void>;
+
+  // ─── Auditoría de acciones (`qa_agent_actions`) ───────────────────────────
+  /** Acciones que esperan aprobación (una fila por acción). */
+  abstract recordPending(conversationId: string, actions: readonly QaPendingAction[]): Promise<void>;
+  /** Decisión del usuario sobre cada acción. */
+  abstract recordDecisions(conversationId: string, decisions: readonly QaApprovalDecision[]): Promise<void>;
+  /** Resultado de una acción (ejecutada, fallida, bloqueada). */
+  abstract recordOutcome(conversationId: string, outcome: QaActionOutcome): Promise<void>;
+  /** Marca como vencidas las acciones sin decisión de una conversación. */
+  abstract expirePending(conversationId: string): Promise<void>;
 }
+
+const ACTIONS = 'qa_agent_actions';
 
 const TABLE = 'qa_agent_conversations';
 
@@ -99,9 +114,82 @@ export class SupabaseQaAgentRepository extends QaAgentRepository {
     if (error) throw new Error(error.message);
   }
 
+  async recordPending(conversationId: string, actions: readonly QaPendingAction[]): Promise<void> {
+    if (!actions.length) return;
+    const userId = await this.userId();
+    const rows = actions.map((a) => ({
+      id: actionUuid(conversationId, a.id),
+      user_id: userId,
+      conversation_id: conversationId,
+      tool: a.tool,
+      kind: a.kind,
+      args: a.args ?? {},
+      args_hash: a.argsHash,
+      status: 'pending',
+    }));
+    const { error } = await this.db.from(ACTIONS).upsert(rows);
+    if (error) throw new Error(error.message);
+  }
+
+  async recordDecisions(conversationId: string, decisions: readonly QaApprovalDecision[]): Promise<void> {
+    const now = new Date().toISOString();
+    for (const d of decisions) {
+      const changes: Record<string, unknown> = {
+        status: d.approved ? 'approved' : 'rejected',
+        decided_at: now,
+        args_hash: d.argsHash,
+        ...(d.editedArgs !== undefined ? { args: d.editedArgs } : {}),
+      };
+      const { error } = await this.db.from(ACTIONS).update(changes).eq('id', actionUuid(conversationId, d.id));
+      if (error) throw new Error(error.message);
+    }
+  }
+
+  async recordOutcome(conversationId: string, outcome: QaActionOutcome): Promise<void> {
+    if (outcome.status === 'rejected') return; // ya quedó en recordDecisions
+    const executed = outcome.status === 'executed';
+    const { error } = await this.db
+      .from(ACTIONS)
+      .update({
+        status: executed ? 'executed' : 'failed',
+        executed_at: new Date().toISOString(),
+        ...(executed ? { result: { message: outcome.message } } : { error: outcome.message }),
+      })
+      .eq('id', actionUuid(conversationId, outcome.id));
+    if (error) throw new Error(error.message);
+  }
+
+  async expirePending(conversationId: string): Promise<void> {
+    const { error } = await this.db
+      .from(ACTIONS)
+      .update({ status: 'expired', decided_at: new Date().toISOString() })
+      .eq('conversation_id', conversationId)
+      .eq('status', 'pending');
+    if (error) throw new Error(error.message);
+  }
+
   private userId(): Promise<string> {
     return this.session.requireVerifiedUserId('Sesión inválida. Inicia sesión nuevamente.');
   }
+}
+
+/**
+ * Id de la fila de auditoría: uuid derivado de la conversación y del `tool_call_id` del modelo.
+ * Es estable, así el registro pendiente, la decisión y el resultado caen en la misma fila.
+ */
+export function actionUuid(conversationId: string, callId: string): string {
+  return uuidFrom(`${conversationId}:${callId}`);
+}
+
+/** uuid (formato v4) determinista a partir de un texto (FNV-1a en 4 vueltas). */
+export function uuidFrom(text: string): string {
+  let hex = '';
+  for (let round = 0; round < 4; round++) {
+    let h = (0x811c9dc5 ^ (round * 0x9e3779b1)) >>> 0;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    hex += h.toString(16).padStart(8, '0');
+  }
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 export function cleanTitle(title: string): string {

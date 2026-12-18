@@ -2,14 +2,17 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@a
 import { AgentChatComponent } from '@shared/components/agent-chat/agent-chat.component';
 import { AgentInputComponent } from '@shared/components/agent-chat/agent-input/agent-input.component';
 import { ConversationListComponent } from '../conversation-list/conversation-list.component';
-import { QaAgentStore } from '../state/qa-agent.store';
+import { ActionApprovalCardComponent } from '../action-approval-card/action-approval-card.component';
+import { QaAgentStore, type QaChatTurn } from '../state/qa-agent.store';
+import type { AgentChatTurn } from '@shared/components/agent-chat/agent-chat.models';
+import type { QaActionOutcome } from '@core/ai/qa-agent/qa-agent.models';
 import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
 
 /** Pantalla del Agente de QA (contenedor): conversaciones a la izquierda y chat a la derecha. */
 @Component({
   selector: 'app-qa-agent-page',
   standalone: true,
-  imports: [AgentChatComponent, AgentInputComponent, ConversationListComponent],
+  imports: [AgentChatComponent, AgentInputComponent, ConversationListComponent, ActionApprovalCardComponent],
   providers: [QaAgentStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './qa-agent-page.component.html',
@@ -29,6 +32,11 @@ export class QaAgentPageComponent implements OnInit {
 
   ngOnInit(): void {
     void this.store.loadConversations();
+  }
+
+  /** Acciones de escritura de un turno guardado (para mostrarlas bajo la respuesta). */
+  protected turnActions(turn: AgentChatTurn): QaActionOutcome[] {
+    return (turn as QaChatTurn).actions ?? [];
   }
 
   protected useExample(example: string): void {

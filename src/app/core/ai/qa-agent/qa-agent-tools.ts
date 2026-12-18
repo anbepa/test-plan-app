@@ -2,6 +2,7 @@ import { ToolRegistry } from '../agent-kit/tool-definition';
 import { QA_AGENT_BUDGET, QA_AGENT_DOMAINS } from '../../config/qa-agent-prompts.config';
 import type { QaToolContext } from './qa-agent.models';
 import { AZURE_READ_TOOLS } from './tools/azure.tools';
+import { AZURE_WRITE_TOOLS } from './tools/azure-write.tools';
 import { CODE_DOMAIN } from './tools/code.tools';
 import { COMMON_TOOLS } from './tools/common.tools';
 import { PLAN_READ_TOOLS } from './tools/plan.tools';
@@ -9,7 +10,12 @@ import { PLAN_READ_TOOLS } from './tools/plan.tools';
 /** Registro de herramientas del Agente de QA y reglas del nodo `route`. */
 
 export function createQaToolRegistry(): ToolRegistry<QaToolContext> {
-  return new ToolRegistry<QaToolContext>().register(...COMMON_TOOLS, ...AZURE_READ_TOOLS, ...PLAN_READ_TOOLS);
+  return new ToolRegistry<QaToolContext>().register(
+    ...COMMON_TOOLS,
+    ...AZURE_READ_TOOLS,
+    ...AZURE_WRITE_TOOLS,
+    ...PLAN_READ_TOOLS,
+  );
 }
 
 export const QA_DOMAINS = Object.keys(QA_AGENT_DOMAINS);

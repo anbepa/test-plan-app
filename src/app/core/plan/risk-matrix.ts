@@ -1,3 +1,5 @@
+import type { RiskStrategyData } from '@shared/models/general-sections.model';
+
 /** Riesgo del plan listo para la Matriz de Riesgos de Azure (pestaña Riesgos del plan). */
 export interface PlanRisk {
   probabilidadDe: string;
@@ -9,6 +11,51 @@ export interface PlanRisk {
   probabilityLevel: number;
   positiveScenarios: string[];
   alternateScenarios: string[];
+}
+
+/** Faltantes del riesgo guardado en la estrategia antes de enviarlo (vacío = listo). */
+export function riskStrategyMissing(r: RiskStrategyData): string[] {
+  const missing: string[] = [];
+  if (!r.probabilidadDe.trim() || !r.puedeOcurrir.trim() || !r.loQuePodriaOcasionar.trim())
+    missing.push('descripción del riesgo');
+  if (!r.impacto || !r.probabilidad) missing.push('impacto y probabilidad');
+  if (r.positiveScenarios.filter((x) => x.trim()).length < 2) missing.push('2 escenarios positivos');
+  if (!r.alternateScenarios.some((x) => x.trim())) missing.push('1 escenario alterno');
+  return missing;
+}
+
+/** Estrategia de riesgos (formulario) → riesgo de la matriz. */
+export function planRiskFromStrategy(r: RiskStrategyData): PlanRisk {
+  const clean = (list: string[]) => list.map((x) => x.trim()).filter(Boolean);
+  return {
+    probabilidadDe: r.probabilidadDe.trim(),
+    puedeOcurrir: r.puedeOcurrir.trim(),
+    loQuePodriaOcasionar: r.loQuePodriaOcasionar.trim(),
+    impactLevel: parseInt(r.impacto, 10) || 0,
+    probabilityLevel: parseInt(r.probabilidad, 10) || 0,
+    positiveScenarios: clean(r.positiveScenarios),
+    alternateScenarios: clean(r.alternateScenarios),
+  };
+}
+
+/** Normaliza la estrategia guardada (JSON de la base) al formulario. */
+export function normalizeRiskStrategy(raw: unknown): RiskStrategyData {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const list = (v: unknown) => (Array.isArray(v) ? v : []).map((x) => (x ?? '').toString());
+  const pos = list(value['positiveScenarios']);
+  const alt = list(value['alternateScenarios']);
+  while (pos.length < 2) pos.push('');
+  while (alt.length < 1) alt.push('');
+  const text = (v: unknown) => (v || '').toString();
+  return {
+    probabilidadDe: text(value['probabilidadDe']),
+    puedeOcurrir: text(value['puedeOcurrir']),
+    loQuePodriaOcasionar: text(value['loQuePodriaOcasionar']),
+    impacto: text(value['impacto']),
+    probabilidad: text(value['probabilidad']),
+    positiveScenarios: pos,
+    alternateScenarios: alt,
+  };
 }
 
 /** Datos que pide la Matriz de Riesgos. Se editan en Configuración. */

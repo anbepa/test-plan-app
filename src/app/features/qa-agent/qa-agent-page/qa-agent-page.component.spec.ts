@@ -1,3 +1,4 @@
+import { QA_AGENT_TEXTS } from '../qa-agent.texts';
 import { TestBed } from '@angular/core/testing';
 import { QaAgentService } from '@core/ai/qa-agent/qa-agent.service';
 import type { QaAgentStreamEvent } from '@core/ai/qa-agent/qa-agent.models';
@@ -38,7 +39,7 @@ describe('QaAgentPageComponent', () => {
     fixture.detectChanges();
     expect(service.listConversations).toHaveBeenCalled();
     expect(el.querySelector('h1')?.textContent).toContain('Agente de QA');
-    expect(el.querySelectorAll('.example').length).toBe(3);
+    expect(el.querySelectorAll('.example').length).toBe(QA_AGENT_TEXTS.examples.length);
 
     (el.querySelector('.open') as HTMLButtonElement).click();
     await fixture.whenStable();

@@ -14,7 +14,15 @@ import { RiskStrategyData } from '@shared/models/general-sections.model';
 import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
 import { ValidatedPlanInfo } from '@shared/models/azure-devops-evidence.model';
 import { PlanSettingsService } from '@core/plan/plan-settings.service';
-import { PlanRisk, buildRiskMatrixPayloads, riskMatrixMissing, riskSentence } from '@core/plan/risk-matrix';
+import {
+  PlanRisk,
+  buildRiskMatrixPayloads,
+  normalizeRiskStrategy,
+  planRiskFromStrategy,
+  riskMatrixMissing,
+  riskSentence,
+  riskStrategyMissing,
+} from '@core/plan/risk-matrix';
 import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
@@ -211,14 +219,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
 
   /** Faltantes del riesgo antes de enviarlo (vacío = listo). */
   get riskMissing(): string[] {
-    const r = this.riskData;
-    const missing: string[] = [];
-    if (!r.probabilidadDe.trim() || !r.puedeOcurrir.trim() || !r.loQuePodriaOcasionar.trim())
-      missing.push('descripción del riesgo');
-    if (!r.impacto || !r.probabilidad) missing.push('impacto y probabilidad');
-    if (r.positiveScenarios.filter((x) => x.trim()).length < 2) missing.push('2 escenarios positivos');
-    if (!r.alternateScenarios.some((x) => x.trim())) missing.push('1 escenario alterno');
-    return missing;
+    return riskStrategyMissing(this.riskData);
   }
 
   get riskPreview(): string {
@@ -321,17 +322,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
 
   /** Convierte el formulario al riesgo de la matriz; los escenarios llevan el id de su HU ("8104789 - título"). */
   private toPlanRisk(): PlanRisk {
-    const r = this.riskData;
-    const clean = (list: string[]) => list.map((x) => x.trim()).filter(Boolean);
-    return {
-      probabilidadDe: r.probabilidadDe.trim(),
-      puedeOcurrir: r.puedeOcurrir.trim(),
-      loQuePodriaOcasionar: r.loQuePodriaOcasionar.trim(),
-      impactLevel: parseInt(r.impacto, 10) || 0,
-      probabilityLevel: parseInt(r.probabilidad, 10) || 0,
-      positiveScenarios: clean(r.positiveScenarios),
-      alternateScenarios: clean(r.alternateScenarios),
-    };
+    return planRiskFromStrategy(this.riskData);
   }
 
   // ── Escenarios ──────────────────────────────────────────────────────────────
@@ -428,20 +419,8 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     };
   }
 
-  private normalizeRisk(raw: any): RiskStrategyData {
-    const pos = [...(raw.positiveScenarios || [])].map((v: any) => (v ?? '').toString());
-    const alt = [...(raw.alternateScenarios || [])].map((v: any) => (v ?? '').toString());
-    while (pos.length < 2) pos.push('');
-    while (alt.length < 1) alt.push('');
-    return {
-      probabilidadDe: (raw.probabilidadDe || '').toString(),
-      puedeOcurrir: (raw.puedeOcurrir || '').toString(),
-      loQuePodriaOcasionar: (raw.loQuePodriaOcasionar || '').toString(),
-      impacto: (raw.impacto || '').toString(),
-      probabilidad: (raw.probabilidad || '').toString(),
-      positiveScenarios: pos,
-      alternateScenarios: alt,
-    };
+  private normalizeRisk(raw: unknown): RiskStrategyData {
+    return normalizeRiskStrategy(raw);
   }
 
   private mapAIResponse(r: any): RiskStrategyData {

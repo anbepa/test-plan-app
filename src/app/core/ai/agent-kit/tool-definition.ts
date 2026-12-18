@@ -23,6 +23,8 @@ export interface ToolDefinition<S extends z.ZodType = z.ZodType, C = unknown> {
   schema: S;
   /** Título en lenguaje claro para la tarjeta de aprobación. */
   title?: (args: z.infer<S>) => string;
+  /** Etiquetas en español de los argumentos (tarjeta de aprobación). */
+  argLabels?: Record<string, string>;
   run: (args: z.infer<S>, ctx: C) => Promise<ToolResult>;
 }
 

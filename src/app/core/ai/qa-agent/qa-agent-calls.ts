@@ -1,10 +1,12 @@
+import type { z } from 'zod';
 import { QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
 import { parseArgs } from '../agent-kit/create-agent-graph';
-import { executeTool } from '../agent-kit/tool-definition';
+import { executeTool, parseToolArgs, type ToolDefinition, type ToolRegistry } from '../agent-kit/tool-definition';
+import { WriteRateLimiter, checkApproval, pendingAction, requiresApproval } from '../agent-kit/approval';
 import type { ToolCall } from '../code-agent-runner';
 import { normalizeNote } from '../hu-agent-runner';
 import type { QaAgentGraphState, QaAgentRunContext } from './qa-agent-graph';
-import type { QaAgentEvent } from './qa-agent.models';
+import type { QaActionOutcome, QaAgentEvent, QaPendingAction, QaToolContext } from './qa-agent.models';
 import { cleanDomains } from './qa-agent-tools';
 import { CODE_DOMAIN, codeSources, isCodeTool } from './tools/code.tools';
 
@@ -35,10 +37,94 @@ export async function runCall(call: ToolCall, scope: CallScope): Promise<CallOut
   if (!def || !state.domains.includes(def.domain)) {
     return { result: `Herramienta no disponible: ${name}. Si la necesitas, llama antes a switch_domains.` };
   }
+  if (requiresApproval(def.kind)) return runWriteCall(def, call, scope);
   emit({ type: 'tool', message: def.description.split('.')[0] });
   state.stats.toolCalls++;
   const result = await executeTool(def, raw, ctx.toolCtx);
   return { result: result.ok ? String(result.data) : `Error: ${result.error}` };
+}
+
+// ─── Escrituras con aprobación ──────────────────────────────────────────────
+
+/** Límite de escrituras por conversación (10 por minuto): evita ciclos que escriban en masa. */
+const writeLimiter = new WriteRateLimiter();
+
+/**
+ * Una escritura solo se ejecuta con la decisión aprobada del usuario para esa llamada y esos
+ * argumentos exactos (hash). Sin decisión, rechazada o con argumentos cambiados: no se ejecuta.
+ */
+async function runWriteCall(
+  def: ToolDefinition<z.ZodType, QaToolContext>,
+  call: ToolCall,
+  { state, ctx, emit }: CallScope,
+): Promise<CallOutcome> {
+  const action = state.pendingActions.find((a) => a.id === call.id);
+  const decision = state.decisions.find((d) => d.id === call.id);
+  const check = action
+    ? checkApproval(action, decision)
+    : { ok: false as const, reason: 'No se ejecutó: falta la aprobación del usuario.' };
+  const title = action?.title ?? def.name;
+  const record = (status: QaActionOutcome['status'], message: string, result: string): CallOutcome => {
+    const outcome: QaActionOutcome = { id: call.id, tool: def.name, title, status, message };
+    emit({ type: 'action', outcome });
+    return { result, update: { actions: [...state.actions, outcome] } };
+  };
+  if (!check.ok) return record(decision && !decision.approved ? 'rejected' : 'blocked', check.reason, check.reason);
+  if (!writeLimiter.tryAcquire(ctx.rateKey)) {
+    const reason = 'No se ejecutó: se alcanzó el límite de acciones por minuto. Espera un momento.';
+    return record('blocked', reason, reason);
+  }
+  emit({ type: 'tool', message: title });
+  state.stats.toolCalls++;
+  const result = await executeTool(def, check.args, ctx.toolCtx);
+  return result.ok
+    ? record('executed', String(result.data), String(result.data))
+    : record('failed', result.error, `Error: ${result.error}. No se completó la acción.`);
+}
+
+/** Llamadas del paso que escriben (y cuyo dominio está activo). */
+export function writeCallsIn(
+  registry: ToolRegistry<QaToolContext>,
+  calls: readonly ToolCall[],
+  domains: readonly string[],
+): ToolCall[] {
+  return calls.filter((call) => {
+    const def = registry.get(call.function.name);
+    return !!def && requiresApproval(def.kind) && domains.includes(def.domain);
+  });
+}
+
+/** Acciones que verá el usuario en la tarjeta. Las de argumentos inválidos no se muestran (fallan solas). */
+export function pendingActionsFor(
+  registry: ToolRegistry<QaToolContext>,
+  calls: readonly ToolCall[],
+  domains: readonly string[],
+): QaPendingAction[] {
+  const actions: QaPendingAction[] = [];
+  for (const call of writeCallsIn(registry, calls, domains)) {
+    const def = registry.get(call.function.name)!;
+    const parsed = parseToolArgs(def, parseArgs(call.function.arguments));
+    if (!parsed.ok) continue;
+    const args = parsed.args as Record<string, unknown>;
+    actions.push({
+      ...pendingAction({
+        id: call.id,
+        tool: def.name,
+        kind: def.kind,
+        args,
+        title: def.title?.(args) ?? def.description.split('.')[0],
+      }),
+      details: Object.entries(args)
+        .filter(([, value]) => value !== undefined && value !== '')
+        .map(([key, value]) => ({
+          key,
+          label: def.argLabels?.[key] ?? key,
+          value: typeof value === 'string' ? value : JSON.stringify(value),
+          editable: typeof value === 'string',
+        })),
+    });
+  }
+  return actions;
 }
 
 /** Herramientas comunes: cambian el estado del grafo. null si no es una de ellas. */

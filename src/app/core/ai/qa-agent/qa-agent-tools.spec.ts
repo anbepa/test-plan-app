@@ -22,10 +22,18 @@ describe('Agente de QA · route por palabras clave', () => {
     expect(mentionedWorkItemId('el CP2')).toBeUndefined();
   });
 
-  it('el registro tiene comunes + azure + plan, y solo lectura en esta fase', () => {
+  it('el registro tiene comunes + azure + plan; desde la Fase 3 solo azure escribe (con aprobación)', () => {
     const registry = createQaToolRegistry();
     expect(registry.domains().sort()).toEqual(['azure', 'plan']);
-    expect(registry.forDomains(['azure', 'plan']).every((tool) => tool.kind === 'read')).toBeTrue();
+    expect(registry.forDomains(['plan']).every((tool) => tool.kind === 'read')).toBeTrue();
+    const writes = registry.forDomains(['azure']).filter((tool) => tool.kind !== 'read');
+    expect(writes.map((t) => t.name).sort()).toEqual([
+      'add_link_to_work_item',
+      'create_test_plan',
+      'create_test_suite',
+      'update_work_item_fields',
+      'upload_risk_matrix',
+    ]);
     const names = registry.modelTools(['plan']).map((t) => t.function.name);
     expect(names).toEqual(['plan', 'answer', 'switch_domains', 'remember', 'search_plans', 'get_plan']);
   });

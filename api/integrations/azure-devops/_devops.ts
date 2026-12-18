@@ -29,6 +29,8 @@ export interface DevopsRequest {
   method: string;
   segments: string[];
   query: Record<string, string | undefined>;
+  /** Cuerpo JSON de POST / PATCH. */
+  body?: unknown;
 }
 
 export class DevopsError extends Error {
@@ -55,8 +57,9 @@ const WORK_ITEM_FIELDS = [
   'System.IterationPath',
 ];
 
-/** Enruta `devops/<recurso>/<id?>` al handler que corresponde. */
+/** Enruta `devops/<recurso>/<id?>/<acción?>` al handler que corresponde. */
 export async function routeDevops(req: DevopsRequest, env: DevopsEnv): Promise<unknown> {
+  if (req.method === 'POST' || req.method === 'PATCH') return routeWrite(req, env);
   if (req.method !== 'GET') throw new DevopsError(405, 'Método no permitido.');
   const [resource, rawId, ...rest] = req.segments;
   if (rest.length) throw new DevopsError(404, 'Ruta no encontrada.');
@@ -250,6 +253,116 @@ async function suiteCases(env: DevopsEnv, planUrl: string, suiteId: number) {
     .map((c) => ({ id: c.workItem!.id, title: c.workItem!.name ?? '' }));
 }
 
+// ─── Escrituras (Fase 3) ────────────────────────────────────────────────────
+//
+// Solo llegan aquí después de que el usuario aprobó la acción en el chat. Aun así, el backend
+// valida todo de nuevo: ids numéricos, textos acotados, enlaces https y una lista blanca de campos.
+
+/** Campos de un work item que se pueden cambiar desde el agente. */
+export const WRITABLE_FIELDS = new Set([
+  'System.Title',
+  'System.State',
+  'System.Tags',
+  'System.AssignedTo',
+  'System.IterationPath',
+  'System.History',
+]);
+
+async function routeWrite(req: DevopsRequest, env: DevopsEnv): Promise<unknown> {
+  const [resource, rawId, action, ...rest] = req.segments;
+  if (rest.length) throw new DevopsError(404, 'Ruta no encontrada.');
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  if (resource === 'test-plans' && req.method === 'POST') {
+    const project = await resolveProject(env, bodyText(body, 'project', 64));
+    if (!rawId && !action) return createTestPlan(env, project, body);
+    if (rawId && action === 'suites') return createTestSuite(env, project, parseId(rawId), body);
+  }
+  if (resource === 'work-items' && rawId) {
+    const id = parseId(rawId);
+    if (action === 'links' && req.method === 'POST') return addHyperlink(env, id, body);
+    if (action === 'fields' && req.method === 'PATCH') return updateFields(env, id, body);
+  }
+  // Recurso conocido sin esa escritura: método no permitido. Recurso desconocido: no existe.
+  if (resource === 'work-items' || resource === 'test-plans') throw new DevopsError(405, 'Método no permitido.');
+  throw new DevopsError(404, 'Ruta no encontrada.');
+}
+
+function bodyText(body: Record<string, unknown>, key: string, max: number): string | undefined {
+  const value = body[key];
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string') throw new DevopsError(400, `${key} debe ser texto.`);
+  return safeText(value, max);
+}
+
+function requiredText(body: Record<string, unknown>, key: string, max: number): string {
+  const value = bodyText(body, key, max);
+  if (!value) throw new DevopsError(400, `Falta ${key}.`);
+  return value;
+}
+
+async function createTestPlan(env: DevopsEnv, project: string, body: Record<string, unknown>) {
+  const payload = {
+    name: requiredText(body, 'name', 256),
+    ...(bodyText(body, 'areaPath', 256) ? { areaPath: bodyText(body, 'areaPath', 256) } : {}),
+    ...(bodyText(body, 'iteration', 256) ? { iteration: bodyText(body, 'iteration', 256) } : {}),
+  };
+  const plan = (await azure(env, `${projectUrl(env, project)}/_apis/testplan/plans`, 'POST', payload)) as AzurePlan & {
+    rootSuite?: { id: number };
+    _links?: { web?: { href?: string } };
+  };
+  return { id: plan.id, name: plan.name, rootSuiteId: plan.rootSuite?.id, url: plan._links?.web?.href };
+}
+
+async function createTestSuite(env: DevopsEnv, project: string, planId: number, body: Record<string, unknown>) {
+  const base = `${projectUrl(env, project)}/_apis/testplan/Plans/${planId}`;
+  let parentId = body['parentSuiteId'] === undefined ? undefined : parseId(String(body['parentSuiteId']));
+  if (!parentId) {
+    const plan = (await azure(env, base)) as { rootSuite?: { id: number } };
+    parentId = plan.rootSuite?.id;
+    if (!parentId) throw new DevopsError(400, 'El Test Plan no tiene suite raíz.');
+  }
+  const suite = (await azure(env, `${base}/suites`, 'POST', {
+    suiteType: 'staticTestSuite',
+    name: requiredText(body, 'name', 256),
+    parentSuite: { id: parentId },
+  })) as { id: number; name: string };
+  return { id: suite.id, name: suite.name };
+}
+
+async function addHyperlink(env: DevopsEnv, id: number, body: Record<string, unknown>) {
+  const url = requiredText(body, 'url', 2048);
+  if (!/^https:\/\/[^\s]+$/i.test(url)) throw new DevopsError(400, 'El enlace debe ser https.');
+  const comment = bodyText(body, 'comment', 500);
+  await patchWorkItem(env, id, [
+    {
+      op: 'add',
+      path: '/relations/-',
+      value: { rel: 'Hyperlink', url, ...(comment ? { attributes: { comment } } : {}) },
+    },
+  ]);
+  return { workItemId: id };
+}
+
+async function updateFields(env: DevopsEnv, id: number, body: Record<string, unknown>) {
+  const fields = (body['fields'] && typeof body['fields'] === 'object' ? body['fields'] : {}) as Record<
+    string,
+    unknown
+  >;
+  const entries = Object.entries(fields);
+  if (!entries.length) throw new DevopsError(400, 'Indica al menos un campo.');
+  const ops = entries.map(([field, value]) => {
+    if (!WRITABLE_FIELDS.has(field)) throw new DevopsError(400, `No se permite cambiar ${field}.`);
+    if (typeof value !== 'string') throw new DevopsError(400, `${field} debe ser texto.`);
+    return { op: 'add', path: `/fields/${field}`, value: safeText(value, MAX_TEXT) ?? '' };
+  });
+  await patchWorkItem(env, id, ops);
+  return { workItemId: id, updated: entries.map(([field]) => field) };
+}
+
+function patchWorkItem(env: DevopsEnv, id: number, ops: unknown[]): Promise<unknown> {
+  return azure(env, `${orgUrl(env)}/_apis/wit/workitems/${id}`, 'PATCH', ops, 'application/json-patch+json');
+}
+
 // ─── HTTP ───────────────────────────────────────────────────────────────────
 
 function orgUrl(env: DevopsEnv): string {
@@ -260,14 +373,20 @@ function projectUrl(env: DevopsEnv, project: string): string {
   return `${orgUrl(env)}/${encodeURIComponent(project)}`;
 }
 
-async function azure(env: DevopsEnv, url: string, method = 'GET', body?: unknown): Promise<unknown> {
+async function azure(
+  env: DevopsEnv,
+  url: string,
+  method = 'GET',
+  body?: unknown,
+  contentType = 'application/json',
+): Promise<unknown> {
   const full = `${url}${url.includes('?') ? '&' : '?'}api-version=${API_VERSION}`;
   const response = await env.fetch(full, {
     method,
     headers: {
       Authorization: env.authorization,
       Accept: 'application/json',
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(body ? { 'Content-Type': contentType } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -276,8 +395,21 @@ async function azure(env: DevopsEnv, url: string, method = 'GET', body?: unknown
     throw new DevopsError(424, 'Azure DevOps rechazó el PAT.', response.status);
   }
   if (response.status === 404) throw new DevopsError(404, 'No existe en Azure DevOps o no tienes acceso.');
-  if (response.status === 400) throw new DevopsError(400, 'Azure DevOps rechazó la consulta (revisa los filtros).');
+  if (response.status === 400) {
+    const detail = await azureMessage(response);
+    throw new DevopsError(400, `Azure DevOps rechazó el pedido${detail ? `: ${detail}` : ' (revisa los datos).'}`);
+  }
   throw new DevopsError(502, 'No fue posible consultar Azure DevOps en este momento.');
+}
+
+/** Mensaje de error de Azure (recortado), si viene. */
+async function azureMessage(response: FetchResponse): Promise<string> {
+  try {
+    const data = (await response.json()) as { message?: string } | null;
+    return (data?.message || '').slice(0, 300);
+  } catch {
+    return '';
+  }
 }
 
 // ─── Texto ──────────────────────────────────────────────────────────────────

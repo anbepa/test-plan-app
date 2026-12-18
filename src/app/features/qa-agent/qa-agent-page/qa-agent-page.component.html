@@ -16,7 +16,7 @@
     <header class="chat-header">
       <div>
         <h1>{{ texts.title }}</h1>
-        <p class="subtitle">{{ texts.subtitle }} {{ texts.readOnlyNote }}</p>
+        <p class="subtitle">{{ texts.subtitle }} {{ texts.approvalNote }}</p>
       </div>
       @if (domainLabels().length) {
         <p class="domains" [attr.aria-label]="texts.domainsLabel">
@@ -34,6 +34,18 @@
       [errors]="errors()"
       [diagramPrefix]="diagramPrefix()"
     >
+      <ng-template #turnExtra let-turn>
+        @if (turnActions(turn).length) {
+          <ul class="turn-actions" [attr.aria-label]="texts.actionsLabel">
+            @for (action of turnActions(turn); track action.id) {
+              <li class="turn-action" [attr.data-status]="action.status">
+                <span class="badge">{{ texts.outcome[action.status] }}</span>
+                <span class="turn-action-title">{{ action.title }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </ng-template>
       <div agentChatEmpty class="empty">
         <p class="empty-title">{{ texts.emptyTitle }}</p>
         <p class="muted">{{ texts.emptyHint }}</p>
@@ -47,11 +59,22 @@
       </div>
     </app-agent-chat>
 
+    @if (store.approval(); as pending) {
+      <p class="pending-question">
+        {{ texts.approval.pending }} <span class="muted">«{{ pending.question }}»</span>
+      </p>
+      <app-action-approval-card
+        [actions]="pending.pause.actions"
+        [busy]="store.isRunning()"
+        (decided)="store.decide($event)"
+      />
+    }
+
     <app-agent-input
       [value]="store.question()"
       (valueChange)="store.question.set($event)"
       [running]="store.isRunning()"
-      [disabled]="store.loadingConversation()"
+      [disabled]="store.loadingConversation() || store.awaitingApproval()"
       [placeholder]="texts.placeholder"
       [label]="texts.inputLabel"
       (submitted)="store.send()"

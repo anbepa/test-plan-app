@@ -2,8 +2,11 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { API, apiUrl } from '@core/http/api-config';
+import { RiskMatrixUploadService } from '@core/plan/risk-matrix-upload.service';
 import type {
   QaAzureReader,
+  QaAzureWriter,
+  QaCreatedTestPlan,
   QaTestPlanDetail,
   QaTestPlanSummary,
   QaWorkItemDetail,
@@ -12,13 +15,15 @@ import type {
 } from '@core/ai/qa-agent/qa-agent.models';
 
 /**
- * Lecturas de Azure DevOps para el Agente de QA (work items y Test Plans) a través de la función
- * `api/integrations/azure-devops/devops/*`. El PAT nunca llega al navegador: lo usa el backend.
+ * Lecturas y escrituras de Azure DevOps para el Agente de QA (work items y Test Plans) a través de
+ * la función `api/integrations/azure-devops/devops/*`. El PAT nunca llega al navegador: lo usa el
+ * backend. Las escrituras solo se llaman después de que el usuario las aprobó en el chat.
  * El token de sesión lo agrega `authInterceptor`.
  */
 @Injectable({ providedIn: 'root' })
-export class AzureTestPlansService implements QaAzureReader {
+export class AzureTestPlansService implements QaAzureReader, QaAzureWriter {
   private readonly http = inject(HttpClient);
+  private readonly riskUpload = inject(RiskMatrixUploadService);
   private readonly baseUrl = `${apiUrl(API.azureDevOps)}/devops`;
 
   searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemSummary[]> {
@@ -40,11 +45,58 @@ export class AzureTestPlansService implements QaAzureReader {
     );
   }
 
+  // ─── Escrituras ───────────────────────────────────────────────────────────
+
+  createTestPlan(input: {
+    name: string;
+    areaPath?: string;
+    iteration?: string;
+    project?: string;
+  }): Promise<QaCreatedTestPlan> {
+    return this.send<QaCreatedTestPlan>('POST', 'test-plans', input);
+  }
+
+  createTestSuite(input: {
+    planId: number;
+    name: string;
+    parentSuiteId?: number;
+    project?: string;
+  }): Promise<{ id: number; name: string }> {
+    const { planId, ...body } = input;
+    return this.send('POST', `test-plans/${encodeURIComponent(String(planId))}/suites`, body);
+  }
+
+  addWorkItemLink(input: { workItemId: number; url: string; comment?: string }): Promise<{ workItemId: number }> {
+    const { workItemId, ...body } = input;
+    return this.send('POST', `work-items/${encodeURIComponent(String(workItemId))}/links`, body);
+  }
+
+  updateWorkItemFields(input: {
+    workItemId: number;
+    fields: Record<string, string>;
+  }): Promise<{ workItemId: number; updated: string[] }> {
+    return this.send('PATCH', `work-items/${encodeURIComponent(String(input.workItemId))}/fields`, {
+      fields: input.fields,
+    });
+  }
+
+  uploadRiskMatrix(input: { azurePlanId: number; appPlanId: string }): Promise<{ created: number; skipped: number }> {
+    return this.riskUpload.upload(input.azurePlanId, input.appPlanId);
+  }
+
   private async get<T>(path: string, params?: HttpParams): Promise<T> {
     try {
       return await firstValueFrom(this.http.get<T>(`${this.baseUrl}/${path}`, { params }));
     } catch (error: unknown) {
       throw new Error(backendMessage(error));
+    }
+  }
+
+  private async send<T>(method: 'POST' | 'PATCH', path: string, body: object): Promise<T> {
+    try {
+      return await firstValueFrom(this.http.request<T>(method, `${this.baseUrl}/${path}`, { body }));
+    } catch (error: unknown) {
+      throw new Error(backendMessage(error, 'No fue posible completar la acción en Azure DevOps.'));
     }
   }
 }
@@ -58,10 +110,10 @@ function toParams(values: Record<string, string | number | boolean | undefined>)
 }
 
 /** Mensaje del backend (`{ message }` o `{ error }`) o uno genérico. */
-export function backendMessage(error: unknown): string {
+export function backendMessage(error: unknown, fallback = 'No fue posible consultar Azure DevOps.'): string {
   const e = error as { status?: number; error?: { message?: string; error?: string } } | null;
   const message = e?.error?.message || e?.error?.error;
   if (message) return message;
   if (e?.status === 401) return 'No hay conexión válida con Azure DevOps. Revísala en Configuración.';
-  return 'No fue posible consultar Azure DevOps.';
+  return fallback;
 }
