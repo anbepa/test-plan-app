@@ -34,8 +34,8 @@ app-agent-chat {
 }
 
 .approval-zone {
-  flex: 0 1 auto;
-  max-height: 55%;
+  flex: 0 0 auto;
+  max-height: 60%;
   overflow-y: auto;
   border-radius: var(--radius-md, 8px);
 }
