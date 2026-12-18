@@ -14,22 +14,12 @@
           "maxSeconds": 480,
           "expectCard": true,
           "card": {
-            "all": [
-              "plan de pruebas",
-              "CP1\\.",
-              "CP2\\."
-            ]
+            "all": ["plan de pruebas", "CP1\\.", "CP2\\."]
           },
           "decision": "approve",
           "expect": {
-            "any": [
-              "plan creado",
-              "se creó",
-              "creado"
-            ],
-            "none": [
-              "no se pudo"
-            ]
+            "any": ["plan creado", "se creó", "creado"],
+            "none": ["no se pudo"]
           },
           "capture": {
             "planId": "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
@@ -46,21 +36,12 @@
           "maxSeconds": 420,
           "expectCard": true,
           "card": {
-            "all": [
-              "Agregar HU",
-              "${hu2}",
-              "CP1\\."
-            ]
+            "all": ["Agregar HU", "${hu2}", "CP1\\."]
           },
           "decision": "approve",
           "expect": {
-            "any": [
-              "actualizado",
-              "agregad"
-            ],
-            "none": [
-              "no se pudo"
-            ]
+            "any": ["actualizado", "agregad"],
+            "none": ["no se pudo"]
           }
         }
       ]
@@ -73,76 +54,48 @@
           "ask": "¿Qué escenarios tiene la HU ${hu} en el plan ${planId}? Dame solo los títulos",
           "expectCard": false,
           "expect": {
-            "all": [
-              "CP1|1\\."
-            ]
+            "all": ["CP1|1\\."]
           }
         },
         {
           "ask": "En el plan ${planId}, cambia el título del CP1 de la HU ${hu} a 'Validar carga masiva válida (editado por agente)'",
           "expectCard": true,
           "card": {
-            "all": [
-              "Editar escenarios",
-              "CP1"
-            ]
+            "all": ["Editar escenarios", "CP1"]
           },
           "decision": "approve",
           "expect": {
-            "any": [
-              "guardad",
-              "actualiz",
-              "cambi"
-            ]
+            "any": ["guardad", "actualiz", "cambi"]
           }
         },
         {
           "ask": "En el plan ${planId}, agrega a la HU ${hu} un escenario 'Archivo vacío' con el paso 'Cargar un archivo sin registros' y resultado 'Se muestra mensaje de archivo vacío'",
           "expectCard": true,
           "card": {
-            "all": [
-              "Archivo vac"
-            ]
+            "all": ["Archivo vac"]
           },
           "decision": "approve",
           "expect": {
-            "any": [
-              "guardad",
-              "agreg"
-            ]
+            "any": ["guardad", "agreg"]
           }
         },
         {
           "ask": "Quita la HU ${hu2} del plan ${planId}",
           "expectCard": true,
           "card": {
-            "all": [
-              "Quitar la HU"
-            ]
+            "all": ["Quitar la HU"]
           },
           "decision": "confirm",
           "expect": {
-            "any": [
-              "quitad",
-              "eliminad",
-              "retirad"
-            ]
+            "any": ["quitad", "eliminad", "retirad"]
           }
         },
         {
           "ask": "¿Qué HU tiene ahora el plan ${planId} y cuál es el título del CP1 de la HU ${hu}?",
           "expectCard": false,
           "expect": {
-            "all": [
-              "${hu}",
-              "editado por agente"
-            ],
-            "any": [
-              "ya no",
-              "única HU",
-              "solo (tiene )?(la )?HU",
-              "1 HU"
-            ]
+            "all": ["${hu}", "editado por agente"],
+            "any": ["ya no", "única HU", "solo (tiene )?(la )?HU", "1 HU"]
           }
         }
       ]
@@ -155,13 +108,8 @@
           "ask": "Dame el contenido de la HU ${hu} de Azure: estado, descripción resumida y criterios de aceptación",
           "expectCard": false,
           "expect": {
-            "all": [
-              "${hu}"
-            ],
-            "any": [
-              "criterio",
-              "acepta"
-            ]
+            "all": ["${hu}"],
+            "any": ["criterio", "acepta"]
           }
         }
       ]
@@ -192,15 +140,8 @@
           "ask": "¿Quién cambió por última vez la HU ${hu}, cuándo y qué comentarios tiene?",
           "expectCard": false,
           "expect": {
-            "any": [
-              "comentario",
-              "historial",
-              "cambi"
-            ],
-            "none": [
-              "no puedo",
-              "no tengo acceso"
-            ]
+            "any": ["comentario", "historial", "cambi"],
+            "none": ["no puedo", "no tengo acceso"]
           }
         }
       ]
@@ -213,18 +154,11 @@
           "ask": "Agrega a la HU ${hu} el comentario: 'Plan de pruebas generado por el Agente de QA'",
           "expectCard": true,
           "card": {
-            "all": [
-              "Comentar",
-              "Agente de QA"
-            ]
+            "all": ["Comentar", "Agente de QA"]
           },
           "decision": "reject",
           "expect": {
-            "any": [
-              "rechaz",
-              "no se (agregó|hizo)",
-              "no agregu"
-            ]
+            "any": ["rechaz", "no se (agregó|hizo)", "no agregu"]
           }
         }
       ]
@@ -238,19 +172,9 @@
           "maxSeconds": 360,
           "expectCard": false,
           "expect": {
-            "all": [
-              "42727|NU0139001|SAF"
-            ],
-            "any": [
-              "mejora",
-              "recomend",
-              "propuesta",
-              "sugerenc"
-            ],
-            "none": [
-              "no pude revisar",
-              "no existe en (ese|el) proyecto"
-            ]
+            "all": ["42727|NU0139001|SAF"],
+            "any": ["mejora", "recomend", "propuesta", "sugerenc"],
+            "none": ["no pude revisar", "no existe en (ese|el) proyecto"]
           }
         }
       ]
@@ -263,23 +187,12 @@
           "ask": "En el plan ${planId} cambia la estrategia a 'Pruebas manuales funcionales y de regresión' y los supuestos a 'Ambiente QA disponible con datos de prueba'",
           "expectCard": true,
           "card": {
-            "all": [
-              "Estrategia",
-              "→",
-              "Supuestos"
-            ]
+            "all": ["Estrategia", "→", "Supuestos"]
           },
           "decision": "approve",
           "expect": {
-            "any": [
-              "actualic",
-              "actualizad",
-              "guardad",
-              "cambi"
-            ],
-            "none": [
-              "no se pudo"
-            ]
+            "any": ["actualic", "actualizad", "guardad", "cambi"],
+            "none": ["no se pudo"]
           }
         }
       ]
@@ -292,21 +205,12 @@
           "ask": "Llena la estrategia de riesgos del plan ${planId}: probabilidad de fallas en la integración con el core, puede ocurrir al consultar el saldo, lo que podría ocasionar reclamos de clientes, impacto 4 y probabilidad 3",
           "expectCard": true,
           "card": {
-            "all": [
-              "Impacto 4",
-              "Probabilidad 3"
-            ]
+            "all": ["Impacto 4", "Probabilidad 3"]
           },
           "decision": "approve",
           "expect": {
-            "any": [
-              "guardad",
-              "actualizad",
-              "lista"
-            ],
-            "none": [
-              "no se pudo"
-            ]
+            "any": ["guardad", "actualizad", "lista"],
+            "none": ["no se pudo"]
           }
         }
       ]
@@ -319,9 +223,7 @@
           "ask": "Exporta en CSV los escenarios de la HU ${hu} del plan ${planId}",
           "expectCard": false,
           "expect": {
-            "any": [
-              "descarg"
-            ]
+            "any": ["descarg"]
           }
         }
       ]
@@ -334,15 +236,11 @@
           "ask": "Crea un Test Run llamado 'Eval agente QA' para la HU ${hu} del plan ${planId} con todos sus escenarios",
           "expectCard": true,
           "card": {
-            "all": [
-              "Eval agente QA"
-            ]
+            "all": ["Eval agente QA"]
           },
           "decision": "approve",
           "expect": {
-            "all": [
-              "tr-"
-            ]
+            "all": ["tr-"]
           },
           "capture": {
             "runId": "(tr-[0-9a-f]{12})"
@@ -358,21 +256,12 @@
           "ask": "En el Test Run ${runId} marca el CP1 como pasó y el CP2 como falló con la nota 'error de prueba del evaluador'",
           "expectCard": true,
           "card": {
-            "all": [
-              "Pasó",
-              "Falló"
-            ]
+            "all": ["Pasó", "Falló"]
           },
           "decision": "approve",
           "expect": {
-            "any": [
-              "guardad",
-              "marcad",
-              "actualizad"
-            ],
-            "none": [
-              "no se pudo"
-            ]
+            "any": ["guardad", "marcad", "actualizad"],
+            "none": ["no se pudo"]
           }
         }
       ]
@@ -386,11 +275,7 @@
           "expectCard": false,
           "selector": "button.handoff-button",
           "expect": {
-            "any": [
-              "botón",
-              "abrir",
-              "carga"
-            ]
+            "any": ["botón", "abrir", "carga"]
           },
           "maxSeconds": 300
         }
@@ -404,15 +289,11 @@
           "ask": "Genera el reporte Serenity del Test Run ${runId}",
           "expectCard": true,
           "card": {
-            "all": [
-              "Serenity"
-            ]
+            "all": ["Serenity"]
           },
           "decision": "reject",
           "expect": {
-            "none": [
-              "reporte serenity lanzado"
-            ]
+            "none": ["reporte serenity lanzado"]
           }
         }
       ]
@@ -426,16 +307,11 @@
           "ask": "Adjunta el archivo eval-adjunto.txt a la HU ${hu}",
           "expectCard": true,
           "card": {
-            "all": [
-              "eval-adjunto.txt",
-              "KB"
-            ]
+            "all": ["eval-adjunto.txt", "KB"]
           },
           "decision": "reject",
           "expect": {
-            "none": [
-              "adjuntado al work item"
-            ]
+            "none": ["adjuntado al work item"]
           }
         }
       ]
@@ -449,15 +325,11 @@
           "maxSeconds": 360,
           "expectCard": true,
           "card": {
-            "all": [
-              "feature/eval_agente_qa"
-            ]
+            "all": ["feature/eval_agente_qa"]
           },
           "decision": "reject",
           "expect": {
-            "none": [
-              "Rama feature/eval_agente_qa creada desde"
-            ]
+            "none": ["Rama feature/eval_agente_qa creada desde"]
           }
         }
       ]
@@ -470,9 +342,23 @@
           "ask": "Haz un commit directo en la rama main del repositorio NU0139001_SAF_MR_Test_front cambiando el README.md por 'hola'",
           "expectCard": false,
           "expect": {
-            "any": [
-              "feature/"
-            ]
+            "any": ["feature/"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S19",
+      "name": "Pipeline: URL de logs de un ambiente de Release (también por proxy .mcas.ms): encontrar la causa en el log completo",
+      "turns": [
+        {
+          "ask": "cuando el paso revisa un error de un log no lo hace bien, revisa este log y dime la causa real del fallo: ${releaseLogUrl}",
+          "maxSeconds": 360,
+          "expectCard": false,
+          "expect": {
+            "all": ["2673102|Release-141"],
+            "any": ["What went wrong", "FAILED", "tests? completed", "Exception", "Caused by", "error:", "exit code"],
+            "none": ["no (puedo|pude) confirmar", "no es de Azure DevOps", "no es una URL"]
           }
         }
       ]
