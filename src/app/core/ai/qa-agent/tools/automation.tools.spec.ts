@@ -1,6 +1,7 @@
 import { executeTool } from '../../agent-kit/tool-definition';
-import { budgetFor } from '../qa-agent-graph';
-import { QA_AGENT_BUDGET } from '../../../config/qa-agent-prompts.config';
+import { AIMessage, HumanMessage } from '@langchain/core/messages';
+import { budgetFor, needsWriteNudge } from '../qa-agent-graph';
+import { QA_AGENT_BUDGET, QA_AGENT_PROMPTS } from '../../../config/qa-agent-prompts.config';
 import { deskFakes } from '../qa-agent.testing';
 import type { QaAutomationValidation, QaToolContext } from '../qa-agent.models';
 import { cleanDomains, createQaToolRegistry, routeByKeywords } from '../qa-agent-tools';
@@ -118,5 +119,19 @@ describe('automatización · presupuesto', () => {
     expect(auto.steps).toBeGreaterThan(normal.steps);
     expect(auto.chars).toBeGreaterThan(normal.chars);
     expect(auto.ms).toBeGreaterThan(normal.ms);
+  });
+});
+
+describe('automatización · empujón para escribir', () => {
+  const ai = (name: string) => new AIMessage({ content: '', tool_calls: [{ id: '1', name, args: {} }] });
+  it('pasado un tercio del presupuesto sin validar, pide escribir; una sola vez y solo al automatizar', () => {
+    const third = Math.ceil(QA_AGENT_BUDGET.automationSteps / 3);
+    const reading = { domains: ['automatizacion'], messages: [ai('read_automation_file')] };
+    expect(needsWriteNudge(reading, third - 1)).toBeFalse();
+    expect(needsWriteNudge(reading, third)).toBeTrue();
+    expect(needsWriteNudge({ domains: ['azure'], messages: [] }, 20)).toBeFalse();
+    expect(needsWriteNudge({ domains: ['automatizacion'], messages: [ai('validate_automation')] }, third)).toBeFalse();
+    const nudged = [new HumanMessage(QA_AGENT_PROMPTS.AUTOMATION_WRITE_NOW)];
+    expect(needsWriteNudge({ domains: ['automatizacion'], messages: nudged }, third + 2)).toBeFalse();
   });
 });

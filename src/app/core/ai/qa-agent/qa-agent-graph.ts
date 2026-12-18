@@ -198,6 +198,21 @@ async function routeNode(state: QaAgentGraphState, config: LangGraphRunnableConf
   return { domains: chosen, workItemId, stats };
 }
 
+/**
+ * Al automatizar, el modelo tiende a seguir leyendo el repo hasta agotar los pasos: pasado un tercio
+ * del presupuesto sin haber validado nada, se le pide (una vez) que escriba y valide con lo que tiene.
+ */
+export function needsWriteNudge(state: Pick<QaAgentGraphState, 'domains' | 'messages'>, step: number): boolean {
+  if (!state.domains.includes('automatizacion')) return false;
+  if (step < Math.ceil(stepsFor(state.domains) / 3)) return false;
+  return !state.messages.some((m) => {
+    const content = typeof m.content === 'string' ? m.content : '';
+    if (content === QA_AGENT_PROMPTS.AUTOMATION_WRITE_NOW) return true;
+    const calls = (m as { tool_calls?: { name?: string }[] }).tool_calls ?? [];
+    return calls.some((c) => c.name === 'validate_automation' || c.name === 'commit_automation');
+  });
+}
+
 async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConfig): Promise<Update> {
   const ctx = runContext(config);
   const emit = emitter(config);
@@ -209,7 +224,11 @@ async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConf
     step > stepsFor(state.domains) ||
     Date.now() - ctx.startedAt > budgetFor(state.domains).ms ||
     state.toolOutputChars > budgetFor(state.domains).chars;
-  const added: BaseMessage[] = overBudget ? [new HumanMessage(QA_AGENT_PROMPTS.FORCE_ANSWER)] : [];
+  const added: BaseMessage[] = overBudget
+    ? [new HumanMessage(QA_AGENT_PROMPTS.FORCE_ANSWER)]
+    : needsWriteNudge(state, step)
+      ? [new HumanMessage(QA_AGENT_PROMPTS.AUTOMATION_WRITE_NOW)]
+      : [];
   emit({
     type: 'progress',
     message: step === 1 ? 'Pensando…' : overBudget ? 'Redactando la respuesta…' : `Paso ${step}: razonando…`,
