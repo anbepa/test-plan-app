@@ -299,11 +299,13 @@ describe('Backend automatización · GitHub (Etapa 8)', () => {
     body,
   });
 
-  it('sin GITHUB_TOKEN responde 424 con la instrucción y no llama a GitHub', async () => {
+  it('sin token de GitHub responde 424 con la instrucción y no llama a GitHub', async () => {
     const { calls, env: e } = env(() => ({ body: {} }));
     await expectAsync(
       routeDevops(post('branch', { huId: 7952558, function: 'validación carga masiva' }), e),
-    ).toBeRejectedWith(jasmine.objectContaining({ status: 424, message: jasmine.stringMatching(/GITHUB_TOKEN/) }));
+    ).toBeRejectedWith(
+      jasmine.objectContaining({ status: 424, message: jasmine.stringMatching(/conexión de GitHub/) }),
+    );
     expect(calls.length).toBe(0);
   });
 

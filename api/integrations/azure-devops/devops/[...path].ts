@@ -9,6 +9,7 @@ import fetch from 'node-fetch';
 import {
   getAuthenticatedUser,
   getAzureConnectionWithSecret,
+  getUserGithubToken,
   respondAzureAuthFailure,
   toErrorResponse,
 } from '../_shared';
@@ -29,6 +30,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
     organization = connection.organization;
+    const envGithub = githubTokenFromEnv(process.env);
+    // Solo las rutas de automatización necesitan el token de GitHub: no se consulta en las demás.
+    const userGithub = segmentsOf(req)[0] === 'automation' ? await getUserGithubToken(user.id) : {};
     const result = await routeDevops(
       { method: req.method || 'GET', segments: segmentsOf(req), query: queryOf(req), body: req.body },
       {
@@ -36,8 +40,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         defaultProject: process.env['AZURE_DEVOPS_DEFAULT_PROJECT'] || undefined,
         authorization: `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
         fetch: fetch as unknown as Fetcher,
-        githubToken: githubTokenFromEnv(process.env).token,
-        githubEnvNames: githubTokenFromEnv(process.env).names,
+        githubToken: userGithub.token || envGithub.token,
+        githubTokenSource: userGithub.token
+          ? `conexión de GitHub del usuario (${userGithub.hint || 'token'})`
+          : envGithub.token
+            ? 'variable de entorno'
+            : undefined,
+        githubEnvNames: envGithub.names,
         runtimeEnv: process.env['VERCEL_ENV'] || undefined,
       },
     );

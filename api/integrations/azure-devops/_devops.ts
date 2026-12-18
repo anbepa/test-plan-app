@@ -33,6 +33,7 @@ export interface DevopsEnv {
   githubToken?: string;
   /** Nombres (sin valores) de variables parecidas a un token de GitHub: diagnóstico. */
   githubEnvNames?: string[];
+  githubTokenSource?: string;
   runtimeEnv?: string;
 }
 

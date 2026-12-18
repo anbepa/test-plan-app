@@ -491,3 +491,25 @@ export async function respondAzureAuthFailure(
 export function isAzurePatRejection(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401 && /\bPAT\b/.test(error.message);
 }
+
+/**
+ * Token de la conexión de GitHub del usuario (Configuración → GitHub, la misma que usa el agente de
+ * código). La automatización escribe con él; si no hay, se usa GITHUB_TOKEN del entorno.
+ */
+export async function getUserGithubToken(userId: string): Promise<{ token?: string; owner?: string; hint?: string }> {
+  try {
+    const { adminClient } = getSupabaseClients();
+    const { data, error } = await adminClient.rpc('github_repos_get_connection_secret', { p_user_id: userId });
+    if (error) return {};
+    const row = (Array.isArray(data) ? data[0] : data) as {
+      token?: string;
+      owner?: string;
+      token_hint?: string;
+      enabled?: boolean;
+    } | null;
+    if (!row?.token || row.enabled === false) return {};
+    return { token: String(row.token).trim(), owner: row.owner, hint: row.token_hint };
+  } catch {
+    return {};
+  }
+}

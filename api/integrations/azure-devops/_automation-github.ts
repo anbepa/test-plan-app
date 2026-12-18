@@ -22,7 +22,7 @@ function requireToken(gh: GithubEnv): string {
   if (!gh.token) {
     throw new DevopsError(
       424,
-      'Falta GITHUB_TOKEN en el servidor (token con permiso de escritura en el repositorio de automatización y autorizado para el SSO de la organización).',
+      'No hay token de GitHub: configura la conexión de GitHub en Configuración (token con permiso de escritura en el repositorio de automatización y autorizado para el SSO de la organización).',
     );
   }
   return gh.token;
@@ -152,9 +152,9 @@ export async function createAutomationPullRequest(
 export async function githubStatus(
   gh: GithubEnv,
   config: AutomationConfig,
-  diag: { envNames?: string[]; runtimeEnv?: string } = {},
+  diag: { envNames?: string[]; runtimeEnv?: string; source?: string } = {},
 ) {
-  const info = { runtimeEnv: diag.runtimeEnv, envNamesFound: diag.envNames ?? [] };
+  const info = { tokenSource: diag.source, runtimeEnv: diag.runtimeEnv, envNamesFound: diag.envNames ?? [] };
   if (!gh.token) return { configured: false, repo: config.repo, canRead: false, canWrite: false, ...info };
   try {
     const repo = (await github(gh, repoPath(config))) as {
