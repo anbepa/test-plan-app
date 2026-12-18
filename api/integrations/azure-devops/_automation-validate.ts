@@ -30,7 +30,10 @@ export interface ValidationBase {
   /** Archivos que ya existen en la rama base (trunk). */
   files: string[];
   steps: IndexedStep[];
-  classes: { fqn: string; file: string }[];
+  /** Miembros (métodos, campos, constantes) de cada clase; `extends` si hereda (no se revisan sus miembros). */
+  classes: { fqn: string; file: string; members?: string[]; extends?: boolean }[];
+  /** Imports que ya usa el proyecto: dicen qué librerías y qué estilo (p. ej. JUnit 5 suite) hay de verdad. */
+  imports?: string[];
   features: { file: string; tags: string[]; scenarios: { name: string; tags: string[] }[] }[];
   runners: { file: string; resource: string }[];
 }
@@ -48,6 +51,32 @@ const ALLOWED_EXT = /\.(java|feature|sql|json|properties|csv|txt|md)$/;
 const STEP_ANNOTATION =
   /@(Given|When|Then|And|But)\s*\(\s*"((?:[^"\\]|\\.)*)"\s*\)\s*(?:@[\w.]+(?:\([^)]*\))?\s*)*(?:public\s+)?(?:void|[\w<>]+)\s+(\w+)/g;
 const PROJECT_IMPORT = /^\s*import\s+(static\s+)?(co\.com\.bancolombia\.[\w.]+?)(\.\*)?\s*;/gm;
+
+const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'synchronized', 'return', 'new', 'super', 'this']);
+
+/**
+ * Métodos, campos y constantes de enum declarados en una clase (lectura liviana por patrones):
+ * sirve para detectar llamadas a miembros que no existen, que el compilador rechazaría en el pipeline.
+ */
+export function javaMembers(source: string): string[] {
+  const code = source
+    .replace(/"(?:[^"\\\n]|\\.)*"/g, '""')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  const out = new Set<string>();
+  for (const m of code.matchAll(/\b(\w+)\s*\([^;{}]*\)\s*(?:throws\s+[\w.,\s]+)?\{/g))
+    if (!KEYWORDS.has(m[1])) out.add(m[1]);
+  for (const m of code.matchAll(/(?:public|protected|private|static|final)\s+[\w<>[\],.?\s]+?\s(\w+)\s*(?:=|;)/g))
+    out.add(m[1]);
+  for (const m of code.matchAll(/\b(?:class|interface|enum|record)\s+(\w+)/g)) out.add(m[1]);
+  const enumBody = /\benum\s+\w+[^{]*\{([\s\S]*?)(?:;|\}\s*$)/.exec(code)?.[1];
+  if (enumBody) for (const m of enumBody.matchAll(/(?:^|,)\s*([A-Z][A-Z0-9_]*)\s*(?=\(|,|$)/g)) out.add(m[1]);
+  return [...out];
+}
+
+export function javaExtends(source: string): boolean {
+  return /\b(?:class|interface)\s+\w+(?:<[^>]*>)?\s+extends\s/.test(source);
+}
 
 /** Rama de automatización: feature/<idHU>_<FuncionCamelCase>. */
 export const AUTOMATION_BRANCH = /^feature\/(\d{5,10})_([A-Z][A-Za-z0-9]{2,60})$/;
@@ -133,6 +162,15 @@ export function validateAutomation(
     if (pkg && type) newClasses.add(`${pkg}.${type}`);
   }
   const knownClasses = new Set([...base.classes.map((c) => c.fqn), ...newClasses]);
+  const classInfo = new Map<string, { members: string[]; extends: boolean }>();
+  for (const c of base.classes) if (c.members) classInfo.set(c.fqn, { members: c.members, extends: !!c.extends });
+  for (const f of javaFiles) {
+    const pkg = javaPackage(f.content);
+    const type = javaTypeName(f.content);
+    if (pkg && type)
+      classInfo.set(`${pkg}.${type}`, { members: javaMembers(f.content), extends: javaExtends(f.content) });
+  }
+  const baseImports = base.imports ? new Set(base.imports) : undefined;
   const isKnown = (fqn: string) => {
     const parts = fqn.split('.');
     for (let i = parts.length; i > 0; i--) if (knownClasses.has(parts.slice(0, i).join('.'))) return true;
@@ -168,6 +206,10 @@ export function validateAutomation(
       const target = m[1] && !m[3] ? m[2].slice(0, m[2].lastIndexOf('.')) : m[2];
       if (!isKnown(target))
         errors.push(`${f.path}: importa ${m[2]}, que no existe en el proyecto ni en los archivos nuevos.`);
+    }
+    for (const problem of memberProblems(f.content, pkg, classInfo)) errors.push(`${f.path}: ${problem}`);
+    for (const problem of externalImportProblems(f.content, baseImports)) {
+      (problem.error ? errors : warnings).push(`${f.path}: ${problem.text}`);
     }
     if (/Thread\.sleep\s*\(/.test(f.content)) {
       errors.push(`${f.path}: no uses Thread.sleep; usa la interacción WaitFor o una espera por condición.`);
@@ -311,4 +353,65 @@ interface GherkinFeature {
     background?: { steps: GherkinStep[] };
     scenario?: { name: string; tags: { name: string }[]; steps: GherkinStep[] };
   }[];
+}
+
+/** Miembros usados (import static o Clase.miembro) que no existen en la clase del proyecto. */
+function memberProblems(
+  source: string,
+  pkg: string | undefined,
+  classes: Map<string, { members: string[]; extends: boolean }>,
+): string[] {
+  const problems = new Set<string>();
+  const check = (fqn: string, member: string) => {
+    const info = classes.get(fqn);
+    if (!info || info.extends || member === 'class' || member === '*') return;
+    if (!info.members.includes(member)) {
+      const name = fqn.split('.').pop();
+      problems.add(
+        `usa ${name}.${member}, que no existe en ${name} (ni en los archivos nuevos). No se modifican clases existentes: usa lo que sí existe o crea una clase nueva.`,
+      );
+    }
+  };
+  const simple = new Map<string, string>();
+  for (const m of source.matchAll(/^\s*import\s+(static\s+)?([\w.]+)\s*;/gm)) {
+    const fqn = m[2];
+    if (m[1]) check(fqn.slice(0, fqn.lastIndexOf('.')), fqn.slice(fqn.lastIndexOf('.') + 1));
+    else simple.set(fqn.slice(fqn.lastIndexOf('.') + 1), fqn);
+  }
+  if (pkg) for (const fqn of classes.keys()) if (fqn.startsWith(`${pkg}.`)) simple.set(fqn.slice(pkg.length + 1), fqn);
+  const code = source
+    .replace(/"(?:[^"\\\n]|\\.)*"/g, '""')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '')
+    .replace(/^\s*(import|package)\s.*$/gm, '');
+  for (const m of code.matchAll(/(?<![\w.])([A-Z]\w*)\.(\w+)/g)) {
+    const fqn = simple.get(m[1]);
+    if (fqn) check(fqn, m[2]);
+  }
+  return [...problems];
+}
+
+/** Imports de librerías que el proyecto no usa: suelen ser clases inventadas o de otra versión/estilo. */
+function externalImportProblems(source: string, baseImports?: Set<string>): { text: string; error: boolean }[] {
+  if (!baseImports?.size) return [];
+  const packages = new Set([...baseImports].map((i) => i.slice(0, i.lastIndexOf('.'))));
+  const out: { text: string; error: boolean }[] = [];
+  for (const m of source.matchAll(/^\s*import\s+(static\s+)?([\w.]+?)(\.\*)?\s*;/gm)) {
+    const fqn = m[2];
+    if (/^(java|javax)\./.test(fqn) || fqn.startsWith('co.com.bancolombia.') || baseImports.has(fqn)) continue;
+    const pkg = m[3] ? fqn : fqn.slice(0, fqn.lastIndexOf('.'));
+    const owner = m[1] ? pkg.slice(0, pkg.lastIndexOf('.')) : pkg;
+    if (packages.has(pkg) || packages.has(owner)) {
+      out.push({
+        text: `importa ${fqn}, que ningún archivo del proyecto usa todavía; confirma que existe en esa librería.`,
+        error: false,
+      });
+    } else {
+      out.push({
+        text: `importa ${fqn}, de un paquete que el proyecto no usa (posible clase inventada o de otra versión). Imita los imports de los archivos existentes (p. ej. los runners usan org.junit.platform.suite.api).`,
+        error: true,
+      });
+    }
+  }
+  return out;
 }

@@ -1,6 +1,7 @@
 import { routeDevops, type DevopsEnv, type FetchResponse } from '../../../../api/integrations/azure-devops/_devops';
 import {
   automationBranchName,
+  javaMembers,
   stepDefinitionsIn,
   validateAutomation,
   type ValidationBase,
@@ -48,7 +49,33 @@ const base: ValidationBase = {
   ),
   classes: [
     { fqn: `${PKG}.models.MaintenanceCase`, file: 'x' },
-    { fqn: `${PKG}.utils.ActorMemory`, file: 'x' },
+    {
+      fqn: `${PKG}.utils.ActorMemory`,
+      file: 'x',
+      members: javaMembers(`public final class ActorMemory {
+    public static final String MAINTENANCE_CASE = "maintenanceCase";
+    private ActorMemory() {
+    }
+}`),
+    },
+    {
+      fqn: `${PKG}.enums.RestService`,
+      file: 'x',
+      members: javaMembers(`public enum RestService {
+    BASE_URL("https://host/saf/api"),
+    MAINTENANCE_EXECUTION_MASSIVE_UPLOAD("/maintenance_execution/massive/upload");
+    private final String url;
+    RestService(String url) { this.url = url; }
+    public String getUrl() { return url; }
+}`),
+    },
+  ],
+  imports: [
+    'org.junit.platform.suite.api.SelectClasspathResource',
+    'org.junit.platform.suite.api.Suite',
+    'io.cucumber.java.After',
+    'io.cucumber.java.en.Then',
+    'io.cucumber.java.en.When',
   ],
   features: [{ file: 'f', tags: [], scenarios: [{ name: 'x', tags: ['@MaintenanceAfterTotal'] }] }],
   runners: [{ file: 'r', resource: 'features/initial_conditions_maintenance_creation.feature' }],
@@ -160,6 +187,35 @@ describe('Backend automatización · validación previa (Etapa 8)', () => {
     expect(all).toContain('../otro/Archivo.java: debe quedar dentro de');
   });
 
+  it('detecta miembros que no existen y librerías inventadas (lo que el compilador rechazaría)', () => {
+    const files = goodAutomation();
+    files.push({
+      path: `${R}/src/main/java/co/com/bancolombia/certification/saf/tasks/DownloadErrorFile.java`,
+      content: `package ${PKG}.tasks;
+
+import ${PKG}.enums.RestService;
+import net.serenitybdd.screenplay.annotations.Inventada;
+
+import static ${PKG}.utils.ActorMemory.VALIDATION_ERROR_FILE;
+
+public class DownloadErrorFile {
+    // RestService.EN_COMENTARIO no cuenta
+    private final String ok = RestService.MAINTENANCE_EXECUTION_MASSIVE_UPLOAD.getUrl() + "RestService.EN_TEXTO";
+    private final String bad = RestService.ERROR_FILE.getUrl();
+}
+`,
+    });
+    const r = validateAutomation(files, base, { huId: 7952558 });
+    const text = r.errors.join('\n');
+    expect(text).toContain('ActorMemory.VALIDATION_ERROR_FILE');
+    expect(text).toContain('RestService.ERROR_FILE');
+    expect(text).toContain('net.serenitybdd.screenplay.annotations.Inventada');
+    expect(text).not.toContain('MAINTENANCE_EXECUTION_MASSIVE_UPLOAD');
+    expect(text).not.toContain('EN_COMENTARIO');
+    expect(text).not.toContain('EN_TEXTO');
+    expect(r.errors.length).toBe(3);
+  });
+
   it('exige runner, etiqueta de la HU y no duplicar pasos existentes', () => {
     const files = goodAutomation().filter((f) => !f.path.includes('/runners/'));
     files[0].content = files[0].content.replace('@HU7952558\n', '');
@@ -195,6 +251,8 @@ describe('Backend automatización · validación previa (Etapa 8)', () => {
       name: 'UploadX',
       kind: 'tasks',
       file: `${R}/src/main/java/a/tasks/UploadX.java`,
+      members: ['UploadX'],
+      extends: false,
     });
     const f = featureSummary(goodAutomation()[0].content, 'f.feature');
     expect(f.tags).toEqual(['@HU7952558']);

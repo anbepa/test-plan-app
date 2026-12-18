@@ -11,6 +11,8 @@
 import {
   AUTOMATION_BRANCH,
   automationBranchName,
+  javaExtends,
+  javaMembers,
   validateAutomation,
   type AutomationFile,
 } from './_automation-validate';
@@ -260,6 +262,8 @@ export interface JavaClassRef {
   fqn: string;
   name: string;
   kind: string;
+  members?: string[];
+  extends?: boolean;
   file: string;
 }
 
@@ -280,6 +284,8 @@ export interface AutomationIndex {
   features: FeatureRef[];
   /** Runner → feature que ejecuta (@SelectClasspathResource). */
   runners: { file: string; resource: string }[];
+  /** Imports distintos que usa el proyecto (la validación los usa para detectar librerías inventadas). */
+  imports?: string[];
 }
 
 const STEP_ANNOTATION =
@@ -303,7 +309,14 @@ export function javaClass(source: string, file: string): JavaClassRef | undefine
     /\/(abilities|enums|exceptions|interactions|models|questions|tasks|userinterfaces|utils|runners|stepdefinitions|hooks)\//.exec(
       file,
     )?.[1];
-  return { fqn: pkg ? `${pkg}.${type[2]}` : type[2], name: type[2], kind: folder || type[1], file };
+  return {
+    fqn: pkg ? `${pkg}.${type[2]}` : type[2],
+    name: type[2],
+    kind: folder || type[1],
+    file,
+    members: javaMembers(source),
+    extends: javaExtends(source),
+  };
 }
 
 /** Nombre, tags y escenarios de un .feature (lectura liviana). */
@@ -369,6 +382,7 @@ export async function buildIndex(
   const classes: JavaClassRef[] = [];
   const features: FeatureRef[] = [];
   const runners: { file: string; resource: string }[] = [];
+  const imports = new Set<string>();
   for (const { file, text } of sources) {
     if (!text) continue;
     if (file.endsWith('.feature')) features.push(featureSummary(text, file));
@@ -376,11 +390,22 @@ export async function buildIndex(
       const cls = javaClass(text, file);
       if (cls) classes.push(cls);
       steps.push(...javaSteps(text, file));
+      for (const m of text.matchAll(/^\s*import\s+(?:static\s+)?([\w.]+)(?:\.\*)?\s*;/gm)) imports.add(m[1]);
       for (const m of text.matchAll(/@SelectClasspathResource\(\s*"([^"]+)"\s*\)/g))
         runners.push({ file, resource: m[1] });
     }
   }
-  return { repo: s.repo, ref, root: config.root, files: tree.files, steps, classes, features, runners };
+  return {
+    repo: s.repo,
+    ref,
+    root: config.root,
+    files: tree.files,
+    steps,
+    classes,
+    features,
+    runners,
+    imports: [...imports].sort(),
+  };
 }
 
 const INDEX_TTL_MS = 5 * 60_000;
