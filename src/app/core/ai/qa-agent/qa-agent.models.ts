@@ -89,6 +89,9 @@ export interface QaPipelineDiagnosis {
     logId?: number;
     errors: string[];
     logTail?: string;
+    /** Líneas de error (con contexto) encontradas en todo el log. */
+    logHighlights?: string;
+    logLines?: number;
   }[];
   warnings: string[];
 }
@@ -109,15 +112,51 @@ export interface QaReleaseRun {
 export interface QaReleaseDiagnosis {
   project: string;
   release: QaReleaseRun;
-  environments: { name?: string; status?: string; failed: boolean }[];
+  environments: { id?: number; name?: string; status?: string; failed: boolean }[];
+  focusEnvironmentId?: number;
   failedSteps: {
     environment?: string;
+    environmentId?: number;
+    phaseId?: number;
+    taskId?: number;
     name?: string;
     job?: string;
     result?: string;
     errors: string[];
     logTail?: string;
+    /** Líneas de error (con contexto) encontradas en todo el log. */
+    logHighlights?: string;
+    logLines?: number;
   }[];
+  /** Tareas del ambiente (o de todos) en el último intento, para leer el log de cualquiera. */
+  tasks?: QaReleaseTaskRef[];
+}
+
+export interface QaReleaseTaskRef {
+  environment?: string;
+  environmentId: number;
+  phaseId: number;
+  taskId: number;
+  name?: string;
+  status?: string;
+}
+
+export interface QaReleaseLogQuery {
+  environmentId: number;
+  phaseId: number;
+  taskId: number;
+  grep?: string;
+  start?: number;
+  end?: number;
+  project?: string;
+}
+
+export interface QaReleaseLog {
+  project: string;
+  totalLines: number;
+  text: string;
+  tail?: string;
+  range?: [number, number];
 }
 
 export interface QaAzureReader {
@@ -133,7 +172,9 @@ export interface QaAzureReader {
     project?: string;
   }): Promise<{ project: string; builds: QaPipelineRun[] }>;
   /** Pipelines clásicos (Release). */
-  releaseRun(releaseId: number, project?: string): Promise<QaReleaseDiagnosis>;
+  releaseRun(releaseId: number, project?: string, environmentId?: number): Promise<QaReleaseDiagnosis>;
+  /** Log de una tarea de Release: grep, rango de líneas o errores + final. */
+  releaseLog(releaseId: number, query: QaReleaseLogQuery): Promise<QaReleaseLog>;
   releaseRuns(filter: { definitionId?: number; top?: number; project?: string }): Promise<{
     project: string;
     releases: QaReleaseRun[];

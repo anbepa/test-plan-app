@@ -1,7 +1,7 @@
 import { executeTool } from '../../agent-kit/tool-definition';
 import type { QaAzureReader, QaPipelineDiagnosis, QaToolContext } from '../qa-agent.models';
 import { azureApiGet, compactJson, addComment, queryWorkItems } from './azure-explore.tools';
-import { getBuildLog, inspectPipeline, parsePipelineUrl, readRepoFile } from './pipeline.tools';
+import { getBuildLog, getReleaseLog, inspectPipeline, parsePipelineUrl, readRepoFile } from './pipeline.tools';
 
 const DIAGNOSIS: QaPipelineDiagnosis = {
   project: 'Proyecto',
@@ -36,6 +36,7 @@ function ctx() {
     'pipelineRuns',
     'releaseRun',
     'releaseRuns',
+    'releaseLog',
   ]);
   const azureWrite = jasmine.createSpyObj('azureWrite', ['updateWorkItemFields']);
   return { azure, azureWrite, c: { azure, azureWrite } as unknown as QaToolContext };
@@ -60,6 +61,7 @@ describe('pipelines · parsePipelineUrl', () => {
       kind: 'release',
       project: 'Vicepresidencia Servicios de Tecnología',
       releaseId: undefined,
+      environmentId: undefined,
       definitionId: 42727,
     });
     expect(parsePipelineUrl(`${p}/_releaseProgress?_a=release-pipeline-progress&releaseId=901`).releaseId).toBe(901);
@@ -67,6 +69,21 @@ describe('pipelines · parsePipelineUrl', () => {
       jasmine.objectContaining({ kind: 'release', project: 'P', releaseId: 77 }),
     );
     expect(() => parsePipelineUrl(`${p}/_release`)).toThrowError(/releaseId/);
+  });
+
+  it('acepta URLs por el proxy corporativo .mcas.ms y toma el environmentId de los logs del ambiente', () => {
+    const url =
+      'https://grupobancolombia.visualstudio.com.mcas.ms/Vicepresidencia%20Servicios%20de%20Tecnolog%C3%ADa/_releaseProgress?_a=release-environment-logs&releaseId=2673102&environmentId=18506774';
+    expect(parsePipelineUrl(url)).toEqual(
+      jasmine.objectContaining({
+        kind: 'release',
+        project: 'Vicepresidencia Servicios de Tecnología',
+        releaseId: 2673102,
+        environmentId: 18506774,
+      }),
+    );
+    expect(parsePipelineUrl('https://dev.azure.com.mcas.ms/org/P/_build/results?buildId=5').buildId).toBe(5);
+    expect(() => parsePipelineUrl('https://ejemplo.mcas.ms/P/_build/results?buildId=5')).toThrowError(/Azure DevOps/);
   });
 
   it('rechaza URLs ajenas o sin ids', () => {
@@ -144,6 +161,68 @@ describe('pipelines · herramientas', () => {
     const text = result.ok ? String(result.data) : '';
     expect(text).toContain('E2E › Agent job › Serenity');
     expect(text).toContain('exit code 1');
+  });
+
+  it('inspect_pipeline con URL de logs de un ambiente: enfoca el ambiente y muestra las líneas de error de todo el log', async () => {
+    const { azure, c } = ctx();
+    azure.releaseRun.and.resolveTo({
+      project: 'Vicepresidencia Servicios de Tecnología',
+      release: { id: 2673102, name: 'Release-141', environments: [] },
+      environments: [{ id: 18506774, name: 'DEV', status: 'rejected', failed: true }],
+      focusEnvironmentId: 18506774,
+      failedSteps: [
+        {
+          environment: 'DEV',
+          environmentId: 18506774,
+          phaseId: 70,
+          taskId: 9,
+          name: 'Gradle',
+          result: 'failed',
+          errors: ['Error: The process failed with exit code 1'],
+          logHighlights: '— líneas 400-410 —\n> Task :test FAILED\n12 tests completed, 3 failed',
+          logTail: 'fin',
+          logLines: 709,
+        },
+      ],
+      tasks: [
+        { environment: 'DEV', environmentId: 18506774, phaseId: 70, taskId: 9, name: 'Gradle', status: 'failed' },
+      ],
+    });
+    const result = await executeTool(
+      inspectPipeline,
+      {
+        url: 'https://grupobancolombia.visualstudio.com.mcas.ms/Vicepresidencia%20Servicios%20de%20Tecnolog%C3%ADa/_releaseProgress?_a=release-environment-logs&releaseId=2673102&environmentId=18506774',
+      },
+      c,
+    );
+    expect(azure.releaseRun).toHaveBeenCalledWith(2673102, 'Vicepresidencia Servicios de Tecnología', 18506774);
+    const text = result.ok ? String(result.data) : '';
+    expect(text).toContain('← el de la URL');
+    expect(text).toContain('Líneas de error encontradas en todo el log');
+    expect(text).toContain('12 tests completed, 3 failed');
+    expect(text).toContain('environment_id 18506774, phase_id 70, task_id 9');
+    expect(text).toContain('| DEV | Gradle | failed | 18506774 | 70 | 9 |');
+  });
+
+  it('get_release_log busca en el log completo de una tarea de Release', async () => {
+    const { azure, c } = ctx();
+    azure.releaseLog.and.resolveTo({ project: 'P', totalLines: 709, text: '> Task :test FAILED' });
+    const result = await executeTool(
+      getReleaseLog,
+      { release_id: 901, environment_id: 5, phase_id: 7, task_id: 9, grep: 'FAILED', project: 'P' },
+      c,
+    );
+    expect(azure.releaseLog).toHaveBeenCalledWith(901, {
+      environmentId: 5,
+      phaseId: 7,
+      taskId: 9,
+      grep: 'FAILED',
+      start: undefined,
+      end: undefined,
+      project: 'P',
+    });
+    expect(result.ok && String(result.data)).toContain('709 líneas · búsqueda «FAILED»');
+    expect(getReleaseLog.kind).toBe('read');
   });
 
   it('inspect_pipeline solo con definition_id: si no hay builds busca como Release', async () => {

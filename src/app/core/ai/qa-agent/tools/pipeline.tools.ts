@@ -22,6 +22,8 @@ export interface PipelineRef {
   project?: string;
   buildId?: number;
   releaseId?: number;
+  /** Ambiente del release (environmentId de _releaseProgress). */
+  environmentId?: number;
   definitionId?: number;
 }
 
@@ -33,7 +35,8 @@ export function parsePipelineUrl(raw: string): PipelineRef {
   } catch {
     throw new Error('No es una URL válida.');
   }
-  const host = url.hostname.toLowerCase();
+  // Proxy corporativo (Defender for Cloud Apps): "org.visualstudio.com.mcas.ms" → "org.visualstudio.com".
+  const host = url.hostname.toLowerCase().replace(/\.mcas\.ms$/, '');
   const segments = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
   if (host === 'dev.azure.com' || host === 'vsrm.dev.azure.com') segments.shift();
   else if (!host.endsWith('.visualstudio.com')) throw new Error('La URL no es de Azure DevOps.');
@@ -53,6 +56,7 @@ export function parsePipelineUrl(raw: string): PipelineRef {
       kind: 'release',
       project,
       releaseId: param('releaseId') ?? num(apiRelease?.[1]),
+      environmentId: param('environmentId') ?? num(url.pathname.match(/\/environments\/(\d+)/i)?.[1]),
       definitionId: param('definitionId') ?? num(apiDefinition?.[1]),
     };
     if (!ref.releaseId && !ref.definitionId) {
@@ -93,16 +97,26 @@ export function describeDiagnosis(d: QaPipelineDiagnosis): string {
     lines.push('\n## Pasos fallidos');
     for (const step of d.failedSteps) {
       lines.push(
-        `### ${step.job ? `${step.job} › ` : ''}${step.name} (${step.result || '?'})${step.logId ? ` · log ${step.logId}` : ''}`,
+        `### ${step.job ? `${step.job} › ` : ''}${step.name} (${step.result || '?'})${step.logId ? ` · log ${step.logId}` : ''}${step.logLines ? ` · ${step.logLines} líneas` : ''}`,
       );
-      if (step.errors.length) lines.push(`Errores:\n- ${step.errors.join('\n- ')}`);
-      if (step.logTail) lines.push(`Final del log:\n\`\`\`\n${step.logTail}\n\`\`\``);
+      lines.push(...stepLogBlocks(step));
     }
   } else if (b.result && b.result !== 'succeeded') {
     lines.push('\nNo hay pasos con error en la línea de tiempo (puede haberse cancelado o no haber arrancado).');
   }
   if (d.warnings.length) lines.push(`\n## Advertencias\n- ${d.warnings.join('\n- ')}`);
   return lines.join('\n');
+}
+
+/** Errores, líneas de error de todo el log y el final del log de un paso. */
+function stepLogBlocks(step: { errors: string[]; logHighlights?: string; logTail?: string }): string[] {
+  const out: string[] = [];
+  if (step.errors.length) out.push(`Errores reportados por la tarea:\n- ${step.errors.join('\n- ')}`);
+  if (step.logHighlights)
+    out.push(`Líneas de error encontradas en todo el log:\n\`\`\`\n${step.logHighlights}\n\`\`\``);
+  else if (step.logTail) out.push('(No se encontraron líneas de error típicas en el log; revisa el final.)');
+  if (step.logTail) out.push(`Final del log:\n\`\`\`\n${step.logTail}\n\`\`\``);
+  return out;
 }
 
 function releaseLine(r: QaReleaseRun): string {
@@ -120,19 +134,41 @@ export function describeReleaseDiagnosis(d: QaReleaseDiagnosis): string {
     r.artifact
       ? `Artefacto: ${r.artifact.name || '?'} ${r.artifact.version || ''} · Rama: ${r.artifact.branch || '?'}`
       : '',
-    `\n## Ambientes\n${d.environments.map((e) => `- ${e.name}: ${e.status}${e.failed ? ' ⚠' : ''}`).join('\n') || 'Sin ambientes.'}`,
+    `\n## Ambientes\n${
+      d.environments
+        .map(
+          (e) =>
+            `- ${e.name}${e.id ? ` (environmentId ${e.id})` : ''}: ${e.status}${e.failed ? ' ⚠' : ''}${
+              d.focusEnvironmentId && e.id === d.focusEnvironmentId ? ' ← el de la URL' : ''
+            }`,
+        )
+        .join('\n') || 'Sin ambientes.'
+    }`,
   ];
   if (d.failedSteps.length) {
-    lines.push('\n## Tareas fallidas');
+    lines.push('\n## Tareas fallidas o con problemas');
     for (const step of d.failedSteps) {
+      const ids =
+        step.environmentId && step.phaseId && step.taskId
+          ? ` · ids para get_release_log: environment_id ${step.environmentId}, phase_id ${step.phaseId}, task_id ${step.taskId}`
+          : '';
       lines.push(
-        `### ${step.environment ? `${step.environment} › ` : ''}${step.job ? `${step.job} › ` : ''}${step.name} (${step.result || '?'})`,
+        `### ${step.environment ? `${step.environment} › ` : ''}${step.job ? `${step.job} › ` : ''}${step.name} (${step.result || '?'})${step.logLines ? ` · ${step.logLines} líneas` : ''}${ids}`,
       );
-      if (step.errors.length) lines.push(`Errores:\n- ${step.errors.join('\n- ')}`);
-      if (step.logTail) lines.push(`Final del log:\n\`\`\`\n${step.logTail}\n\`\`\``);
+      lines.push(...stepLogBlocks(step));
     }
   } else if (d.environments.some((e) => e.failed)) {
     lines.push('\nNo hay tareas con error registradas (puede haberse rechazado una aprobación o cancelado).');
+  }
+  if (d.tasks?.length) {
+    lines.push(
+      `\n## Todas las tareas (último intento)\n| Ambiente | Tarea | Estado | environment_id | phase_id | task_id |\n|---|---|---|---|---|---|\n${d.tasks
+        .map(
+          (t) =>
+            `| ${t.environment || ''} | ${t.name || ''} | ${t.status || ''} | ${t.environmentId} | ${t.phaseId} | ${t.taskId} |`,
+        )
+        .join('\n')}`,
+    );
   }
   return lines.filter(Boolean).join('\n');
 }
@@ -142,7 +178,7 @@ const project = z.string().trim().max(64).optional().describe('Proyecto de Azure
 export const inspectPipeline = defineTool({
   name: 'inspect_pipeline',
   description:
-    'Analiza un pipeline de Azure DevOps (YAML/build o clásico de Release) a partir de su URL (de la ejecución, del release o del pipeline) o de su id: estado, etapas o ambientes, pasos fallidos con sus errores y el final de sus logs, rama, commit y archivo YAML. Si la URL es del pipeline (definitionId), revisa su última ejecución y lista las recientes.',
+    'Analiza un pipeline de Azure DevOps (YAML/build o clásico de Release) a partir de su URL (de la ejecución, del release, de los logs de un ambiente o del pipeline; también por el proxy .mcas.ms) o de su id: estado, etapas o ambientes, pasos fallidos con sus errores, las líneas de error encontradas en TODO el log (Gradle, Maven, pruebas, excepciones) y el final del log, rama, commit y archivo YAML. Si la URL es del pipeline (definitionId), revisa su última ejecución y lista las recientes.',
   kind: 'read',
   domain: PIPELINES_DOMAIN,
   schema: z
@@ -150,6 +186,7 @@ export const inspectPipeline = defineTool({
       url: z.string().trim().max(1000).optional().describe('URL de Azure DevOps de la ejecución o del pipeline'),
       build_id: numericId().optional().describe('Id de la ejecución de build (buildId)'),
       release_id: numericId().optional().describe('Id del release (pipelines clásicos de Release)'),
+      environment_id: numericId().optional().describe('Ambiente del release a revisar (environmentId)'),
       kind: z.enum(['build', 'release']).optional().describe('Tipo de pipeline si solo das definition_id'),
       definition_id: numericId().optional().describe('Id del pipeline (definitionId)'),
       project,
@@ -164,9 +201,13 @@ export const inspectPipeline = defineTool({
     const definitionId = args.definition_id ?? ref.definitionId;
     const buildId = args.build_id ?? ref.buildId;
     const releaseId = args.release_id ?? ref.releaseId;
+    const environmentId = args.environment_id ?? ref.environmentId;
 
     if (releaseId)
-      return { ok: true, data: describeReleaseDiagnosis(await ctx.azure.releaseRun(releaseId, projectName)) };
+      return {
+        ok: true,
+        data: describeReleaseDiagnosis(await ctx.azure.releaseRun(releaseId, projectName, environmentId)),
+      };
     if (buildId) return { ok: true, data: describeDiagnosis(await ctx.azure.pipelineRun(buildId, projectName)) };
 
     // Solo el pipeline: su última ejecución (build; si no tiene, se busca como Release).
@@ -273,6 +314,40 @@ export const getBuildLog = defineTool({
   },
 });
 
+export const getReleaseLog = defineTool({
+  name: 'get_release_log',
+  description:
+    'Lee el log COMPLETO de una tarea de un release clásico (los ids salen de inspect_pipeline): con grep busca en todo el log (texto o regex, p. ej. "What went wrong|FAILED|tests completed|Exception") y devuelve las coincidencias con contexto; con start_line/end_line un rango; sin ambos, las líneas de error y el final.',
+  kind: 'read',
+  domain: PIPELINES_DOMAIN,
+  schema: z.object({
+    release_id: numericId(),
+    environment_id: numericId(),
+    phase_id: numericId(),
+    task_id: numericId(),
+    grep: z.string().trim().max(200).optional().describe('Texto o expresión regular a buscar en el log'),
+    start_line: z.number().int().min(1).optional(),
+    end_line: z.number().int().min(1).optional(),
+    project,
+  }),
+  run: async (args, ctx: QaToolContext) => {
+    const log = await ctx.azure.releaseLog(args.release_id, {
+      environmentId: args.environment_id,
+      phaseId: args.phase_id,
+      taskId: args.task_id,
+      grep: args.grep,
+      start: args.start_line,
+      end: args.end_line,
+      project: args.project,
+    });
+    const head = `Log de la tarea ${args.task_id} · ${log.totalLines} líneas${log.range ? ` · líneas ${log.range[0]}-${log.range[1]}` : ''}${args.grep ? ` · búsqueda «${args.grep}»` : ''}`;
+    const parts = [head];
+    if (log.text) parts.push(`\`\`\`\n${log.text}\n\`\`\``);
+    if (log.tail) parts.push(`Final del log:\n\`\`\`\n${log.tail}\n\`\`\``);
+    return { ok: true, data: parts.join('\n') };
+  },
+});
+
 export const readRepoFile = defineTool({
   name: 'read_repo_file',
   description:
@@ -305,7 +380,10 @@ export const readRepoFile = defineTool({
   },
 });
 
-export const PIPELINE_TOOLS = [inspectPipeline, pipelineRuns, getBuildLog, readRepoFile] as unknown as ToolDefinition<
-  z.ZodType,
-  QaToolContext
->[];
+export const PIPELINE_TOOLS = [
+  inspectPipeline,
+  pipelineRuns,
+  getBuildLog,
+  getReleaseLog,
+  readRepoFile,
+] as unknown as ToolDefinition<z.ZodType, QaToolContext>[];

@@ -1,5 +1,11 @@
 import { routeDevops, type DevopsEnv, type FetchResponse } from '../../../../api/integrations/azure-devops/_devops';
-import { apiUrl, validWiql } from '../../../../api/integrations/azure-devops/_devops-explore';
+import {
+  apiUrl,
+  logDigest,
+  logHighlights,
+  logLines,
+  validWiql,
+} from '../../../../api/integrations/azure-devops/_devops-explore';
 
 type Route = (url: string) => { status?: number; body: unknown };
 
@@ -211,7 +217,7 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     expect(calls[0].url).toBe('https://vsrm.dev.azure.com/org/P/_apis/release/releases/901?api-version=7.1');
     expect(calls.every((c) => c.method === 'GET')).toBeTrue();
     expect(result.release.pipeline.id).toBe(42727);
-    expect(result.environments).toEqual([{ name: 'E2E', status: 'rejected', failed: true } as never]);
+    expect(result.environments).toEqual([{ id: 5, name: 'E2E', status: 'rejected', failed: true } as never]);
     expect(result.failedSteps.map((s) => s.name)).toEqual(['Serenity']);
     expect(result.failedSteps[0].errors).toEqual(['exit code 1']);
     expect(calls.some((c) => c.url.includes('/environments/5/deployPhases/7/tasks/9/logs'))).toBeTrue();
@@ -229,6 +235,108 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
       'vsrm.dev.azure.com/org/P/_apis/release/releases?$top=5&$expand=environments&definitionId=42727',
     );
     expect(result.releases[0].environments).toEqual([{ name: 'E2E', status: 'succeeded' }]);
+  });
+
+  const gradleLog = [
+    '2026-12-18T10:00:00.0000000Z Starting: Gradle',
+    ...Array.from({ length: 400 }, (_, i) => `2026-12-18T10:00:01.0000000Z > Task :compile${i}`),
+    '2026-12-18T10:01:00.0000000Z > Task :test FAILED',
+    '2026-12-18T10:01:00.0000000Z ',
+    '2026-12-18T10:01:00.0000000Z 12 tests completed, 3 failed',
+    '2026-12-18T10:01:00.0000000Z FAILURE: Build failed with an exception.',
+    '2026-12-18T10:01:00.0000000Z * What went wrong:',
+    "2026-12-18T10:01:00.0000000Z Execution failed for task ':test'.",
+    '2026-12-18T10:01:00.0000000Z > There were failing tests. See the report at: build/reports/tests/test/index.html',
+    ...Array.from({ length: 300 }, (_, i) => `2026-12-18T10:02:00.0000000Z subiendo artefacto ${i}`),
+    "2026-12-18T10:03:00.0000000Z ##[error]Error: The process '/gradlew' failed with exit code 1",
+  ].join('\r\n');
+
+  it('logHighlights encuentra la causa de Gradle aunque esté lejos del final y quita las marcas de tiempo', () => {
+    const digest = logDigest(gradleLog);
+    expect(digest.logLines).toBe(709);
+    expect(digest.logHighlights).toContain('> Task :test FAILED');
+    expect(digest.logHighlights).toContain('12 tests completed, 3 failed');
+    expect(digest.logHighlights).toContain('* What went wrong:');
+    expect(digest.logHighlights).toContain('##[error]');
+    expect(digest.logHighlights).not.toContain('2026-12-18T');
+    expect(digest.logHighlights).toMatch(/— líneas 400-\d+ —/);
+    expect(digest.logTail.split('\n').length).toBe(60);
+    expect(digest.logTail).not.toContain('What went wrong');
+  });
+
+  it('logHighlights: sin errores devuelve vacío y el resumen guarda 150 líneas del final; con patrón busca ese texto', () => {
+    const clean = Array.from({ length: 200 }, (_, i) => `ok ${i}`).join('\n');
+    expect(logHighlights(logLines(clean))).toBe('');
+    expect(logDigest(clean).logTail.split('\n').length).toBe(150);
+    expect(logHighlights(logLines(clean), /ok 150$/)).toContain('ok 150');
+  });
+
+  it('GET releases/{id}?environmentId: solo ese ambiente, incluye tareas parcialmente exitosas e ids para leer el log', async () => {
+    const { calls, env: e2 } = env((url) => {
+      if (url.includes('/logs')) return { body: gradleLog };
+      const env = (id: number, name: string, status: string) => ({
+        id,
+        name,
+        status,
+        deploySteps: [
+          {
+            attempt: 1,
+            releaseDeployPhases: [
+              {
+                id: 70,
+                name: 'Agent job',
+                deploymentJobs: [{ tasks: [{ id: 9, name: `Gradle ${name}`, status: 'partiallySucceeded' }] }],
+              },
+            ],
+          },
+        ],
+      });
+      return {
+        body: { id: 2673102, environments: [env(1, 'DEV', 'partiallySucceeded'), env(18506774, 'QA', 'rejected')] },
+      };
+    });
+    const result = (await routeDevops(
+      get(['releases', '2673102'], { project: 'P', environmentId: '18506774' }),
+      e2,
+    )) as {
+      focusEnvironmentId: number;
+      failedSteps: { name: string; environmentId: number; phaseId: number; taskId: number; logHighlights: string }[];
+      tasks: unknown[];
+    };
+    expect(result.focusEnvironmentId).toBe(18506774);
+    expect(result.failedSteps.map((s) => s.name)).toEqual(['Gradle QA']);
+    expect(result.failedSteps[0]).toEqual(
+      jasmine.objectContaining({ environmentId: 18506774, phaseId: 70, taskId: 9 }) as never,
+    );
+    expect(result.failedSteps[0].logHighlights).toContain('What went wrong');
+    expect(result.tasks.length).toBe(1);
+    expect(calls.filter((c) => c.url.includes('/logs')).length).toBe(1);
+  });
+
+  it('GET releases/{id}/log: busca con grep en todo el log o devuelve un rango numerado', async () => {
+    const { calls, env: e2 } = env(() => ({ body: gradleLog }));
+    const base = { project: 'P', environmentId: '5', phaseId: '7', taskId: '9' };
+    const found = (await routeDevops(get(['releases', '901', 'log'], { ...base, grep: 'tests completed' }), e2)) as {
+      totalLines: number;
+      text: string;
+    };
+    expect(calls[0].url).toBe(
+      'https://vsrm.dev.azure.com/org/P/_apis/release/releases/901/environments/5/deployPhases/7/tasks/9/logs?api-version=7.1',
+    );
+    expect(found.totalLines).toBe(709);
+    expect(found.text).toContain('12 tests completed, 3 failed');
+    expect(found.text).not.toContain('Task :compile10\n');
+    const range = (await routeDevops(get(['releases', '901', 'log'], { ...base, start: '402', end: '404' }), e2)) as {
+      text: string;
+      range: number[];
+    };
+    expect(range.range).toEqual([402, 404]);
+    expect(range.text.split('\n')).toEqual(['402: > Task :test FAILED', '403: ', '404: 12 tests completed, 3 failed']);
+    const bad = (await routeDevops(get(['releases', '901', 'log'], { ...base, grep: '(sin cerrar' }), e2)) as {
+      text: string;
+    };
+    expect(bad.text).toBe('Sin coincidencias.');
+    await expectAsync(routeDevops(get(['releases', '901', 'log'], { project: 'P' }), e2)).toBeRejected();
   });
 });
 
