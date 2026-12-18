@@ -29,6 +29,8 @@ export interface DevopsEnv {
   defaultProject?: string;
   authorization: string;
   fetch: Fetcher;
+  /** Token de GitHub del repositorio de automatización (variable GITHUB_TOKEN), si existe. */
+  githubToken?: string;
 }
 
 export interface DevopsRequest {

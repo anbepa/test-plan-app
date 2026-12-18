@@ -8,7 +8,30 @@
  * - El repositorio, el build y el release de estabilización salen de la configuración, no del agente.
  * - Las rutas se validan (sin "..", sin rutas absolutas) y se leen solo dentro del repositorio.
  */
-import { DevopsError, azure, orgUrl, resolveProject, safeText, type DevopsEnv, type DevopsRequest } from './_devops';
+import {
+  AUTOMATION_BRANCH,
+  automationBranchName,
+  validateAutomation,
+  type AutomationFile,
+} from './_automation-validate';
+import {
+  commitAutomationFiles,
+  createAutomationBranch,
+  createAutomationPullRequest,
+  validAutomationBranch,
+  type GithubEnv,
+} from './_automation-github';
+import { branchBuilds, runStabilization, stabilizationResult } from './_automation-release';
+import {
+  DevopsError,
+  azure,
+  orgUrl,
+  parseId,
+  resolveProject,
+  safeText,
+  type DevopsEnv,
+  type DevopsRequest,
+} from './_devops';
 
 export const NOT_AUTOMATION = Symbol('not-automation');
 
@@ -25,7 +48,10 @@ export interface AutomationConfig {
 const num = (raw: string | undefined, fallback: number) => (raw && /^\d{1,10}$/.test(raw) ? Number(raw) : fallback);
 
 /** Configuración del repositorio y de los pipelines de estabilización (variables de entorno con valores por defecto). */
-export function automationConfig(source: Record<string, string | undefined> = process.env): AutomationConfig {
+export function automationConfig(
+  source: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string | undefined> } })
+    .process?.env ?? {},
+): AutomationConfig {
   return {
     project: source['AUTOMATION_PROJECT'] || 'Vicepresidencia Servicios de Tecnología',
     repo: source['AUTOMATION_REPO'] || 'cib-bancolombia/NU0139001_SAF_MR_Test',
@@ -66,6 +92,46 @@ export async function routeAutomation(req: DevopsRequest, env: DevopsEnv): Promi
     if (action === 'tree') return repoTree(env, config, req.query);
     if (action === 'file') return repoFile(env, config, req.query);
     if (action === 'index') return repoIndex(env, config, req.query);
+  }
+  if (req.method === 'GET' && action === 'builds') {
+    return branchBuilds(env, config, validAutomationBranch(req.query['branch'], config));
+  }
+  if (req.method === 'GET' && action === 'result') {
+    return stabilizationResult(env, config, parseId(req.query['releaseId']));
+  }
+  if (req.method !== 'POST') throw new DevopsError(404, 'Ruta no encontrada.');
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const gh: GithubEnv = { token: env.githubToken, fetch: env.fetch };
+  if (action === 'validate') return validateRoute(env, config, body);
+  if (action === 'branch') {
+    const branch =
+      typeof body['branch'] === 'string'
+        ? validAutomationBranch(body['branch'], config)
+        : branchFromHu(body['huId'], body['function']);
+    return createAutomationBranch(gh, config, branch);
+  }
+  if (action === 'commit') {
+    const branch = validAutomationBranch(body['branch'], config);
+    const files = automationFiles(body['files'], config.root);
+    const huId = Number(body['huId']) || Number(AUTOMATION_BRANCH.exec(branch)?.[1]) || undefined;
+    // La validación se repite en el servidor: no se sube nada que no pase.
+    const check = validateAutomation(files, await baseIndex(env, config), { huId });
+    if (!check.ok)
+      throw new DevopsError(400, `La automatización no pasa la validación:\n- ${check.errors.join('\n- ')}`);
+    const message =
+      safeText(typeof body['message'] === 'string' ? body['message'] : '', 300) || `Automatización HU ${huId}`;
+    return { ...(await commitAutomationFiles(gh, config, branch, message, files)), warnings: check.warnings };
+  }
+  if (action === 'pull-request') {
+    const branch = validAutomationBranch(body['branch'], config);
+    const title = safeText(typeof body['title'] === 'string' ? body['title'] : '', 200) || branch;
+    const description = typeof body['description'] === 'string' ? body['description'].slice(0, 6_000) : '';
+    return createAutomationPullRequest(gh, config, branch, title, description);
+  }
+  if (action === 'stabilize') {
+    const branch = validAutomationBranch(body['branch'], config);
+    const buildId = Number(body['buildId']) || undefined;
+    return runStabilization(env, config, branch, buildId);
   }
   throw new DevopsError(404, 'Ruta no encontrada.');
 }
@@ -212,6 +278,8 @@ export interface AutomationIndex {
   steps: StepDef[];
   classes: JavaClassRef[];
   features: FeatureRef[];
+  /** Runner → feature que ejecuta (@SelectClasspathResource). */
+  runners: { file: string; resource: string }[];
 }
 
 const STEP_ANNOTATION =
@@ -300,6 +368,7 @@ export async function buildIndex(
   const steps: StepDef[] = [];
   const classes: JavaClassRef[] = [];
   const features: FeatureRef[] = [];
+  const runners: { file: string; resource: string }[] = [];
   for (const { file, text } of sources) {
     if (!text) continue;
     if (file.endsWith('.feature')) features.push(featureSummary(text, file));
@@ -307,9 +376,61 @@ export async function buildIndex(
       const cls = javaClass(text, file);
       if (cls) classes.push(cls);
       steps.push(...javaSteps(text, file));
+      for (const m of text.matchAll(/@SelectClasspathResource\(\s*"([^"]+)"\s*\)/g))
+        runners.push({ file, resource: m[1] });
     }
   }
-  return { repo: s.repo, ref, root: config.root, files: tree.files, steps, classes, features };
+  return { repo: s.repo, ref, root: config.root, files: tree.files, steps, classes, features, runners };
+}
+
+const INDEX_TTL_MS = 5 * 60_000;
+let cachedIndex: { key: string; at: number; index: AutomationIndex } | undefined;
+
+/** Índice de la rama base, con caché corta (la validación lo usa en cada intento). */
+export async function baseIndex(env: DevopsEnv, config: AutomationConfig, project?: string): Promise<AutomationIndex> {
+  const key = `${env.organization}|${config.repo}|${config.baseBranch}`;
+  if (cachedIndex?.key === key && Date.now() - cachedIndex.at < INDEX_TTL_MS) return cachedIndex.index;
+  const index = await buildIndex(env, config, config.baseBranch, project);
+  cachedIndex = { key, at: Date.now(), index };
+  return index;
+}
+
+/** Archivos que manda el agente: [{ path, content }], con límites. */
+export function automationFiles(raw: unknown, root?: string): AutomationFile[] {
+  if (!Array.isArray(raw)) throw new DevopsError(400, 'Falta files: [{ path, content }].');
+  return raw.slice(0, 26).map((f) => {
+    const file = (f && typeof f === 'object' ? f : {}) as Record<string, unknown>;
+    const given = typeof file['path'] === 'string' ? file['path'].trim().replace(/^\/+/, '') : '';
+    // Rutas relativas al proyecto (src/...) se ubican bajo la raíz del proyecto de automatización.
+    const path =
+      root && given && !given.startsWith(`${root}/`) && /^(src|build\.gradle|README)/.test(given)
+        ? `${root}/${given}`
+        : given;
+    const content = typeof file['content'] === 'string' ? file['content'] : '';
+    if (!path || !SAFE_PATH.test(path)) throw new DevopsError(400, `Ruta de archivo no válida: ${path || '(vacía)'}`);
+    return { path, content };
+  });
+}
+
+function branchFromHu(rawHu: unknown, rawFunction: unknown): string {
+  const huId = Number(rawHu);
+  if (!Number.isInteger(huId) || huId < 10_000) throw new DevopsError(400, 'Falta huId (id numérico de la HU).');
+  if (typeof rawFunction !== 'string' || rawFunction.trim().length < 3) {
+    throw new DevopsError(400, 'Falta function (qué automatiza, p. ej. "validación carga masiva").');
+  }
+  try {
+    return automationBranchName(huId, rawFunction);
+  } catch (error: unknown) {
+    throw new DevopsError(400, (error as Error).message);
+  }
+}
+
+async function validateRoute(env: DevopsEnv, config: AutomationConfig, body: unknown) {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const files = automationFiles(b['files'], config.root);
+  const huId = typeof b['huId'] === 'number' ? b['huId'] : Number(b['huId']) || undefined;
+  const index = await baseIndex(env, config);
+  return { base: config.baseBranch, ...validateAutomation(files, index, { huId }) };
 }
 
 async function repoIndex(env: DevopsEnv, config: AutomationConfig, query: DevopsRequest['query']) {

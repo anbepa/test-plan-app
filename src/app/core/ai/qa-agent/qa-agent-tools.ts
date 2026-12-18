@@ -12,6 +12,7 @@ import { PLAN_READ_TOOLS } from './tools/plan.tools';
 import { SCENARIO_TOOLS } from './tools/scenario.tools';
 import { PLAN_DESK_TOOLS } from './tools/plan-desk.tools';
 import { EXECUTION_DOMAIN, EXECUTION_TOOLS } from './tools/execution.tools';
+import { AUTOMATION_DOMAIN, AUTOMATION_TOOLS } from './tools/automation.tools';
 
 /** Registro de herramientas del Agente de QA y reglas del nodo `route`. */
 
@@ -27,6 +28,7 @@ export function createQaToolRegistry(): ToolRegistry<QaToolContext> {
     ...SCENARIO_TOOLS,
     ...PLAN_DESK_TOOLS,
     ...EXECUTION_TOOLS,
+    ...AUTOMATION_TOOLS,
   );
 }
 
@@ -34,6 +36,11 @@ export const QA_DOMAINS = Object.keys(QA_AGENT_DOMAINS);
 
 /** Palabras clave → dominio. El orden importa solo para desempatar (el primero gana). */
 const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
+  {
+    domain: AUTOMATION_DOMAIN,
+    pattern:
+      /(automatiz|\bscreenplay\b|\bcucumber\b|\bgherkin\b|\.feature\b|\bstep ?def|\bestabilizaci[oó]n\b|\brunners?\b|serenity bdd)/i,
+  },
   {
     domain: EXECUTION_DOMAIN,
     pattern:

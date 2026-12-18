@@ -13,6 +13,13 @@ import type {
   QaPipelineRun,
   QaReleaseDiagnosis,
   QaReleaseLog,
+  QaAutomationDesk,
+  QaAutomationFile,
+  QaAutomationIndex,
+  QaAutomationValidation,
+  QaAutomationBuild,
+  QaStabilizationResult,
+  QaStabilizationRun,
   QaHuTestPlans,
   QaReleaseLogQuery,
   QaReleaseRun,
@@ -30,7 +37,7 @@ import type {
  * El token de sesión lo agrega `authInterceptor`.
  */
 @Injectable({ providedIn: 'root' })
-export class AzureTestPlansService implements QaAzureReader, QaAzureWriter {
+export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAutomationDesk {
   private readonly http = inject(HttpClient);
   private readonly riskUpload = inject(RiskMatrixUploadService);
   private readonly baseUrl = `${apiUrl(API.azureDevOps)}/devops`;
@@ -92,6 +99,65 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter {
 
   searchTestPlans(filter: { name?: string; top?: number; project?: string }): Promise<QaTestPlanSummary[]> {
     return this.get<{ plans: QaTestPlanSummary[] }>('test-plans', toParams(filter)).then((r) => r.plans);
+  }
+
+  // ─── Automatización (Etapa 8) ─────────────────────────────────────────────
+
+  automationIndex(ref?: string): Promise<QaAutomationIndex> {
+    return this.get('automation/index', toParams({ ref }));
+  }
+
+  automationTree(dir?: string, ref?: string, recursive?: boolean) {
+    return this.get<{ ref: string; path: string; files: string[]; dirs: string[] }>(
+      'automation/tree',
+      toParams({ dir, ref, recursive: recursive ? 'true' : undefined }),
+    );
+  }
+
+  automationFile(file: string, ref?: string) {
+    return this.get<{ path: string; ref: string; lines: number; content: string }>(
+      'automation/file',
+      toParams({ file, ref }),
+    );
+  }
+
+  validateAutomation(files: QaAutomationFile[], huId?: number): Promise<QaAutomationValidation> {
+    return this.send('POST', 'automation/validate', { files, huId });
+  }
+
+  automationBuilds(branch: string): Promise<{ branch: string; builds: QaAutomationBuild[] }> {
+    return this.get('automation/builds', toParams({ branch }));
+  }
+
+  stabilizationResult(releaseId: number): Promise<QaStabilizationResult> {
+    return this.get('automation/result', toParams({ releaseId }));
+  }
+
+  createAutomationBranch(huId: number, functionName: string) {
+    return this.send<{ branch: string; created: boolean; base: string; url?: string }>('POST', 'automation/branch', {
+      huId,
+      function: functionName,
+    });
+  }
+
+  commitAutomation(input: { branch: string; message: string; files: QaAutomationFile[]; huId?: number }) {
+    return this.send<{ branch: string; commit: string; files: string[]; url?: string; warnings?: string[] }>(
+      'POST',
+      'automation/commit',
+      input,
+    );
+  }
+
+  automationPullRequest(input: { branch: string; title: string; description?: string }) {
+    return this.send<{ number: number; url?: string; draft: boolean; base: string }>(
+      'POST',
+      'automation/pull-request',
+      input,
+    );
+  }
+
+  runStabilization(branch: string, buildId?: number): Promise<QaStabilizationRun> {
+    return this.send('POST', 'automation/stabilize', { branch, buildId });
   }
 
   huTestPlans(huId: number, project?: string): Promise<QaHuTestPlans> {

@@ -27,9 +27,9 @@ describe('Agente de QA · route por palabras clave', () => {
     expect(mentionedWorkItemId('el CP2')).toBeUndefined();
   });
 
-  it('el registro tiene comunes + azure + pipelines + plan + ejecucion; las escrituras piden aprobación', () => {
+  it('el registro tiene comunes + azure + pipelines + plan + ejecucion + automatizacion; las escrituras piden aprobación', () => {
     const registry = createQaToolRegistry();
-    expect(registry.domains().sort()).toEqual(['azure', 'ejecucion', 'pipelines', 'plan']);
+    expect(registry.domains().sort()).toEqual(['automatizacion', 'azure', 'ejecucion', 'pipelines', 'plan']);
     const pipelineWrites = registry.forDomains(['pipelines']).filter((tool) => tool.kind !== 'read');
     expect(pipelineWrites.map((t) => `${t.name}:${t.kind}`).sort()).toEqual([
       'commit_changes:danger',

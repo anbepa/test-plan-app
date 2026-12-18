@@ -9,6 +9,7 @@ import type {
   QaScenarioWorkbench,
 } from './qa-agent.models';
 import { runQaAgentGraph } from './qa-agent-graph';
+import { QA_AGENT_BUDGET } from '../../config/qa-agent-prompts.config';
 
 type LlmOptions = { tools: unknown[]; forceTool?: string };
 type Reply = { message: ChatMessage; truncated?: boolean };
@@ -202,7 +203,7 @@ describe('Agente de QA · grafo (solo lectura)', () => {
   });
 
   it('agota el presupuesto: fuerza answer en el último paso', async () => {
-    const replies: Reply[] = Array.from({ length: 8 }, () => reply([call('search_plans', {})]));
+    const replies: Reply[] = Array.from({ length: QA_AGENT_BUDGET.maxSteps }, () => reply([call('search_plans', {})]));
     replies.push(reply([call('answer', { answer: 'Resumen con lo que hay.' })]));
     const { llm, seen } = scripted(replies);
     const { result } = await run({ llm, openCode: null, tools: fakeReaders() }, 'revisa todos mis planes');

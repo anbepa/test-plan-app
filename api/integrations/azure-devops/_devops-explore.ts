@@ -708,7 +708,7 @@ async function releaseTaskLog(env: DevopsEnv, project: string, id: number, query
 const MAX_LOG_BYTES = 6_000_000;
 
 /** Log completo en texto plano de una tarea de Release (hasta ~6 MB). */
-async function releaseLogText(env: DevopsEnv, url: string): Promise<string> {
+export async function releaseLogText(env: DevopsEnv, url: string): Promise<string> {
   try {
     const full = `${url}${url.includes('?') ? '&' : '?'}api-version=7.1`;
     const response = await env.fetch(full, {

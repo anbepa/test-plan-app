@@ -35,6 +35,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         defaultProject: process.env['AZURE_DEVOPS_DEFAULT_PROJECT'] || undefined,
         authorization: `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
         fetch: fetch as unknown as Fetcher,
+        githubToken: process.env['GITHUB_TOKEN'] || undefined,
       },
     );
     res.status(200).json(result);

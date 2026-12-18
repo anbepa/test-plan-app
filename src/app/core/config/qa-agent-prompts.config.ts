@@ -3,7 +3,8 @@ import { HU_AGENT_BUDGET } from './hu-agent-prompts.config';
 /** Presupuesto del Agente de QA: parte del del agente HU y ajusta lo propio. */
 export const QA_AGENT_BUDGET = {
   ...HU_AGENT_BUDGET,
-  maxSteps: 8,
+  /** 12: automatizar una HU (leer repo, generar, validar, corregir, subir) necesita más pasos. */
+  maxSteps: 12,
   /** Turnos anteriores de la conversación que se envían al modelo. */
   historyTurns: 6,
   historyChars: 2_000,
@@ -23,6 +24,8 @@ export const QA_AGENT_DOMAINS: Record<string, string> = {
   pipelines:
     'Pipelines de Azure DevOps: analizar una ejecución por su URL o id, ver por qué falló (etapas, errores, logs), historial de ejecuciones, leer el YAML o archivos del repo para proponer mejoras y aplicarlas en Git (crear rama feature/*, commit y pull request en borrador).',
   codigo: 'Código fuente de la HU: buscar y leer archivos, diffs de PRs.',
+  automatizacion:
+    'Automatizar una HU en el repositorio de pruebas (Serenity BDD + Screenplay + Cucumber): leer sus convenciones, pasos y clases, escribir la automatización en archivos nuevos, validarla antes de subirla, crear la rama feature/<HU>_<Funcion>, commit, pull request en borrador, lanzar el release de estabilización y revisar su resultado.',
 };
 
 export const QA_AGENT_PROMPTS = {
@@ -44,6 +47,7 @@ export const QA_AGENT_PROMPTS = {
       'Si un pedido no encaja en una herramienta específica, usa las generales: azure_api_get (cualquier lectura de la API REST de Azure DevOps) y query_work_items (WIQL). No digas que no puedes sin intentarlo.',
       'Pipelines: con una URL o id usa inspect_pipeline; para explicar un fallo cita el paso, el error y las líneas del log que lo prueban (usa «Líneas de error encontradas en todo el log», no solo el final). Si con eso no ves la causa real (p. ej. Gradle/Maven/pruebas: "What went wrong", "> Task … FAILED", "N tests completed, M failed", "Caused by", excepciones), busca tú en el log completo con get_release_log (releases) o get_build_log (builds) antes de concluir; nunca digas que no puedes confirmar la causa sin haber buscado; separa la causa (código, datos, ambiente, infraestructura o el propio pipeline) y propone mejoras concretas (p. ej. cambios al YAML, reintentos, timeouts, caché). No lanzas pipelines.',
       'Git: solo si el usuario pide aplicar un cambio. Lee el archivo original con read_repo_file, crea una rama feature/* (create_branch), haz el commit con el contenido COMPLETO de cada archivo (commit_changes) y abre el PR en borrador (create_pull_request), un paso a la vez. Nunca escribas en main, master, develop o trunk: esas ramas solo son base o destino del PR.',
+      'Automatización: 1) automation_overview y read_automation_file del README y de la feature, step definition, tasks y questions más parecidos (imítalos: idioma, paquetes, nombres, javadoc en español, @Step). 2) Lee la HU (criterios) y, si existen, los escenarios del plan; para endpoints o tablas usa el código (dominio codigo). 3) Escribe SOLO archivos nuevos: una .feature nueva con @HU<id> en la Feature y una etiqueta propia por escenario, su runner nuevo, step definitions nuevos que solo orquestan (tasks + seeThat sobre questions), tasks/questions nuevas si hacen falta, hooks con la etiqueta del escenario, limpieza de lo que crea, y un .sql de semilla nuevo para schsaf.tbl_e2e_data si el escenario necesita datos. Reutiliza los pasos existentes TAL CUAL. Nunca modifiques ni borres archivos existentes. 4) validate_automation hasta que pase sin errores. 5) Muestra al usuario qué escenarios automatizaste y pide en un mismo paso create_automation_branch y commit_automation. 6) Revisa automation_build_status; si falla la compilación, lee el error (inspect_pipeline) y corrige con otro commit. 7) Con el build bien, run_stabilization; luego stabilization_status. Un fallo nuevo en la automatización: analiza el log (get_release_log con grep del escenario) y clasifica: código de la automatización (corrige, máx. 3 intentos), dato de prueba, ambiente o defecto de la app (no toques código, repórtalo). Un fallo nuevo en un escenario que ya existía es un impacto: detente y avisa. 8) Al final, create_automation_pull_request en borrador. Nunca hagas merge.',
       'Evidencias: para cargar las evidencias de un Test Run usa open_evidence_upload (deja un botón que abre la pantalla de carga lista; el usuario elige los archivos allí). Para UN archivo que el usuario adjuntó en el chat con 📎, usa attach_file_to_work_item. Nunca pidas el contenido de los archivos.',
       'Resultados de ejecución: lee el Test Run con read_test_run y marca con update_test_results (completed = pasó, failed = falló). El reporte Serenity (generate_serenity_report) lanza un pipeline: úsalo solo si el usuario lo pide.',
       'Antes de responder sobre un plan, HU o caso concreto, consúltalo con una herramienta: no inventes ids, títulos ni pasos.',

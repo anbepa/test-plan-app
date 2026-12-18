@@ -205,6 +205,7 @@ export class QaAgentService {
         scenarios: this.scenarios,
         planDesk: this.planDesk,
         execution: this.execution,
+        automation: this.azure,
         files: () => this.attachments(),
       },
     };
