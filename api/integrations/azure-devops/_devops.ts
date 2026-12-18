@@ -31,6 +31,9 @@ export interface DevopsEnv {
   fetch: Fetcher;
   /** Token de GitHub del repositorio de automatización (variable GITHUB_TOKEN), si existe. */
   githubToken?: string;
+  /** Nombres (sin valores) de variables parecidas a un token de GitHub: diagnóstico. */
+  githubEnvNames?: string[];
+  runtimeEnv?: string;
 }
 
 export interface DevopsRequest {

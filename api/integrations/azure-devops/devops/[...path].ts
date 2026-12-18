@@ -3,6 +3,7 @@
  * (`/api/integrations/azure-devops/devops/*`): work items (WIQL) y Test Plans.
  * La lógica está en `../_devops.ts` (pura, probada con `fetch` simulado).
  */
+import { githubTokenFromEnv } from '../_automation-github';
 import { VercelRequest, VercelResponse } from '@vercel/node';
 import fetch from 'node-fetch';
 import {
@@ -35,7 +36,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         defaultProject: process.env['AZURE_DEVOPS_DEFAULT_PROJECT'] || undefined,
         authorization: `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
         fetch: fetch as unknown as Fetcher,
-        githubToken: process.env['GITHUB_TOKEN'] || undefined,
+        githubToken: githubTokenFromEnv(process.env).token,
+        githubEnvNames: githubTokenFromEnv(process.env).names,
+        runtimeEnv: process.env['VERCEL_ENV'] || undefined,
       },
     );
     res.status(200).json(result);

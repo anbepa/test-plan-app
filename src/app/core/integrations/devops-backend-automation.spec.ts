@@ -6,6 +6,7 @@ import {
   validateAutomation,
   type ValidationBase,
 } from '../../../../api/integrations/azure-devops/_automation-validate';
+import { githubTokenFromEnv } from '../../../../api/integrations/azure-devops/_automation-github';
 import { compareFailures, failedTestsIn } from '../../../../api/integrations/azure-devops/_automation-release';
 import {
   automationConfig,
@@ -557,5 +558,16 @@ describe('Backend automatización · diagnóstico de GitHub', () => {
     );
     const r3 = await routeDevops({ method: 'GET', segments: ['automation', 'github'], query: {} }, sso.env);
     expect(JSON.stringify(r3)).toContain('SSO');
+  });
+});
+
+describe('Backend automatización · token desde el entorno', () => {
+  it('acepta nombres habituales y solo expone nombres, nunca valores', () => {
+    expect(githubTokenFromEnv({ GITHUB_TOKEN: ' a ' }).token).toBe('a');
+    expect(githubTokenFromEnv({ GH_TOKEN: 'b' }).token).toBe('b');
+    const r = githubTokenFromEnv({ GITHUB_TOKEN_SAF: 'c', VERCEL_GIT_COMMIT_SHA: 'x', OTRA: 'y' });
+    expect(r.token).toBeUndefined();
+    expect(r.names).toEqual(['GITHUB_TOKEN_SAF']);
+    expect(JSON.stringify(r)).not.toContain('"c"');
   });
 });

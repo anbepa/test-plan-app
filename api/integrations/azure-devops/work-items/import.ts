@@ -30,11 +30,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     let imported;
     try {
-      imported = await importAzureUserStory(
-        connection.organization,
-        connection.personal_access_token,
-        userStoryId
-      );
+      imported = await importAzureUserStory(connection.organization, connection.personal_access_token, userStoryId);
     } catch (error) {
       if (isAzurePatRejection(error)) {
         await respondAzureAuthFailure(res, 401, user.id, connection.organization);

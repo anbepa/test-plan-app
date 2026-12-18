@@ -149,8 +149,13 @@ export async function createAutomationPullRequest(
 }
 
 /** Diagnóstico de solo lectura: ¿hay token, ve el repo y puede escribir? (no crea ni cambia nada). */
-export async function githubStatus(gh: GithubEnv, config: AutomationConfig) {
-  if (!gh.token) return { configured: false, repo: config.repo, canRead: false, canWrite: false };
+export async function githubStatus(
+  gh: GithubEnv,
+  config: AutomationConfig,
+  diag: { envNames?: string[]; runtimeEnv?: string } = {},
+) {
+  const info = { runtimeEnv: diag.runtimeEnv, envNamesFound: diag.envNames ?? [] };
+  if (!gh.token) return { configured: false, repo: config.repo, canRead: false, canWrite: false, ...info };
   try {
     const repo = (await github(gh, repoPath(config))) as {
       full_name?: string;
@@ -163,6 +168,7 @@ export async function githubStatus(gh: GithubEnv, config: AutomationConfig) {
       defaultBranch: repo.default_branch,
       canRead: true,
       canWrite: !!repo.permissions?.push,
+      ...info,
     };
   } catch (error: unknown) {
     return {
@@ -171,6 +177,18 @@ export async function githubStatus(gh: GithubEnv, config: AutomationConfig) {
       canRead: false,
       canWrite: false,
       problem: error instanceof Error ? error.message : String(error),
+      ...info,
     };
   }
+}
+
+const TOKEN_NAMES = ['GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_PAT', 'GIT_TOKEN', 'GITHUB_ACCESS_TOKEN'];
+
+/** Token de GitHub de las variables de entorno (acepta los nombres habituales) y los NOMBRES parecidos, sin valores. */
+export function githubTokenFromEnv(env: Record<string, string | undefined>): { token?: string; names: string[] } {
+  const names = Object.keys(env)
+    .filter((k) => /git|^gh_/i.test(k) && !/^VERCEL_GIT_/.test(k))
+    .sort();
+  const name = TOKEN_NAMES.find((n) => (env[n] ?? '').trim());
+  return { token: name ? env[name]!.trim() : undefined, names };
 }

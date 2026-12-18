@@ -95,7 +95,11 @@ export async function routeAutomation(req: DevopsRequest, env: DevopsEnv): Promi
   const config = automationConfig();
   if (req.method === 'GET') {
     if (action === 'config') return config;
-    if (action === 'github') return githubStatus({ token: env.githubToken, fetch: env.fetch }, config);
+    if (action === 'github')
+      return githubStatus({ token: env.githubToken, fetch: env.fetch }, config, {
+        envNames: env.githubEnvNames,
+        runtimeEnv: env.runtimeEnv,
+      });
     if (action === 'tree') return repoTree(env, config, req.query);
     if (action === 'file') return repoFile(env, config, req.query);
     if (action === 'index') return repoIndex(env, config, req.query);
