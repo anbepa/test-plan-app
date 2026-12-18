@@ -1,5 +1,7 @@
 import { QaScenarioWorkbenchService } from '@core/plan/qa-scenario-workbench.service';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { QaExecutionDeskService } from '@core/execution/qa-execution-desk.service';
+import { QaPlanDeskService } from '@core/plan/qa-plan-desk.service';
 import { CodeExplorerAgentService } from '../code-explorer-agent.service';
 import { CodeAgentRunner, type ChatMessage, type CodeSession } from '../code-agent-runner';
 import type { HuCodeAccess } from '../hu-agent-runner';
@@ -17,6 +19,7 @@ import type {
   QaAgentPause,
   QaAgentStreamEvent,
   QaApprovalDecision,
+  QaChatFile,
   QaConversation,
   QaConversationSummary,
   QaPendingAction,
@@ -33,6 +36,24 @@ export class QaAgentService {
   private readonly azure = inject(AzureTestPlansService);
   private readonly plans = inject(QaPlanReaderService);
   private readonly scenarios = inject(QaScenarioWorkbenchService);
+  private readonly planDesk = inject(QaPlanDeskService);
+  private readonly execution = inject(QaExecutionDeskService);
+
+  /** Archivos adjuntados en el chat (📎). Solo viven en el navegador; el modelo ve nombre, tipo y tamaño. */
+  readonly attachments = signal<readonly QaChatFile[]>([]);
+
+  attach(file: QaChatFile): void {
+    if (file.size > QA_MAX_CHAT_FILE_BYTES) throw new Error(`«${file.name}» supera los 3 MB.`);
+    this.attachments.update((list) => [...list.filter((f) => f.name !== file.name), file].slice(-QA_MAX_CHAT_FILES));
+  }
+
+  removeAttachment(name: string): void {
+    this.attachments.update((list) => list.filter((f) => f.name !== name));
+  }
+
+  clearAttachments(): void {
+    this.attachments.set([]);
+  }
 
   /** Se puede apagar (p. ej. en pruebas) para usar siempre la llamada normal. */
   streaming = typeof fetch === 'function' && typeof TextDecoder !== 'undefined';
@@ -91,7 +112,12 @@ export class QaAgentService {
     const providerId = this.codeAgent.agentProviderId();
     return this.pump(conversation.id, signal, null, (hooks) =>
       import('./qa-agent-graph').then(({ startQaAgentGraph }) =>
-        startQaAgentGraph(this.gateway(providerId, hooks.emit), question, conversation, hooks),
+        startQaAgentGraph(
+          this.gateway(providerId, hooks.emit),
+          withFilesNote(question, this.attachments()),
+          conversation,
+          hooks,
+        ),
       ),
     );
   }
@@ -177,6 +203,9 @@ export class QaAgentService {
         azureWrite: this.azure,
         plans: this.plans,
         scenarios: this.scenarios,
+        planDesk: this.planDesk,
+        execution: this.execution,
+        files: () => this.attachments(),
       },
     };
   }
@@ -240,6 +269,16 @@ export class QaAgentService {
     }
     return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, {});
   }
+}
+
+export const QA_MAX_CHAT_FILE_BYTES = 3 * 1024 * 1024;
+const QA_MAX_CHAT_FILES = 5;
+
+/** El modelo solo sabe qué archivos hay (nunca su contenido). */
+export function withFilesNote(question: string, files: readonly QaChatFile[]): string {
+  if (!files.length) return question;
+  const list = files.map((f) => `${f.name} (${f.type || 'sin tipo'}, ${Math.max(1, Math.round(f.size / 1024))} KB)`);
+  return `${question}\n\n[Archivos adjuntos en el chat con 📎: ${list.join('; ')}]`;
 }
 
 /** Las filas de auditoría se identifican por hilo + llamada (los ids del modelo se pueden repetir). */

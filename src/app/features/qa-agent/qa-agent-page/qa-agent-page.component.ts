@@ -1,11 +1,14 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { AgentChatComponent } from '@shared/components/agent-chat/agent-chat.component';
 import { AgentInputComponent } from '@shared/components/agent-chat/agent-input/agent-input.component';
 import { ConversationListComponent } from '../conversation-list/conversation-list.component';
 import { ActionApprovalCardComponent } from '../action-approval-card/action-approval-card.component';
 import { QaAgentStore, type QaChatTurn } from '../state/qa-agent.store';
 import type { AgentChatTurn } from '@shared/components/agent-chat/agent-chat.models';
-import type { QaActionOutcome } from '@core/ai/qa-agent/qa-agent.models';
+import type { QaActionOutcome, QaHandoff } from '@core/ai/qa-agent/qa-agent.models';
+import { QA_MAX_CHAT_FILE_BYTES } from '@core/ai/qa-agent/qa-agent.service';
+import { ToastService } from '@core/services/toast.service';
 import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
 
 /** Pantalla del Agente de QA (contenedor): conversaciones a la izquierda y chat a la derecha. */
@@ -20,6 +23,8 @@ import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
 })
 export class QaAgentPageComponent implements OnInit {
   protected readonly store = inject(QaAgentStore);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
   protected readonly texts = QA_AGENT_TEXTS;
   protected readonly domainLabels = computed(() =>
     this.store.domains().map((domain) => QA_DOMAIN_LABELS[domain] ?? domain),
@@ -41,5 +46,21 @@ export class QaAgentPageComponent implements OnInit {
 
   protected useExample(example: string): void {
     this.store.question.set(example);
+  }
+
+  protected openHandoff(handoff: QaHandoff): void {
+    void this.router.navigate([handoff.url], { state: handoff.state });
+  }
+
+  protected async onFiles(input: HTMLInputElement): Promise<void> {
+    for (const file of Array.from(input.files ?? [])) {
+      if (file.size > QA_MAX_CHAT_FILE_BYTES) this.toast.error(QA_AGENT_TEXTS.files.tooBig(file.name));
+      else await this.store.attachFile(file);
+    }
+    input.value = '';
+  }
+
+  protected sizeLabel(size: number): string {
+    return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
   }
 }

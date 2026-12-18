@@ -1,4 +1,14 @@
-import { Component, OnDestroy, HostListener, ElementRef, ViewChild, inject, input, output } from '@angular/core';
+import {
+  Component,
+  OnDestroy,
+  HostListener,
+  ElementRef,
+  ViewChild,
+  effect,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PlanExecution, HUData, TestRun } from '../../models/hu-data.model';
@@ -41,6 +51,11 @@ export class EvidenceManagerComponent implements OnDestroy {
   readonly execution = input<PlanExecution | null>(null);
   readonly testRun = input<TestRun | null>(null);
   readonly huData = input<HUData | null>(null);
+  /** Test Plan de Azure ya conocido (p. ej. lo indicó el Agente de QA): llena el campo de la carga. */
+  readonly prefillPlanId = input('');
+  /** Abre la ventana de evidencias en cuanto hay ejecución (al llegar desde el Agente de QA). */
+  readonly autoOpen = input(false);
+  private autoOpened = false;
   readonly openSerenityHistory = output<void>();
   /** Se emite para descargar el reporte Serenity (.zip) generado. */
   readonly downloadSerenityZip = output<void>();
@@ -78,6 +93,14 @@ export class EvidenceManagerComponent implements OnDestroy {
 
   private previousBodyOverflow: string | null = null;
   private lastFocusedElement: HTMLElement | null = null;
+
+  constructor() {
+    effect(() => {
+      if (!this.autoOpen() || !this.execution() || this.autoOpened) return;
+      this.autoOpened = true;
+      setTimeout(() => this.openModal());
+    });
+  }
 
   ngOnDestroy(): void {
     this.stopSerenityPolling();
@@ -148,6 +171,8 @@ export class EvidenceManagerComponent implements OnDestroy {
     if (this.isProcessing) return;
     this.lastFocusedElement = document.activeElement as HTMLElement;
     this.showModal = true;
+    const prefill = this.prefillPlanId().trim();
+    if (prefill && this.up && !this.up.inputPlanId.trim()) this.up.inputPlanId = prefill;
     this.lockBodyScroll();
     // El estado de Serenity se muestra en su fila, sin abrir ningún sub-modal.
     this.loadSerenityReport();

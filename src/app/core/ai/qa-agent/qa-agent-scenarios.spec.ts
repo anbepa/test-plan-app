@@ -1,3 +1,4 @@
+import { deskFakes } from './qa-agent.testing';
 import type { ChatMessage } from '../code-agent-runner';
 import { hashArgs } from '../agent-kit/approval';
 import type {
@@ -76,6 +77,7 @@ function tools(): QaToolContext & { scenarios: jasmine.SpyObj<QaScenarioWorkbenc
     azureWrite: jasmine.createSpyObj<QaAzureWriter>('azureWrite', ['createTestPlan']),
     plans: jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']),
     scenarios,
+    ...deskFakes(),
   };
 }
 

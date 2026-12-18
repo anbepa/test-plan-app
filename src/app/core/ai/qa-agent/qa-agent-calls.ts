@@ -150,7 +150,11 @@ export async function pendingActionsFor(
 
 /** Las herramientas largas (generar escenarios) informan su avance en el chat. */
 function withProgress(toolCtx: QaToolContext, emit: (event: QaAgentEvent) => void): QaToolContext {
-  return { ...toolCtx, progress: (message) => emit({ type: 'tool', message }) };
+  return {
+    ...toolCtx,
+    progress: (message) => emit({ type: 'tool', message }),
+    handoff: (handoff) => emit({ type: 'handoff', handoff }),
+  };
 }
 
 /** Herramientas comunes: cambian el estado del grafo. null si no es una de ellas. */

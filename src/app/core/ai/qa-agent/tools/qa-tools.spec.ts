@@ -1,3 +1,4 @@
+import { deskFakes } from '../qa-agent.testing';
 import { executeTool, toModelTool } from '../../agent-kit/tool-definition';
 import type {
   QaAzureReader,
@@ -33,7 +34,7 @@ function context(): {
     'editPlanScenarios',
     'removeUserStory',
   ]);
-  return { ctx: { azure, azureWrite, plans, scenarios }, azure, plans, scenarios };
+  return { ctx: { azure, azureWrite, plans, scenarios, ...deskFakes() }, azure, plans, scenarios };
 }
 
 describe('Agente de QA · herramientas de Azure (R)', () => {

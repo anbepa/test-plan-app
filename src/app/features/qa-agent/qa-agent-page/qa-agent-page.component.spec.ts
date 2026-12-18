@@ -1,4 +1,5 @@
 import { QA_AGENT_TEXTS } from '../qa-agent.texts';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { QaAgentService } from '@core/ai/qa-agent/qa-agent.service';
 import type { QaAgentStreamEvent } from '@core/ai/qa-agent/qa-agent.models';
@@ -7,6 +8,8 @@ import { QaAgentPageComponent } from './qa-agent-page.component';
 describe('QaAgentPageComponent', () => {
   function setup() {
     const service = {
+      attachments: signal([]),
+      clearAttachments: () => undefined,
       listConversations: jasmine
         .createSpy('list')
         .and.resolveTo([{ id: 'c1', title: 'Planes', updatedAt: '2026-12-18T10:00:00Z' }]),

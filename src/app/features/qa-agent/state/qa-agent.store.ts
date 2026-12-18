@@ -6,6 +6,7 @@ import type {
   QaAgentStreamEvent,
   QaApprovalDecision,
   QaConversation,
+  QaHandoff,
   QaConversationSummary,
 } from '@core/ai/qa-agent/qa-agent.models';
 import type { ApprovalChoice } from '../action-approval-card/action-approval-card.component';
@@ -51,6 +52,24 @@ export class QaAgentStore {
   /** Pregunta detenida esperando que el usuario apruebe acciones de escritura. */
   readonly approval = signal<{ pause: QaAgentPause; question: string } | null>(null);
   readonly awaitingApproval = computed(() => this.approval() !== null);
+  /** Pantalla preparada por el agente (p. ej. carga de evidencias), para abrirla con un botón. */
+  readonly handoff = signal<QaHandoff | null>(null);
+  /** Archivos adjuntados en el chat (📎). */
+  readonly attachments = this.agent.attachments;
+
+  /** Lee un archivo del equipo en base64 (no se envía al modelo; solo se usa al adjuntarlo en Azure). */
+  async attachFile(file: File): Promise<void> {
+    try {
+      const base64 = await readBase64(file);
+      this.agent.attach({ name: file.name, size: file.size, type: file.type, base64 });
+    } catch (error: unknown) {
+      this.toast.error(errorMessage(error) || QA_AGENT_TEXTS.files.error);
+    }
+  }
+
+  removeAttachment(name: string): void {
+    this.agent.removeAttachment(name);
+  }
 
   readonly isRunning = computed(() => this.live() !== null);
   readonly activeId = computed(() => this.conversation()?.id ?? null);
@@ -93,6 +112,7 @@ export class QaAgentStore {
   async openConversation(id: string): Promise<void> {
     if (this.isRunning() || this.activeId() === id) return;
     await this.dropApproval();
+    this.handoff.set(null);
     this.loadingConversation.set(true);
     this.runError.set(null);
     try {
@@ -109,6 +129,8 @@ export class QaAgentStore {
     if (this.isRunning()) return;
     void this.dropApproval();
     this.conversation.set(null);
+    this.handoff.set(null);
+    this.agent.clearAttachments();
     this.runError.set(null);
     this.question.set('');
   }
@@ -130,6 +152,7 @@ export class QaAgentStore {
     if (!question || this.isRunning() || this.awaitingApproval()) return;
     this.question.set('');
     this.runError.set(null);
+    this.handoff.set(null);
     this.live.set({ question, plan: [], domains: [], activity: [QA_AGENT_TEXTS.progress.start], notes: [], draft: '' });
     await this.consume(question, QA_AGENT_TEXTS.errors.run, async (signal) => {
       const conversation = this.conversation() ?? (await this.agent.createConversation(question));
@@ -221,6 +244,10 @@ export class QaAgentStore {
   }
 
   private onEvent(event: Exclude<QaAgentStreamEvent, { type: 'done' } | { type: 'approval' }>): void {
+    if (event.type === 'handoff') {
+      this.handoff.set(event.handoff);
+      return;
+    }
     this.live.update((run) => {
       if (!run) return run;
       switch (event.type) {
@@ -268,4 +295,13 @@ export class QaAgentStore {
   private logError(error: unknown): void {
     if (isDevMode()) console.error('[QA_AGENT]', error);
   }
+}
+
+function readBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
+    reader.onerror = () => reject(reader.error ?? new Error(QA_AGENT_TEXTS.files.error));
+    reader.readAsDataURL(file);
+  });
 }

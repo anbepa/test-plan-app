@@ -70,6 +70,45 @@
       />
     }
 
+    @if (store.handoff(); as handoff) {
+      <div class="handoff" role="status">
+        <span class="muted">{{ texts.handoffHint }}</span>
+        <button type="button" class="handoff-button" (click)="openHandoff(handoff)">{{ handoff.label }}</button>
+      </div>
+    }
+
+    <div class="files">
+      <label class="attach" [attr.title]="texts.files.attach" [attr.aria-label]="texts.files.attach">
+        📎
+        <input
+          type="file"
+          class="file-input"
+          multiple
+          [disabled]="store.isRunning()"
+          (change)="onFiles(fileInput)"
+          #fileInput
+        />
+      </label>
+      @if (store.attachments().length) {
+        <ul class="file-list" [attr.aria-label]="texts.files.label">
+          @for (file of store.attachments(); track file.name) {
+            <li class="file">
+              <span>{{ file.name }} · {{ sizeLabel(file.size) }}</span>
+              <button
+                type="button"
+                class="file-remove"
+                [attr.aria-label]="texts.files.remove + ' ' + file.name"
+                (click)="store.removeAttachment(file.name)"
+              >
+                ×
+              </button>
+            </li>
+          }
+        </ul>
+        <span class="muted file-note">{{ texts.files.note }}</span>
+      }
+    </div>
+
     <app-agent-input
       [value]="store.question()"
       (valueChange)="store.question.set($event)"

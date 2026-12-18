@@ -9,6 +9,8 @@ import { CODE_DOMAIN } from './tools/code.tools';
 import { COMMON_TOOLS } from './tools/common.tools';
 import { PLAN_READ_TOOLS } from './tools/plan.tools';
 import { SCENARIO_TOOLS } from './tools/scenario.tools';
+import { PLAN_DESK_TOOLS } from './tools/plan-desk.tools';
+import { EXECUTION_DOMAIN, EXECUTION_TOOLS } from './tools/execution.tools';
 
 /** Registro de herramientas del Agente de QA y reglas del nodo `route`. */
 
@@ -21,6 +23,8 @@ export function createQaToolRegistry(): ToolRegistry<QaToolContext> {
     ...PIPELINE_TOOLS,
     ...PLAN_READ_TOOLS,
     ...SCENARIO_TOOLS,
+    ...PLAN_DESK_TOOLS,
+    ...EXECUTION_TOOLS,
   );
 }
 
@@ -28,6 +32,11 @@ export const QA_DOMAINS = Object.keys(QA_AGENT_DOMAINS);
 
 /** Palabras clave → dominio. El orden importa solo para desempatar (el primero gana). */
 const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
+  {
+    domain: EXECUTION_DOMAIN,
+    pattern:
+      /(\btest ?runs?\b|\bejecuci[oó]n(es)? manual(es)?|\bresultados? de (la )?(ejecuci[oó]n|prueba)|\bevidencias?\b|\bserenity\b|\bmarca(r)? (el |los )?(cp|escenario|resultado))/i,
+  },
   {
     domain: PIPELINES_DOMAIN,
     pattern:

@@ -19,7 +19,18 @@ export const QA_AGENT_TEXTS = {
     'Muéstrame el Test Plan 12345 de Azure con sus suites',
     '¿Qué valida el CP2 del plan de la HU 8104789?',
     'Crea un Test Plan para la HU 8104789 y agrega su link a la HU',
+    '¿Por qué falló este pipeline? (pega la URL)',
+    '¿Cómo van mis Test Runs de la HU 8104789?',
   ],
+  files: {
+    attach: 'Adjuntar archivo (máx. 3 MB) para subirlo a un work item',
+    label: 'Archivos adjuntos',
+    remove: 'Quitar',
+    tooBig: (name: string) => `«${name}» supera los 3 MB. Para evidencias grandes usa la carga de evidencias.`,
+    error: 'No se pudo leer el archivo.',
+    note: 'Solo se suben a Azure si apruebas la acción; el agente no ve su contenido.',
+  },
+  handoffHint: 'El agente preparó esta pantalla:',
   domainsLabel: 'Herramientas',
   actionsLabel: 'Acciones del agente',
   errors: {
@@ -65,5 +76,7 @@ export const QA_AGENT_TEXTS = {
 export const QA_DOMAIN_LABELS: Record<string, string> = {
   azure: 'Azure DevOps',
   plan: 'Planes de la app',
+  pipelines: 'Pipelines',
+  ejecucion: 'Ejecución',
   codigo: 'Código',
 };

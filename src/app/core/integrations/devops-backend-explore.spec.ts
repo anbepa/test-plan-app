@@ -231,3 +231,42 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     expect(result.releases[0].environments).toEqual([{ name: 'E2E', status: 'succeeded' }]);
   });
 });
+
+describe('Backend devops · adjuntar archivo a un work item (Fase 6)', () => {
+  const post = (body: Record<string, unknown>) => ({
+    method: 'POST',
+    segments: ['work-items', '42', 'attachments'],
+    query: {},
+    body,
+  });
+
+  it('sube el archivo y lo enlaza como AttachedFile', async () => {
+    const { calls, env: e } = env((url) =>
+      url.includes('/wit/attachments')
+        ? { body: { url: 'https://dev.azure.com/org/_apis/wit/attachments/abc' } }
+        : { body: { id: 42 } },
+    );
+    const result = await routeDevops(post({ fileName: 'captura 1.png', base64: 'aGVsbG8=', comment: 'CP1' }), e);
+    expect(result).toEqual({ workItemId: 42, url: 'https://dev.azure.com/org/_apis/wit/attachments/abc' });
+    expect(calls[0].url).toContain('/_apis/wit/attachments?fileName=captura%201.png');
+    expect(calls[1].method).toBe('PATCH');
+    expect(calls[1].body).toContain('AttachedFile');
+  });
+
+  it('rechaza nombres raros, contenido vacío y archivos de más de 3 MB', async () => {
+    const { calls, env: e } = env(() => ({ body: {} }));
+    const status = async (body: Record<string, unknown>) => {
+      try {
+        await routeDevops(post(body), e);
+        return 200;
+      } catch (error: unknown) {
+        return (error as { status: number }).status;
+      }
+    };
+    expect(await status({ fileName: '../x.png', base64: 'aGVsbG8=' })).toBe(400);
+    expect(await status({ fileName: 'x.png', base64: '' })).toBe(400);
+    const big = btoa('a'.repeat(3 * 1024 * 1024 + 3));
+    expect(await status({ fileName: 'x.png', base64: big })).toBe(413);
+    expect(calls.length).toBe(0);
+  });
+});

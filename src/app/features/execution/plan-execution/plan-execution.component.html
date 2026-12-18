@@ -63,6 +63,8 @@
                 [execution]="execution"
                 [testRun]="null"
                 [huData]="hu"
+                [prefillPlanId]="evidencePlanId"
+                [autoOpen]="!!evidencePlanId"
                 (openSerenityHistory)="openSerenityHistoryModal()"
                 (downloadSerenityZip)="downloadLatestSerenityZip()"
                 (planValidated)="onEvidencePlanValidated($event)"

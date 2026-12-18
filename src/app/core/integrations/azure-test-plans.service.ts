@@ -91,6 +91,16 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter {
 
   // ─── Escrituras ───────────────────────────────────────────────────────────
 
+  attachFile(input: {
+    workItemId: number;
+    fileName: string;
+    base64: string;
+    comment?: string;
+  }): Promise<{ workItemId: number; url: string }> {
+    const { workItemId, ...body } = input;
+    return this.send('POST', `work-items/${encodeURIComponent(String(workItemId))}/attachments`, body);
+  }
+
   createTestPlan(input: {
     name: string;
     areaPath?: string;

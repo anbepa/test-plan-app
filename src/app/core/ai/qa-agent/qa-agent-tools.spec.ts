@@ -27,20 +27,23 @@ describe('Agente de QA · route por palabras clave', () => {
     expect(mentionedWorkItemId('el CP2')).toBeUndefined();
   });
 
-  it('el registro tiene comunes + azure + pipelines + plan; las escrituras piden aprobación', () => {
+  it('el registro tiene comunes + azure + pipelines + plan + ejecucion; las escrituras piden aprobación', () => {
     const registry = createQaToolRegistry();
-    expect(registry.domains().sort()).toEqual(['azure', 'pipelines', 'plan']);
+    expect(registry.domains().sort()).toEqual(['azure', 'ejecucion', 'pipelines', 'plan']);
     expect(registry.forDomains(['pipelines']).every((tool) => tool.kind === 'read')).toBeTrue();
     const planWrites = registry.forDomains(['plan']).filter((tool) => tool.kind !== 'read');
     expect(planWrites.map((t) => `${t.name}:${t.kind}`).sort()).toEqual([
       'edit_plan_scenarios:write',
       'remove_user_story_from_plan:danger',
       'save_test_plan:write',
+      'update_plan_sections:write',
+      'update_risk_strategy:write',
     ]);
     const writes = registry.forDomains(['azure']).filter((tool) => tool.kind !== 'read');
     expect(writes.map((t) => t.name).sort()).toEqual([
       'add_comment',
       'add_link_to_work_item',
+      'attach_file_to_work_item',
       'create_test_plan',
       'create_test_suite',
       'update_work_item_fields',
@@ -60,6 +63,9 @@ describe('Agente de QA · route por palabras clave', () => {
       'read_plan_scenarios',
       'edit_plan_scenarios',
       'remove_user_story_from_plan',
+      'update_plan_sections',
+      'update_risk_strategy',
+      'export_scenarios',
     ]);
   });
 });

@@ -36,7 +36,7 @@ import { Subscription } from 'rxjs';
 import { SyncChange, SyncPreview } from '@core/services/execution-plan-sync';
 import { ExecutionPlanSyncService } from '@core/services/execution-plan-sync.service';
 import { SessionService } from '@core/auth/session.service';
-import { TestRunRepository } from '@core/database/repositories/test-run.repository';
+import { TestRunRepository, testRunProgressOf } from '@core/database/repositories/test-run.repository';
 import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
@@ -299,11 +299,14 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   showScenarioDetailsModal = false;
   scenarioDetailsTarget: TestCaseExecution | null = null;
   scenarioDetailsDraft = { title: '', preconditions: '', expectedResults: '' };
+  /** Test Plan de Azure que trae el Agente de QA: abre la carga de evidencias ya llena. */
+  evidencePlanId = '';
 
   async ngOnInit(): Promise<void> {
     this.isLoading = true;
     try {
       const state = this.router.getCurrentNavigation()?.extras.state || history.state;
+      this.evidencePlanId = typeof state?.evidencePlanId === 'string' ? state.evidencePlanId : '';
       const restoredContext = this.restoreExecutionContext();
       const hasExplicitNavigationTarget = !!(state?.testRunId || state?.executionId || state?.hu);
 
@@ -500,16 +503,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       const userId = await this.session.sessionUserId();
       if (!userId) return;
 
-      const tcs = this.execution.testCases || [];
-      const total = tcs.length;
-      const completed = tcs.filter((tc) => tc.status === 'completed').length;
-      const hasFailed = tcs.some((tc) => tc.status === 'failed');
-      const allDone = total > 0 && completed === total;
-      const hasInProgress = tcs.some((tc) => tc.status === 'in-progress');
-
-      let status = 'Pending';
-      if (allDone) status = hasFailed ? 'Failed' : 'Completed';
-      else if (hasInProgress || completed > 0) status = 'In Progress';
+      const { status, completed, total } = testRunProgressOf((this.execution.testCases || []).map((tc) => tc.status));
 
       // El id puede ser de test_runs o un execution_id (exec_…); el repositorio filtra según el caso.
       try {

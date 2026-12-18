@@ -192,6 +192,10 @@ export interface QaCreatedTestPlan {
 
 /** Escrituras en Azure DevOps (las implementa el backend `devops/*` y los servicios actuales). */
 export interface QaAzureWriter {
+  attachFile(input: { workItemId: number; fileName: string; base64: string; comment?: string }): Promise<{
+    workItemId: number;
+    url: string;
+  }>;
   createTestPlan(input: {
     name: string;
     areaPath?: string;
@@ -255,11 +259,111 @@ export interface QaScenarioWorkbench {
   removeUserStory(planId: string, huId: string): Promise<void>;
 }
 
+// ─── Plan: secciones, riesgos y exportación ────────────────────────────────
+
+/** Secciones editables del plan (nombre del campo para el modelo → texto). */
+export interface QaPlanSections {
+  title?: string;
+  cell_name?: string;
+  repository_link?: string;
+  out_of_scope?: string;
+  strategy?: string;
+  limitations?: string;
+  assumptions?: string;
+  team?: string;
+}
+
+export interface QaRiskInput {
+  probabilidad_de?: string;
+  puede_ocurrir?: string;
+  lo_que_podria_ocasionar?: string;
+  impacto?: number;
+  probabilidad?: number;
+  escenarios_positivos?: string[];
+  escenarios_alternos?: string[];
+}
+
+export interface QaPlanDesk {
+  /** Cambios (antes → después) de las secciones; con dryRun no guarda. */
+  updateSections(planId: string, changes: QaPlanSections, dryRun?: boolean): Promise<string[]>;
+  /** Estrategia de riesgos resultante y lo que le falta; con dryRun no guarda. */
+  updateRisk(planId: string, risk: QaRiskInput, dryRun?: boolean): Promise<{ summary: string; missing: string[] }>;
+  /** Descarga en el navegador los escenarios de una HU del plan. */
+  exportScenarios(planId: string, huId: string, format: 'docx' | 'pdf' | 'csv'): Promise<string>;
+}
+
+// ─── Ejecución manual ───────────────────────────────────────────────────────
+
+export type QaCaseResult = 'pending' | 'in-progress' | 'completed' | 'failed';
+
+export interface QaTestRunSummary {
+  id: string;
+  name: string;
+  status: string;
+  huId: string;
+  huTitle: string;
+  planId: string;
+  planTitle: string;
+  total: number;
+  completed: number;
+  executionId?: string;
+  updatedAt?: string;
+}
+
+export interface QaTestRunDetail extends QaTestRunSummary {
+  cases: { n: number; title: string; status: QaCaseResult; notes?: string }[];
+}
+
+/** Pedido a la página para abrir una pantalla de la app ya preparada (p. ej. la carga de evidencias). */
+export interface QaHandoff {
+  label: string;
+  url: string;
+  state: Record<string, unknown>;
+}
+
+export interface QaExecutionDesk {
+  listRuns(huId?: string): Promise<QaTestRunSummary[]>;
+  getRun(runId: string): Promise<QaTestRunDetail>;
+  createRun(input: {
+    planId: string;
+    huId: string;
+    name: string;
+    notes?: string;
+    cases?: number[];
+  }): Promise<QaTestRunSummary>;
+  /** Marca resultados por escenario; con dryRun solo calcula los cambios. */
+  updateResults(
+    runId: string,
+    results: { case: number; status: QaCaseResult; notes?: string }[],
+    dryRun?: boolean,
+  ): Promise<{ changes: string[]; status: string; completed: number; total: number }>;
+  /** Prepara la pantalla de ejecución con la carga de evidencias abierta y el Test Plan de Azure lleno. */
+  evidenceHandoff(runId: string, azurePlanId: number): Promise<QaHandoff>;
+  /** Lanza el reporte Serenity de la ejecución (pipeline de Azure). */
+  generateSerenity(runId: string): Promise<string>;
+}
+
+// ─── Archivos adjuntos en el chat (no se envían al modelo) ──────────────────
+
+export interface QaChatFile {
+  name: string;
+  size: number;
+  type: string;
+  /** Contenido en base64, sin prefijo data:. */
+  base64: string;
+}
+
 export interface QaToolContext {
   azure: QaAzureReader;
   azureWrite: QaAzureWriter;
   plans: QaPlanReader;
   scenarios: QaScenarioWorkbench;
+  planDesk: QaPlanDesk;
+  execution: QaExecutionDesk;
+  /** Archivos que el usuario adjuntó en el chat (el modelo solo ve nombre, tipo y tamaño). */
+  files: () => readonly QaChatFile[];
+  /** Pide a la página abrir una pantalla preparada. */
+  handoff?: (handoff: QaHandoff) => void;
   /** Avance de herramientas largas (generar escenarios). */
   progress?: (message: string) => void;
 }
@@ -296,6 +400,7 @@ export type QaAgentEvent =
   | { type: 'progress'; message: string }
   | { type: 'tool'; message: string }
   | { type: 'plan'; steps: string[] }
+  | { type: 'handoff'; handoff: QaHandoff }
   | { type: 'draft'; text: string }
   | { type: 'note'; note: string }
   | { type: 'domains'; domains: string[] }

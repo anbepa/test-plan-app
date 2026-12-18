@@ -291,6 +291,7 @@ async function routeWrite(req: DevopsRequest, env: DevopsEnv): Promise<unknown> 
     const id = parseId(rawId);
     if (action === 'links' && req.method === 'POST') return addHyperlink(env, id, body);
     if (action === 'fields' && req.method === 'PATCH') return updateFields(env, id, body);
+    if (action === 'attachments' && req.method === 'POST') return attachFile(env, id, body);
   }
   // Recurso conocido sin esa escritura: método no permitido. Recurso desconocido: no existe.
   if (resource === 'work-items' || resource === 'test-plans') throw new DevopsError(405, 'Método no permitido.');
@@ -351,6 +352,56 @@ async function addHyperlink(env: DevopsEnv, id: number, body: Record<string, unk
     },
   ]);
   return { workItemId: id };
+}
+
+/** Tamaño máximo de un adjunto desde el chat (el cuerpo de una función de Vercel no pasa de ~4,5 MB). */
+export const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+const SAFE_FILE_NAME = /^[\p{L}\p{N}_ .()\-]{1,120}\.[A-Za-z0-9]{1,8}$/u;
+
+/** base64 → bytes sin depender de Buffer (atob existe en Node 18+ y en el navegador). */
+function decodeBase64(base64: string): Uint8Array {
+  try {
+    return Uint8Array.from(atob(base64.replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+  } catch {
+    throw new DevopsError(400, 'El contenido del archivo no es base64 válido.');
+  }
+}
+
+/** Sube un archivo a Azure (attachments) y lo adjunta al work item (relación AttachedFile). */
+async function attachFile(env: DevopsEnv, id: number, body: Record<string, unknown>) {
+  const fileName = requiredText(body, 'fileName', 130);
+  if (!SAFE_FILE_NAME.test(fileName)) throw new DevopsError(400, 'Nombre de archivo no válido.');
+  const base64 = typeof body['base64'] === 'string' ? body['base64'] : '';
+  if (!base64 || !/^[A-Za-z0-9+/=\s]+$/.test(base64)) throw new DevopsError(400, 'Falta el contenido del archivo.');
+  const bytes = decodeBase64(base64);
+  if (!bytes.length) throw new DevopsError(400, 'El archivo está vacío.');
+  if (bytes.length > MAX_ATTACHMENT_BYTES) throw new DevopsError(413, 'El archivo supera 3 MB.');
+  const comment = bodyText(body, 'comment', 500);
+  const upload = await env.fetch(
+    `${orgUrl(env)}/_apis/wit/attachments?fileName=${encodeURIComponent(fileName)}&uploadType=Simple&api-version=${API_VERSION}`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: env.authorization,
+        Accept: 'application/json',
+        'Content-Type': 'application/octet-stream',
+      },
+      body: bytes as unknown as string,
+    },
+  );
+  if (upload.status === 401 || upload.status === 403)
+    throw new DevopsError(424, 'Azure DevOps rechazó el PAT.', upload.status);
+  if (!upload.ok) throw new DevopsError(502, 'Azure DevOps no aceptó el archivo.');
+  const { url } = (await upload.json()) as { url?: string };
+  if (!url) throw new DevopsError(502, 'Azure DevOps no devolvió la URL del adjunto.');
+  await patchWorkItem(env, id, [
+    {
+      op: 'add',
+      path: '/relations/-',
+      value: { rel: 'AttachedFile', url, ...(comment ? { attributes: { comment } } : {}) },
+    },
+  ]);
+  return { workItemId: id, url };
 }
 
 async function updateFields(env: DevopsEnv, id: number, body: Record<string, unknown>) {

@@ -1,3 +1,4 @@
+import { deskFakes } from './qa-agent.testing';
 import type { ChatMessage } from '../code-agent-runner';
 import { hashArgs, type ApprovalDecision } from '../agent-kit/approval';
 import type {
@@ -42,6 +43,7 @@ function fakes() {
     'addWorkItemLink',
     'updateWorkItemFields',
     'uploadRiskMatrix',
+    'attachFile',
   ]);
   azureWrite.createTestPlan.and.callFake(async (input) => ({ id: 501, name: input.name, rootSuiteId: 502 }));
   azureWrite.addWorkItemLink.and.callFake(async (input) => ({ workItemId: input.workItemId }));
@@ -55,7 +57,7 @@ function fakes() {
     'editPlanScenarios',
     'removeUserStory',
   ]);
-  return { azure, azureWrite, plans, scenarios };
+  return { azure, azureWrite, plans, scenarios, ...deskFakes() };
 }
 
 /** LLM guionado que registra lo que recibió en cada llamada. */

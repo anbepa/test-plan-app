@@ -1,9 +1,11 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { QaAgentService } from '@core/ai/qa-agent/qa-agent.service';
 import type {
   QaAgentAnswer,
   QaAgentPause,
   QaAgentStreamEvent,
+  QaChatFile,
   QaConversation,
   QaPendingAction,
 } from '@core/ai/qa-agent/qa-agent.models';
@@ -24,7 +26,14 @@ function conversation(id = 'c1'): QaConversation {
 
 /** Servicio falso: `ask` emite los eventos dados (puede esperar a que se cancele). */
 function fakeService(events: QaAgentStreamEvent[], options: { waitAbort?: boolean; fail?: boolean } = {}) {
+  const attachments = signal<readonly QaChatFile[]>([]);
   return {
+    attachments,
+    attach: jasmine.createSpy('attach').and.callFake((f: QaChatFile) => attachments.update((l) => [...l, f])),
+    removeAttachment: jasmine
+      .createSpy('removeAttachment')
+      .and.callFake((name: string) => attachments.update((l) => l.filter((f) => f.name !== name))),
+    clearAttachments: jasmine.createSpy('clearAttachments').and.callFake(() => attachments.set([])),
     listConversations: jasmine.createSpy('list').and.resolveTo([{ id: 'c0', title: 'Vieja', updatedAt: 'u' }]),
     openConversation: jasmine.createSpy('open').and.callFake(async (id: string) => conversation(id)),
     createConversation: jasmine.createSpy('create').and.callFake(async () => conversation()),
@@ -202,6 +211,35 @@ describe('QaAgentStore', () => {
       await store.openConversation('c9');
       expect(service.discard).toHaveBeenCalled();
       expect(store.awaitingApproval()).toBeFalse();
+    });
+  });
+
+  describe('fase 6: pantallas preparadas y archivos del chat', () => {
+    it('un evento handoff deja el botón listo y una nueva pregunta lo limpia', async () => {
+      const handoff = {
+        label: 'Abrir carga de evidencias',
+        url: '/viewer/execute-plan',
+        state: { evidencePlanId: '7' },
+      };
+      const service = fakeService([
+        { type: 'handoff', handoff },
+        { type: 'done', result: ANSWER },
+      ]);
+      const { store } = setup(service);
+      await store.send('Carga las evidencias');
+      expect(store.handoff()).toEqual(handoff);
+      store.newConversation();
+      expect(store.handoff()).toBeNull();
+      expect(service.clearAttachments).toHaveBeenCalled();
+    });
+
+    it('attachFile lee el archivo en base64 y lo agrega al chat', async () => {
+      const service = fakeService([]);
+      const { store } = setup(service);
+      await store.attachFile(new File(['hola'], 'nota.txt', { type: 'text/plain' }));
+      expect(store.attachments()).toEqual([{ name: 'nota.txt', size: 4, type: 'text/plain', base64: 'aG9sYQ==' }]);
+      store.removeAttachment('nota.txt');
+      expect(store.attachments()).toEqual([]);
     });
   });
 });

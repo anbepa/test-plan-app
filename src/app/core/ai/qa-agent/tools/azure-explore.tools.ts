@@ -83,7 +83,55 @@ export const addComment = defineTool({
   },
 });
 
-export const AZURE_EXPLORE_TOOLS = [azureApiGet, queryWorkItems, addComment] as unknown as ToolDefinition<
-  z.ZodType,
-  QaToolContext
->[];
+function kb(size: number): string {
+  return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
+}
+
+export const attachFileToWorkItem = defineTool({
+  name: 'attach_file_to_work_item',
+  description:
+    'Adjunta a un work item de Azure un archivo que el usuario subió en el chat con 📎 (máx. 3 MB), con comentario opcional. Usa el nombre exacto del archivo. Para varias evidencias de un Test Run usa open_evidence_upload. Pide aprobación.',
+  kind: 'write',
+  domain: 'azure',
+  schema: z.object({
+    work_item_id: numericId().describe('Id del work item'),
+    file_name: z.string().trim().min(1).max(200).describe('Nombre del archivo adjuntado en el chat'),
+    comment: z.string().trim().max(1000).optional(),
+  }),
+  argLabels: { work_item_id: 'Work item', file_name: 'Archivo', comment: 'Comentario' },
+  title: (args) => `Adjuntar «${args.file_name}» al work item ${args.work_item_id}`,
+  preview: async (args, ctx: QaToolContext) => {
+    const file = chatFile(ctx, args.file_name);
+    return [{ label: 'Tamaño', value: `${kb(file.size)} · ${file.type || 'sin tipo'}` }];
+  },
+  run: async (args, ctx: QaToolContext) => {
+    const file = chatFile(ctx, args.file_name);
+    const result = await ctx.azureWrite.attachFile({
+      workItemId: args.work_item_id,
+      fileName: file.name,
+      base64: file.base64,
+      comment: args.comment,
+    });
+    return { ok: true, data: `«${file.name}» adjuntado al work item ${result.workItemId}.` };
+  },
+});
+
+function chatFile(ctx: QaToolContext, name: string) {
+  const files = ctx.files();
+  const file = files.find((f) => f.name === name) ?? files.find((f) => f.name.toLowerCase() === name.toLowerCase());
+  if (!file) {
+    throw new Error(
+      files.length
+        ? `No hay un archivo «${name}» en el chat. Adjuntos: ${files.map((f) => f.name).join(', ')}.`
+        : 'El usuario no ha adjuntado archivos en el chat (botón 📎).',
+    );
+  }
+  return file;
+}
+
+export const AZURE_EXPLORE_TOOLS = [
+  azureApiGet,
+  queryWorkItems,
+  addComment,
+  attachFileToWorkItem,
+] as unknown as ToolDefinition<z.ZodType, QaToolContext>[];

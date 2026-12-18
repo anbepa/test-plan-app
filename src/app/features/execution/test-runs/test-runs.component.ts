@@ -9,7 +9,7 @@ import { ExecutionStorageService } from '@core/database/execution-storage-supaba
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { Subscription } from 'rxjs';
 import { SessionService } from '@core/auth/session.service';
-import { TestRunRepository } from '@core/database/repositories/test-run.repository';
+import { TestRunRepository, testRunFromRecord } from '@core/database/repositories/test-run.repository';
 
 @Component({
   selector: 'app-test-runs',
@@ -216,25 +216,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   }
 
   private rowToTestRun(row: any): TestRun {
-    return {
-      id: row.id,
-      name: row.name || '',
-      huId: row.hu_id || '',
-      huTitle: row.hu_title || '',
-      testPlanId: row.test_plan_id || '',
-      testPlanTitle: row.test_plan_title || '',
-      status: row.status || 'Pending',
-      notes: row.notes || '',
-      tags: row.tags || [],
-      milestone: row.milestone || '',
-      selectedTestCaseIds: row.selected_test_case_ids || [],
-      includeAllTestCases: row.include_all_test_cases ?? true,
-      totalTestCases: row.total_test_cases || 0,
-      completedTestCases: row.completed_test_cases || 0,
-      executionId: row.execution_id || undefined,
-      createdAt: new Date(row.created_at).getTime(),
-      updatedAt: new Date(row.updated_at).getTime(),
-    };
+    return testRunFromRecord(row);
   }
 
   private async getCurrentUserId(): Promise<string> {

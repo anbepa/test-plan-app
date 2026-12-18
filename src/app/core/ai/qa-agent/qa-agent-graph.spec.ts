@@ -1,3 +1,4 @@
+import { deskFakes } from './qa-agent.testing';
 import type { ChatMessage } from '../code-agent-runner';
 import type {
   QaAgentEvent,
@@ -41,6 +42,7 @@ function fakeReaders() {
     'addWorkItemLink',
     'updateWorkItemFields',
     'uploadRiskMatrix',
+    'attachFile',
   ]);
   const scenarios = jasmine.createSpyObj<QaScenarioWorkbench>('scenarios', [
     'generate',
@@ -51,7 +53,7 @@ function fakeReaders() {
     'editPlanScenarios',
     'removeUserStory',
   ]);
-  return { azure, azureWrite, plans, scenarios };
+  return { azure, azureWrite, plans, scenarios, ...deskFakes() };
 }
 
 /** LLM guionado: devuelve las respuestas en orden y registra lo que recibió. */
