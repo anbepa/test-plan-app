@@ -9,6 +9,9 @@
  *   "confirm" (aprueba y marca la segunda confirmación de las acciones peligrosas).
  * - Los valores capturados en un turno (p. ej. el id del plan creado) se usan en los siguientes
  *   como ${nombre}.
+ * - `attach`: archivo (relativo a esta carpeta) que se adjunta con 📎 antes de preguntar.
+ * - `selector`: elemento que debe quedar en la página después del turno (p. ej. el botón de evidencias).
+ * - `--var nombre=valor` define variables sin correr el escenario que las captura.
  * - Imprime una tabla y guarda el detalle (respuestas, tarjetas, tiempos) en JSON.
  */
 const { chromium } = require('playwright');
@@ -29,6 +32,12 @@ if (!base || !user || !password) {
 const suite = JSON.parse(fs.readFileSync(path.join(__dirname, 'scenarios.json'), 'utf8'));
 const scenarios = suite.scenarios.filter((s) => !only.length || only.includes(s.id));
 const vars = { ...suite.vars };
+args.forEach((a, i) => {
+  if (a === '--var' && args[i + 1]?.includes('=')) {
+    const [k, ...v] = args[i + 1].split('=');
+    vars[k] = v.join('=');
+  }
+});
 const fill = (text) => text.replace(/\$\{(\w+)\}/g, (_, k) => (k in vars ? vars[k] : `\${${k}}`));
 
 function check(expect = {}, text) {
@@ -76,7 +85,16 @@ const lastAnswer = (page) =>
       const started = Date.now();
       const question = fill(t.ask);
       const turn = { question, fails: [] };
+      const missing = question.match(/\$\{(\w+)\}/);
+      if (missing) {
+        // Nunca se usa un id que no se capturó (p. ej. si el plan de prueba no se creó).
+        turn.fails.push(`omitido: falta \${${missing[1]}}`);
+        turns.push(turn);
+        console.log(`OMIT ${s.id} · ${s.name} · falta \${${missing[1]}}`);
+        break;
+      }
       try {
+        if (t.attach) await page.setInputFiles('input.file-input', path.join(__dirname, t.attach));
         await page.fill('textarea', question);
         await page.keyboard.press('Enter');
         await page.waitForTimeout(2000);
@@ -101,7 +119,9 @@ const lastAnswer = (page) =>
         turn.answer = await lastAnswer(page);
         turn.actions = await page.locator('.turn-action').allInnerTexts().catch(() => []);
         turn.fails.push(...check(t.expect, turn.answer));
-        for (const [name, pattern] of Object.entries(t.capture || {})) {
+        if (t.selector && !(await page.locator(t.selector).count())) turn.fails.push(`falta ${t.selector}`);
+        // Solo se captura de un turno que pasó: un id de un turno fallido podría ser de datos reales.
+        for (const [name, pattern] of turn.fails.length ? [] : Object.entries(t.capture || {})) {
           const m = `${turn.answer}\n${turn.card || ''}`.match(new RegExp(pattern, 'i'));
           if (m) vars[name] = m[1];
           else turn.fails.push(`no se capturó ${name}`);

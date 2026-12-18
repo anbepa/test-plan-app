@@ -23,10 +23,37 @@ export function compactJson(data: unknown, max = MAX_JSON_CHARS): string {
     : text;
 }
 
+/** Valor de una ruta con puntos ("fields.System.Title" también funciona como clave literal). */
+function pick(item: unknown, path: string): unknown {
+  if (!item || typeof item !== 'object') return undefined;
+  const record = item as Record<string, unknown>;
+  if (path in record) return record[path];
+  const [head, ...rest] = path.split('.');
+  return rest.length ? pick(record[head], rest.join('.')) : record[head];
+}
+
+/**
+ * Reduce una lista de la API (`value: [...]` o un arreglo): solo los elementos que contienen el
+ * texto de `filter` y solo los campos pedidos. Así una lista grande (repos, ramas, builds) cabe.
+ */
+export function shapeList(data: unknown, fields?: readonly string[], filter?: string): unknown {
+  const list = Array.isArray(data)
+    ? data
+    : data && typeof data === 'object' && Array.isArray((data as { value?: unknown }).value)
+      ? (data as { value: unknown[] }).value
+      : null;
+  if (!list || (!fields?.length && !filter)) return data;
+  const needle = filter?.toLowerCase();
+  const items = list
+    .filter((item) => !needle || JSON.stringify(item).toLowerCase().includes(needle))
+    .map((item) => (fields?.length ? Object.fromEntries(fields.map((f) => [f, pick(item, f)])) : item));
+  return { count: items.length, total: list.length, value: items };
+}
+
 export const azureApiGet = defineTool({
   name: 'azure_api_get',
   description:
-    'Lee CUALQUIER dato de Azure DevOps con la API REST (solo lectura, GET): work items con $expand, comentarios, historial (updates), consultas guardadas, iteraciones, áreas, repos, ramas, PRs, commits, archivos, pipelines, builds, logs, test runs, resultados, wikis… Pasa la ruta de la API (p. ej. "Proyecto/_apis/wit/workItems/123/comments" o "Proyecto/_apis/git/repositories/repo/pullrequests?searchCriteria.status=active") o una URL de la API de la organización. Usa $top/$select para no traer de más.',
+    'Lee CUALQUIER dato de Azure DevOps con la API REST (solo lectura, GET): work items con $expand, comentarios, historial (updates), consultas guardadas, iteraciones, áreas, repos, ramas, PRs, commits, archivos, pipelines, builds, logs, test runs, resultados, wikis… Pasa la ruta de la API (p. ej. "Proyecto/_apis/wit/workItems/123/comments" o "Proyecto/_apis/git/repositories/repo/pullrequests?searchCriteria.status=active") o una URL de la API de la organización. Para listas grandes usa fields (campos a devolver de cada elemento, p. ej. ["name","isDisabled","defaultBranch"]) y filter (texto que debe contener el elemento).',
   kind: 'read',
   domain: 'azure',
   schema: z.object({
@@ -36,8 +63,17 @@ export const azureApiGet = defineTool({
       .min(6)
       .max(1000)
       .describe('Ruta de la API con "_apis/" (sin api-version), o URL completa de la organización'),
+    fields: z
+      .array(z.string().trim().min(1).max(100))
+      .max(15)
+      .optional()
+      .describe('Para listas: campos a devolver de cada elemento (admite rutas con puntos)'),
+    filter: z.string().trim().max(100).optional().describe('Para listas: solo elementos que contengan este texto'),
   }),
-  run: async (args, ctx: QaToolContext) => ({ ok: true, data: compactJson(await ctx.azure.apiGet(args.route)) }),
+  run: async (args, ctx: QaToolContext) => ({
+    ok: true,
+    data: compactJson(shapeList(await ctx.azure.apiGet(args.route), args.fields, args.filter)),
+  }),
 });
 
 export const queryWorkItems = defineTool({

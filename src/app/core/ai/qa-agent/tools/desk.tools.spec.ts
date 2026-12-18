@@ -173,3 +173,27 @@ describe('Agente de QA · adjuntar un archivo del chat', () => {
     expect(azureWrite.attachFile).not.toHaveBeenCalled();
   });
 });
+
+describe('Agente de QA · azure_api_get con listas grandes', () => {
+  it('shapeList filtra elementos y deja solo los campos pedidos', async () => {
+    const { shapeList } = await import('./azure-explore.tools');
+    const data = {
+      count: 3,
+      value: [
+        { name: 'NU1_SAF_front', isDisabled: false, project: { name: 'P' }, remoteUrl: 'x' },
+        { name: 'otro', isDisabled: false },
+        { name: 'NU2_SAF_LFS', isDisabled: true, project: { name: 'P' } },
+      ],
+    };
+    expect(shapeList(data, ['name', 'isDisabled', 'project.name'], 'saf')).toEqual({
+      count: 2,
+      total: 3,
+      value: [
+        { name: 'NU1_SAF_front', isDisabled: false, 'project.name': 'P' },
+        { name: 'NU2_SAF_LFS', isDisabled: true, 'project.name': 'P' },
+      ],
+    });
+    expect(shapeList(data)).toBe(data);
+    expect(shapeList({ id: 1 }, ['id'])).toEqual({ id: 1 });
+  });
+});

@@ -1,0 +1,1 @@
+Archivo de prueba del evaluador del Agente de QA. No se sube a Azure (la acción se rechaza).
