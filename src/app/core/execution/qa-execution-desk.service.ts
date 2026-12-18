@@ -26,12 +26,12 @@ const RESULT_LABEL: Record<QaCaseResult, string> = {
   failed: 'Falló',
 };
 
-function summaryOf(r: TestRunRecord): QaTestRunSummary {
+function summaryOf(r: TestRunRecord, huNumber?: string): QaTestRunSummary {
   return {
     id: r.id,
     name: r.name || '',
     status: r.status || 'Pending',
-    huId: r.hu_id || '',
+    huId: huNumber || r.hu_id || '',
     huTitle: r.hu_title || '',
     planId: r.test_plan_id || '',
     planTitle: r.test_plan_title || '',
@@ -64,21 +64,30 @@ export class QaExecutionDeskService implements QaExecutionDesk {
   private readonly mapper = inject(TestPlanMapperService);
   private readonly serenity = inject(SerenityReportService);
 
+  /** Test Runs del usuario; el filtro acepta el número de la HU en Azure o su uuid en la app. */
   async listRuns(huId?: string): Promise<QaTestRunSummary[]> {
-    return (await this.runs.listByUser(await this.userId(), huId?.trim() || undefined)).map(summaryOf);
+    const records = await this.runs.listByUser(await this.userId());
+    const numbers = await this.database.getUserStoryCustomIds(records.map((r) => r.hu_id));
+    const key = huId?.trim();
+    return records
+      .filter((r) => !key || r.hu_id === key || numbers[r.hu_id] === key)
+      .map((r) => summaryOf(r, numbers[r.hu_id]));
   }
 
   async getRun(runId: string): Promise<QaTestRunDetail> {
     const record = await this.record(runId);
     const execution = record.execution_id ? await this.storage.getExecution(record.execution_id) : null;
+    const hu = await this.hu(record);
+    // Una ejecución guardada sin escenarios es un error de datos: se dice, no se disimula.
+    if (execution && !execution.testCases.length) {
+      throw new Error(
+        `La ejecución ${execution.id} del Test Run quedó sin escenarios (la HU tiene ${runCases(record, hu).length}). Hay que recrearla desde "Ejecución manual" o crear otro Test Run.`,
+      );
+    }
     const cases = execution
       ? execution.testCases.map((tc, i) => ({ n: i + 1, title: tc.title, status: tc.status, notes: tc.notes }))
-      : runCases(record, await this.hu(record)).map((tc, i) => ({
-          n: i + 1,
-          title: tc.title,
-          status: 'pending' as const,
-        }));
-    return { ...summaryOf(record), cases };
+      : runCases(record, hu).map((tc, i) => ({ n: i + 1, title: tc.title, status: 'pending' as const }));
+    return { ...summaryOf(record, hu.id), cases };
   }
 
   async createRun(input: {
@@ -98,7 +107,8 @@ export class QaExecutionDeskService implements QaExecutionDesk {
     const record: TestRunRecord = {
       id: `tr-${crypto.randomUUID().replace(/-/g, '').substring(0, 12)}`,
       user_id: await this.userId(),
-      hu_id: hu.id,
+      // La pantalla de ejecución busca la HU por su uuid (dbUuid): se guarda igual que allí.
+      hu_id: hu.dbUuid || hu.id,
       hu_title: hu.title,
       test_plan_id: input.planId,
       test_plan_title: plan.title,
@@ -112,7 +122,7 @@ export class QaExecutionDeskService implements QaExecutionDesk {
       completed_test_cases: 0,
     };
     await this.runs.create(record);
-    return summaryOf(record);
+    return summaryOf(record, hu.id);
   }
 
   async updateResults(

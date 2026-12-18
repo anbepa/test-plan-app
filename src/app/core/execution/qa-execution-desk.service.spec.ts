@@ -49,7 +49,8 @@ function setup(records: TestRunRecord[] = [RECORD]) {
         testCases: cases.map((tc) => ({ title: tc.title, status: 'pending', steps: [] })),
       }) as unknown as PlanExecution,
   );
-  const database = jasmine.createSpyObj<DatabaseService>('database', ['getTestPlanById']);
+  const database = jasmine.createSpyObj<DatabaseService>('database', ['getTestPlanById', 'getUserStoryCustomIds']);
+  database.getUserStoryCustomIds.and.resolveTo({ 'us-1': '8104789' });
   database.getTestPlanById.and.resolveTo({ id: 'p-1', title: 'Plan' } as never);
   const mapper = jasmine.createSpyObj<TestPlanMapperService>('mapper', ['mapDbTestPlanToHUList']);
   mapper.mapDbTestPlanToHUList.and.returnValue([HU]);
@@ -80,6 +81,9 @@ describe('QaExecutionDeskService', () => {
     const run = await desk.createRun({ planId: 'p-1', huId: '8104789', name: ' R1 ', cases: [2] });
     const saved = runs.create.calls.mostRecent().args[0];
     expect(saved.id).toMatch(/^tr-[0-9a-f]{12}$/);
+    // Igual que la pantalla: el Test Run guarda el uuid de la HU (si no, la ejecución sale vacía).
+    expect(saved.hu_id).toBe('us-1');
+    expect(run.huId).toBe('8104789');
     expect(saved.selected_test_case_ids).toEqual(['tc-2']);
     expect(saved.include_all_test_cases).toBeFalse();
     expect(run.total).toBe(1);
@@ -144,5 +148,21 @@ describe('QaExecutionDeskService', () => {
   it('un Test Run de otro usuario o inexistente no se encuentra', async () => {
     const { desk } = setup([]);
     await expectAsync(desk.getRun('tr-x')).toBeRejectedWithError(/No existe el Test Run/);
+  });
+
+  it('listRuns filtra por el número de Azure aunque el Test Run guarde el uuid', async () => {
+    const { desk } = setup([
+      { ...RECORD, hu_id: 'us-1' },
+      { ...RECORD, id: 'tr-2', hu_id: 'us-9' },
+    ]);
+    const runs = await desk.listRuns('8104789');
+    expect(runs.map((r) => r.id)).toEqual(['tr-1']);
+    expect(runs[0].huId).toBe('8104789');
+  });
+
+  it('getRun avisa si la ejecución guardada quedó sin escenarios', async () => {
+    const { desk, storage } = setup([{ ...RECORD, execution_id: 'exec_vacia' }]);
+    storage.getExecution.and.resolveTo({ id: 'exec_vacia', testCases: [] } as never);
+    await expectAsync(desk.getRun('tr-1')).toBeRejectedWithError(/quedó sin escenarios/);
   });
 });

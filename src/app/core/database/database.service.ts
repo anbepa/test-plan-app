@@ -405,6 +405,17 @@ export class DatabaseService {
     }
   }
 
+  /** Número de Azure (custom_id) de cada HU por su uuid; los Test Runs guardan el uuid. */
+  async getUserStoryCustomIds(userStoryIds: readonly string[]): Promise<Record<string, string>> {
+    const ids = [...new Set(userStoryIds.filter(Boolean))];
+    if (!ids.length) return {};
+    const { data, error } = await this.supabase.from('user_stories').select('id, custom_id').in('id', ids);
+    if (error) throw error;
+    return Object.fromEntries(
+      (data ?? []).map((row: { id: string; custom_id: string | null }) => [row.id, row.custom_id || row.id]),
+    );
+  }
+
   async getUserStoryWithTestCases(userStoryId: string): Promise<any | null> {
     try {
       const { data, error } = await this.supabase
