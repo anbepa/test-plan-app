@@ -22,14 +22,14 @@
 }
 .agent-composer textarea:focus {
   outline: none;
-  border-color: var(--agent-blue);
+  border-color: var(--agent-blue, var(--primary-color, #0071e3));
   box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.15);
 }
 .agent-send {
   border: none;
   border-radius: 22px;
   padding: 0.7rem 1.2rem;
-  background: var(--agent-blue);
+  background: var(--agent-blue, var(--primary-color, #0071e3));
   color: #fff;
   font: inherit;
   font-size: 0.9rem;

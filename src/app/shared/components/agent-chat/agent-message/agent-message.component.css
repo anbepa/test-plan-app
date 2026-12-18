@@ -16,7 +16,7 @@
   overflow-wrap: anywhere;
 }
 .msg-user .bubble {
-  background: var(--agent-blue);
+  background: var(--agent-blue, var(--primary-color, #0071e3));
   color: #fff;
   border-bottom-right-radius: 6px;
   white-space: pre-wrap;

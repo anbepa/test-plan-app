@@ -76,7 +76,7 @@ export class ActionApprovalCardComponent {
       this.state.set(state);
       this.forms.set(forms);
     });
-    afterNextRender(() => this.primary()?.nativeElement.focus());
+    afterNextRender(() => this.primary()?.nativeElement.focus({ preventScroll: true }));
   }
 
   protected setApproved(id: string, approved: boolean): void {
