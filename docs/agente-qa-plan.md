@@ -1,7 +1,12 @@
 # Plan de implementación: "Agente de QA"
 
 > **Para quién es este documento:** un agente de IA (o un desarrollador) que lo va a implementar en este repositorio.
-> Léelo completo antes de empezar y sigue las fases en orden. Al terminar cada fase, revisa que se cumplan sus **criterios de aceptación**.
+> Léelo completo antes de empezar y sigue las fases en orden. Al terminar cada fase, revisa que se cumplan sus **criterios de aceptación del código**.
+>
+> **Reparto de las pruebas:**
+> - **Quien implementa** se encarga de las **pruebas de código**: escribir pruebas unitarias y de integración (Karma/Jasmine) para lo nuevo, y garantizar que **no se rompa ninguna prueba existente**, ni el build ni el lint.
+> - **Las pruebas funcionales las hace Claude (el agente de QA de esta sesión), no quien implementa.** Eso incluye probar en el preview de Vercel, la evaluación real con preguntas, Playwright, las capturas antes/después y las aprobaciones contra Azure.
+> - Quien implementa **no** debe crear la suite funcional ni probar contra Azure o datos reales. Solo entrega cada fase con una **nota de entrega** (ver sección 6.3).
 
 ---
 
@@ -131,7 +136,7 @@ Nueva migración `supabase/migrations/qa_agent.sql`, con el mismo estilo que `hu
 - Feature nueva: `src/app/features/qa-agent/`, componente nuevo con la estructura y las prácticas de la sección 2.7:
   - `qa-agent-page/`: pantalla con la lista de conversaciones a la izquierda y el chat a la derecha;
   - `action-approval-card/`: tarjeta de aprobación.
-- **Extraer el chat del agente HU** a `src/app/shared/components/agent-chat/`: mensajes, markdown, Mermaid, tablas, borrador, Detener, entrada de texto y contador de tokens. Lo usan **los dos** agentes. El agente HU debe seguir viéndose y funcionando igual (comprobarlo con la evaluación del agente HU).
+- **Extraer el chat del agente HU** a `src/app/shared/components/agent-chat/`: mensajes, markdown, Mermaid, tablas, borrador, Detener, entrada de texto y contador de tokens. Lo usan **los dos** agentes. El agente HU debe seguir viéndose y funcionando igual: sus pruebas de código siguen en verde y la validación funcional la hace Claude.
 - Componentes standalone con `ChangeDetectionStrategy.OnPush` y signals para el estado de la pantalla. Textos en español.
 - El grafo y LangGraph se cargan **bajo demanda** (import dinámico), como en el agente HU. La carga inicial de la app no debe crecer más de 5 KB.
 
@@ -249,7 +254,7 @@ flowchart TD
 | Componentes presentacionales | Render con `input` y verificación de los `output` emitidos |
 | Página | Una prueba de integración con el store simulado |
 | Backend `devops/[...path].ts` | Handlers con `fetch` simulado |
-| Flujo completo | Evaluación real `tools/qa-agent-eval/` |
+| Flujo completo | No lo hace quien implementa: validación funcional de Claude (sección 6.3) |
 
 - Cobertura: al menos 80 % en `core/ai/qa-agent/**` y `agent-kit/**`.
 
@@ -260,7 +265,8 @@ flowchart TD
 - [ ] Ninguna pantalla importa Supabase, LangChain ni herramientas (regla de ESLint).
 - [ ] OnPush, signals, `input()` / `output()` y control de flujo nuevo en todo componente nuevo.
 - [ ] La carga inicial de la app no crece más de 5 KB; LangGraph sigue en un archivo aparte.
-- [ ] Probado en el preview de Vercel y la evaluación del agente HU sin regresiones.
+- [ ] Las pruebas existentes siguen en verde (incluidas las 33 + 8 del agente HU) y el build de producción compila.
+- [ ] Nota de entrega lista para la validación funcional de Claude.
 - [ ] Documento actualizado con lo hecho.
 
 ## 3. Catálogo de herramientas
@@ -350,7 +356,9 @@ En `src/app/core/config/qa-agent-prompts.config.ts`, con la misma estructura que
 
 ## 5. Fases de implementación
 
-Cada fase: un commit o un PR pequeño, con build, lint y tests en verde y una prueba en el preview de Vercel.
+Cada fase: un commit o un PR pequeño, con build, lint y pruebas de código en verde, más la nota de entrega. Cada fase tiene dos partes:
+- **Aceptación del código:** la cumple quien implementa.
+- **Validación funcional:** la hace Claude en el preview. Si algo falla, se devuelve con el detalle y la fase no se cierra hasta corregirlo.
 
 ### Fase 1: base compartida y extracción de lógica
 1. Generalizar el grafo del agente HU en `src/app/core/ai/agent-kit/`:
@@ -366,31 +374,36 @@ Cada fase: un commit o un PR pequeño, con build, lint y tests en verde y una pr
    - creación del plan (`test-plan-generator.component.ts`).
 
    Los componentes llaman a esos servicios; sus specs siguen pasando.
-- **Aceptación:** sin cambios visibles en la app; evaluación del agente HU ≥ 16/16 con los criterios actuales; build sin warnings nuevos.
+- **Aceptación del código:** las 33 + 8 pruebas del agente HU y las specs del generador y del refinador siguen en verde sin modificar sus expectativas; hay pruebas nuevas para el kit y los servicios extraídos; el build no tiene warnings nuevos.
+- **Validación funcional (Claude):** sin cambios visibles en la app; la evaluación del agente HU queda igual o mejor (≥ 16/16); capturas antes/después idénticas.
 
 ### Fase 2: Agente de QA de solo lectura
 1. Menú, ruta, página, migración `qa_agent.sql`, `QaAgentRepository`, lista de conversaciones.
 2. Grafo con `route` y dominios `azure` (solo herramientas R), `plan` (solo R) y `codigo`.
 3. Endpoint `devops/[...path].ts` con `search_work_items`, `get_work_item`, `search_test_plans` y `get_test_plan`.
-- **Aceptación:** puede responder "¿Qué planes tengo de la HU 8104789?", "Muéstrame el plan X con sus suites" y "¿Qué valida el CP2 del plan Y?".
+- **Aceptación del código:** pruebas de `route`, de cada herramienta R (con servicios simulados), del store, del repositorio y de los handlers del backend con `fetch` simulado.
+- **Validación funcional (Claude):** responde "¿Qué planes tengo de la HU 8104789?", "Muéstrame el plan X con sus suites" y "¿Qué valida el CP2 del plan Y?".
 
 ### Fase 3: aprobaciones y escritura en Azure
 1. Nodo `approval` con `interrupt` + `MemorySaver` + `Command({ resume })`, tarjeta de aprobación, `qa_agent_actions` y bloqueo en código de lo que no está aprobado.
 2. Herramientas W de Azure: `create_test_plan`, `create_test_suite`, `add_link_to_work_item`, `attach_file_to_work_item`, `upload_risk_matrix`, `upload_evidence`, `update_work_item_fields`.
-- **Aceptación:**
+- **Aceptación del código:** pruebas de la sección 6.1 sobre aprobaciones: sin aprobación no se ejecuta; con argumentos cambiados se rechaza; al rechazar no se ejecuta; "Aprobar todo" respeta el orden; una acción D necesita segunda confirmación.
+- **Validación funcional (Claude):**
   - "crea un plan para la HU X y asocia el link del plan a la HU" muestra **una** tarjeta con las 2 acciones y no escribe nada hasta aprobar;
   - al rechazar no se escribe nada;
   - al recargar con una aprobación pendiente, la acción queda como vencida.
 
 ### Fase 4: escenarios
 1. `generate_scenarios` (los dos modos), `refine_scenarios`, `read_scenarios`, `edit_scenarios` y `add_user_story_to_plan`.
-- **Aceptación:**
+- **Aceptación del código:** pruebas de las herramientas de escenarios con el servicio de generación simulado (los dos modos); las specs del generador manual siguen en verde.
+- **Validación funcional (Claude):**
   - "genera escenarios de la HU X solo con criterios y agrégalos al plan Y" lleva a una propuesta, la aprobación y la matriz guardada;
   - el resultado es equivalente al del generador manual con el mismo prompt.
 
 ### Fase 5: pipelines
 1. `list_pipelines`, `pipeline_status`, `diagnose_run`, `why_not_run`, `pipeline_environment`, `get_run_logs` y `run_pipeline` (D).
-- **Aceptación:**
+- **Aceptación del código:** pruebas de `diagnose_run`, `why_not_run` y `pipeline_environment` con respuestas de Azure simuladas (tarea fallida, log recortado, variables secretas ocultas); `run_pipeline` no se ejecuta sin doble confirmación.
+- **Validación funcional (Claude):**
   - "¿por qué falló el último build de <pipeline>?" señala la tarea fallida, las líneas relevantes del log y las pruebas fallidas;
   - "¿por qué no corrió?" explica el trigger o la aprobación pendiente;
   - lanzar un pipeline pide aprobación y segunda confirmación.
@@ -398,7 +411,8 @@ Cada fase: un commit o un PR pequeño, con build, lint y tests en verde y una pr
 
 ### Fase 6: resto del plan y ejecución
 1. Dominio `plan` con escritura (secciones, estrategia, celda, exportar, quitar HU) y dominio `ejecucion`.
-- **Aceptación:** cada función del menú "Ver planes de prueba" y "Ejecución manual" se puede hacer por chat.
+- **Aceptación del código:** pruebas de cada herramienta nueva; las specs de las pantallas existentes siguen en verde.
+- **Validación funcional (Claude):** cada función del menú "Ver planes de prueba" y "Ejecución manual" se puede hacer por chat.
 
 ### Fase 7 (opcional, con aprobación del usuario antes de empezar): Git con escritura
 1. `create_branch`, `commit_changes` (Azure Repos `pushes`) y `create_pull_request`, todas D. Solo en ramas `feature/*`; **nunca** en `main`, `master` ni `develop`.
@@ -418,15 +432,29 @@ Cada fase: un commit o un PR pequeño, con build, lint y tests en verde y una pr
   - tope de pasos.
 - Backend: cada handler de `devops/[...path].ts` con `fetch` simulado. Probar el recorte de logs y que se rechacen ids inválidos.
 
-### 6.2 Evaluación real (`tools/qa-agent-eval/`)
-Copiar la estructura de `tools/hu-agent-eval/` (`questions.json`, `run.js` con Playwright y `expect.any/all/none/elements`).
-- Agregar `expect.approval: { tools: [...] }`: la evaluación comprueba que aparece la tarjeta con esas acciones y luego la **rechaza**. La evaluación **nunca** aprueba escrituras, salvo en un proyecto o plan de prueba dedicado y con `--allow-writes`.
-- Preguntas mínimas: lectura de Azure (5), planes (4), escenarios (3), pipelines (5), honestidad sobre algo que no existe (2), formato con diagrama y tabla (2), acciones con aprobación (5).
-- Credenciales por variables de entorno (`EVAL_USER`, `EVAL_PASSWORD`); **nunca** escribirlas en archivos.
+### 6.2 No romper lo que existe (responsabilidad de quien implementa)
+- La suite completa debe seguir en verde en cada commit. Hoy solo falla `TestCaseRefinerComponent should create`, por las variables de Supabase.
+- **Prohibido** modificar, desactivar (`xit`, `xdescribe`) o borrar pruebas existentes para que pasen. Si una prueba existente falla, se corrige el código, no la prueba.
+  - Única excepción: cuando la prueba cambia por una refactorización acordada (por ejemplo, un import que se mueve). Se explica en el commit y se mantiene la misma expectativa.
+- Al extraer lógica de un componente a un servicio (Fase 1), escribir **primero** pruebas que fijen el comportamiento actual, y luego mover el código.
+- Cobertura: al menos 80 % en `core/ai/qa-agent/**` y `agent-kit/**`; que no baje en los archivos que se tocan.
 
-### 6.3 Regresión
-- La evaluación del agente HU después de cada fase debe quedar igual o mejor.
-- Capturas de pantalla de las vistas existentes, antes y después de extraer el chat (Fase 1).
+### 6.3 Validación funcional (la hace Claude, no quien implementa)
+Al terminar cada fase, quien implementa deja una **nota de entrega** al final de este documento (sección 10) con:
+- commit y rama;
+- qué se puede probar y cómo llegar (menú, pregunta de ejemplo);
+- herramientas nuevas y si son R, W o D;
+- migraciones que hay que aplicar en Supabase (sin aplicarlas sobre datos reales sin aviso);
+- limitaciones conocidas.
+
+Con esa nota, Claude prueba en el preview de Vercel:
+- evaluación real (`tools/qa-agent-eval/`, que crea y mantiene Claude);
+- regresión del agente HU;
+- capturas antes/después;
+- aprobaciones contra Azure en un plan de prueba;
+- respaldo y restauración de los datos que use.
+
+Claude devuelve el resultado como aprobado o con fallas, y la siguiente fase arranca solo con la anterior aprobada.
 
 ## 7. Seguridad (obligatorio)
 
@@ -446,11 +474,10 @@ Copiar la estructura de `tools/hu-agent-eval/` (`questions.json`, `run.js` con P
   - `npx eslint "src/**/*.{ts,html}"`, sin errores nuevos;
   - `npx ng test --watch=false --browsers=ChromeHeadless`. Solo puede fallar `TestCaseRefinerComponent should create`, que ya fallaba por las variables de Supabase.
   - Build de producción con `build-vercel.sh`, y luego borrar `src/environments/environment.prod.ts`.
-- Probar cada fase en el preview de Vercel del commit.
-- Si pruebas con datos reales del usuario, **respalda antes y restaura después** (memoria del agente, matriz de casos).
+- No pruebes contra Azure, Supabase de producción ni datos reales: eso es parte de la validación funcional de Claude. Las pruebas de código usan servicios y `fetch` simulados.
 - Mantén los componentes y servicios por debajo de 400 líneas; si crecen, divídelos. No uses `any` nuevos (usa `unknown` y tipos).
 - Commits pequeños por fase, con mensaje en español que explique el porqué.
-- Al final de cada fase, actualiza este documento con lo hecho y los resultados de la evaluación.
+- Al final de cada fase, deja la nota de entrega en la sección 10 y espera la validación funcional antes de seguir.
 
 ## 9. Preguntas abiertas para el usuario
 
@@ -458,3 +485,14 @@ Copiar la estructura de `tools/hu-agent-eval/` (`questions.json`, `run.js` con P
 2. Pipelines: ¿cuáles definiciones o carpetas debe ver el agente? ¿Lanzar pipelines se permite a todos los usuarios o solo a algunos?
 3. Git con escritura (Fase 7): ¿se quiere?
 4. ¿Las conversaciones del Agente de QA se borran después de cierto tiempo?
+
+## 10. Notas de entrega por fase
+
+| Fase | Commit | Nota de entrega | Validación funcional (Claude) |
+|---|---|---|---|
+| 1 | | | pendiente |
+| 2 | | | pendiente |
+| 3 | | | pendiente |
+| 4 | | | pendiente |
+| 5 | | | pendiente |
+| 6 | | | pendiente |
