@@ -39,6 +39,7 @@ describe('automatización · herramientas', () => {
       jasmine.arrayContaining(['automation_overview', 'validate_automation', 'commit_automation', 'run_stabilization']),
     );
     expect(routeByKeywords('automatiza la HU 7952558 con screenplay')).toContain(AUTOMATION_DOMAIN);
+    expect(routeByKeywords('recupera el borrador y agrega el @Before con la semilla')).toContain(AUTOMATION_DOMAIN);
     expect(cleanDomains([AUTOMATION_DOMAIN])).toEqual([AUTOMATION_DOMAIN]);
   });
 

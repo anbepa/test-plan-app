@@ -36,6 +36,7 @@ import { selectDomainsTool } from './tools/common.tools';
 import { partialJsonString } from '../chat-stream';
 import { pendingActionsFor, runCall } from './qa-agent-calls';
 import { draftContext, withDraftCalls } from './qa-agent-draft';
+import { AUTOMATION_DOMAIN } from './tools/automation.tools';
 
 /**
  * Agente de QA como grafo de LangGraph.js.
@@ -195,7 +196,12 @@ async function routeNode(state: QaAgentGraphState, config: LangGraphRunnableConf
       domains = null;
     }
   }
-  const chosen = domains?.length ? domains : ['plan', 'azure'];
+  const picked = domains?.length ? domains : ['plan', 'azure'];
+  // Con un borrador de automatización en curso, el dominio sigue activo aunque el mensaje no lo nombre.
+  const chosen =
+    state.automationDraft?.files.length && !picked.includes(AUTOMATION_DOMAIN)
+      ? cleanDomains([AUTOMATION_DOMAIN, ...picked])
+      : picked;
   emit({ type: 'domains', domains: chosen });
   const workItemId = mentionedWorkItemId(ctx.question) ?? state.workItemId;
   return { domains: chosen, workItemId, stats };

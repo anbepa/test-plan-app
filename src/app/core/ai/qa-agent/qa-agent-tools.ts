@@ -39,7 +39,7 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
   {
     domain: AUTOMATION_DOMAIN,
     pattern:
-      /(automatiz|\bscreenplay\b|\bcucumber\b|\bgherkin\b|\.feature\b|\bstep ?def|\bestabilizaci[oó]n\b|\brunners?\b|serenity bdd)/i,
+      /(automatiz|\bscreenplay\b|\bcucumber\b|\bgherkin\b|\.feature\b|\bstep ?def|\bestabilizaci[oó]n\b|\brunners?\b|serenity bdd|\bborrador\b|_automation|\bfrom_draft\b|\bsemilla\b|\bhooks?\b|@before|@after)/i,
   },
   {
     domain: EXECUTION_DOMAIN,
