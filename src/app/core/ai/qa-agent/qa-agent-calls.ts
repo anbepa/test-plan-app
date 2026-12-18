@@ -168,14 +168,10 @@ function withProgress(toolCtx: QaToolContext, emit: (event: QaAgentEvent) => voi
 }
 
 /** Herramientas comunes: cambian el estado del grafo. null si no es una de ellas. */
-function runCommonTool(name: string, raw: Record<string, unknown>, { state, emit }: CallScope): CallOutcome | null {
+function runCommonTool(name: string, raw: Record<string, unknown>, { state, ctx, emit }: CallScope): CallOutcome | null {
   switch (name) {
-    case 'answer': {
-      const answer = String(raw['answer'] || '').trim();
-      if (!answer) return { result: 'La respuesta llegó vacía: vuelve a llamar a answer con el texto.' };
-      const sources = Array.isArray(raw['sources']) ? raw['sources'].map(String) : [];
-      return { result: '', sources, final: { answer, sources } };
-    }
+    case 'answer':
+      return answerOutcome(raw, state, ctx.question);
     case 'plan': {
       const steps = listOf(raw['steps']).slice(0, 4);
       emit({ type: 'plan', steps });
@@ -208,6 +204,37 @@ function runCommonTool(name: string, raw: Record<string, unknown>, { state, emit
       return null;
   }
 }
+
+function answerOutcome(raw: Record<string, unknown>, state: QaAgentGraphState, question: string): CallOutcome {
+  const answer = String(raw['answer'] || '').trim();
+  if (!answer) return { result: 'La respuesta llegó vacía: vuelve a llamar a answer con el texto.' };
+  if (needsFreshStatus(question, answer, state.messages)) return { result: QA_AGENT_PROMPTS.FRESH_STATUS };
+  const sources = Array.isArray(raw['sources']) ? raw['sources'].map(String) : [];
+  return { result: '', sources, final: { answer, sources } };
+}
+
+/** Herramientas que no consultan nada afuera: no cuentan como dato fresco. */
+const LOCAL_TOOLS = new Set(['answer', 'plan', 'remember', 'switch_domains', 'get_automation_draft']);
+// Sin \b final: en JS \b no reconoce las vocales con tilde como letras.
+const STATUS_QUESTION = /\b(estado|status|resultado|terminó|termino|cómo va|como va|revisa|consulta|pasó|falló)/i;
+const STATUS_TARGET = /\b(build|release|estabilizaci[oó]n|pipeline|suite|despliegue)/i;
+const STATUS_CLAIM =
+  /\b(succeeded|partiallySucceeded|failed|rejected|canceled|inProgress|en curso|pasó|falló|fallaron|sin fallos|terminó)/i;
+
+/**
+ * Builds, releases y pipelines cambian solos: si el usuario pide su estado y el modelo responde con un
+ * estado sin haber consultado nada en este turno, lo está diciendo de memoria (o inventando). Se le
+ * devuelve una vez para que llame a la herramienta.
+ */
+export function needsFreshStatus(question: string, answer: string, messages: readonly BaseLike[]): boolean {
+  if (!STATUS_QUESTION.test(question) || !STATUS_TARGET.test(question) || !STATUS_CLAIM.test(answer)) return false;
+  return !messages.some((m) => {
+    if (m.content === QA_AGENT_PROMPTS.FRESH_STATUS) return true;
+    return (m.tool_calls ?? []).some((c) => !LOCAL_TOOLS.has(c.name ?? ''));
+  });
+}
+
+type BaseLike = { content?: unknown; tool_calls?: { name?: string }[] };
 
 function listOf(value: unknown): string[] {
   return (Array.isArray(value) ? value : []).map((item) => String(item).trim()).filter(Boolean);
