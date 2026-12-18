@@ -13,6 +13,7 @@ import { DevopsError, azure, orgUrl, resolveProject, safeText, type DevopsEnv, t
 export const NOT_AUTOMATION = Symbol('not-automation');
 
 export interface AutomationConfig {
+  project: string;
   repo: string;
   baseBranch: string;
   root: string;
@@ -26,6 +27,7 @@ const num = (raw: string | undefined, fallback: number) => (raw && /^\d{1,10}$/.
 /** Configuración del repositorio y de los pipelines de estabilización (variables de entorno con valores por defecto). */
 export function automationConfig(source: Record<string, string | undefined> = process.env): AutomationConfig {
   return {
+    project: source['AUTOMATION_PROJECT'] || 'Vicepresidencia Servicios de Tecnología',
     repo: source['AUTOMATION_REPO'] || 'cib-bancolombia/NU0139001_SAF_MR_Test',
     baseBranch: source['AUTOMATION_BASE_BRANCH'] || 'trunk',
     root: (source['AUTOMATION_ROOT'] || 'ms_maintenance_test/SAF_ms_maintenance').replace(/^\/+|\/+$/g, ''),
@@ -60,7 +62,7 @@ export async function routeAutomation(req: DevopsRequest, env: DevopsEnv): Promi
   if (resource !== 'automation' || rest.length) return NOT_AUTOMATION;
   const config = automationConfig();
   if (req.method === 'GET') {
-    if (action === 'config') return { ...config, project: await resolveProject(env, req.query['project']) };
+    if (action === 'config') return config;
     if (action === 'tree') return repoTree(env, config, req.query);
     if (action === 'file') return repoFile(env, config, req.query);
     if (action === 'index') return repoIndex(env, config, req.query);
@@ -80,7 +82,7 @@ let cachedSource: { key: string; source: RepoSource } | undefined;
 
 /** Proyecto y conexión de servicio de GitHub del build configurado (se cachea por organización). */
 async function repoSource(env: DevopsEnv, config: AutomationConfig, rawProject?: string): Promise<RepoSource> {
-  const project = await resolveProject(env, rawProject);
+  const project = await resolveProject(env, rawProject || config.project);
   const key = `${env.organization}|${project}|${config.buildDefinitionId}`;
   if (cachedSource?.key === key) return cachedSource.source;
   const def = (await azure(
@@ -158,7 +160,7 @@ async function walk(env: DevopsEnv, s: RepoSource, ref: string, start: string, m
 async function repoTree(env: DevopsEnv, config: AutomationConfig, query: DevopsRequest['query']) {
   const s = await repoSource(env, config, query['project']);
   const ref = validRef(query['ref'], config);
-  const path = validRepoPath(query['path'], config);
+  const path = validRepoPath(query['dir'], config);
   if (query['recursive'] === 'true') return { repo: s.repo, ref, path, ...(await walk(env, s, ref, path)) };
   const entries = await listDir(env, s, ref, path);
   return {
@@ -174,7 +176,7 @@ async function repoTree(env: DevopsEnv, config: AutomationConfig, query: DevopsR
 async function repoFile(env: DevopsEnv, config: AutomationConfig, query: DevopsRequest['query']) {
   const s = await repoSource(env, config, query['project']);
   const ref = validRef(query['ref'], config);
-  const path = validRepoPath(query['path'], config);
+  const path = validRepoPath(query['file'], config);
   const content = await readText(env, s, ref, path);
   return { repo: s.repo, ref, path, lines: content.split('\n').length, content };
 }
