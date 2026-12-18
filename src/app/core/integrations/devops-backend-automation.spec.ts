@@ -221,6 +221,29 @@ public class DownloadErrorFile {
     expect(r.errors.length).toBe(3);
   });
 
+  it('no sube TODO, tasks vacías ni clases fuera de la carpeta de su tipo', () => {
+    const files = goodAutomation();
+    files.push({
+      path: `${R}/src/test/java/co/com/bancolombia/certification/saf/tasks/Download.java`,
+      content: `package ${PKG}.tasks;
+
+public class Download implements Task {
+    public <T extends Actor> void performAs(T actor) {
+        // TODO: invocar el endpoint
+    }
+}
+`,
+    });
+    const b = {
+      ...base,
+      classes: [...base.classes, { fqn: `${PKG}.tasks.Upload`, file: `${R}/src/main/java/x/tasks/Upload.java` }],
+    };
+    const text = validateAutomation(files, b, { huId: 7952558 }).errors.join('\n');
+    expect(text).toContain('TODO pendientes');
+    expect(text).toContain('performAs está vacío');
+    expect(text).toContain('van en src/main/java');
+  });
+
   it('exige runner, etiqueta de la HU y no duplicar pasos existentes', () => {
     const files = goodAutomation().filter((f) => !f.path.includes('/runners/'));
     files[0].content = files[0].content.replace('@HU7952558\n', '');

@@ -151,6 +151,14 @@ export function validateAutomation(
     }
   }
 
+  // Un TODO o un valor de relleno sube algo que el pipeline no puede pasar: se resuelve antes (o se pregunta).
+  for (const f of files) {
+    if (/\bTODO\b|\bFIXME\b/.test(f.content)) {
+      errors.push(
+        `${f.path}: tiene TODO pendientes; resuélvelos leyendo el código de la app o pregúntale al usuario antes de subir (el pipeline fallaría).`,
+      );
+    }
+  }
   const javaFiles = files.filter((f) => f.path.endsWith('.java'));
   const featureFiles = files.filter((f) => f.path.endsWith('.feature'));
 
@@ -210,6 +218,28 @@ export function validateAutomation(
     for (const problem of memberProblems(f.content, pkg, classInfo)) errors.push(`${f.path}: ${problem}`);
     for (const problem of externalImportProblems(f.content, baseImports)) {
       (problem.error ? errors : warnings).push(`${f.path}: ${problem.text}`);
+    }
+    const kind =
+      /\/src\/(main|test)\/java\/.*\/(abilities|enums|exceptions|interactions|models|questions|tasks|utils)\//.exec(
+        f.path,
+      );
+    if (kind) {
+      const sets = new Set(
+        base.classes
+          .filter((c) => new RegExp(`/${kind[2]}/`).test(c.file))
+          .map((c) => /\/src\/(main|test)\/java\//.exec(c.file)?.[1])
+          .filter(Boolean),
+      );
+      if (sets.size === 1 && !sets.has(kind[1])) {
+        errors.push(
+          `${f.path}: en este proyecto las clases de ${kind[2]} van en src/${[...sets][0]}/java (como las existentes).`,
+        );
+      }
+    }
+    if (/performAs\s*\([^)]*\)\s*\{\s*(\/\/[^\n]*\s*)*\}/.test(f.content)) {
+      errors.push(
+        `${f.path}: performAs está vacío; una task sin acciones hace pasar o fallar el escenario sin probar nada.`,
+      );
     }
     if (/Thread\.sleep\s*\(/.test(f.content)) {
       errors.push(`${f.path}: no uses Thread.sleep; usa la interacción WaitFor o una espera por condición.`);
