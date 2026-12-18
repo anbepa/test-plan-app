@@ -72,6 +72,51 @@ module.exports = tseslint.config(
     },
   },
   {
+    // Agentes: la lógica (kit, grafo, herramientas) es TypeScript puro y no conoce pantallas.
+    files: ['src/app/core/ai/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['@features/*'], message: 'shared/core no dependen de features.' },
+            {
+              group: ['@shared/components/*', '@shared/components/**'],
+              message: 'core/ai no depende de componentes: los componentes usan core, no al revés.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Agente de QA: las pantallas hablan con el store/servicio, nunca con el grafo, LangChain ni Supabase.
+    files: ['src/app/features/qa-agent/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['@features/*'], message: 'Una feature no importa de otra.' },
+            {
+              group: ['@supabase/*', '@core/database/supabase-client.service'],
+              message: 'Las features no usan Supabase directo: usa un repositorio.',
+            },
+            {
+              group: [
+                '@langchain/*',
+                '@core/ai/qa-agent/tools/*',
+                '@core/ai/qa-agent/qa-agent-graph',
+                '@core/ai/agent-kit/*',
+              ],
+              message: 'La pantalla del Agente de QA usa QaAgentService/QaAgentStore, no el grafo ni las herramientas.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.spec.ts'],
     rules: {
       'max-lines': 'off',

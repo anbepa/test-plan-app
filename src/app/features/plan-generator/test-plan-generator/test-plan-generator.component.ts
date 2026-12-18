@@ -1,3 +1,4 @@
+import { TestPlanCreationService, TestPlanDraft } from '@core/plan/test-plan-creation.service';
 import { compactStaticSectionText, isAiEnhanceableSection } from '@shared/utils/static-section-text';
 import { Component, DestroyRef, PLATFORM_ID, ChangeDetectorRef, ViewChild, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -31,6 +32,7 @@ export class TestPlanGeneratorComponent implements OnInit {
   private databaseService = inject(DatabaseService);
   private router = inject(Router);
   private mapper = inject(TestPlanMapperService);
+  private planCreation = inject(TestPlanCreationService);
   private exportService = inject(ExportService);
   private platformId = inject<object>(PLATFORM_ID);
   private cdr = inject(ChangeDetectorRef);
@@ -326,26 +328,26 @@ export class TestPlanGeneratorComponent implements OnInit {
 
   private async saveTestPlanToDatabase(): Promise<string | null> {
     try {
-      const testPlanData = this.mapper.createDbTestPlan(
-        this.testPlanTitle,
-        this.cellName,
-        this.repositoryLink,
-        this.outOfScopeContent,
-        this.strategyContent,
-        this.limitationsContent,
-        this.assumptionsContent,
-        this.teamContent,
-      );
-
-      const dbUserStories = this.mapper.mapHUListToDbUserStories(this.huList, testPlanData.id!);
-
-      const planId = await this.databaseService.saveCompleteTestPlan(testPlanData, dbUserStories);
-
-      return planId;
+      return await this.planCreation.create(this.planDraft());
     } catch (error) {
       console.error('[DB] Error en saveTestPlanToDatabase:', error);
       throw error;
     }
+  }
+
+  /** Contenido actual del plan para guardarlo. */
+  private planDraft(): TestPlanDraft {
+    return {
+      title: this.testPlanTitle,
+      cellName: this.cellName,
+      repositoryLink: this.repositoryLink,
+      outOfScope: this.outOfScopeContent,
+      strategy: this.strategyContent,
+      limitations: this.limitationsContent,
+      assumptions: this.assumptionsContent,
+      team: this.teamContent,
+      userStories: this.huList,
+    };
   }
 
   selectInitialMode(mode: GenerationMode): void {
@@ -488,24 +490,7 @@ export class TestPlanGeneratorComponent implements OnInit {
     if (!this.existingTestPlanId) {
       throw new Error('No se encontró el ID del plan de pruebas a actualizar');
     }
-
-    const baseTestPlanData = this.mapper.createDbTestPlan(
-      this.testPlanTitle,
-      this.cellName,
-      this.repositoryLink,
-      this.outOfScopeContent,
-      this.strategyContent,
-      this.limitationsContent,
-      this.assumptionsContent,
-      this.teamContent,
-    );
-    const { id: _ignoredId, ...testPlanData } = baseTestPlanData;
-
-    const dbUserStories = this.mapper.mapHUListToDbUserStories(this.huList, this.existingTestPlanId);
-
-    await this.databaseService.smartUpdateTestPlan(this.existingTestPlanId, testPlanData, dbUserStories);
-
-    return this.existingTestPlanId;
+    return this.planCreation.update(this.existingTestPlanId, this.planDraft());
   }
 
   resetToInitialSelection(): void {
@@ -858,10 +843,7 @@ export class TestPlanGeneratorComponent implements OnInit {
 
   public updateTestPlanTitle(): void {
     // La plantilla del nombre viene de Configuración > Parámetros globales (BD).
-    this.testPlanTitle = this.mapper.generateTestPlanTitle(
-      this.huList,
-      this.generalSectionsConfigService.getConfig().planTitleTemplate,
-    );
+    this.testPlanTitle = this.planCreation.planTitle(this.huList);
     this.cdr.detectChanges();
   }
 

@@ -1,4 +1,4 @@
-import { Annotation, END, START, StateGraph, type LangGraphRunnableConfig } from '@langchain/langgraph';
+import { Annotation, END, type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import {
   HU_AGENT_BUDGET,
@@ -10,6 +10,19 @@ import {
 import { partialJsonString } from './chat-stream';
 import type { ToolCall } from './code-agent-runner';
 import { GatewayChatModel, PROVIDER_TOOL_CALLS, fromChatMessage, toChatMessage } from './gateway-chat-model';
+import {
+  addUsage,
+  createAgentGraph,
+  createLimiter,
+  emptyStats,
+  errorText,
+  isTruncated,
+  parseArgs,
+  partialAnswer,
+  rawCalls,
+  recursionLimitFor,
+  replyText as text,
+} from './agent-kit/create-agent-graph';
 import { ScenarioChange, applyScenarioOps, describeScenarios, scenariosSignature } from './hu-scenario-ops';
 import type {
   HuAgentAnswer,
@@ -119,41 +132,6 @@ function emitter(config: LangGraphRunnableConfig) {
   return (event: HuAgentEvent) => {
     if (!ctx.isCancelled()) config.writer?.(event);
   };
-}
-
-function emptyStats(): HuAgentStats {
-  return { llmCalls: 0, toolCalls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0, cachedTokens: 0 };
-}
-
-function addUsage(stats: HuAgentStats, reply: AIMessage): HuAgentStats {
-  const usage = reply.usage_metadata;
-  return {
-    ...stats,
-    llmCalls: stats.llmCalls + 1,
-    promptTokens: stats.promptTokens + (usage?.input_tokens || 0),
-    completionTokens: stats.completionTokens + (usage?.output_tokens || 0),
-    cachedTokens: (stats.cachedTokens || 0) + (usage?.input_token_details?.cache_read || 0),
-  };
-}
-
-function rawCalls(reply: AIMessage): ToolCall[] {
-  return ((reply.additional_kwargs?.[PROVIDER_TOOL_CALLS] as ToolCall[] | undefined) || []).filter(
-    (call) => call?.function?.name,
-  );
-}
-
-function text(reply: AIMessage): string {
-  return typeof reply.content === 'string' ? reply.content : '';
-}
-
-function isTruncated(reply: AIMessage): boolean {
-  return reply.response_metadata?.['finish_reason'] === 'length';
-}
-
-/** Texto parcial de una respuesta cortada (en la herramienta answer o como texto). */
-function partialAnswer(reply: AIMessage): string {
-  const answerCall = rawCalls(reply).find((call) => call.function.name === 'answer');
-  return (answerCall ? partialJsonString(answerCall.function.arguments || '', 'answer') : text(reply)).trim();
 }
 
 /** Lo que el modelo ve en cada paso: solo los últimos resultados de herramientas viajan completos. */
@@ -293,7 +271,7 @@ async function toolsNode(state: HuAgentGraphState, config: LangGraphRunnableConf
     let result = '';
 
     if (name === 'answer') {
-      const answer = String(args.answer || '').trim();
+      const answer = String(args['answer'] || '').trim();
       if (
         answer &&
         !state.overBudget &&
@@ -305,7 +283,7 @@ async function toolsNode(state: HuAgentGraphState, config: LangGraphRunnableConf
         result = HU_AGENT_PROMPTS.EDIT_NUDGE;
       } else if (answer) {
         await Promise.allSettled(codeResults.values());
-        (Array.isArray(args.sources) ? args.sources : []).forEach((s: unknown) => s && sources.add(String(s)));
+        (Array.isArray(args['sources']) ? args['sources'] : []).forEach((s: unknown) => s && sources.add(String(s)));
         return {
           reply: null,
           plan,
@@ -322,15 +300,15 @@ async function toolsNode(state: HuAgentGraphState, config: LangGraphRunnableConf
         result = 'La respuesta llegó vacía: vuelve a llamar a answer con el texto.';
       }
     } else if (name === 'plan') {
-      plan = (Array.isArray(args.steps) ? args.steps : [])
+      plan = (Array.isArray(args['steps']) ? args['steps'] : [])
         .map((s: unknown) => String(s).trim())
         .filter(Boolean)
         .slice(0, 4);
-      const needsCode = !!args.needs_code;
+      const needsCode = !!args['needs_code'];
       emit({ type: 'plan', steps: plan, needsCode });
       result = HU_AGENT_PROMPTS.PLAN_RESULT(needsCode, ctx.hasCode);
     } else if (name === 'remember') {
-      const fact = String(args.fact || '')
+      const fact = String(args['fact'] || '')
         .trim()
         .slice(0, 400);
       if (fact && !known.has(normalizeNote(fact))) {
@@ -342,12 +320,12 @@ async function toolsNode(state: HuAgentGraphState, config: LangGraphRunnableConf
     } else if (name === 'read_scenarios') {
       emit({ type: 'tool', message: 'Leyendo la matriz de escenarios' });
       result =
-        describeScenarios(workingCases, Array.isArray(args.cases) ? args.cases : undefined) +
+        describeScenarios(workingCases, Array.isArray(args['cases']) ? args['cases'] : undefined) +
         (proposedChanges.length
           ? '\n\n(Incluye los cambios que propusiste en esta respuesta; la numeración ya es la nueva.)'
           : '');
     } else if (name === 'edit_scenarios') {
-      const edit = applyScenarioOps(workingCases, Array.isArray(args.operations) ? args.operations : []);
+      const edit = applyScenarioOps(workingCases, Array.isArray(args['operations']) ? args['operations'] : []);
       if (edit.errors.length) {
         result = `No se aplicó ninguna operación:\n- ${edit.errors.join('\n- ')}\nCorrige y vuelve a llamar a edit_scenarios (lee la matriz con read_scenarios si dudas de la numeración).`;
       } else {
@@ -441,19 +419,7 @@ function runCodeTools(
 ): Map<ToolCall, Promise<string>> {
   const results = new Map<ToolCall, Promise<string>>();
   const blocked = codeToolBlocked(state, ctx);
-  let running = 0;
-  const queue: (() => void)[] = [];
-  const slot = () =>
-    new Promise<void>((resolve) => {
-      if (running < CODE_TOOL_CONCURRENCY) {
-        running++;
-        resolve();
-      } else queue.push(() => (running++, resolve()));
-    });
-  const release = () => {
-    running--;
-    queue.shift()?.();
-  };
+  const { acquire: slot, release } = createLimiter(CODE_TOOL_CONCURRENCY);
 
   for (const call of calls) {
     if (blocked) {
@@ -506,20 +472,17 @@ function routeToAgentOrEnd(state: HuAgentGraphState): 'agent' | typeof END {
   return state.final || state.cancelled ? END : 'agent';
 }
 
-export const huAgentGraph = new StateGraph(HuAgentState)
-  .addNode('agent', agentNode)
-  .addNode('tools', toolsNode)
-  .addNode('text', textNode)
-  .addNode('continue_answer', continueAnswerNode)
-  .addEdge(START, 'agent')
-  .addConditionalEdges('agent', routeAfterAgent, ['tools', 'text', 'continue_answer', END])
-  .addConditionalEdges('tools', routeToAgentOrEnd, ['agent', END])
-  .addConditionalEdges('text', routeToAgentOrEnd, ['agent', END])
-  .addEdge('continue_answer', END)
-  .compile({ name: 'hu-agent' });
+/** Grafo del agente de la HU, armado con el kit común (mismos nodos y rutas que antes). */
+export const huAgentGraph = createAgentGraph({
+  name: 'hu-agent',
+  state: HuAgentState,
+  nodes: { agent: agentNode, tools: toolsNode, text: textNode, continueAnswer: continueAnswerNode },
+  routeAfterAgent,
+  routeToAgentOrEnd,
+});
 
 /** Pasos del grafo como máximo: cada paso del agente son dos nodos, más los pasos extra y la continuación. */
-const RECURSION_LIMIT = 2 * (HU_AGENT_BUDGET.maxSteps + 1 + HU_AGENT_BUDGET.editGraceSteps) + 4;
+const RECURSION_LIMIT = recursionLimitFor(HU_AGENT_BUDGET.maxSteps, HU_AGENT_BUDGET.editGraceSteps);
 
 /**
  * Responde una pregunta sobre la HU con el grafo. Devuelve null si se cancela.
@@ -631,18 +594,4 @@ function collectSources(name: string, args: Record<string, any>): string[] {
   if (name === 'diff_file' && args['path']) return [`${args['repo'] ? `${args['repo']}:` : ''}${args['path']} (diff)`];
   if (name === 'read_app_file' && args['path']) return [`${args['repo']}:${args['path']}`];
   return [];
-}
-
-function errorText(error: unknown): string {
-  const e = error as { error?: { message?: string }; message?: string } | null;
-  return e?.error?.message || e?.message || 'error';
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- argumentos JSON libres del modelo
-function parseArgs(raw: string): any {
-  try {
-    return JSON.parse(raw || '{}');
-  } catch {
-    return {};
-  }
 }

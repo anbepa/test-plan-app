@@ -1,21 +1,21 @@
 import {
-  AfterViewChecked,
   ChangeDetectorRef,
   Component,
-  ElementRef,
   OnChanges,
   OnDestroy,
   SimpleChanges,
-  ViewChild,
   inject,
   input,
+  viewChild,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
 import { HuAgentRecord, HuAgentService } from '@core/ai/hu-agent.service';
-import { HuAgentHu, HuAgentStats, HuChatTurn, HuScenarioProposal, compactScenarios } from '@core/ai/hu-agent-runner';
+import { HuAgentHu, HuChatTurn, HuScenarioProposal, compactScenarios } from '@core/ai/hu-agent-runner';
+import { AgentChatComponent } from '@shared/components/agent-chat/agent-chat.component';
+import { AgentInputComponent } from '@shared/components/agent-chat/agent-input/agent-input.component';
+import { AgentChatRun, AgentChatTurn } from '@shared/components/agent-chat/agent-chat.models';
 
 const DEEP_KEY = 'hu-agent-deep';
 import { ScenarioChange, scenariosSignature } from '@core/ai/hu-scenario-ops';
@@ -23,7 +23,6 @@ import { ScenarioChange, scenariosSignature } from '@core/ai/hu-scenario-ops';
 /** Guarda la matriz propuesta por el agente; lo implementa la vista de escenarios. */
 export type ApplyScenariosFn = (cases: DetailedTestCase[], summary: string) => Promise<boolean>;
 import { renderAgentMarkdown } from '@shared/utils/agent-markdown';
-import { renderMermaidDiagrams } from '@shared/utils/mermaid-diagrams';
 import { DEFAULT_HU_AGENT_PROMPTS, HuAgentPrompt, HuAgentPromptsService } from '@core/ai/hu-agent-prompts.service';
 import { errorMessage } from '@shared/utils/error-message';
 
@@ -31,11 +30,11 @@ import { errorMessage } from '@shared/utils/error-message';
 @Component({
   selector: 'app-hu-agent-chat',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [RouterLink, AgentChatComponent, AgentInputComponent],
   templateUrl: './hu-agent-chat.component.html',
   styleUrls: ['./hu-agent-chat.component.css'],
 })
-export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChecked {
+export class HuAgentChatComponent implements OnChanges, OnDestroy {
   private agent = inject(HuAgentService);
   private prompts = inject(HuAgentPromptsService);
   private cdr = inject(ChangeDetectorRef);
@@ -43,8 +42,8 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   readonly hu = input<HUData | null>(null);
   /** Sin esta función el agente puede proponer, pero no aplicar. */
   readonly applyScenarios = input<ApplyScenariosFn | null>(null);
-  @ViewChild('scroller') scroller?: ElementRef<HTMLElement>;
-  @ViewChild('questionBox') questionBox?: ElementRef<HTMLTextAreaElement>;
+  private readonly chat = viewChild(AgentChatComponent);
+  private readonly inputBox = viewChild(AgentInputComponent);
 
   open = false;
   loadingMemory = false;
@@ -73,7 +72,6 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   resizing = false;
   private sub?: Subscription;
   private loadedKey = '';
-  private htmlCache = new Map<string, string>();
 
   /** Prompts frecuentes del usuario (Configuración → Prompts del agente de la HU), siempre visibles sobre la caja de texto. */
   favorites: HuAgentPrompt[] = DEFAULT_HU_AGENT_PROMPTS;
@@ -88,13 +86,6 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['hu'] && this.open && this.chatKey !== this.loadedKey) this.loadMemory();
-  }
-
-  /** Los bloques ```mermaid de las respuestas se dibujan cuando ya están en pantalla. */
-  ngAfterViewChecked(): void {
-    const root = this.scroller?.nativeElement;
-    if (root?.querySelector('.md-diagram:not([data-state])'))
-      void renderMermaidDiagrams(root, `diagrama-hu-${this.hu()?.id || 'agente'}`);
   }
 
   ngOnDestroy(): void {
@@ -114,6 +105,43 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
 
   get history(): HuChatTurn[] {
     return this.record?.history || [];
+  }
+
+  /** Respuesta en curso tal como la dibuja el chat compartido (misma referencia mientras no cambie). */
+  get currentRun(): AgentChatRun | null {
+    if (!this.running) return (this.runView = null);
+    const notes = [
+      ...this.runNotes.map((note) => ({ text: `Aprendido: ${note}` })),
+      ...(this.runProposalCount
+        ? [{ text: `Propuesta para la matriz: ${this.runProposalCount} cambio(s)`, highlight: true }]
+        : []),
+    ];
+    const next: AgentChatRun = {
+      question: this.pendingQuestion,
+      plan: this.runPlan,
+      planNote: this.runNeedsCode ? 'revisando el código' : undefined,
+      activity: this.runActivity,
+      notes,
+      draftHtml: this.runDraftHtml,
+    };
+    const prev = this.runView;
+    if (
+      prev &&
+      prev.question === next.question &&
+      prev.plan === next.plan &&
+      prev.planNote === next.planNote &&
+      prev.activity === next.activity &&
+      prev.draftHtml === next.draftHtml &&
+      JSON.stringify(prev.notes) === JSON.stringify(next.notes)
+    )
+      return prev;
+    return (this.runView = next);
+  }
+  private runView: AgentChatRun | null = null;
+
+  /** El chat compartido entrega turnos genéricos; aquí se recupera la propuesta de la HU. */
+  asHuTurn(turn: AgentChatTurn): HuChatTurn {
+    return turn as HuChatTurn;
   }
 
   get memoryLabel(): string {
@@ -140,7 +168,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
       void this.prompts.load();
       setTimeout(() => {
         this.scrollToEnd();
-        this.questionBox?.nativeElement.focus();
+        this.inputBox()?.focus();
       }, 50);
     }
   }
@@ -177,20 +205,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
     if (this.running) return;
     this.question = favorite.text;
     if (favorite.deep && !this.deep) this.toggleDeep();
-    setTimeout(() => {
-      const box = this.questionBox?.nativeElement;
-      if (!box) return;
-      box.focus();
-      box.setSelectionRange(box.value.length, box.value.length);
-      box.scrollTop = box.scrollHeight;
-    });
-  }
-
-  onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-      event.preventDefault();
-      this.send();
-    }
+    setTimeout(() => this.inputBox()?.focus(true));
   }
 
   async send(): Promise<void> {
@@ -379,20 +394,6 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
     }
   }
 
-  statsLabel(stats?: HuAgentStats): string {
-    if (!stats) return '';
-    const secs = Math.max(1, Math.round((stats.durationMs || 0) / 1000));
-    const parts = [stats.deep ? 'A fondo' : 'Rápida', `${stats.llmCalls} llamada${stats.llmCalls === 1 ? '' : 's'}`];
-    if (stats.toolCalls) parts.push(`${stats.toolCalls} lectura${stats.toolCalls === 1 ? '' : 's'} de código`);
-    const tokens = (stats.promptTokens || 0) + (stats.completionTokens || 0);
-    if (tokens)
-      parts.push(
-        `${tokens.toLocaleString('es-CO')} tokens${stats.cachedTokens ? ` (${stats.cachedTokens.toLocaleString('es-CO')} en caché)` : ''}`,
-      );
-    parts.push(`${secs} s`);
-    return parts.join(' · ');
-  }
-
   proposalStatusLabel(status: HuScenarioProposal['status']): string {
     return { pending: 'Pendiente', applied: 'Aplicada', discarded: 'Descartada', expired: 'Vencida' }[status] || status;
   }
@@ -427,15 +428,6 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
     this.cdr.detectChanges();
   }
 
-  html(text: string): string {
-    let cached = this.htmlCache.get(text);
-    if (!cached) {
-      cached = renderAgentMarkdown(text);
-      this.htmlCache.set(text, cached);
-    }
-    return cached;
-  }
-
   private toAgentHu(hu: HUData): HuAgentHu {
     return {
       id: this.huKey,
@@ -448,10 +440,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy, AfterViewChec
   }
 
   private scrollToEnd(): void {
-    setTimeout(() => {
-      const el = this.scroller?.nativeElement;
-      if (el) el.scrollTop = el.scrollHeight;
-    }, 0);
+    this.chat()?.scrollToEnd();
   }
 }
 

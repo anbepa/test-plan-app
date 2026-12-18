@@ -1,0 +1,60 @@
+<div class="agent-messages" #scroller>
+  @if (loadingText()) {
+    <p class="agent-muted">{{ loadingText() }}</p>
+  }
+  @if (topError()) {
+    <p class="agent-error" role="alert">{{ topError() }}</p>
+  }
+  @for (turn of turns(); track $index) {
+    <app-agent-message
+      [role]="turn.role"
+      [content]="turn.content"
+      [plan]="turn.plan"
+      [sources]="turn.sources"
+      [stats]="turn.stats"
+    >
+      @if (turn.role !== 'user' && turnExtra(); as extra) {
+        <ng-container *ngTemplateOutlet="extra; context: { $implicit: turn, index: $index }" />
+      }
+    </app-agent-message>
+  } @empty {
+    @if (!run() && !loadingText()) {
+      <ng-content select="[agentChatEmpty]" />
+    }
+  }
+
+  @if (run(); as current) {
+    <app-agent-message role="user" [content]="current.question" />
+    <app-agent-message [html]="current.draftHtml" [live]="true">
+      <div agentMessageTop>
+        @if (current.plan.length) {
+          <p class="run-label">Plan{{ current.planNote ? ' · ' + current.planNote : '' }}</p>
+          <ol class="run-plan">
+            @for (step of current.plan; track $index) {
+              <li>{{ step }}</li>
+            }
+          </ol>
+        }
+        <ul class="run-activity">
+          @for (item of current.activity; track $index; let last = $last) {
+            <li [class.is-current]="last">
+              @if (last) {
+                <span class="spinner" aria-hidden="true"></span>
+              }
+              {{ item }}
+            </li>
+          }
+        </ul>
+        @for (note of current.notes; track $index) {
+          <p class="run-note" [class.run-highlight]="note.highlight">{{ note.text }}</p>
+        }
+      </div>
+    </app-agent-message>
+  }
+
+  @for (error of errors(); track $index) {
+    @if (error) {
+      <p class="agent-error" role="alert">{{ error }}</p>
+    }
+  }
+</div>

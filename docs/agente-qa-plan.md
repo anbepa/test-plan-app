@@ -490,9 +490,46 @@ Claude devuelve el resultado como aprobado o con fallas, y la siguiente fase arr
 
 | Fase | Commit | Nota de entrega | Validación funcional (Claude) |
 |---|---|---|---|
-| 1 | | | pendiente |
+| 1 | ver commit "feat(agente-qa): fase 1" en `feature/35535_optimizarAngular` | Ver "Fase 1" abajo | pendiente |
 | 2 | | | pendiente |
 | 3 | | | pendiente |
 | 4 | | | pendiente |
 | 5 | | | pendiente |
 | 6 | | | pendiente |
+
+### Nota de entrega · Fase 1 (base compartida y extracción de lógica)
+
+**Rama:** `feature/35535_optimizarAngular`.
+
+**Qué cambió (sin cambios visibles esperados en la app):**
+- `core/ai/agent-kit/` (TypeScript puro, sin Angular):
+  - `tool-definition.ts`: `ToolDefinition` / `ToolKind` / `ToolResult`, `defineTool`, validación con zod (`parseToolArgs`, `executeTool` sin excepciones hacia el modelo), JSON Schema generado desde zod (`toModelTool`) y `ToolRegistry` por dominio.
+  - `approval.ts`: hash estable de argumentos, `checkApproval` (sin aprobación / rechazada / argumentos cambiados / `danger` sin segunda confirmación → no se ejecuta) y `WriteRateLimiter`. Se usará en la Fase 3.
+  - `create-agent-graph.ts`: `createAgentGraph` (nodos `agent`/`tools`/`text`/`continue_answer` y opcionales `route`/`approval` con checkpointer) y utilidades comunes (uso de tokens, llamadas del proveedor, respuesta cortada, límite de concurrencia).
+  - El agente HU (`hu-agent-graph.ts`) ahora se arma con `createAgentGraph` y usa las utilidades del kit. Mismos nodos, rutas y prompts.
+- `shared/components/agent-chat/`: chat compartido (OnPush, `input()`/`output()`):
+  - `agent-chat` (lista, respuesta en curso con `aria-live`, errores con `role="alert"`, Mermaid, plantilla `#turnExtra` para lo propio de cada agente);
+  - `agent-message` (markdown, plan, fuentes, estadísticas);
+  - `agent-input` (Enter envía, Shift+Enter salto de línea, Esc detiene).
+  - El chat del agente HU usa estos componentes; sus propuestas van en `#turnExtra`. Los estilos de mensajes y caja de texto se movieron al compartido (no se duplican).
+- Lógica extraída de componentes a `core/`:
+  - `core/ai/scenario-generation.service.ts` (`ScenarioGenerationService`): interpretar la generación, completar cobertura, refinar; y flujo completo sin pantalla (`generate`, `refine`) para el agente.
+  - `core/ai/scenario-steps.ts`: normalización de pasos y títulos (antes privada en el generador).
+  - `core/plan/test-plan-creation.service.ts` (`TestPlanCreationService`): crear/actualizar el plan y su título.
+  - `test-case-generator` y `test-plan-generator` llaman a estos servicios.
+- ESLint: `core/ai/**` no puede importar `shared/components`; `features/qa-agent/**` no puede importar LangChain, Supabase, el grafo ni las herramientas.
+- Dependencia: `zod` 4.6.7 declarada explícitamente (ya venía con `@langchain/core`).
+
+**Pruebas de código:** 227 pruebas, solo falla `TestCaseRefinerComponent should create` (ya fallaba: variables de Supabase). Las 33 + 8 del agente HU y las specs del generador/refinador no se modificaron. Nuevas: kit (herramientas, aprobaciones, grafo y utilidades), chat compartido, `ScenarioGenerationService`, `scenario-steps` y `TestPlanCreationService`.
+Build de producción OK; carga inicial +2,1 KB (645,4 → 647,6 KB); LangGraph sigue en su propio chunk; mismos warnings de build; lint 0 errores y menos warnings que antes (710 → 699).
+
+**Qué validar (Claude):**
+- Agente HU (Ver planes → escenarios de una HU → "Preguntar al agente"): mismo aspecto y comportamiento (historial, borrador en vivo, Detener, prompts frecuentes, "Pensar a fondo", ampliar/redimensionar, propuestas Aplicar/Descartar/eliminar con segunda confirmación, Mermaid y tablas). Nuevo: Esc detiene la respuesta en curso.
+- Evaluación del agente HU (≥ 16/16).
+- Generar planes de prueba: generación "Solo criterios" y con código (incluida la cobertura automática), refinamiento, y guardar plan nuevo / agregar HU a plan existente. Capturas antes/después.
+
+**Migraciones:** ninguna.
+
+**Limitaciones conocidas:**
+- `refineDetailedTestCases` de `test-plan-generator` (refinamiento sin stream) queda igual; el agente usará `ScenarioGenerationService.refine` (stream, como el generador).
+- `hu-agent-graph.ts` sigue por encima de 400 líneas (509): se mantuvo para no cambiar el comportamiento en esta fase.

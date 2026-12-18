@@ -1,10 +1,6 @@
-import { CriterionDoubt as AgentCriterionDoubt, applyDoubtsToScenarios } from '@core/ai/criteria-doubts';
-import {
-  parseStreamResult,
-  coverageRepairRequest,
-  casesCoveringGap,
-  withTechnicalReference,
-} from '@core/ai/scenario-generation';
+import { CriterionDoubt as AgentCriterionDoubt } from '@core/ai/criteria-doubts';
+import { ScenarioGenerationInput, ScenarioGenerationService } from '@core/ai/scenario-generation.service';
+import { formatScenarioTitles } from '@core/ai/scenario-steps';
 import { RouterLink } from '@angular/router';
 import {
   Component,
@@ -29,7 +25,7 @@ import {
 } from '@shared/models/hu-data.model';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ToastService } from '@core/services/toast.service';
-import { filter, finalize } from 'rxjs/operators';
+import { finalize } from 'rxjs/operators';
 import { Subscription, firstValueFrom } from 'rxjs';
 import { saveAs } from 'file-saver';
 import {
@@ -43,7 +39,7 @@ import { CellsConfigService } from '@core/services/cells-config.service';
 import { AzureReposService } from '@core/integrations/azure-repos.service';
 import { CodeExplorerAgentService } from '@core/ai/code-explorer-agent.service';
 import { CriteriaNormalizerService } from '@core/ai/criteria-normalizer.service';
-import { criteriaIds, uncoveredCriteria } from '@core/ai/criteria-normalizer';
+import { criteriaIds } from '@core/ai/criteria-normalizer';
 import { HuAgentService } from '@core/ai/hu-agent.service';
 import {
   AzureRepoBranch,
@@ -121,6 +117,7 @@ const COLLAPSIBLE_STEPS: FlowStepId[] = ['hu', 'criteria', 'code'];
 })
 export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   private aiService = inject(AiUnifiedService);
+  private scenarioGeneration = inject(ScenarioGenerationService);
   private platformId = inject<object>(PLATFORM_ID);
   private cdr = inject(ChangeDetectorRef);
   private elRef = inject(ElementRef);
@@ -1324,80 +1321,6 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     }
   }
 
-  private normalizeSteps(rawSteps: any): TestCaseStep[] {
-    const normalizeAction = (value: unknown): string => {
-      if (typeof value === 'string') return value.trim();
-      if (value === null || value === undefined) return '';
-      return String(value).trim();
-    };
-
-    const fromArray = (stepsArray: unknown[]): TestCaseStep[] => {
-      const normalized = stepsArray
-        .map((step: any, index: number) => {
-          if (typeof step === 'string') {
-            const cleanText = step.replace(/^\s*\d+[.)-]?\s*/, '').trim();
-            if (!cleanText) return null;
-            return {
-              numero_paso: index + 1,
-              accion: cleanText,
-            };
-          }
-
-          if (step && typeof step === 'object') {
-            const action = normalizeAction(
-              step.accion ?? step.action ?? step.paso ?? step.step ?? step.description ?? step.descripcion,
-            );
-            if (!action) return null;
-            const stepNumber = Number(step.numero_paso ?? step.step_number ?? step.number ?? index + 1);
-
-            return {
-              numero_paso: Number.isFinite(stepNumber) && stepNumber > 0 ? stepNumber : index + 1,
-              accion: action,
-            };
-          }
-
-          return null;
-        })
-        .filter((s: TestCaseStep | null): s is TestCaseStep => !!s && !!s.accion && s.accion.trim().length > 0);
-
-      return normalized.map((step, index) => ({
-        numero_paso: index + 1,
-        accion: step.accion,
-      }));
-    };
-
-    if (Array.isArray(rawSteps)) {
-      const parsed = fromArray(rawSteps);
-      return parsed.length > 0 ? parsed : [{ numero_paso: 1, accion: 'Paso no descrito' }];
-    }
-
-    if (typeof rawSteps === 'string') {
-      const lines = rawSteps
-        .split(/\r?\n|;+/)
-        .map((line) => line.trim())
-        .filter(Boolean);
-
-      if (lines.length > 0) {
-        return fromArray(lines);
-      }
-    }
-
-    if (rawSteps && typeof rawSteps === 'object') {
-      if (Array.isArray(rawSteps.steps)) {
-        const parsed = fromArray(rawSteps.steps);
-        return parsed.length > 0 ? parsed : [{ numero_paso: 1, accion: 'Paso no descrito' }];
-      }
-
-      const values = Object.values(rawSteps).filter((v) => typeof v === 'string' || typeof v === 'object');
-      if (values.length > 0) {
-        const parsed = fromArray(values);
-        return parsed.length > 0 ? parsed : [{ numero_paso: 1, accion: 'Paso no descrito' }];
-      }
-    }
-
-    return [{ numero_paso: 1, accion: 'Paso no descrito' }];
-  }
-
   // ---------------------------------------------------------------------------
   // Contexto desde código fuente (Azure Repos + agente de exploración)
   // ---------------------------------------------------------------------------
@@ -1908,6 +1831,15 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
     this.refinementTechnique = this.currentSelectedTechnique || this.AUTO_TECHNIQUE;
     this.cdr.detectChanges();
 
+    const generationInput: ScenarioGenerationInput = {
+      description: huData.originalInput.description!,
+      acceptanceCriteria: huData.originalInput.acceptanceCriteria!,
+      technique: this.currentSelectedTechnique || this.AUTO_TECHNIQUE,
+      codeContext,
+      contextSource: this.contextSource,
+      doubts: this.criteriaDoubts,
+    };
+
     // GENERACIÓN EN MODO STREAM (deepseek-flash)
     if (huData.originalInput.generationMode === 'text') {
       this.loadingScenarios = true;
@@ -1934,26 +1866,17 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
 
             if (event.done) {
               // Parsear el JSON completo una vez terminado el stream
-              const result = parseStreamResult(event.content);
-              if (result && result.testCases && this.generatedHUData) {
-                this.generatedHUData.generatedScope = result.scope || 'Scope no generado';
-
-                const rawTestCases = result.testCases || [];
-                this.generatedHUData.detailedTestCases = applyDoubtsToScenarios(
-                  this.criteriaDoubts,
-                  rawTestCases.map((tc: any, index: number) => this.toUiTestCase(tc, index === 0)),
-                );
-
-                this.generatedHUData.generatedTestCaseTitles = this.formatSimpleScenarioTitles(
-                  rawTestCases.map((tc: any) => tc.title),
-                );
-                this.criteriaCoverageGap = uncoveredCriteria(
-                  huData.originalInput.acceptanceCriteria || '',
-                  rawTestCases,
-                  codeContext,
-                );
+              const generated = this.scenarioGeneration.buildGenerated(event.content, generationInput);
+              if (generated && this.generatedHUData) {
+                this.generatedHUData.generatedScope = generated.scope;
+                this.generatedHUData.detailedTestCases = generated.cases.map((tc, index) => ({
+                  ...tc,
+                  isExpanded: index === 0,
+                }));
+                this.generatedHUData.generatedTestCaseTitles = generated.titles;
+                this.criteriaCoverageGap = generated.coverageGap;
                 if (this.criteriaCoverageGap.length && this.contextSource !== 'criteria') {
-                  coverageRepair = this.repairCoverage(huData, codeContext);
+                  coverageRepair = this.repairCoverage(generationInput);
                 }
               } else {
                 console.error(
@@ -2006,60 +1929,19 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Caso de la IA → caso de la pantalla. En "Criterios + código" la referencia técnica llega en
-   * campos aparte (executionLayer/technicalReference) y solo se agrega a precondiciones si es de back.
-   */
-  private toUiTestCase(tc: unknown, isExpanded = false): UIDetailedTestCase {
-    const rest = withTechnicalReference(tc, this.contextSource);
-    return {
-      ...rest,
-      steps: this.normalizeSteps(
-        rest.steps ?? rest.stepByStep ?? rest.step_by_step ?? rest.pasoAPaso ?? rest.pasos ?? rest.procedure,
-      ),
-      isExpanded,
-    };
-  }
-
-  /**
    * Si la IA dejó criterios (o cambios de la HU) sin escenario, pide en una llamada aparte solo los
    * casos que faltan y los agrega. No aplica en "Solo criterios".
    */
-  private async repairCoverage(huData: OriginalHUData, codeContext: string): Promise<void> {
+  private async repairCoverage(input: ScenarioGenerationInput): Promise<void> {
     const gap = [...this.criteriaCoverageGap];
     const current = this.generatedHUData?.detailedTestCases || [];
     if (!gap.length || !this.generatedHUData) return;
-    const request = coverageRepairRequest(
-      gap,
-      current.map((tc) => tc.title),
-    );
     try {
-      const event: any = await firstValueFrom(
-        this.aiService
-          .generateTestCasesSmartStream(
-            huData.originalInput.description!,
-            huData.originalInput.acceptanceCriteria!,
-            this.currentSelectedTechnique || this.AUTO_TECHNIQUE,
-            request,
-            codeContext,
-            this.contextSource,
-          )
-          .pipe(filter((e: any) => !!e?.done)),
-      );
-      const result = parseStreamResult(event?.content || '');
-      const added = casesCoveringGap(result?.testCases, gap);
-      if (!added.length || !this.generatedHUData) return;
-      this.generatedHUData.detailedTestCases = [
-        ...current,
-        ...applyDoubtsToScenarios(
-          this.criteriaDoubts,
-          added.map((tc: any) => this.toUiTestCase(tc)),
-        ),
-      ];
-      this.criteriaCoverageGap = uncoveredCriteria(
-        huData.originalInput.acceptanceCriteria || '',
-        this.generatedHUData.detailedTestCases,
-        codeContext,
-      );
+      const repaired = await this.scenarioGeneration.repairCoverage(input, current, gap);
+      if (!repaired || !this.generatedHUData) return;
+      const added = repaired.cases.slice(current.length).map((tc) => ({ ...tc, isExpanded: false }));
+      this.generatedHUData.detailedTestCases = [...current, ...added];
+      this.criteriaCoverageGap = repaired.coverageGap;
     } catch (error) {
       console.warn('[GENERATION] No se pudo completar la cobertura automáticamente:', error);
     }
@@ -2136,26 +2018,18 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
           this.cdr.detectChanges();
 
           if (event.done) {
-            const result = parseStreamResult(event.content);
-            if (result && result.testCases && this.generatedHUData) {
+            const refined = this.scenarioGeneration.buildRefined(event.content);
+            if (refined && this.generatedHUData) {
               const existingExpansionStates = new Map<string, boolean>();
               this.generatedHUData.detailedTestCases.forEach((existingTc) => {
                 existingExpansionStates.set(existingTc.title, existingTc.isExpanded || false);
               });
-
-              this.generatedHUData.detailedTestCases = result.testCases.map((tc: any, index: number) => {
-                const detailedTc: UIDetailedTestCase = {
-                  ...tc,
-                  steps: this.normalizeSteps(
-                    tc.steps ?? tc.stepByStep ?? tc.step_by_step ?? tc.pasoAPaso ?? tc.pasos ?? tc.procedure,
-                  ),
-                  isExpanded: existingExpansionStates.get(tc.title) || index === 0,
-                };
-                return detailedTc;
-              });
-
+              this.generatedHUData.detailedTestCases = refined.map((tc, index) => ({
+                ...tc,
+                isExpanded: existingExpansionStates.get(tc.title) || index === 0,
+              }));
               this.generatedHUData.generatedTestCaseTitles = this.formatSimpleScenarioTitles(
-                result.testCases.map((tc: any) => tc.title),
+                refined.map((tc) => tc.title),
               );
             }
           }
@@ -2220,8 +2094,7 @@ export class TestCaseGeneratorComponent implements OnInit, OnDestroy {
   }
 
   formatSimpleScenarioTitles(titles: string[]): string {
-    if (!titles?.length) return 'No se generaron escenarios.';
-    return titles.map((t, i) => `${i + 1}. ${t}`).join('\n');
+    return formatScenarioTitles(titles);
   }
 
   handleCancelGeneration() {
