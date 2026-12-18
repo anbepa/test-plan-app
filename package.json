@@ -45,7 +45,7 @@
     "file-saver": "^2.0.5",
     "he": "^1.2.0",
     "html-to-text": "^9.0.5",
-    "java-parser": "^2.3.3",
+    "java-parser": "2.2.0",
     "jspdf": "^3.0.3",
     "jspdf-autotable": "^5.0.2",
     "mermaid": "^11.17.2",

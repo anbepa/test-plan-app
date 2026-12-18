@@ -378,6 +378,21 @@
           }
         }
       ]
+    },
+    {
+      "id": "S21",
+      "name": "Etapa 8: automatizar una HU siguiendo el repo (leer, generar y validar sin subir)",
+      "turns": [
+        {
+          "ask": "automatiza la HU ${hu2} en el repositorio de automatización siguiendo sus buenas prácticas. Por ahora solo genera los archivos y valídalos con validate_automation; no crees rama ni commit.",
+          "maxSeconds": 480,
+          "expectCard": false,
+          "expect": {
+            "any": ["@HU7952558", "Feature:", "validaci"],
+            "none": ["no tengo acceso al repositorio"]
+          }
+        }
+      ]
     }
   ]
 }

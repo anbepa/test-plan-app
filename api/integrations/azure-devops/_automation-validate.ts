@@ -142,7 +142,11 @@ export function validateAutomation(
     try {
       parseJava(f.content);
     } catch (error: unknown) {
-      errors.push(`${f.path}: error de sintaxis Java — ${String((error as Error).message).split('\n')[0]}`);
+      errors.push(
+        `${f.path}: error de sintaxis Java — ${String((error as Error).message)
+          .split('\n')[0]
+          .replace(/^Sad sad panda, parsing errors detected in /i, '')}`,
+      );
       continue;
     }
     const pkg = javaPackage(f.content);
