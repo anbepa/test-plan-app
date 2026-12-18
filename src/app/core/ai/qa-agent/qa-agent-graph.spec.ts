@@ -146,6 +146,19 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(result?.stats.toolCalls).toBe(1);
   });
 
+  it('switch_domains agrega dominios sin quitar los activos', async () => {
+    const { llm } = scripted([
+      reply([call('switch_domains', { domains: ['azure'] })]),
+      reply([call('answer', { answer: 'Ok.' })]),
+    ]);
+    const { result } = await run(
+      { llm, openCode: null, tools: fakeReaders() },
+      'crea la rama feature/x en el primer repositorio SAF',
+    );
+    expect(result?.context.domains?.[0]).toBe('azure');
+    expect(result?.context.domains).toContain('pipelines');
+  });
+
   it('los errores de la herramienta llegan al modelo como texto, sin romper el grafo', async () => {
     const readers = fakeReaders();
     readers.plans.searchPlans.and.rejectWith(new Error('sin red'));

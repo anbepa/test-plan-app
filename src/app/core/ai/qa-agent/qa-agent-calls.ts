@@ -13,7 +13,7 @@ import type { ToolCall } from '../code-agent-runner';
 import { normalizeNote } from '../hu-agent-runner';
 import type { QaAgentGraphState, QaAgentRunContext } from './qa-agent-graph';
 import type { QaActionOutcome, QaAgentEvent, QaPendingAction, QaToolContext } from './qa-agent.models';
-import { cleanDomains } from './qa-agent-tools';
+import { QA_DOMAINS, cleanDomains } from './qa-agent-tools';
 import { CODE_DOMAIN, codeSources, isCodeTool } from './tools/code.tools';
 
 /** Ejecución de cada llamada del modelo dentro del nodo `tools` del Agente de QA. */
@@ -184,8 +184,10 @@ function runCommonTool(name: string, raw: Record<string, unknown>, { state, emit
       };
     }
     case 'switch_domains': {
-      const domains = cleanDomains(listOf(raw['domains']));
-      if (!domains.length) return { result: 'Dominios no válidos. Usa: azure, plan, codigo.' };
+      const requested = cleanDomains(listOf(raw['domains']));
+      if (!requested.length) return { result: `Dominios no válidos. Usa: ${QA_DOMAINS.join(', ')}.` };
+      // Agrega (los pedidos primero) sin perder los que ya estaban activos, hasta el máximo.
+      const domains = cleanDomains([...requested, ...state.domains]);
       emit({ type: 'domains', domains });
       const workItemId = Number(raw['work_item_id']) || state.workItemId;
       return { result: `Herramientas activas: ${domains.join(', ')}.`, update: { domains, workItemId } };
