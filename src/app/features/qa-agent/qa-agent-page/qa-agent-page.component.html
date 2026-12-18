@@ -1,0 +1,61 @@
+<div class="qa-agent">
+  <aside class="sidebar">
+    <app-conversation-list
+      [conversations]="store.conversations()"
+      [activeId]="store.activeId()"
+      [loading]="store.loadingList()"
+      [error]="store.listError()"
+      [disabled]="store.isRunning()"
+      (selected)="store.openConversation($event)"
+      (created)="store.newConversation()"
+      (deleted)="store.deleteConversation($event)"
+    />
+  </aside>
+
+  <section class="chat" [attr.aria-label]="texts.title">
+    <header class="chat-header">
+      <div>
+        <h1>{{ texts.title }}</h1>
+        <p class="subtitle">{{ texts.subtitle }} {{ texts.readOnlyNote }}</p>
+      </div>
+      @if (domainLabels().length) {
+        <p class="domains" [attr.aria-label]="texts.domainsLabel">
+          @for (label of domainLabels(); track label) {
+            <span class="domain">{{ label }}</span>
+          }
+        </p>
+      }
+    </header>
+
+    <app-agent-chat
+      [turns]="store.turns()"
+      [run]="store.run()"
+      [loadingText]="loadingText()"
+      [errors]="errors()"
+      [diagramPrefix]="diagramPrefix()"
+    >
+      <div agentChatEmpty class="empty">
+        <p class="empty-title">{{ texts.emptyTitle }}</p>
+        <p class="muted">{{ texts.emptyHint }}</p>
+        <ul class="examples">
+          @for (example of texts.examples; track example) {
+            <li>
+              <button type="button" class="example" (click)="useExample(example)">{{ example }}</button>
+            </li>
+          }
+        </ul>
+      </div>
+    </app-agent-chat>
+
+    <app-agent-input
+      [value]="store.question()"
+      (valueChange)="store.question.set($event)"
+      [running]="store.isRunning()"
+      [disabled]="store.loadingConversation()"
+      [placeholder]="texts.placeholder"
+      [label]="texts.inputLabel"
+      (submitted)="store.send()"
+      (stopped)="store.cancel()"
+    />
+  </section>
+</div>

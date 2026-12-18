@@ -1,0 +1,110 @@
+.conversations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm, 0.5rem);
+  min-height: 0;
+}
+.new-button {
+  padding: 0.6rem 0.9rem;
+  border: none;
+  border-radius: var(--radius-md, 8px);
+  background: var(--primary-color);
+  color: #fff;
+  font: inherit;
+  font-weight: var(--font-weight-semibold, 600);
+  cursor: pointer;
+}
+.new-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.list-title {
+  margin: var(--spacing-sm, 0.5rem) 0 0;
+  font-size: var(--font-size-sm, 0.85rem);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+.item {
+  display: flex;
+  align-items: stretch;
+  border-radius: var(--radius-md, 8px);
+}
+.item.active {
+  background: var(--background-color);
+}
+.open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 0.5rem 0.6rem;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.date,
+.muted {
+  font-size: var(--font-size-xs, 0.75rem);
+  color: var(--text-secondary);
+}
+.delete {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.1rem;
+  padding: 0 0.6rem;
+  cursor: pointer;
+}
+.delete:hover,
+.delete:focus-visible {
+  color: var(--error-color);
+}
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.5rem 0.6rem;
+  font-size: var(--font-size-sm, 0.85rem);
+}
+.confirm-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.danger {
+  border: none;
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.3rem 0.7rem;
+  background: var(--error-color);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.link {
+  border: none;
+  background: transparent;
+  color: var(--primary-color);
+  font: inherit;
+  cursor: pointer;
+}
+.error {
+  color: var(--error-color);
+  font-size: var(--font-size-sm, 0.85rem);
+}

@@ -430,6 +430,11 @@ export class AppComponent implements OnInit {
     },
     {
       icon: '',
+      label: 'Agente de QA',
+      route: '/agente-qa',
+    },
+    {
+      icon: '',
       label: 'Configuración',
       route: '/configuracion',
     },

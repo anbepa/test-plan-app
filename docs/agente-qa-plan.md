@@ -491,7 +491,7 @@ Claude devuelve el resultado como aprobado o con fallas, y la siguiente fase arr
 | Fase | Commit | Nota de entrega | Validación funcional (Claude) |
 |---|---|---|---|
 | 1 | ver commit "feat(agente-qa): fase 1" en `feature/35535_optimizarAngular` | Ver "Fase 1" abajo | pendiente |
-| 2 | | | pendiente |
+| 2 | ver commit "feat(agente-qa): fase 2" en `feature/35535_optimizarAngular` | Ver "Fase 2" abajo | pendiente |
 | 3 | | | pendiente |
 | 4 | | | pendiente |
 | 5 | | | pendiente |
@@ -533,3 +533,32 @@ Build de producción OK; carga inicial +2,1 KB (645,4 → 647,6 KB); LangGraph s
 **Limitaciones conocidas:**
 - `refineDetailedTestCases` de `test-plan-generator` (refinamiento sin stream) queda igual; el agente usará `ScenarioGenerationService.refine` (stream, como el generador).
 - `hu-agent-graph.ts` sigue por encima de 400 líneas (509): se mantuvo para no cambiar el comportamiento en esta fase.
+
+### Nota de entrega · Fase 2
+
+**Rama:** `feature/35535_optimizarAngular`. **Cómo llegar:** menú → Agente de QA (`/agente-qa`).
+
+**Preguntas de ejemplo:**
+- "¿Qué planes tengo de la HU 8104789?"
+- "Muéstrame el Test Plan 12345 de Azure con sus suites"
+- "¿Qué valida el CP2 del plan de la HU 8104789?"
+- "¿Qué endpoint usa el código de la HU 8104789?"
+
+**Qué se hizo:**
+- `core/ai/qa-agent/`: grafo del agente de QA (route por dominios azure/plan/codigo, agent, tools, text, continue_answer), herramientas, servicio `QaAgentService` (conversaciones y `ask()` en stream; el grafo se carga diferido).
+- `core/integrations/azure-test-plans.service.ts`, `core/plan/qa-plan-reader.service.ts`, `core/database/repositories/qa-agent.repository.ts`.
+- `features/qa-agent/`: página, lista de conversaciones, `QaAgentStore` (signals), textos y rutas. Ruta `agente-qa` con `authGuard` e ítem de menú.
+- Backend: una sola función nueva (12 en total) `api/integrations/azure-devops/devops/[...path].ts` con `GET devops/work-items`, `GET devops/work-items/{id}`, `GET devops/test-plans`, `GET devops/test-plans/{id}`. Ids validados, sin URLs del cliente; 401/403 de Azure → 424.
+
+**Herramientas (todas R):** comunes `plan`, `answer`, `switch_domains`, `remember`; azure `search_work_items`, `get_work_item`, `search_test_plans`, `get_test_plan`; plan `search_plans`, `get_plan`; codigo `search_code`, `read_files`, `search_app`, `list_files`, `diff_file`.
+
+**Migraciones:** aplicar `supabase/migrations/qa_agent.sql` (`qa_agent_conversations`, `qa_agent_actions`, RLS). Variable opcional: `AZURE_DEVOPS_DEFAULT_PROJECT`.
+
+**Pruebas de código:** 278 pruebas (51 nuevas), solo falla `TestCaseRefinerComponent should create` (ya fallaba). Ninguna existente modificada. Carga inicial +1,4 KB (647,6 → 648,9 KB). Lint 0 errores, 699 warnings.
+
+**Qué validar (Claude):** las preguntas de ejemplo; crear, reabrir y eliminar conversaciones; Esc detiene; ancho 360 px; regresión del agente HU.
+
+**Limitaciones conocidas:**
+- `local-api-server.js` no expone `devops/*` (probar en Vercel).
+- `search_test_plans` filtra solo la primera página de Azure.
+- Sin escritura todavía (Fase 3).

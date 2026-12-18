@@ -110,6 +110,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'agente-qa',
+    loadChildren: () => import('@features/qa-agent/qa-agent.routes').then((m) => m.QA_AGENT_ROUTES),
+    canActivate: [authGuard],
+  },
+  {
     path: '**',
     redirectTo: 'generator',
   },

@@ -1,0 +1,108 @@
+.qa-agent {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  gap: var(--spacing-md, 1rem);
+  height: calc(100vh - 120px);
+  min-height: 480px;
+  padding: var(--spacing-md, 1rem);
+  box-sizing: border-box;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--spacing-sm, 0.5rem);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--surface-color);
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--spacing-sm, 0.5rem);
+  padding: var(--spacing-md, 1rem);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--surface-color);
+}
+app-agent-chat {
+  flex: 1;
+  min-height: 0;
+}
+.chat-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--spacing-sm, 0.5rem);
+}
+h1 {
+  margin: 0;
+  font-size: var(--font-size-xl, 1.25rem);
+  color: var(--text-primary);
+}
+.subtitle,
+.muted {
+  margin: 0.25rem 0 0;
+  font-size: var(--font-size-sm, 0.85rem);
+  color: var(--text-secondary);
+}
+.domains {
+  display: flex;
+  gap: 0.35rem;
+  margin: 0;
+}
+.domain {
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-full, 999px);
+  border: 1px solid var(--border-color);
+  font-size: var(--font-size-xs, 0.75rem);
+  color: var(--text-secondary);
+}
+.empty {
+  padding: var(--spacing-lg, 1.5rem) var(--spacing-sm, 0.5rem);
+}
+.empty-title {
+  margin: 0;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--text-primary);
+}
+.examples {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.example {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md, 8px);
+  background: transparent;
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+  text-align: left;
+  color: var(--primary-color);
+  cursor: pointer;
+}
+.example:hover,
+.example:focus-visible {
+  background: var(--background-color);
+}
+
+@media (max-width: 720px) {
+  .qa-agent {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    height: auto;
+    padding: var(--spacing-sm, 0.5rem);
+  }
+  .sidebar {
+    max-height: 200px;
+  }
+  .chat {
+    min-height: 70vh;
+  }
+}

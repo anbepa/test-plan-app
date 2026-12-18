@@ -1,0 +1,191 @@
+import type { ChatMessage } from '../code-agent-runner';
+import type { QaAgentEvent, QaAgentGateway, QaAzureReader, QaPlanReader } from './qa-agent.models';
+import { runQaAgentGraph } from './qa-agent-graph';
+
+type LlmOptions = { tools: unknown[]; forceTool?: string };
+type Reply = { message: ChatMessage; truncated?: boolean };
+
+let seq = 0;
+function call(name: string, args: unknown): NonNullable<ChatMessage['tool_calls']>[number] {
+  return { id: `q${++seq}`, type: 'function', function: { name, arguments: JSON.stringify(args) } };
+}
+const reply = (calls: ReturnType<typeof call>[], content = ''): Reply => ({
+  message: { role: 'assistant', content, tool_calls: calls },
+});
+
+function fakeReaders() {
+  const azure = jasmine.createSpyObj<QaAzureReader>('azure', [
+    'searchWorkItems',
+    'getWorkItem',
+    'searchTestPlans',
+    'getTestPlan',
+  ]);
+  const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']);
+  plans.searchPlans.and.resolveTo([
+    {
+      id: 'p-1',
+      title: 'Plan HU 8104789',
+      userStories: [{ id: 'u1', customId: '8104789', title: 'Carga', testCases: 3 }],
+    },
+  ]);
+  return { azure, plans };
+}
+
+/** LLM guionado: devuelve las respuestas en orden y registra lo que recibió. */
+function scripted(replies: Reply[]) {
+  const seen: { messages: ChatMessage[]; options: LlmOptions }[] = [];
+  const llm = async (messages: ChatMessage[], options: LlmOptions) => {
+    seen.push({ messages, options });
+    const next = replies.shift();
+    if (!next) throw new Error('sin más respuestas guionadas');
+    return next;
+  };
+  return { llm, seen };
+}
+
+function toolNames(options: LlmOptions): string[] {
+  return (options.tools as { function: { name: string } }[]).map((t) => t.function.name);
+}
+
+async function run(gateway: QaAgentGateway, question: string, isCancelled = () => false) {
+  const events: QaAgentEvent[] = [];
+  const result = await runQaAgentGraph(
+    gateway,
+    question,
+    { messages: [], context: { facts: [], domains: [] } },
+    { emit: (e) => events.push(e), isCancelled },
+  );
+  return { result, events };
+}
+
+describe('Agente de QA · grafo (solo lectura)', () => {
+  it('route elige "plan" por palabras clave (sin llamar al modelo) y solo pasa esas herramientas', async () => {
+    const readers = fakeReaders();
+    const { llm, seen } = scripted([
+      reply([call('search_plans', { text: '8104789' })]),
+      reply([call('answer', { answer: 'Tienes el plan **Plan HU 8104789**.', sources: ['p-1'] })]),
+    ]);
+    const { result, events } = await run(
+      { llm, openCode: null, tools: readers },
+      '¿Qué planes tengo de la HU 8104789?',
+    );
+
+    expect(readers.plans.searchPlans).toHaveBeenCalledWith('8104789');
+    expect(result?.answer).toContain('Plan HU 8104789');
+    expect(result?.context.domains).toEqual(['plan']);
+    expect(result?.context.workItemId).toBe(8104789);
+    expect(events).toContain(jasmine.objectContaining({ type: 'domains', domains: ['plan'] }));
+    const names = toolNames(seen[0].options);
+    expect(names).toContain('search_plans');
+    expect(names).not.toContain('search_work_items');
+    expect(names).toContain('answer');
+    // El resultado de la herramienta viaja al modelo como dato.
+    expect(seen[1].messages.some((m) => m.role === 'tool' && String(m.content).includes('p-1'))).toBeTrue();
+  });
+
+  it('sin pistas, route hace una llamada corta con select_domains', async () => {
+    const readers = fakeReaders();
+    const { llm, seen } = scripted([
+      reply([call('select_domains', { domains: ['azure'] })]),
+      reply([call('answer', { answer: 'Listo.' })]),
+    ]);
+    const { result } = await run({ llm, openCode: null, tools: readers }, 'Hola, ¿qué puedes hacer?');
+    expect(seen[0].options.forceTool).toBe('select_domains');
+    expect(result?.context.domains).toEqual(['azure']);
+    expect(toolNames(seen[1].options)).toContain('get_work_item');
+  });
+
+  it('una herramienta de otro dominio no se ejecuta hasta llamar a switch_domains', async () => {
+    const readers = fakeReaders();
+    readers.azure.getWorkItem.and.resolveTo({
+      id: 8104789,
+      title: 'Carga masiva',
+      type: 'User Story',
+      state: 'Active',
+      description: 'desc',
+      acceptanceCriteria: 'CA-01',
+      relations: [],
+    });
+    const { llm, seen } = scripted([
+      reply([call('get_work_item', { id: 8104789 })]),
+      reply([call('switch_domains', { domains: ['plan', 'azure'] })]),
+      reply([call('get_work_item', { id: '8104789' })]),
+      reply([call('answer', { answer: 'La HU está activa.' })]),
+    ]);
+    const { result } = await run({ llm, openCode: null, tools: readers }, '¿Qué escenarios tiene el plan?');
+    expect(readers.azure.getWorkItem).toHaveBeenCalledTimes(1);
+    expect(readers.azure.getWorkItem).toHaveBeenCalledWith(8104789);
+    const firstTool = seen[1].messages.find((m) => m.role === 'tool');
+    expect(String(firstTool?.content)).toContain('no disponible');
+    expect(result?.context.domains).toEqual(['plan', 'azure']);
+    expect(result?.stats.toolCalls).toBe(1);
+  });
+
+  it('los errores de la herramienta llegan al modelo como texto, sin romper el grafo', async () => {
+    const readers = fakeReaders();
+    readers.plans.searchPlans.and.rejectWith(new Error('sin red'));
+    const { llm, seen } = scripted([
+      reply([call('search_plans', {})]),
+      reply([call('answer', { answer: 'No pude consultar los planes.' })]),
+    ]);
+    const { result } = await run({ llm, openCode: null, tools: readers }, 'lista mis planes');
+    expect(String(seen[1].messages.find((m) => m.role === 'tool')?.content)).toContain('Error: sin red');
+    expect(result?.answer).toContain('No pude');
+  });
+
+  it('remember guarda el hecho en el contexto y plan emite los pasos', async () => {
+    const { llm } = scripted([
+      reply([
+        call('plan', { steps: ['Buscar el plan', 'Responder'] }),
+        call('remember', { fact: 'El plan activo es p-1' }),
+      ]),
+      reply([call('answer', { answer: 'Ok.' })]),
+    ]);
+    const { result, events } = await run({ llm, openCode: null, tools: fakeReaders() }, 'usa el plan p-1');
+    expect(result?.plan).toEqual(['Buscar el plan', 'Responder']);
+    expect(result?.context.facts).toEqual(['El plan activo es p-1']);
+    expect(events).toContain(jasmine.objectContaining({ type: 'note', note: 'El plan activo es p-1' }));
+  });
+
+  it('el código solo se abre si el dominio codigo está activo y hay una HU', async () => {
+    const runTool = jasmine.createSpy('runTool').and.resolveTo('archivo leído');
+    const openCode = jasmine.createSpy('openCode').and.resolveTo({ label: 'repo', runTool });
+    const { llm } = scripted([
+      reply([call('search_code', { query: 'Carga' })]),
+      reply([call('answer', { answer: 'Encontrado.' })]),
+    ]);
+    const { result } = await run(
+      { llm, openCode, tools: fakeReaders() },
+      '¿Qué endpoint usa el código de la HU 8104789?',
+    );
+    expect(openCode).toHaveBeenCalledWith(8104789);
+    expect(runTool).toHaveBeenCalledWith('search_code', { query: 'Carga' });
+    expect(result?.answer).toBe('Encontrado.');
+  });
+
+  it('agota el presupuesto: fuerza answer en el último paso', async () => {
+    const replies: Reply[] = Array.from({ length: 8 }, () => reply([call('search_plans', {})]));
+    replies.push(reply([call('answer', { answer: 'Resumen con lo que hay.' })]));
+    const { llm, seen } = scripted(replies);
+    const { result } = await run({ llm, openCode: null, tools: fakeReaders() }, 'revisa todos mis planes');
+    expect(seen[seen.length - 1].options.forceTool).toBe('answer');
+    expect(result?.answer).toBe('Resumen con lo que hay.');
+  });
+
+  it('cancelado devuelve null', async () => {
+    let cancelled = false;
+    const llm = async () => {
+      cancelled = true;
+      return reply([call('answer', { answer: 'tarde' })]);
+    };
+    const { result } = await run({ llm, openCode: null, tools: fakeReaders() }, 'mis planes', () => cancelled);
+    expect(result).toBeNull();
+  });
+
+  it('un texto largo sin herramientas se toma como respuesta', async () => {
+    const long = 'Respuesta directa. '.repeat(40);
+    const { llm } = scripted([{ message: { role: 'assistant', content: long } }]);
+    const { result } = await run({ llm, openCode: null, tools: fakeReaders() }, 'mis planes');
+    expect(result?.answer).toBe(long.trim());
+  });
+});

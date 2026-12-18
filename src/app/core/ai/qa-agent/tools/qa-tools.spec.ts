@@ -1,0 +1,144 @@
+import { executeTool, toModelTool } from '../../agent-kit/tool-definition';
+import type { QaAzureReader, QaPlanReader, QaToolContext } from '../qa-agent.models';
+import { getTestPlan, getWorkItem, searchTestPlans, searchWorkItems } from './azure.tools';
+import { getPlan, searchPlans } from './plan.tools';
+import { codeSources } from './code.tools';
+
+function context(): { ctx: QaToolContext; azure: jasmine.SpyObj<QaAzureReader>; plans: jasmine.SpyObj<QaPlanReader> } {
+  const azure = jasmine.createSpyObj<QaAzureReader>('azure', [
+    'searchWorkItems',
+    'getWorkItem',
+    'searchTestPlans',
+    'getTestPlan',
+  ]);
+  const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']);
+  return { ctx: { azure, plans }, azure, plans };
+}
+
+describe('Agente de QA · herramientas de Azure (R)', () => {
+  it('search_work_items mapea los filtros y devuelve una tabla', async () => {
+    const { ctx, azure } = context();
+    azure.searchWorkItems.and.resolveTo([{ id: 1, title: 'Login', type: 'Bug', state: 'Active' }]);
+    const result = await executeTool(searchWorkItems, { text: 'Login', assigned_to: 'Ana' }, ctx);
+    expect(azure.searchWorkItems).toHaveBeenCalledWith(
+      jasmine.objectContaining({ text: 'Login', assignedTo: 'Ana', top: 15 }),
+    );
+    expect(result).toEqual({ ok: true, data: jasmine.stringContaining('| 1 | Bug | Active | Login |') });
+  });
+
+  it('get_work_item acepta el id como texto y rechaza ids no numéricos sin llamar al servicio', async () => {
+    const { ctx, azure } = context();
+    azure.getWorkItem.and.resolveTo({
+      id: 7,
+      title: 'HU',
+      type: 'User Story',
+      state: 'New',
+      description: 'Desc',
+      acceptanceCriteria: 'CA-01',
+      relations: [{ rel: 'Link', url: 'https://x', name: 'Plan' }],
+    });
+    const ok = await executeTool(getWorkItem, { id: '7' }, ctx);
+    expect(azure.getWorkItem).toHaveBeenCalledWith(7);
+    expect(ok.ok && String(ok.data)).toContain('## Criterios de aceptación');
+    const bad = await executeTool(getWorkItem, { id: 'https://evil' }, ctx);
+    expect(bad.ok).toBeFalse();
+    expect(azure.getWorkItem).toHaveBeenCalledTimes(1);
+  });
+
+  it('search_test_plans y get_test_plan pasan el proyecto y describen suites y casos', async () => {
+    const { ctx, azure } = context();
+    azure.searchTestPlans.and.resolveTo([]);
+    const empty = await executeTool(searchTestPlans, { name: '8104789', project: 'Canales' }, ctx);
+    expect(azure.searchTestPlans).toHaveBeenCalledWith({ name: '8104789', top: 15, project: 'Canales' });
+    expect(empty).toEqual({ ok: true, data: 'No hay Test Plans que coincidan.' });
+
+    azure.getTestPlan.and.resolveTo({
+      id: 5,
+      name: 'Plan 8104789',
+      suites: [{ id: 6, name: 'Regresión', testCases: [{ id: 9, title: 'CP1 Carga' }] }],
+    });
+    const plan = await executeTool(getTestPlan, { id: 5 }, ctx);
+    expect(azure.getTestPlan).toHaveBeenCalledWith(5, { includeCases: true, project: undefined });
+    expect(plan.ok && String(plan.data)).toContain('- 9: CP1 Carga');
+  });
+
+  it('rechaza un proyecto con caracteres no permitidos', async () => {
+    const { ctx, azure } = context();
+    const result = await executeTool(searchTestPlans, { project: '../_apis' }, ctx);
+    expect(result.ok).toBeFalse();
+    expect(azure.searchTestPlans).not.toHaveBeenCalled();
+  });
+
+  it('el JSON Schema que ve el modelo sale del esquema zod', () => {
+    const schema = toModelTool(getWorkItem as unknown as Parameters<typeof toModelTool>[0]).function.parameters as {
+      required?: string[];
+    };
+    expect(schema.required).toEqual(['id']);
+  });
+});
+
+describe('Agente de QA · herramientas de planes (R)', () => {
+  it('search_plans lista los planes con sus HU', async () => {
+    const { ctx, plans } = context();
+    plans.searchPlans.and.resolveTo([
+      {
+        id: 'p1',
+        title: 'Plan A',
+        createdAt: '2026-12-01T00:00:00Z',
+        userStories: [{ id: 'u', customId: '81', title: 'HU', testCases: 2 }],
+      },
+    ]);
+    const result = await executeTool(searchPlans, {}, ctx);
+    expect(plans.searchPlans).toHaveBeenCalledWith('');
+    expect(result.ok && String(result.data)).toContain('| p1 | Plan A | 2026-12-01 | 81 HU (2 CP) |');
+  });
+
+  it('get_plan muestra los CP numerados y filtra por HU', async () => {
+    const { ctx, plans } = context();
+    plans.getPlan.and.resolveTo({
+      id: 'p1',
+      title: 'Plan A',
+      userStories: [
+        {
+          id: 'u1',
+          customId: '81',
+          title: 'Carga',
+          sprint: 'S1',
+          acceptanceCriteria: 'CA-01',
+          testCases: [
+            { title: 'Carga ok', preconditions: '', expectedResults: 'Mensaje', steps: ['Abrir'] },
+            {
+              title: 'Carga inválida',
+              preconditions: 'Archivo malo',
+              expectedResults: 'Error',
+              steps: ['Abrir', 'Cargar'],
+            },
+          ],
+        },
+        { id: 'u2', customId: '82', title: 'Otra', sprint: '', acceptanceCriteria: '', testCases: [] },
+      ],
+    });
+    const result = await executeTool(getPlan, { id: 'p1', hu: '81' }, ctx);
+    const text = result.ok ? String(result.data) : '';
+    expect(text).toContain('### CP2: Carga inválida');
+    expect(text).toContain('2. Cargar');
+    expect(text).not.toContain('HU 82');
+  });
+
+  it('get_plan devuelve error claro si el plan no existe', async () => {
+    const { ctx, plans } = context();
+    plans.getPlan.and.resolveTo(null);
+    expect(await executeTool(getPlan, { id: 'x' }, ctx)).toEqual({
+      ok: false,
+      error: 'No existe el plan x o no tienes acceso.',
+    });
+  });
+});
+
+describe('Agente de QA · fuentes de las herramientas de código', () => {
+  it('toma las rutas leídas y los diffs', () => {
+    expect(codeSources('read_files', { repo: 'api', files: [{ path: 'a.ts' }, {}] })).toEqual(['api:a.ts']);
+    expect(codeSources('diff_file', { path: 'b.ts' })).toEqual(['b.ts (diff)']);
+    expect(codeSources('search_code', { query: 'x' })).toEqual([]);
+  });
+});
