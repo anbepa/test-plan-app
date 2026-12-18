@@ -7,6 +7,7 @@
  */
 
 import { NOT_HANDLED, routeExplore } from './_devops-explore';
+import { routeGit } from './_devops-git';
 
 export interface FetchResponse {
   ok: boolean;
@@ -293,8 +294,10 @@ async function routeWrite(req: DevopsRequest, env: DevopsEnv): Promise<unknown> 
     if (action === 'fields' && req.method === 'PATCH') return updateFields(env, id, body);
     if (action === 'attachments' && req.method === 'POST') return attachFile(env, id, body);
   }
+  if (resource === 'git' && rawId && req.method === 'POST') return routeGit(env, rawId, action, body);
   // Recurso conocido sin esa escritura: método no permitido. Recurso desconocido: no existe.
-  if (resource === 'work-items' || resource === 'test-plans') throw new DevopsError(405, 'Método no permitido.');
+  if (resource === 'work-items' || resource === 'test-plans' || resource === 'git')
+    throw new DevopsError(405, 'Método no permitido.');
   throw new DevopsError(404, 'Ruta no encontrada.');
 }
 

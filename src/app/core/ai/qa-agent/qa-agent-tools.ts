@@ -5,6 +5,7 @@ import { AZURE_READ_TOOLS } from './tools/azure.tools';
 import { AZURE_WRITE_TOOLS } from './tools/azure-write.tools';
 import { AZURE_EXPLORE_TOOLS } from './tools/azure-explore.tools';
 import { PIPELINE_TOOLS, PIPELINES_DOMAIN } from './tools/pipeline.tools';
+import { GIT_TOOLS } from './tools/git.tools';
 import { CODE_DOMAIN } from './tools/code.tools';
 import { COMMON_TOOLS } from './tools/common.tools';
 import { PLAN_READ_TOOLS } from './tools/plan.tools';
@@ -21,6 +22,7 @@ export function createQaToolRegistry(): ToolRegistry<QaToolContext> {
     ...AZURE_WRITE_TOOLS,
     ...AZURE_EXPLORE_TOOLS,
     ...PIPELINE_TOOLS,
+    ...GIT_TOOLS,
     ...PLAN_READ_TOOLS,
     ...SCENARIO_TOOLS,
     ...PLAN_DESK_TOOLS,
@@ -40,7 +42,7 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
   {
     domain: PIPELINES_DOMAIN,
     pattern:
-      /(_build|\bpipelines?\b|\bbuilds?\b|\bejecuci[oó]n(es)? del pipeline|\bstages?\b|\byaml\b|\bdefinitionId\b|\bbuildId\b)/i,
+      /(_build|\bfeature\/|\bramas?\b|\bcommits?\b|\bpipelines?\b|\bbuilds?\b|\bejecuci[oó]n(es)? del pipeline|\bstages?\b|\byaml\b|\bdefinitionId\b|\bbuildId\b)/i,
   },
   {
     domain: CODE_DOMAIN,

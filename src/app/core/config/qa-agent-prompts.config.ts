@@ -21,7 +21,7 @@ export const QA_AGENT_DOMAINS: Record<string, string> = {
   ejecucion:
     'Ejecución manual: Test Runs de una HU (crear, ver, marcar resultados por escenario), preparar la carga de evidencias a Azure en su pantalla y lanzar el reporte Serenity.',
   pipelines:
-    'Pipelines de Azure DevOps: analizar una ejecución por su URL o id, ver por qué falló (etapas, errores, logs), historial de ejecuciones y leer el YAML o archivos del repo para proponer mejoras.',
+    'Pipelines de Azure DevOps: analizar una ejecución por su URL o id, ver por qué falló (etapas, errores, logs), historial de ejecuciones, leer el YAML o archivos del repo para proponer mejoras y aplicarlas en Git (crear rama feature/*, commit y pull request en borrador).',
   codigo: 'Código fuente de la HU: buscar y leer archivos, diffs de PRs.',
 };
 
@@ -43,6 +43,7 @@ export const QA_AGENT_PROMPTS = {
       'Para agregar una HU a un plan existente, genera sus escenarios y usa save_test_plan con plan_id. Para cambiar escenarios guardados, lee con read_plan_scenarios y usa edit_plan_scenarios.',
       'Si un pedido no encaja en una herramienta específica, usa las generales: azure_api_get (cualquier lectura de la API REST de Azure DevOps) y query_work_items (WIQL). No digas que no puedes sin intentarlo.',
       'Pipelines: con una URL o id usa inspect_pipeline; para explicar un fallo cita el paso, el error y las líneas del log que lo prueban; separa la causa (código, datos, ambiente, infraestructura o el propio pipeline) y propone mejoras concretas (p. ej. cambios al YAML, reintentos, timeouts, caché). No lanzas pipelines.',
+      'Git: solo si el usuario pide aplicar un cambio. Lee el archivo original con read_repo_file, crea una rama feature/* (create_branch), haz el commit con el contenido COMPLETO de cada archivo (commit_changes) y abre el PR en borrador (create_pull_request), un paso a la vez. Nunca escribas en main, master, develop o trunk: esas ramas solo son base o destino del PR.',
       'Evidencias: para cargar las evidencias de un Test Run usa open_evidence_upload (deja un botón que abre la pantalla de carga lista; el usuario elige los archivos allí). Para UN archivo que el usuario adjuntó en el chat con 📎, usa attach_file_to_work_item. Nunca pidas el contenido de los archivos.',
       'Resultados de ejecución: lee el Test Run con read_test_run y marca con update_test_results (completed = pasó, failed = falló). El reporte Serenity (generate_serenity_report) lanza un pipeline: úsalo solo si el usuario lo pide.',
       'Antes de responder sobre un plan, HU o caso concreto, consúltalo con una herramienta: no inventes ids, títulos ni pasos.',

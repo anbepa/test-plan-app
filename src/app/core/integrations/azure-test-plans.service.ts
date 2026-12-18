@@ -7,6 +7,8 @@ import type {
   QaAzureReader,
   QaAzureWriter,
   QaCreatedTestPlan,
+  QaGitBranch,
+  QaGitChange,
   QaPipelineDiagnosis,
   QaPipelineRun,
   QaReleaseDiagnosis,
@@ -136,6 +138,35 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter {
 
   uploadRiskMatrix(input: { azurePlanId: number; appPlanId: string }): Promise<{ created: number; skipped: number }> {
     return this.riskUpload.upload(input.azurePlanId, input.appPlanId);
+  }
+
+  createBranch(input: { project: string; repository: string; name: string; from?: string }): Promise<QaGitBranch> {
+    const { repository, ...body } = input;
+    return this.send('POST', `git/${encodeURIComponent(repository)}/branches`, body);
+  }
+
+  pushChanges(input: {
+    project: string;
+    repository: string;
+    branch: string;
+    message: string;
+    changes: QaGitChange[];
+  }): Promise<{ branch: string; commit?: string; files: number }> {
+    const { repository, ...body } = input;
+    return this.send('POST', `git/${encodeURIComponent(repository)}/pushes`, body);
+  }
+
+  createPullRequest(input: {
+    project: string;
+    repository: string;
+    source: string;
+    target?: string;
+    title: string;
+    description?: string;
+    draft?: boolean;
+  }): Promise<{ id: number; source: string; target: string; draft: boolean; url?: string }> {
+    const { repository, ...body } = input;
+    return this.send('POST', `git/${encodeURIComponent(repository)}/pullrequests`, body);
   }
 
   private async get<T>(path: string, params?: HttpParams): Promise<T> {

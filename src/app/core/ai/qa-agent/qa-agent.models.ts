@@ -190,6 +190,18 @@ export interface QaCreatedTestPlan {
   url?: string;
 }
 
+export interface QaGitBranch {
+  branch: string;
+  from: string;
+  commit: string;
+}
+
+export interface QaGitChange {
+  path: string;
+  changeType: 'add' | 'edit' | 'delete';
+  content?: string;
+}
+
 /** Escrituras en Azure DevOps (las implementa el backend `devops/*` y los servicios actuales). */
 export interface QaAzureWriter {
   attachFile(input: { workItemId: number; fileName: string; base64: string; comment?: string }): Promise<{
@@ -213,6 +225,24 @@ export interface QaAzureWriter {
     workItemId: number;
     fields: Record<string, string>;
   }): Promise<{ workItemId: number; updated: string[] }>;
+  /** Git en Azure Repos (solo ramas feature/*; el backend lo vuelve a validar). */
+  createBranch(input: { project: string; repository: string; name: string; from?: string }): Promise<QaGitBranch>;
+  pushChanges(input: {
+    project: string;
+    repository: string;
+    branch: string;
+    message: string;
+    changes: QaGitChange[];
+  }): Promise<{ branch: string; commit?: string; files: number }>;
+  createPullRequest(input: {
+    project: string;
+    repository: string;
+    source: string;
+    target?: string;
+    title: string;
+    description?: string;
+    draft?: boolean;
+  }): Promise<{ id: number; source: string; target: string; draft: boolean; url?: string }>;
   /** Sube a Azure el riesgo guardado en la estrategia de riesgos del plan de la app. */
   uploadRiskMatrix(input: { azurePlanId: number; appPlanId: string }): Promise<{ created: number; skipped: number }>;
 }
