@@ -8,6 +8,7 @@
 
 import { NOT_HANDLED, routeExplore } from './_devops-explore';
 import { routeGit } from './_devops-git';
+import { NOT_AUTOMATION, routeAutomation } from './_devops-automation';
 
 export interface FetchResponse {
   ok: boolean;
@@ -64,6 +65,8 @@ const WORK_ITEM_FIELDS = [
 
 /** Enruta `devops/<recurso>/<id?>/<acción?>` al handler que corresponde. */
 export async function routeDevops(req: DevopsRequest, env: DevopsEnv): Promise<unknown> {
+  const automation = await routeAutomation(req, env);
+  if (automation !== NOT_AUTOMATION) return automation;
   const explored = await routeExplore(req, env);
   if (explored !== NOT_HANDLED) return explored;
   if (req.method === 'POST' || req.method === 'PATCH') return routeWrite(req, env);
