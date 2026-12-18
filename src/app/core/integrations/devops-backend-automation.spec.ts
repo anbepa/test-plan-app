@@ -7,7 +7,12 @@ import {
   type ValidationBase,
 } from '../../../../api/integrations/azure-devops/_automation-validate';
 import { compareFailures, failedTestsIn } from '../../../../api/integrations/azure-devops/_automation-release';
-import { featureSummary, javaClass } from '../../../../api/integrations/azure-devops/_devops-automation';
+import {
+  automationConfig,
+  featureSummary,
+  javaClass,
+  validRepoPath,
+} from '../../../../api/integrations/azure-devops/_devops-automation';
 
 type Route = (url: string, method: string, body?: string) => { status?: number; body: unknown };
 
@@ -493,5 +498,18 @@ describe('Backend automatización · release de estabilización (Etapa 8)', () =
       alreadyFailing: ['InitialConditionsMaintenanceCreation > Maintenance after total'],
       fixed: ['Old > gone'],
     });
+  });
+});
+
+describe('Backend automatización · rutas del repo', () => {
+  it('las rutas cortas son relativas al proyecto de automatización', () => {
+    const config = automationConfig({});
+    expect(validRepoPath('src/test/resources/features/x.feature', config)).toBe(
+      `${R}/src/test/resources/features/x.feature`,
+    );
+    expect(validRepoPath('README.md', config)).toBe(`${R}/README.md`);
+    expect(validRepoPath(`${R}/build.gradle`, config)).toBe(`${R}/build.gradle`);
+    expect(validRepoPath(undefined, config)).toBe(R);
+    expect(() => validRepoPath('../secreto', config)).toThrow();
   });
 });

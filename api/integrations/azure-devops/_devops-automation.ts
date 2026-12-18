@@ -72,7 +72,10 @@ const SAFE_PATH = /^[\p{L}\p{N}_ .()#\-/]{1,400}$/u;
 const SAFE_REF = /^[A-Za-z0-9._\-/]{1,200}$/;
 
 export function validRepoPath(raw: string | undefined, config: AutomationConfig): string {
-  const path = (raw ?? '').trim().replace(/^\/+|\/+$/g, '') || config.root;
+  const given = (raw ?? '').trim().replace(/^\/+|\/+$/g, '');
+  // Rutas cortas (src/..., README.md) son relativas al proyecto de automatización, no a la raíz del repo.
+  const top = config.root.split('/')[0];
+  const path = !given ? config.root : given === top || given.startsWith(`${top}/`) ? given : `${config.root}/${given}`;
   if (!SAFE_PATH.test(path) || path.split('/').some((s) => s === '..' || s === '.' || !s)) {
     throw new DevopsError(400, 'Ruta del repositorio no válida.');
   }
