@@ -102,6 +102,7 @@ export const saveTestPlan = defineTool({
     title: z.string().trim().max(300).optional().describe('Nombre del plan nuevo (vacío = plantilla de la app)'),
   }),
   argLabels: { draft_ids: 'Borradores', plan_id: 'Plan existente', title: 'Nombre del plan' },
+  hiddenArgs: ['draft_ids'],
   title: (args) => (args.plan_id ? 'Agregar HU al plan de pruebas' : 'Crear plan de pruebas'),
   preview: async (args, ctx: QaToolContext) =>
     args.draft_ids.map((id) => {
@@ -142,6 +143,7 @@ export const editPlanScenarios = defineTool({
   domain: 'plan',
   schema: z.object({ plan_id: planId, hu_id: appHuId, ops }),
   argLabels: { plan_id: 'Plan', hu_id: 'HU', ops: 'Operaciones' },
+  hiddenArgs: ['ops'],
   title: (args) => `Editar escenarios de la HU ${args.hu_id}`,
   preview: async (args, ctx: QaToolContext) => [
     {

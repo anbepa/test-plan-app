@@ -28,8 +28,16 @@
   background: var(--surface-color);
 }
 app-agent-chat {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 auto;
+  /* El chat nunca se aplasta: la tarjeta de aprobación se desplaza por dentro. */
+  min-height: 220px;
+}
+
+.approval-zone {
+  flex: 0 1 auto;
+  max-height: 55%;
+  overflow-y: auto;
+  border-radius: var(--radius-md, 8px);
 }
 .chat-header {
   display: flex;
@@ -105,11 +113,6 @@ h1 {
   .chat {
     min-height: 70vh;
   }
-}
-
-.pending-question {
-  margin: 0;
-  font-size: var(--font-size-sm);
 }
 
 .turn-actions {

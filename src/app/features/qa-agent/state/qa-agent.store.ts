@@ -86,6 +86,17 @@ export class QaAgentStore {
   );
   readonly run = computed<AgentChatRun | null>(() => {
     const live = this.live();
+    const pending = this.approval();
+    // Mientras espera la aprobación, la pregunta sigue a la vista en el chat.
+    if (!live && pending) {
+      return {
+        question: pending.question,
+        plan: [],
+        activity: [QA_AGENT_TEXTS.approval.pending],
+        notes: [],
+        draftHtml: '',
+      };
+    }
     if (!live) return null;
     return {
       question: live.question,

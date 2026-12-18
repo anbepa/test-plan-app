@@ -120,6 +120,7 @@ export const updateTestResults = defineTool({
       .max(100),
   }),
   argLabels: { run_id: 'Test Run', results: 'Resultados' },
+  hiddenArgs: ['results'],
   title: (args) => `Marcar resultados en ${args.run_id}`,
   preview: async (args, ctx: QaToolContext) => {
     const r = await ctx.execution.updateResults(args.run_id, args.results, true);

@@ -177,6 +177,12 @@ describe('QaAgentStore', () => {
       expect(service.createConversation).toHaveBeenCalledTimes(1);
     });
 
+    it('mientras espera la aprobación, la pregunta sigue visible en el chat', async () => {
+      const { store } = setup(fakeService([{ type: 'approval', pause: PAUSE }]));
+      await store.send('Crea el plan');
+      expect(store.run()?.question).toBe('Crea el plan');
+    });
+
     it('decide reanuda con las decisiones (incluye lo editado) y guarda la respuesta', async () => {
       const service = fakeService([{ type: 'approval', pause: PAUSE }]);
       const { store } = setup(service);

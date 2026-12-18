@@ -64,6 +64,14 @@ function changeList(changes: z.infer<typeof change>[]): string {
     .join('\n');
 }
 
+/** Primeras líneas del contenido para revisarlo en la tarjeta. */
+function excerpt(content: string, maxLines = 60): string {
+  const lines = content.split('\n');
+  return lines.length > maxLines
+    ? `${lines.slice(0, maxLines).join('\n')}\n…(${lines.length - maxLines} líneas más)`
+    : content;
+}
+
 export const commitChanges = defineTool({
   name: 'commit_changes',
   description:
@@ -84,8 +92,14 @@ export const commitChanges = defineTool({
     message: 'Mensaje',
     changes: 'Archivos (contenido)',
   },
+  hiddenArgs: ['changes'],
   title: (args) => `Commit en ${args.branch} (${args.changes.length} archivo${args.changes.length === 1 ? '' : 's'})`,
-  preview: async (args) => [{ label: 'Archivos', value: changeList(args.changes) }],
+  preview: async (args) => [
+    { label: 'Archivos', value: changeList(args.changes) },
+    ...args.changes
+      .filter((c) => c.change_type !== 'delete' && c.content !== undefined)
+      .map((c) => ({ label: `Contenido de ${c.path}`, value: excerpt(c.content!) })),
+  ],
   run: async (args, ctx: QaToolContext) => {
     if (args.changes.some((c) => c.change_type !== 'delete' && c.content === undefined)) {
       return { ok: false, error: 'Cada archivo nuevo o cambiado necesita su contenido completo.' };

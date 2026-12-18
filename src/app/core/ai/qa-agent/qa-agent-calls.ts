@@ -114,17 +114,21 @@ export async function pendingActionsFor(
     if (!parsed.ok) continue;
     const args = parsed.args as Record<string, unknown>;
     const details: QaPendingAction['details'] = Object.entries(args)
-      .filter(([, value]) => value !== undefined && value !== '')
-      .map(([key, value]) => ({
-        key,
-        label: def.argLabels?.[key] ?? key,
-        value: typeof value === 'string' ? value : JSON.stringify(value),
-        editable: typeof value === 'string',
-      }));
+      .filter(([key, value]) => value !== undefined && value !== '' && !def.hiddenArgs?.includes(key))
+      .map(([key, value]) => {
+        const text = typeof value === 'string' ? value : JSON.stringify(value);
+        return {
+          key,
+          label: def.argLabels?.[key] ?? key,
+          value: text,
+          editable: typeof value === 'string',
+          block: text.length > 160 || text.includes('\n'),
+        };
+      });
     if (def.preview && toolCtx) {
       try {
         const extra = await def.preview(args, toolCtx);
-        extra.forEach((row, index) => details.push({ key: `_preview${index}`, ...row, editable: false }));
+        extra.forEach((row, index) => details.push({ key: `_preview${index}`, ...row, editable: false, block: true }));
       } catch (error: unknown) {
         details.push({
           key: '_preview',

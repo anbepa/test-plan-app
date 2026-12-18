@@ -403,7 +403,7 @@ export interface QaToolContext {
 /** Acción que espera la decisión del usuario, con lo que muestra la tarjeta. */
 export interface QaPendingAction extends PendingAction {
   /** Datos en forma legible (etiqueta → valor), en el orden del esquema. */
-  details: { key: string; label: string; value: string; editable: boolean }[];
+  details: { key: string; label: string; value: string; editable: boolean; block?: boolean }[];
 }
 
 export type QaApprovalDecision = ApprovalDecision;

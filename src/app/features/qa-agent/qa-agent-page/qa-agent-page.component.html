@@ -60,14 +60,13 @@
     </app-agent-chat>
 
     @if (store.approval(); as pending) {
-      <p class="pending-question">
-        {{ texts.approval.pending }} <span class="muted">«{{ pending.question }}»</span>
-      </p>
-      <app-action-approval-card
-        [actions]="pending.pause.actions"
-        [busy]="store.isRunning()"
-        (decided)="store.decide($event)"
-      />
+      <div class="approval-zone">
+        <app-action-approval-card
+          [actions]="pending.pause.actions"
+          [busy]="store.isRunning()"
+          (decided)="store.decide($event)"
+        />
+      </div>
     }
 
     @if (store.handoff(); as handoff) {

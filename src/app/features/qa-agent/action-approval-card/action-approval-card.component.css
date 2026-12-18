@@ -2,9 +2,10 @@
   border: 1px solid var(--warning-color);
   border-left-width: 4px;
   border-radius: var(--radius-md);
-  background: var(--background-color);
+  background: var(--surface-color);
   padding: 14px 16px;
-  margin: 8px 0;
+  margin: 0;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
 }
 
 .approval-header h2 {
@@ -74,10 +75,26 @@
 
 .row {
   display: grid;
-  grid-template-columns: minmax(110px, 30%) 1fr;
+  grid-template-columns: minmax(110px, 22%) 1fr;
   gap: 8px;
-  align-items: center;
+  align-items: baseline;
   margin: 0;
+  padding: 4px 0;
+}
+
+/* Valores largos (lista de escenarios, cambios, contenido): etiqueta arriba y caja a todo el ancho. */
+.row-block {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+.row-block .value {
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--background-color);
+  max-height: 14rem;
+  line-height: 1.5;
 }
 
 .label {
@@ -105,13 +122,52 @@
 
 .action-controls {
   display: flex;
-  gap: 14px;
+  gap: 8px;
   align-items: center;
   flex-wrap: wrap;
   font-size: 0.88rem;
+  margin-top: 6px;
 }
 
-.choice,
+/* Aprobar / Rechazar como botones de selección (el radio sigue ahí para teclado y lectores). */
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  user-select: none;
+}
+
+.choice input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.choice:focus-within {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.choice-approve.selected {
+  border-color: var(--accent-color, #16a34a);
+  background: color-mix(in srgb, var(--accent-color, #16a34a) 12%, transparent);
+  color: var(--accent-color, #16a34a);
+  font-weight: 600;
+}
+
+.choice-reject.selected {
+  border-color: var(--error-color);
+  background: color-mix(in srgb, var(--error-color) 10%, transparent);
+  color: var(--error-color);
+  font-weight: 600;
+}
+
 .confirm {
   display: inline-flex;
   gap: 6px;

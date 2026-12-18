@@ -197,3 +197,27 @@ describe('Agente de QA · azure_api_get con listas grandes', () => {
     expect(shapeList({ id: 1 }, ['id'])).toEqual({ id: 1 });
   });
 });
+
+describe('Agente de QA · tarjeta de aprobación', () => {
+  it('oculta los argumentos internos y muestra la vista previa a todo el ancho', async () => {
+    const { pendingActionsFor } = await import('../qa-agent-calls');
+    const registry = createQaToolRegistry();
+    const scenarios = { draft: () => ({ huId: '81', cases: [{ title: 'Login', steps: [] }] }) };
+    const ctx = { ...context().ctx, scenarios } as unknown as QaToolContext;
+    const [action] = await pendingActionsFor(
+      registry,
+      [
+        {
+          id: 'c1',
+          type: 'function',
+          function: { name: 'save_test_plan', arguments: '{"draft_ids":["B2"],"title":"Plan X"}' },
+        },
+      ],
+      ['plan'],
+      ctx,
+    );
+    expect(action.details.map((d) => d.label)).toEqual(['Nombre del plan', 'HU 81 · 1 escenarios']);
+    expect(action.details[1].block).toBeTrue();
+    expect(action.args).toEqual(jasmine.objectContaining({ draft_ids: ['B2'] }));
+  });
+});

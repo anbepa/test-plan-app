@@ -16,7 +16,7 @@
         @if (s?.editing) {
           <form class="details edit" [formGroup]="forms()[action.id]" (ngSubmit)="toggleEdit(action.id)">
             @for (d of action.details; track d.key) {
-              <label class="row">
+              <label class="row" [class.row-block]="d.block">
                 <span class="label">{{ d.label }}</span>
                 @if (d.editable) {
                   <input class="value-input" type="text" [formControlName]="d.key" />
@@ -29,7 +29,7 @@
         } @else {
           <dl class="details">
             @for (d of action.details; track d.key) {
-              <div class="row">
+              <div class="row" [class.row-block]="d.block">
                 <dt class="label">{{ d.label }}</dt>
                 <dd class="value">{{ shownValue(action.id, d.key, d.value) }}</dd>
               </div>
@@ -38,7 +38,7 @@
         }
 
         <div class="action-controls" role="group" [attr.aria-label]="texts.decisionFor + ' ' + action.title">
-          <label class="choice">
+          <label class="choice choice-approve" [class.selected]="s?.approved">
             <input
               type="radio"
               [name]="'decision-' + action.id"
@@ -48,7 +48,7 @@
             />
             {{ texts.approve }}
           </label>
-          <label class="choice">
+          <label class="choice choice-reject" [class.selected]="s && !s.approved">
             <input
               type="radio"
               [name]="'decision-' + action.id"
