@@ -536,3 +536,26 @@ describe('Backend automatización · rutas del repo', () => {
     expect(() => validRepoPath('../secreto', config)).toThrow();
   });
 });
+
+describe('Backend automatización · diagnóstico de GitHub', () => {
+  it('sin token no llama a GitHub; con token informa si puede escribir y nunca devuelve el token', async () => {
+    const none = env(() => ({ body: {} }));
+    const r1 = await routeDevops({ method: 'GET', segments: ['automation', 'github'], query: {} }, none.env);
+    expect(r1).toEqual(jasmine.objectContaining({ configured: false, canWrite: false }));
+    expect(none.calls.length).toBe(0);
+    const ok = env(
+      () => ({ body: { full_name: 'cib/repo', default_branch: 'trunk', permissions: { push: true } } }),
+      'ghp_x',
+    );
+    const r2 = await routeDevops({ method: 'GET', segments: ['automation', 'github'], query: {} }, ok.env);
+    expect(r2).toEqual(jasmine.objectContaining({ configured: true, canRead: true, canWrite: true }));
+    expect(JSON.stringify(r2)).not.toContain('ghp_x');
+    expect(ok.calls.every((c) => c.method === 'GET')).toBeTrue();
+    const sso = env(
+      () => ({ status: 403, body: { message: 'Resource protected by organization SAML enforcement' } }),
+      'ghp_x',
+    );
+    const r3 = await routeDevops({ method: 'GET', segments: ['automation', 'github'], query: {} }, sso.env);
+    expect(JSON.stringify(r3)).toContain('SSO');
+  });
+});

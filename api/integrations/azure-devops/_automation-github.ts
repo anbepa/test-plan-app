@@ -147,3 +147,30 @@ export async function createAutomationPullRequest(
   })) as { number: number; html_url?: string };
   return { number: pr.number, url: pr.html_url, draft: true, base: config.baseBranch, branch };
 }
+
+/** Diagnóstico de solo lectura: ¿hay token, ve el repo y puede escribir? (no crea ni cambia nada). */
+export async function githubStatus(gh: GithubEnv, config: AutomationConfig) {
+  if (!gh.token) return { configured: false, repo: config.repo, canRead: false, canWrite: false };
+  try {
+    const repo = (await github(gh, repoPath(config))) as {
+      full_name?: string;
+      default_branch?: string;
+      permissions?: { push?: boolean; pull?: boolean };
+    };
+    return {
+      configured: true,
+      repo: repo.full_name || config.repo,
+      defaultBranch: repo.default_branch,
+      canRead: true,
+      canWrite: !!repo.permissions?.push,
+    };
+  } catch (error: unknown) {
+    return {
+      configured: true,
+      repo: config.repo,
+      canRead: false,
+      canWrite: false,
+      problem: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
