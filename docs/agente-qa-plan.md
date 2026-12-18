@@ -128,12 +128,140 @@ Nueva migración `supabase/migrations/qa_agent.sql`, con el mismo estilo que `hu
 
 - Menú: agregar en `src/app/app.component.ts` (arreglo de ítems, cerca de la línea 418) el ítem `{ label: 'Agente de QA', route: '/agente-qa', icon: ... }`.
 - Ruta lazy en `src/app/app.routes.ts`: `path: 'agente-qa'`, con `loadComponent` y el mismo guard de autenticación que las demás rutas.
-- Feature nueva: `src/app/features/qa-agent/`:
+- Feature nueva: `src/app/features/qa-agent/`, componente nuevo con la estructura y las prácticas de la sección 2.7:
   - `qa-agent-page/`: pantalla con la lista de conversaciones a la izquierda y el chat a la derecha;
   - `action-approval-card/`: tarjeta de aprobación.
 - **Extraer el chat del agente HU** a `src/app/shared/components/agent-chat/`: mensajes, markdown, Mermaid, tablas, borrador, Detener, entrada de texto y contador de tokens. Lo usan **los dos** agentes. El agente HU debe seguir viéndose y funcionando igual (comprobarlo con la evaluación del agente HU).
 - Componentes standalone con `ChangeDetectionStrategy.OnPush` y signals para el estado de la pantalla. Textos en español.
 - El grafo y LangGraph se cargan **bajo demanda** (import dinámico), como en el agente HU. La carga inicial de la app no debe crecer más de 5 KB.
+
+### 2.7 Buenas prácticas del nuevo componente (obligatorio)
+
+El Agente de QA es una **feature nueva desde cero**, así que debe quedar como ejemplo de buenas prácticas para el resto de la app. No copies patrones viejos de otros componentes (archivos de miles de líneas, `any`, suscripciones manuales, Supabase dentro de componentes).
+
+#### Estructura de carpetas
+
+```
+src/app/
+├── core/ai/agent-kit/                  # base reutilizable (sin Angular, TypeScript puro)
+│   ├── create-agent-graph.ts           # nodos y rutas genéricos de LangGraph
+│   ├── approval.ts                     # interrupt / resume, hash de argumentos
+│   ├── tool-definition.ts              # ToolDefinition, ToolKind, registro
+│   └── *.spec.ts
+├── core/ai/qa-agent/                   # lógica del Agente de QA (sin componentes)
+│   ├── qa-agent-graph.ts               # grafo: route + nodos del kit
+│   ├── qa-agent.service.ts             # puente: proveedores, memoria, repositorio
+│   ├── tools/                          # una carpeta por dominio
+│   │   ├── azure.tools.ts
+│   │   ├── pipelines.tools.ts
+│   │   ├── scenarios.tools.ts
+│   │   ├── plan.tools.ts
+│   │   ├── code.tools.ts
+│   │   └── *.spec.ts                   # cada herramienta con su prueba
+│   └── qa-agent.models.ts              # tipos e interfaces
+├── core/config/qa-agent-prompts.config.ts
+├── core/database/repositories/qa-agent.repository.ts
+├── core/integrations/azure-devops-pipelines.service.ts
+├── core/integrations/azure-test-plans.service.ts
+├── shared/components/agent-chat/       # chat compartido (presentacional)
+│   ├── agent-chat.component.ts
+│   ├── agent-message/                  # un mensaje: markdown, Mermaid, tabla
+│   └── agent-input/                    # caja de texto, enviar y Detener
+└── features/qa-agent/
+    ├── qa-agent.routes.ts              # rutas lazy de la feature
+    ├── qa-agent-page/                  # componente contenedor (smart)
+    ├── conversation-list/              # presentacional
+    ├── action-approval-card/           # presentacional
+    └── state/qa-agent.store.ts         # estado de la pantalla con signals
+```
+
+#### Capas y dependencias
+
+```mermaid
+flowchart TD
+  page["features/qa-agent (pantallas)"] --> store["state/qa-agent.store (signals)"]
+  store --> service["core/ai/qa-agent/qa-agent.service"]
+  service --> graph["qa-agent-graph + tools (TS puro)"]
+  graph --> kit["core/ai/agent-kit"]
+  graph --> integ["core/integrations/* (Azure, pipelines)"]
+  graph --> repo["core/database/repositories/*"]
+  page --> shared["shared/components/agent-chat"]
+```
+
+- Las dependencias van **solo hacia abajo**: una pantalla nunca importa el grafo, una herramienta ni Supabase.
+- `agent-kit`, el grafo y las herramientas son **TypeScript puro, sin Angular**: se prueban sin TestBed y se podrían mover al servidor.
+- Las herramientas reciben sus dependencias por un `ctx` (servicios ya inyectados) y no usan `inject()` directamente.
+- Hacer cumplir las capas con ESLint (`no-restricted-imports`):
+  - `features/qa-agent/**` no puede importar `core/ai/qa-agent/tools/**`, `@langchain/*` ni `@supabase/*`;
+  - `core/ai/**` no puede importar `features/**` ni `shared/components/**`.
+
+#### Componentes Angular 19
+
+- **Standalone** y `changeDetection: ChangeDetectionStrategy.OnPush` en todos.
+- **Contenedor vs. presentacional:**
+  - `qa-agent-page` es el único componente que habla con el store;
+  - los demás reciben datos por `input()` y avisan por `output()`, sin servicios inyectados.
+- **API moderna:**
+  - `inject()` en vez de inyección por constructor;
+  - `input()`, `input.required()`, `output()` y `model()` en vez de `@Input` / `@Output`;
+  - control de flujo `@if` / `@for (...; track item.id)` / `@switch` en vez de `*ngIf` / `*ngFor`;
+  - `@defer (on viewport)` para lo pesado: Mermaid y el render de tablas grandes;
+  - `viewChild()` en vez de `@ViewChild`.
+- **Estado con signals** en `QaAgentStore` (`@Injectable()` provisto en la página, no `root`):
+  - `signal()` para el estado, `computed()` para lo derivado (por ejemplo, `pendingApprovals`, `isRunning`);
+  - métodos con verbos (`send`, `approve`, `reject`, `cancel`, `openConversation`);
+  - no hace falta NgRx.
+- **RxJS solo donde aporta:** convertir con `toSignal()` / `toObservable()`. No se permiten `subscribe()` sin `takeUntilDestroyed()`. Para el stream del grafo usar `for await` dentro del store.
+- `effect()` solo para efectos hacia afuera (guardar un borrador, hacer scroll al último mensaje); nunca para copiar un signal en otro (para eso `computed()`).
+- **Formularios** (editar los argumentos de una aprobación): reactive forms **tipados** (`FormGroup<{...}>`), con validadores que salen del JSON Schema de la herramienta.
+- Templates sin lógica: nada de llamar métodos con cálculos en el template; usar `computed()` o pipes puros.
+
+#### TypeScript y calidad
+
+- Sin `any`: usar `unknown` y validar.
+  - Los argumentos que manda el modelo se validan con **zod**, que ya viene como dependencia de `@langchain/core`, antes de ejecutar la herramienta.
+  - El mismo esquema zod genera el JSON Schema que ve el modelo (una sola fuente de verdad).
+- Tipos de resultado explícitos: `ToolResult = { ok: true; data } | { ok: false; error: string }`. No lanzar excepciones hacia el modelo.
+- **Tamaños:** archivos de menos de 400 líneas, funciones de menos de 50 líneas y componentes con una sola responsabilidad.
+- **Nombres:** en inglés en el código (`approveAction`), textos en español para el usuario. Archivos en `kebab-case`, con el tipo en el nombre (`.component.ts`, `.store.ts`, `.tools.ts`, `.service.ts`).
+- Textos de la UI en un solo archivo (`qa-agent.texts.ts`), no repartidos por los templates.
+- Errores para el usuario a través del `ToastService` existente y con un mensaje claro. El detalle técnico va a la consola solo en desarrollo.
+
+#### Accesibilidad y UX
+
+- La respuesta que se va escribiendo vive en una región con `aria-live="polite"`. Las tarjetas de aprobación con `role="alertdialog"` y foco al botón principal.
+- Todo se puede hacer con teclado: Enter envía, Shift+Enter hace salto de línea, Esc detiene, y Tab llega a Aprobar / Rechazar.
+- Contraste AA y estados de carga visibles. Funciona en un ancho de 360 px.
+- Los botones de acciones peligrosas se distinguen visualmente y piden segunda confirmación.
+
+#### CSS
+
+- Estilos encapsulados en cada componente y variables CSS del tema existente (sin colores sueltos).
+- El CSS de cada componente debe quedar por debajo del presupuesto de `angular.json` (hoy 45 KB): sin reglas sin uso ni `!important`.
+- El chat compartido define sus estilos una sola vez; las dos pantallas no lo duplican.
+
+#### Pruebas (mínimo por capa)
+
+| Capa | Cómo se prueba |
+|---|---|
+| `agent-kit`, grafo, herramientas | Jasmine puro con un LLM guionado y servicios simulados (sin TestBed) |
+| `QaAgentStore` | TestBed mínimo: enviar, aprobar, rechazar, cancelar y estado vencido |
+| Componentes presentacionales | Render con `input` y verificación de los `output` emitidos |
+| Página | Una prueba de integración con el store simulado |
+| Backend `devops/[...path].ts` | Handlers con `fetch` simulado |
+| Flujo completo | Evaluación real `tools/qa-agent-eval/` |
+
+- Cobertura: al menos 80 % en `core/ai/qa-agent/**` y `agent-kit/**`.
+
+#### Definición de terminado (cada PR)
+
+- [ ] Compila con `strictTemplates`, sin `any` nuevos y sin warnings nuevos de ESLint.
+- [ ] Pruebas nuevas para lo agregado y la suite completa en verde (salvo la que ya fallaba).
+- [ ] Ninguna pantalla importa Supabase, LangChain ni herramientas (regla de ESLint).
+- [ ] OnPush, signals, `input()` / `output()` y control de flujo nuevo en todo componente nuevo.
+- [ ] La carga inicial de la app no crece más de 5 KB; LangGraph sigue en un archivo aparte.
+- [ ] Probado en el preview de Vercel y la evaluación del agente HU sin regresiones.
+- [ ] Documento actualizado con lo hecho.
 
 ## 3. Catálogo de herramientas
 
