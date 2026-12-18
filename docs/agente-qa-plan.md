@@ -631,3 +631,32 @@ Build de producción OK; carga inicial +2,1 KB (645,4 → 647,6 KB); LangGraph s
 - `commit_changes` recibe el contenido completo de cada archivo, no un diff. Para archivos grandes conviene editarlos en el IDE.
 - El botón de evidencias necesita que el Test Run ya tenga resultados (una ejecución guardada).
 
+
+### Etapa 8 · Automatización (Serenity BDD + Screenplay)
+
+Dominio `automatizacion`. Repositorio `cib-bancolombia/NU0139001_SAF_MR_Test`, proyecto `ms_maintenance_test/SAF_ms_maintenance`, rama base `trunk`. Se configura con `AUTOMATION_*` en Vercel.
+
+- **Lectura** (a través de la conexión de GitHub en Azure, sin token propio): `automation_overview`, `list_automation_files`, `read_automation_file`.
+- **Validación previa** (`validate_automation`, sin pipeline). Revisa:
+  - Gherkin;
+  - que cada paso tenga exactamente un step definition y que no haya pasos duplicados;
+  - sintaxis Java (java-parser 2.2.0, en CommonJS, para Vercel);
+  - que package y clase coincidan con la carpeta y el archivo;
+  - que existan los imports del proyecto **y los métodos o constantes que se usan**;
+  - librerías que el repo no usa;
+  - runner por feature, etiqueta `@HU<id>` y etiquetas propias por escenario;
+  - hooks con etiqueta;
+  - nada de `TODO`, `performAs` vacío ni `Thread.sleep`;
+  - clases en la carpeta (main/test) de su tipo;
+  - solo archivos nuevos.
+- **Escritura** (con doble confirmación):
+  - `create_automation_branch` crea `feature/<HU>_<Funcion>`;
+  - `commit_automation` hace el commit; el servidor vuelve a validar;
+  - `create_automation_pull_request` abre el PR siempre en borrador.
+  - Requiere `GITHUB_TOKEN` en Vercel (scope `repo` o fine-grained Contents/PR RW, autorizado para SSO).
+- **Estabilización:**
+  - `automation_build_status` muestra el build 17843 de la rama;
+  - `run_stabilization` lanza el release 16731 / E2E_SAF: fija el build de la rama en «Download Build Artifacts», crea el release, restaura la definición y despliega;
+  - `stabilization_status` compara las pruebas fallidas con la corrida anterior.
+- **Presupuesto propio:** 24 pasos, 480 s y más resultados a la vista. Pasado un tercio sin validar, el grafo le pide escribir y validar.
+- **Eval:** `S21` (leer, generar y validar sin subir).
