@@ -346,15 +346,30 @@ export const createAutomationPullRequest = defineTool({
 export const runStabilizationTool = defineTool({
   name: 'run_stabilization',
   description:
-    'Lanza el release de estabilización con el build de la rama: fija ese build en «Download Build Artifacts», crea el release, RESTAURA enseguida el build anterior de la definición y despliega el ambiente. Corre la suite completa (sirve de regresión). Solo si el build de la rama terminó bien. Acción peligrosa: pide doble confirmación.',
+    'Lanza el release de estabilización con el build de la rama: fija ese build en «Download Build Artifacts», crea el release, RESTAURA enseguida la definición y despliega el ambiente. Sin only_runners corre la suite completa (regresión, lenta). Con only_runners corre SOLO esos runners y sin reportes (corrida rápida para probar y corregir una automatización nueva); úsala mientras se corrige y deja la suite completa para el final. Solo si el build de la rama terminó bien. Acción peligrosa: pide doble confirmación.',
   kind: 'danger',
   domain: AUTOMATION_DOMAIN,
   schema: z.object({
     branch,
     build_id: numericId().optional().describe('Build específico de la rama (por defecto, el último)'),
+    only_runners: z
+      .array(
+        z
+          .string()
+          .trim()
+          .regex(/^[A-Za-z][A-Za-z0-9_]{2,80}$/),
+      )
+      .max(5)
+      .optional()
+      .describe(
+        'Nombres de clase de los runners a correr (p. ej. ["MassiveMaintenanceRejection"]); vacío = suite completa',
+      ),
   }),
-  argLabels: { branch: 'Rama', build_id: 'Build' },
-  title: (args) => `Lanzar la estabilización con el build de ${args.branch}`,
+  argLabels: { branch: 'Rama', build_id: 'Build', only_runners: 'Solo runners' },
+  title: (args) =>
+    args.only_runners?.length
+      ? `Corrida rápida (${args.only_runners.join(', ')}) con el build de ${args.branch}`
+      : `Lanzar la estabilización con el build de ${args.branch}`,
   preview: async (args, ctx: QaToolContext) => {
     try {
       const { builds } = await ctx.automation.automationBuilds(args.branch);
@@ -366,8 +381,9 @@ export const runStabilizationTool = defineTool({
         },
         {
           label: 'Qué hace',
-          value:
-            'Pone ese build en «Download Build Artifacts» del ambiente de estabilización, crea el release, restaura el build anterior en la definición y despliega. La suite completa corre contra el ambiente.',
+          value: args.only_runners?.length
+            ? `Pone ese build en «Download Build Artifacts», limita Gradle a ${args.only_runners.join(', ')} y apaga los reportes solo para este release; crea el release, restaura la definición y despliega.`
+            : 'Pone ese build en «Download Build Artifacts» del ambiente de estabilización, crea el release, restaura el build anterior en la definición y despliega. La suite completa corre contra el ambiente.',
         },
       ];
     } catch {
@@ -375,10 +391,13 @@ export const runStabilizationTool = defineTool({
     }
   },
   run: async (args, ctx: QaToolContext) => {
-    const r = await ctx.automation.runStabilization(args.branch, args.build_id);
+    const r = await ctx.automation.runStabilization(args.branch, args.build_id, args.only_runners);
+    const quick = r.onlyRunners?.length
+      ? `\nCorrida rápida: solo ${r.onlyRunners.join(', ')}; tareas omitidas en este release: ${(r.skippedTasks ?? []).join(', ') || 'ninguna'}.`
+      : '';
     return {
       ok: true,
-      data: `Estabilización lanzada: release ${r.releaseName || r.releaseId} (id ${r.releaseId}) con el build ${r.build.number}.${r.url ? ` ${r.url}` : ''}\nDefinición restaurada al build ${r.previousBuildId}: ${r.definitionRestored ? 'sí' : 'NO (avisa al usuario)'}.\nConsulta el avance con stabilization_status (release_id ${r.releaseId}).`,
+      data: `${r.onlyRunners?.length ? 'Corrida rápida lanzada' : 'Estabilización lanzada'}: release ${r.releaseName || r.releaseId} (id ${r.releaseId}) con el build ${r.build.number}.${r.url ? ` ${r.url}` : ''}\nDefinición restaurada (build ${r.previousBuildId}${r.onlyRunners?.length ? ', Gradle y reportes' : ''}): ${r.definitionRestored ? 'sí' : 'NO (avisa al usuario)'}.${quick}\nConsulta el avance con stabilization_status (release_id ${r.releaseId}).`,
     };
   },
 });

@@ -7,7 +7,13 @@ import {
   type ValidationBase,
 } from '../../../../api/integrations/azure-devops/_automation-validate';
 import { githubTokenFromEnv } from '../../../../api/integrations/azure-devops/_automation-github';
-import { compareFailures, failedTestsIn } from '../../../../api/integrations/azure-devops/_automation-release';
+import {
+  applyQuickRun,
+  cleanRunners,
+  compareFailures,
+  failedTestsIn,
+  restoreQuickRun,
+} from '../../../../api/integrations/azure-devops/_automation-release';
 import {
   automationConfig,
   featureSummary,
@@ -571,5 +577,53 @@ describe('Backend automatización · token desde el entorno', () => {
     expect(r.token).toBeUndefined();
     expect(r.names).toEqual(['GITHUB_TOKEN_SAF']);
     expect(JSON.stringify(r)).not.toContain('"c"');
+  });
+});
+
+describe('Backend automatización · corrida rápida (solo runners)', () => {
+  type Task = { name: string; enabled?: boolean; inputs: Record<string, string> };
+  const definition = () => ({
+    id: 16731,
+    environments: [
+      {
+        id: 107849,
+        deployPhases: [
+          {
+            workflowTasks: <Task[]>[
+              {
+                name: 'Download Build Artifacts',
+                inputs: { definition: '17843', buildVersionToDownload: 'specific', buildId: '1' },
+              },
+              { name: 'gradlew build', inputs: { wrapperScript: 'gradlew', tasks: 'clean test --info' } },
+              { name: 'Serenity Report Upload', inputs: {} },
+              { name: 'Gasper Bancolombia', inputs: {} },
+              { name: 'Ya apagada', enabled: false, inputs: {} },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  it('limita Gradle a los runners, apaga las tareas posteriores y la restauración deja todo igual', () => {
+    const config = automationConfig({});
+    const def = definition();
+    const snapshot = applyQuickRun(def, config, ['MassiveMaintenanceRejection']);
+    const tasks = def.environments[0].deployPhases[0].workflowTasks;
+    expect(tasks[1].inputs['tasks']).toBe('clean test --tests "*MassiveMaintenanceRejection*" --info');
+    expect(tasks.slice(2).every((t) => t.enabled === false)).toBeTrue();
+    expect(snapshot.disabled).toEqual(['Serenity Report Upload', 'Gasper Bancolombia']);
+
+    restoreQuickRun(def, config, snapshot);
+    expect(tasks[1].inputs['tasks']).toBe('clean test --info');
+    expect(tasks[2].enabled).toBeTrue();
+    expect(tasks[3].enabled).toBeTrue();
+    expect(tasks[4].enabled).toBeFalse();
+  });
+
+  it('solo acepta nombres de clase', () => {
+    expect(cleanRunners(['A1Runner', 'A1Runner'])).toEqual(['A1Runner']);
+    expect(cleanRunners(undefined)).toEqual([]);
+    expect(() => cleanRunners(['x" ; rm -rf /'])).toThrow();
   });
 });

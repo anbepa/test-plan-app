@@ -156,8 +156,8 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAu
     );
   }
 
-  runStabilization(branch: string, buildId?: number): Promise<QaStabilizationRun> {
-    return this.send('POST', 'automation/stabilize', { branch, buildId });
+  runStabilization(branch: string, buildId?: number, onlyRunners?: string[]): Promise<QaStabilizationRun> {
+    return this.send('POST', 'automation/stabilize', { branch, buildId, onlyRunners });
   }
 
   huTestPlans(huId: number, project?: string): Promise<QaHuTestPlans> {

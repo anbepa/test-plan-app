@@ -24,7 +24,7 @@ import {
   validAutomationBranch,
   type GithubEnv,
 } from './_automation-github';
-import { branchBuilds, runStabilization, stabilizationResult } from './_automation-release';
+import { branchBuilds, cleanRunners, runStabilization, stabilizationResult } from './_automation-release';
 import {
   DevopsError,
   azure,
@@ -143,7 +143,7 @@ export async function routeAutomation(req: DevopsRequest, env: DevopsEnv): Promi
   if (action === 'stabilize') {
     const branch = validAutomationBranch(body['branch'], config);
     const buildId = Number(body['buildId']) || undefined;
-    return runStabilization(env, config, branch, buildId);
+    return runStabilization(env, config, branch, buildId, cleanRunners(body['onlyRunners']));
   }
   throw new DevopsError(404, 'Ruta no encontrada.');
 }
