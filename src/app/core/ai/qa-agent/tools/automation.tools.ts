@@ -346,29 +346,23 @@ export const createAutomationPullRequest = defineTool({
 export const runStabilizationTool = defineTool({
   name: 'run_stabilization',
   description:
-    'Lanza el release de estabilización con el build de la rama: fija ese build en «Download Build Artifacts», crea el release, RESTAURA enseguida la definición y despliega el ambiente. Sin only_runners corre la suite completa (regresión, lenta). Con only_runners corre SOLO esos runners (corrida rápida para probar y corregir una automatización nueva); úsala mientras se corrige y deja la suite completa para el final. Solo si el build de la rama terminó bien. Acción peligrosa: pide doble confirmación.',
+    'Lanza el release de estabilización con el build de la rama: fija ese build en «Download Build Artifacts», crea el release, RESTAURA enseguida la definición y despliega el ambiente. Sin only_tag corre la suite completa (regresión, lenta). Con only_tag (la etiqueta de la HU, p. ej. @HU7952558) corre SOLO esos escenarios (corrida rápida para probar y corregir una automatización nueva); úsala mientras se corrige y deja la suite completa para el final. Solo si el build de la rama terminó bien. Acción peligrosa: pide doble confirmación.',
   kind: 'danger',
   domain: AUTOMATION_DOMAIN,
   schema: z.object({
     branch,
     build_id: numericId().optional().describe('Build específico de la rama (por defecto, el último)'),
-    only_runners: z
-      .array(
-        z
-          .string()
-          .trim()
-          .regex(/^[A-Za-z][A-Za-z0-9_]{2,80}$/),
-      )
-      .max(5)
+    only_tag: z
+      .string()
+      .trim()
+      .regex(/^@[A-Za-z][A-Za-z0-9_]{2,80}$/)
       .optional()
-      .describe(
-        'Nombres de clase de los runners a correr (p. ej. ["MassiveMaintenanceRejection"]); vacío = suite completa',
-      ),
+      .describe('Una etiqueta de Cucumber (p. ej. "@HU7952558"): solo corren esos escenarios; vacío = suite completa'),
   }),
-  argLabels: { branch: 'Rama', build_id: 'Build', only_runners: 'Solo runners' },
+  argLabels: { branch: 'Rama', build_id: 'Build', only_tag: 'Solo etiqueta' },
   title: (args) =>
-    args.only_runners?.length
-      ? `Corrida rápida (${args.only_runners.join(', ')}) con el build de ${args.branch}`
+    args.only_tag
+      ? `Corrida rápida (${args.only_tag}) con el build de ${args.branch}`
       : `Lanzar la estabilización con el build de ${args.branch}`,
   preview: async (args, ctx: QaToolContext) => {
     try {
@@ -381,8 +375,8 @@ export const runStabilizationTool = defineTool({
         },
         {
           label: 'Qué hace',
-          value: args.only_runners?.length
-            ? `Pone ese build en «Download Build Artifacts», limita Gradle a ${args.only_runners.join(', ')} solo para este release (los reportes siguen activos); crea el release, restaura la definición y despliega.`
+          value: args.only_tag
+            ? `Pone ese build en «Download Build Artifacts» y, solo para este release, corre únicamente los escenarios ${args.only_tag} (los reportes siguen activos); crea el release, restaura la definición y despliega.`
             : 'Pone ese build en «Download Build Artifacts» del ambiente de estabilización, crea el release, restaura el build anterior en la definición y despliega. La suite completa corre contra el ambiente.',
         },
       ];
@@ -391,11 +385,11 @@ export const runStabilizationTool = defineTool({
     }
   },
   run: async (args, ctx: QaToolContext) => {
-    const r = await ctx.automation.runStabilization(args.branch, args.build_id, args.only_runners);
-    const quick = r.onlyRunners?.length ? `\nCorrida rápida: Gradle solo corre ${r.onlyRunners.join(', ')}.` : '';
+    const r = await ctx.automation.runStabilization(args.branch, args.build_id, args.only_tag);
+    const quick = r.onlyTag ? `\nCorrida rápida: solo los escenarios ${r.onlyTag}.` : '';
     return {
       ok: true,
-      data: `${r.onlyRunners?.length ? 'Corrida rápida lanzada' : 'Estabilización lanzada'}: release ${r.releaseName || r.releaseId} (id ${r.releaseId}) con el build ${r.build.number}.${r.url ? ` ${r.url}` : ''}\nDefinición restaurada (build ${r.previousBuildId}${r.onlyRunners?.length ? ', Gradle' : ''}): ${r.definitionRestored ? 'sí' : 'NO (avisa al usuario)'}.${quick}\nConsulta el avance con stabilization_status (release_id ${r.releaseId}).`,
+      data: `${r.onlyTag ? 'Corrida rápida lanzada' : 'Estabilización lanzada'}: release ${r.releaseName || r.releaseId} (id ${r.releaseId}) con el build ${r.build.number}.${r.url ? ` ${r.url}` : ''}\nDefinición restaurada (build ${r.previousBuildId}${r.onlyTag ? ', variables' : ''}): ${r.definitionRestored ? 'sí' : 'NO (avisa al usuario)'}.${quick}\nConsulta el avance con stabilization_status (release_id ${r.releaseId}).`,
     };
   },
 });

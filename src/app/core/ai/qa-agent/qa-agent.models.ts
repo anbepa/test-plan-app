@@ -489,7 +489,7 @@ export interface QaStabilizationRun {
   releaseName?: string;
   build: { id: number; number?: string; commit?: string };
   previousBuildId?: string;
-  onlyRunners?: string[];
+  onlyTag?: string;
   definitionRestored: boolean;
   url?: string;
 }
@@ -543,7 +543,7 @@ export interface QaAutomationDesk {
     title: string;
     description?: string;
   }): Promise<{ number: number; url?: string; draft: boolean; base: string }>;
-  runStabilization(branch: string, buildId?: number, onlyRunners?: string[]): Promise<QaStabilizationRun>;
+  runStabilization(branch: string, buildId?: number, onlyTag?: string): Promise<QaStabilizationRun>;
 }
 
 export interface QaToolContext {

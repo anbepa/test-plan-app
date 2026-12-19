@@ -9,7 +9,7 @@ import {
 import { githubTokenFromEnv } from '../../../../api/integrations/azure-devops/_automation-github';
 import {
   applyQuickRun,
-  cleanRunners,
+  cleanTag,
   compareFailures,
   failedTestsIn,
   restoreQuickRun,
@@ -580,24 +580,20 @@ describe('Backend automatización · token desde el entorno', () => {
   });
 });
 
-describe('Backend automatización · corrida rápida (solo runners)', () => {
+describe('Backend automatización · corrida rápida (solo una etiqueta)', () => {
   type Task = { name: string; enabled?: boolean; inputs: Record<string, string> };
-  const definition = () => ({
+  type Vars = Record<string, { value?: string }>;
+  const definition = (variables?: Vars) => ({
     id: 16731,
     environments: [
       {
         id: 107849,
+        variables,
         deployPhases: [
           {
             workflowTasks: <Task[]>[
-              {
-                name: 'Download Build Artifacts',
-                inputs: { definition: '17843', buildVersionToDownload: 'specific', buildId: '1' },
-              },
               { name: 'gradlew build', inputs: { wrapperScript: 'gradlew', tasks: 'clean test --info' } },
               { name: 'Serenity Report Upload', inputs: {} },
-              { name: 'Gasper Bancolombia', inputs: {} },
-              { name: 'Ya apagada', enabled: false, inputs: {} },
             ],
           },
         ],
@@ -605,22 +601,24 @@ describe('Backend automatización · corrida rápida (solo runners)', () => {
     ],
   });
 
-  it('limita Gradle a los runners sin tocar las demás tareas y la restauración deja todo igual', () => {
+  it('pasa la etiqueta a la JVM de las pruebas sin tocar tareas y la restauración deja todo igual', () => {
     const config = automationConfig({});
-    const def = definition();
-    const snapshot = applyQuickRun(def, config, ['MassiveMaintenanceRejection']);
-    const tasks = def.environments[0].deployPhases[0].workflowTasks;
-    expect(tasks[1].inputs['tasks']).toBe('clean test --tests "*MassiveMaintenanceRejection*" --info');
-    // Las tareas de reporte siguen como estaban: el control del banco cancela releases que las apagan.
-    expect(tasks.slice(2).map((t) => t.enabled)).toEqual([undefined, undefined, false]);
-
+    const def = definition({ OTRA: { value: 'x' } });
+    const before = JSON.stringify(def);
+    const snapshot = applyQuickRun(def, config, '@HU7952558');
+    expect(def.environments[0].variables!['JAVA_TOOL_OPTIONS'].value).toBe('-Dcucumber.filter.tags=@HU7952558');
+    // Tareas intactas: el control del banco cancela releases que apagan los reportes.
+    expect(def.environments[0].deployPhases[0].workflowTasks[0].inputs['tasks']).toBe('clean test --info');
     restoreQuickRun(def, config, snapshot);
-    expect(tasks[1].inputs['tasks']).toBe('clean test --info');
+    expect(JSON.stringify(def)).toBe(before);
   });
 
-  it('solo acepta nombres de clase', () => {
-    expect(cleanRunners(['A1Runner', 'A1Runner'])).toEqual(['A1Runner']);
-    expect(cleanRunners(undefined)).toEqual([]);
-    expect(() => cleanRunners(['x" ; rm -rf /'])).toThrow();
+  it('no pisa una JAVA_TOOL_OPTIONS existente y solo acepta una etiqueta', () => {
+    const config = automationConfig({});
+    expect(() => applyQuickRun(definition({ JAVA_TOOL_OPTIONS: { value: '-Xss2m' } }), config, '@HU1')).toThrow();
+    expect(cleanTag(' @HU7952558 ')).toBe('@HU7952558');
+    expect(cleanTag(undefined)).toBeUndefined();
+    expect(() => cleanTag('@A or @B')).toThrow();
+    expect(() => cleanTag('HU1"; rm -rf /')).toThrow();
   });
 });

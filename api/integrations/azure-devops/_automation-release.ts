@@ -37,7 +37,12 @@ interface ReleaseDefinition {
   id: number;
   revision?: number;
   artifacts?: { alias?: string; isPrimary?: boolean; definitionReference?: { definition?: { id?: string } } }[];
-  environments?: { id: number; name?: string; deployPhases?: { workflowTasks?: WorkflowTask[] }[] }[];
+  environments?: {
+    id: number;
+    name?: string;
+    variables?: Record<string, { value?: string; isSecret?: boolean }>;
+    deployPhases?: { workflowTasks?: WorkflowTask[] }[];
+  }[];
 }
 
 function buildSummary(b: Build) {
@@ -85,49 +90,48 @@ export function downloadTaskOf(def: ReleaseDefinition, config: AutomationConfig)
 }
 
 const FINISHED_OK = new Set(['succeeded', 'partiallySucceeded']);
-const RUNNER = /^[A-Za-z][A-Za-z0-9_]{2,80}$/;
+const TAG = /^@[A-Za-z][A-Za-z0-9_]{2,80}$/;
+/** La JVM de las pruebas lee esta variable de entorno; Azure expone así las variables del ambiente. */
+const JVM_OPTIONS_VAR = 'JAVA_TOOL_OPTIONS';
 
-/** Runners válidos (nombres de clase simples), sin repetir, máximo 5. */
-export function cleanRunners(raw: unknown): string[] {
-  const list = Array.isArray(raw) ? raw.map((r) => String(r).trim()) : [];
-  const invalid = list.filter((r) => !RUNNER.test(r));
-  if (invalid.length)
-    throw new DevopsError(400, `Runner no válido: ${invalid.join(', ')} (solo el nombre de la clase).`);
-  return Array.from(new Set(list)).slice(0, 5);
+/** Etiqueta de Cucumber válida (una sola, p. ej. @HU7952558) o undefined. */
+export function cleanTag(raw: unknown): string | undefined {
+  const tag = typeof raw === 'string' ? raw.trim() : '';
+  if (!tag) return undefined;
+  if (!TAG.test(tag)) throw new DevopsError(400, `Etiqueta no válida: ${tag} (una sola, p. ej. @HU7952558).`);
+  return tag;
 }
 
 interface QuickRunSnapshot {
-  tasks: string;
+  previous?: { value?: string; isSecret?: boolean };
 }
 
-/** La tarea de Gradle que corre las pruebas en el ambiente configurado. */
-function gradleTaskOf(def: ReleaseDefinition, config: AutomationConfig): WorkflowTask {
+function environmentOf(def: ReleaseDefinition, config: AutomationConfig) {
   const environment = (def.environments ?? []).find((e) => e.id === config.environmentId);
-  const task = (environment?.deployPhases ?? [])
-    .flatMap((p) => p.workflowTasks ?? [])
-    .find(
-      (t) => t.enabled !== false && /\btest\b/.test(t.inputs?.['tasks'] ?? '') && 'wrapperScript' in (t.inputs ?? {}),
-    );
-  if (!task) throw new DevopsError(400, 'No encontré la tarea de Gradle que corre las pruebas en el ambiente.');
-  return task;
+  if (!environment) throw new DevopsError(400, `El release no tiene el ambiente ${config.environmentId}.`);
+  return environment;
 }
 
 /**
- * Corrida rápida: Gradle solo corre los runners pedidos. Las demás tareas (reportes Serenity, Gasper,
- * uso de la automatización) NO se tocan: el control del banco cancela los releases que las apagan.
- * Devuelve lo necesario para restaurar la definición.
+ * Corrida rápida: solo corren los escenarios con la etiqueta. Gradle --tests no sirve con runners
+ * @Suite de Cucumber (no encuentra pruebas), así que se pasa cucumber.filter.tags a la JVM de las
+ * pruebas con JAVA_TOOL_OPTIONS como variable del ambiente. No se apaga ninguna tarea: el control del
+ * banco cancela los releases sin los reportes. Devuelve lo necesario para restaurar la definición.
  */
-export function applyQuickRun(def: ReleaseDefinition, config: AutomationConfig, runners: string[]): QuickRunSnapshot {
-  const task = gradleTaskOf(def, config);
-  const original = task.inputs!['tasks'];
-  const filters = runners.map((r) => `--tests "*${r}*"`).join(' ');
-  task.inputs!['tasks'] = original.replace(/\btest\b/, `test ${filters}`);
-  return { tasks: original };
+export function applyQuickRun(def: ReleaseDefinition, config: AutomationConfig, tag: string): QuickRunSnapshot {
+  const environment = environmentOf(def, config);
+  const variables = (environment.variables ??= {});
+  const previous = variables[JVM_OPTIONS_VAR];
+  if (previous?.value) throw new DevopsError(409, `El ambiente ya define ${JVM_OPTIONS_VAR}; no la piso.`);
+  variables[JVM_OPTIONS_VAR] = { value: `-Dcucumber.filter.tags=${tag}` };
+  return { previous };
 }
 
-/** Deja la tarea de Gradle como estaba antes de la corrida rápida. */
+/** Deja las variables del ambiente como estaban antes de la corrida rápida. */
 export function restoreQuickRun(def: ReleaseDefinition, config: AutomationConfig, snapshot: QuickRunSnapshot): void {
-  gradleTaskOf(def, config).inputs!['tasks'] = snapshot.tasks;
+  const variables = (environmentOf(def, config).variables ??= {});
+  if (snapshot.previous) variables[JVM_OPTIONS_VAR] = snapshot.previous;
+  else delete variables[JVM_OPTIONS_VAR];
 }
 
 /**
@@ -139,7 +143,7 @@ export async function runStabilization(
   config: AutomationConfig,
   branch: string,
   requestedBuildId?: number,
-  runners: string[] = [],
+  tag?: string,
 ) {
   if (!AUTOMATION_BRANCH.test(branch)) throw new DevopsError(400, 'Rama de automatización no válida.');
   const project = await resolveProject(env, config.project);
@@ -159,7 +163,7 @@ export async function runStabilization(
   const task = downloadTaskOf(def, config);
   const previousBuildId = task.inputs!['buildId'];
   task.inputs!['buildId'] = String(build.id);
-  const quick = runners.length ? applyQuickRun(def, config, runners) : null;
+  const quick = tag ? applyQuickRun(def, config, tag) : null;
   await azure(env, defUrl.replace(/\/\d+$/, ''), 'PUT', def);
 
   let release: {
@@ -173,7 +177,7 @@ export async function runStabilization(
     const artifact = (def.artifacts ?? []).find((a) => a.isPrimary) ?? def.artifacts?.[0];
     release = (await azure(env, `${base}/releases`, 'POST', {
       definitionId: config.releaseDefinitionId,
-      description: `${quick ? `Corrida rápida (${runners.join(', ')})` : 'Estabilización'} de ${branch} (build ${build.number}) · Agente de QA`,
+      description: `${quick ? `Corrida rápida (${tag})` : 'Estabilización'} de ${branch} (build ${build.number}) · Agente de QA`,
       isDraft: false,
       artifacts: artifact?.alias
         ? [{ alias: artifact.alias, instanceReference: { id: String(build.id), name: build.number } }]
@@ -206,7 +210,7 @@ export async function runStabilization(
     releaseEnvironmentId: environment.id,
     build: { id: build.id, number: build.number, commit: build.commit },
     previousBuildId,
-    onlyRunners: runners,
+    onlyTag: tag,
     definitionRestored: restored,
     url: release._links?.web?.href,
   };
