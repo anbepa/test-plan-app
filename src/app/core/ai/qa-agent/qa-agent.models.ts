@@ -490,7 +490,6 @@ export interface QaStabilizationRun {
   build: { id: number; number?: string; commit?: string };
   previousBuildId?: string;
   onlyRunners?: string[];
-  skippedTasks?: string[];
   definitionRestored: boolean;
   url?: string;
 }

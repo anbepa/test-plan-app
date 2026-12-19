@@ -98,44 +98,36 @@ export function cleanRunners(raw: unknown): string[] {
 
 interface QuickRunSnapshot {
   tasks: string;
-  disabled: string[];
 }
 
 /** La tarea de Gradle que corre las pruebas en el ambiente configurado. */
-function gradleTaskOf(def: ReleaseDefinition, config: AutomationConfig): { task: WorkflowTask; after: WorkflowTask[] } {
+function gradleTaskOf(def: ReleaseDefinition, config: AutomationConfig): WorkflowTask {
   const environment = (def.environments ?? []).find((e) => e.id === config.environmentId);
-  for (const phase of environment?.deployPhases ?? []) {
-    const tasks = phase.workflowTasks ?? [];
-    const index = tasks.findIndex(
+  const task = (environment?.deployPhases ?? [])
+    .flatMap((p) => p.workflowTasks ?? [])
+    .find(
       (t) => t.enabled !== false && /\btest\b/.test(t.inputs?.['tasks'] ?? '') && 'wrapperScript' in (t.inputs ?? {}),
     );
-    if (index >= 0) return { task: tasks[index], after: tasks.slice(index + 1) };
-  }
-  throw new DevopsError(400, 'No encontré la tarea de Gradle que corre las pruebas en el ambiente.');
+  if (!task) throw new DevopsError(400, 'No encontré la tarea de Gradle que corre las pruebas en el ambiente.');
+  return task;
 }
 
 /**
- * Corrida rápida: Gradle solo corre los runners pedidos y las tareas posteriores (reportes Serenity,
- * Gasper, uso de la automatización) quedan apagadas para ese release, así no ensucian los reportes.
+ * Corrida rápida: Gradle solo corre los runners pedidos. Las demás tareas (reportes Serenity, Gasper,
+ * uso de la automatización) NO se tocan: el control del banco cancela los releases que las apagan.
  * Devuelve lo necesario para restaurar la definición.
  */
 export function applyQuickRun(def: ReleaseDefinition, config: AutomationConfig, runners: string[]): QuickRunSnapshot {
-  const { task, after } = gradleTaskOf(def, config);
+  const task = gradleTaskOf(def, config);
   const original = task.inputs!['tasks'];
   const filters = runners.map((r) => `--tests "*${r}*"`).join(' ');
   task.inputs!['tasks'] = original.replace(/\btest\b/, `test ${filters}`);
-  const disabled = after.filter((t) => t.enabled !== false).map((t) => t.name ?? '');
-  after.forEach((t) => (t.enabled = false));
-  return { tasks: original, disabled };
+  return { tasks: original };
 }
 
-/** Deja la tarea de Gradle y las posteriores como estaban antes de la corrida rápida. */
+/** Deja la tarea de Gradle como estaba antes de la corrida rápida. */
 export function restoreQuickRun(def: ReleaseDefinition, config: AutomationConfig, snapshot: QuickRunSnapshot): void {
-  const { task, after } = gradleTaskOf(def, config);
-  task.inputs!['tasks'] = snapshot.tasks;
-  after.forEach((t) => {
-    if (snapshot.disabled.includes(t.name ?? '')) t.enabled = true;
-  });
+  gradleTaskOf(def, config).inputs!['tasks'] = snapshot.tasks;
 }
 
 /**
@@ -215,7 +207,6 @@ export async function runStabilization(
     build: { id: build.id, number: build.number, commit: build.commit },
     previousBuildId,
     onlyRunners: runners,
-    skippedTasks: quick?.disabled ?? [],
     definitionRestored: restored,
     url: release._links?.web?.href,
   };

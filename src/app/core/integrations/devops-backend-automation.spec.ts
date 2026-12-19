@@ -605,20 +605,17 @@ describe('Backend automatización · corrida rápida (solo runners)', () => {
     ],
   });
 
-  it('limita Gradle a los runners, apaga las tareas posteriores y la restauración deja todo igual', () => {
+  it('limita Gradle a los runners sin tocar las demás tareas y la restauración deja todo igual', () => {
     const config = automationConfig({});
     const def = definition();
     const snapshot = applyQuickRun(def, config, ['MassiveMaintenanceRejection']);
     const tasks = def.environments[0].deployPhases[0].workflowTasks;
     expect(tasks[1].inputs['tasks']).toBe('clean test --tests "*MassiveMaintenanceRejection*" --info');
-    expect(tasks.slice(2).every((t) => t.enabled === false)).toBeTrue();
-    expect(snapshot.disabled).toEqual(['Serenity Report Upload', 'Gasper Bancolombia']);
+    // Las tareas de reporte siguen como estaban: el control del banco cancela releases que las apagan.
+    expect(tasks.slice(2).map((t) => t.enabled)).toEqual([undefined, undefined, false]);
 
     restoreQuickRun(def, config, snapshot);
     expect(tasks[1].inputs['tasks']).toBe('clean test --info');
-    expect(tasks[2].enabled).toBeTrue();
-    expect(tasks[3].enabled).toBeTrue();
-    expect(tasks[4].enabled).toBeFalse();
   });
 
   it('solo acepta nombres de clase', () => {

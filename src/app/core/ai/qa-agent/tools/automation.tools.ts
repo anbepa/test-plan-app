@@ -346,7 +346,7 @@ export const createAutomationPullRequest = defineTool({
 export const runStabilizationTool = defineTool({
   name: 'run_stabilization',
   description:
-    'Lanza el release de estabilización con el build de la rama: fija ese build en «Download Build Artifacts», crea el release, RESTAURA enseguida la definición y despliega el ambiente. Sin only_runners corre la suite completa (regresión, lenta). Con only_runners corre SOLO esos runners y sin reportes (corrida rápida para probar y corregir una automatización nueva); úsala mientras se corrige y deja la suite completa para el final. Solo si el build de la rama terminó bien. Acción peligrosa: pide doble confirmación.',
+    'Lanza el release de estabilización con el build de la rama: fija ese build en «Download Build Artifacts», crea el release, RESTAURA enseguida la definición y despliega el ambiente. Sin only_runners corre la suite completa (regresión, lenta). Con only_runners corre SOLO esos runners (corrida rápida para probar y corregir una automatización nueva); úsala mientras se corrige y deja la suite completa para el final. Solo si el build de la rama terminó bien. Acción peligrosa: pide doble confirmación.',
   kind: 'danger',
   domain: AUTOMATION_DOMAIN,
   schema: z.object({
@@ -382,7 +382,7 @@ export const runStabilizationTool = defineTool({
         {
           label: 'Qué hace',
           value: args.only_runners?.length
-            ? `Pone ese build en «Download Build Artifacts», limita Gradle a ${args.only_runners.join(', ')} y apaga los reportes solo para este release; crea el release, restaura la definición y despliega.`
+            ? `Pone ese build en «Download Build Artifacts», limita Gradle a ${args.only_runners.join(', ')} solo para este release (los reportes siguen activos); crea el release, restaura la definición y despliega.`
             : 'Pone ese build en «Download Build Artifacts» del ambiente de estabilización, crea el release, restaura el build anterior en la definición y despliega. La suite completa corre contra el ambiente.',
         },
       ];
@@ -392,12 +392,10 @@ export const runStabilizationTool = defineTool({
   },
   run: async (args, ctx: QaToolContext) => {
     const r = await ctx.automation.runStabilization(args.branch, args.build_id, args.only_runners);
-    const quick = r.onlyRunners?.length
-      ? `\nCorrida rápida: solo ${r.onlyRunners.join(', ')}; tareas omitidas en este release: ${(r.skippedTasks ?? []).join(', ') || 'ninguna'}.`
-      : '';
+    const quick = r.onlyRunners?.length ? `\nCorrida rápida: Gradle solo corre ${r.onlyRunners.join(', ')}.` : '';
     return {
       ok: true,
-      data: `${r.onlyRunners?.length ? 'Corrida rápida lanzada' : 'Estabilización lanzada'}: release ${r.releaseName || r.releaseId} (id ${r.releaseId}) con el build ${r.build.number}.${r.url ? ` ${r.url}` : ''}\nDefinición restaurada (build ${r.previousBuildId}${r.onlyRunners?.length ? ', Gradle y reportes' : ''}): ${r.definitionRestored ? 'sí' : 'NO (avisa al usuario)'}.${quick}\nConsulta el avance con stabilization_status (release_id ${r.releaseId}).`,
+      data: `${r.onlyRunners?.length ? 'Corrida rápida lanzada' : 'Estabilización lanzada'}: release ${r.releaseName || r.releaseId} (id ${r.releaseId}) con el build ${r.build.number}.${r.url ? ` ${r.url}` : ''}\nDefinición restaurada (build ${r.previousBuildId}${r.onlyRunners?.length ? ', Gradle' : ''}): ${r.definitionRestored ? 'sí' : 'NO (avisa al usuario)'}.${quick}\nConsulta el avance con stabilization_status (release_id ${r.releaseId}).`,
     };
   },
 });
