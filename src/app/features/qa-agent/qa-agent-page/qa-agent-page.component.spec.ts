@@ -61,4 +61,21 @@ describe('QaAgentPageComponent', () => {
     fixture.detectChanges();
     expect((el.querySelector('textarea') as HTMLTextAreaElement).value).toContain('8104789');
   });
+
+  it('el botón Conversaciones pliega la lista y elegir una conversación la cierra', async () => {
+    const { fixture, el } = setup();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = el.querySelector('.qa-agent')!;
+    const toggle = el.querySelector('.list-toggle') as HTMLButtonElement;
+    expect(root.classList).not.toContain('list-open');
+    toggle.click();
+    fixture.detectChanges();
+    expect(root.classList).toContain('list-open');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    (el.querySelector('.open') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(root.classList).not.toContain('list-open');
+  });
 });

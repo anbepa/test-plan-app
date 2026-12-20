@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AgentChatComponent } from '@shared/components/agent-chat/agent-chat.component';
 import { AgentInputComponent } from '@shared/components/agent-chat/agent-input/agent-input.component';
@@ -33,10 +33,22 @@ export class QaAgentPageComponent implements OnInit {
     this.store.loadingConversation() ? QA_AGENT_TEXTS.loadingConversation : null,
   );
   protected readonly errors = computed(() => [this.store.runError()]);
+  /** En celular la lista de conversaciones va plegada; en computador siempre se ve (CSS). */
+  protected readonly listOpen = signal(false);
   protected readonly diagramPrefix = computed(() => `diagrama-qa-${this.store.activeId() ?? 'nueva'}`);
 
   ngOnInit(): void {
     void this.store.loadConversations();
+  }
+
+  protected openConversation(id: string): void {
+    this.listOpen.set(false);
+    void this.store.openConversation(id);
+  }
+
+  protected newConversation(): void {
+    this.listOpen.set(false);
+    this.store.newConversation();
   }
 
   /** Acciones de escritura de un turno guardado (para mostrarlas bajo la respuesta). */

@@ -18,10 +18,16 @@
       <li class="item" [class.active]="item.id === activeId()">
         @if (confirming() === item.id) {
           <div class="confirm" role="alertdialog" [attr.aria-label]="texts.confirmDelete">
-            <span>{{ texts.confirmDelete }}</span>
+            <p class="confirm-title">{{ texts.confirmDeleteTitle(item.title) }}</p>
+            <p class="confirm-hint">{{ texts.confirmDeleteHint }}</p>
             <div class="confirm-actions">
-              <button type="button" class="danger" (click)="confirmDelete(item.id)">Eliminar</button>
-              <button type="button" class="link" (click)="cancelDelete()">Cancelar</button>
+              <button type="button" class="danger" (click)="confirmDelete(item.id)">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+                </svg>
+                {{ texts.deleteAction }}
+              </button>
+              <button type="button" class="cancel" (click)="cancelDelete()">{{ texts.cancelAction }}</button>
             </div>
           </div>
         } @else {
@@ -43,7 +49,9 @@
             [attr.aria-label]="texts.deleteConversation + ': ' + item.title"
             [title]="texts.deleteConversation"
           >
-            ×
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+            </svg>
           </button>
         }
       </li>

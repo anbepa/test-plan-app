@@ -40,9 +40,21 @@ describe('ConversationListComponent', () => {
     (el.querySelector('.delete') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(deleted).toEqual([]);
-    expect(el.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(el.querySelector('[role="alertdialog"]')?.textContent).toContain('«Planes de la HU 81»');
     (el.querySelector('.danger') as HTMLButtonElement).click();
     expect(deleted).toEqual(['a']);
+  });
+
+  it('cancelar vuelve a la lista sin emitir deleted', () => {
+    const deleted: string[] = [];
+    fixture.componentInstance.deleted.subscribe((id) => deleted.push(id));
+    (el.querySelector('.delete') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (el.querySelector('.cancel') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(deleted).toEqual([]);
+    expect(el.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(el.querySelector('.delete svg')).not.toBeNull();
   });
 
   it('muestra el estado vacío y el error', () => {

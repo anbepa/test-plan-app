@@ -1,6 +1,7 @@
 .qa-agent {
   display: grid;
-  grid-template-columns: minmax(200px, 260px) 1fr;
+  /* minmax(0, …): el contenido largo (títulos, ejemplos) no puede ensanchar la columna. */
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
   gap: var(--spacing-md, 1rem);
   height: calc(100vh - 120px);
   min-height: 480px;
@@ -8,6 +9,7 @@
   box-sizing: border-box;
 }
 .sidebar {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -45,6 +47,42 @@ app-agent-chat {
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--spacing-sm, 0.5rem);
+}
+.titles {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.list-toggle {
+  display: none;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-color);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm, 0.85rem);
+  font-weight: var(--font-weight-semibold, 600);
+  cursor: pointer;
+}
+.list-toggle .icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.list-toggle .count {
+  min-width: 1.4rem;
+  padding: 0 0.35rem;
+  border-radius: var(--radius-full, 999px);
+  background: var(--primary-color);
+  color: #fff;
+  font-size: var(--font-size-xs, 0.75rem);
+  text-align: center;
 }
 h1 {
   margin: 0;
@@ -102,16 +140,40 @@ h1 {
 
 @media (max-width: 720px) {
   .qa-agent {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
     height: auto;
+    min-height: 0;
     padding: var(--spacing-sm, 0.5rem);
+    gap: var(--spacing-sm, 0.5rem);
   }
+  /* La lista va plegada: se abre con el botón «Conversaciones» del encabezado. */
   .sidebar {
-    max-height: 200px;
+    display: none;
+    max-height: 55vh;
+  }
+  .qa-agent.list-open .sidebar {
+    display: flex;
+  }
+  .list-toggle {
+    display: inline-flex;
   }
   .chat {
-    min-height: 70vh;
+    min-height: calc(100dvh - 140px);
+    padding: var(--spacing-sm, 0.5rem);
+  }
+  h1 {
+    font-size: var(--font-size-lg, 1.1rem);
+  }
+  .subtitle {
+    display: none;
+  }
+  .example {
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .empty {
+    padding: var(--spacing-sm, 0.5rem) 0;
   }
 }
 

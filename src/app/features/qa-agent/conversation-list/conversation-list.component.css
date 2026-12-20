@@ -32,10 +32,13 @@
   overflow-y: auto;
 }
 .item {
+  position: relative;
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  gap: 2px;
   border-radius: var(--radius-md, 8px);
 }
+.item:hover,
 .item.active {
   background: var(--background-color);
 }
@@ -66,43 +69,121 @@
   color: var(--text-secondary);
 }
 .delete {
-  border: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 6px);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 1.1rem;
-  padding: 0 0.6rem;
   cursor: pointer;
+  /* En computador aparece al pasar el mouse, con el foco o en la conversación activa. */
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.item:hover .delete,
+.item.active .delete,
+.delete:focus-visible {
+  opacity: 1;
 }
 .delete:hover,
 .delete:focus-visible {
   color: var(--error-color);
+  border-color: var(--error-color);
+  background: color-mix(in srgb, var(--error-color) 10%, transparent);
+}
+.delete:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+.icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .confirm {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  padding: 0.5rem 0.6rem;
+  gap: 0.35rem;
+  margin: 2px 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--error-color);
+  border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--error-color) 6%, var(--surface-color));
+}
+.confirm-title {
+  margin: 0;
   font-size: var(--font-size-sm, 0.85rem);
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.confirm-hint {
+  margin: 0;
+  font-size: var(--font-size-xs, 0.75rem);
+  color: var(--text-secondary);
 }
 .confirm-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+  margin-top: 0.15rem;
+}
+.danger,
+.cancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0.3rem 0.8rem;
+  border-radius: var(--radius-sm, 6px);
+  font: inherit;
+  font-size: var(--font-size-sm, 0.85rem);
+  cursor: pointer;
 }
 .danger {
-  border: none;
-  border-radius: var(--radius-sm, 6px);
-  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--error-color);
   background: var(--error-color);
   color: #fff;
-  font: inherit;
-  cursor: pointer;
 }
-.link {
-  border: none;
-  background: transparent;
-  color: var(--primary-color);
-  font: inherit;
-  cursor: pointer;
+.danger .icon {
+  width: 16px;
+  height: 16px;
+}
+.cancel {
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  color: var(--text-primary);
+}
+.danger:focus-visible,
+.cancel:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+/* Pantallas táctiles: sin hover, el botón siempre se ve y el área de toque es mayor. */
+@media (hover: none) {
+  .delete {
+    opacity: 1;
+    width: 40px;
+    height: 40px;
+  }
+  .open {
+    padding: 0.65rem 0.6rem;
+  }
 }
 .error {
   color: var(--error-color);

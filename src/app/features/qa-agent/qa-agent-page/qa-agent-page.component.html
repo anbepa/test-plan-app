@@ -1,20 +1,33 @@
-<div class="qa-agent">
-  <aside class="sidebar">
+<div class="qa-agent" [class.list-open]="listOpen()">
+  <aside class="sidebar" id="qa-conversations">
     <app-conversation-list
       [conversations]="store.conversations()"
       [activeId]="store.activeId()"
       [loading]="store.loadingList()"
       [error]="store.listError()"
       [disabled]="store.isRunning()"
-      (selected)="store.openConversation($event)"
-      (created)="store.newConversation()"
+      (selected)="openConversation($event)"
+      (created)="newConversation()"
       (deleted)="store.deleteConversation($event)"
     />
   </aside>
 
   <section class="chat" [attr.aria-label]="texts.title">
     <header class="chat-header">
-      <div>
+      <button
+        type="button"
+        class="list-toggle"
+        aria-controls="qa-conversations"
+        [attr.aria-expanded]="listOpen()"
+        (click)="listOpen.set(!listOpen())"
+      >
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        {{ listOpen() ? texts.hideConversations : texts.showConversations }}
+        @if (store.conversations().length) {
+          <span class="count">{{ store.conversations().length }}</span>
+        }
+      </button>
+      <div class="titles">
         <h1>{{ texts.title }}</h1>
         <p class="subtitle">{{ texts.subtitle }} {{ texts.approvalNote }}</p>
       </div>
