@@ -1,4 +1,5 @@
 .conversations {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-sm, 0.5rem);
@@ -26,10 +27,15 @@
   letter-spacing: 0.04em;
 }
 .list {
+  flex: 1 1 auto;
+  min-height: 0;
   list-style: none;
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .item {
   position: relative;
@@ -51,6 +57,7 @@
   gap: 2px;
   padding: 0.5rem 0.6rem;
   border: none;
+  box-shadow: none;
   background: transparent;
   font: inherit;
   text-align: left;
@@ -75,10 +82,12 @@
   justify-content: center;
   width: 32px;
   height: 32px;
+  min-height: 0;
   margin-right: 4px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-sm, 6px);
+  box-shadow: none;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -153,6 +162,7 @@
   border-radius: var(--radius-sm, 6px);
   font: inherit;
   font-size: var(--font-size-sm, 0.85rem);
+  box-shadow: none;
   cursor: pointer;
 }
 .danger {
@@ -180,6 +190,7 @@
     opacity: 1;
     width: 40px;
     height: 40px;
+    border-color: var(--border-color);
   }
   .open {
     padding: 0.65rem 0.6rem;

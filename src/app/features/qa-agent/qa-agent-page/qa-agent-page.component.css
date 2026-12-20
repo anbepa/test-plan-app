@@ -13,10 +13,18 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
   padding: var(--spacing-sm, 0.5rem);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg, 12px);
   background: var(--surface-color);
+}
+/* La lista ocupa el alto de la barra y se desplaza por dentro (no se sale sobre el chat). */
+.sidebar app-conversation-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .chat {
   display: flex;
@@ -124,6 +132,9 @@ h1 {
   gap: 0.4rem;
 }
 .example {
+  display: block;
+  width: 100%;
+  box-shadow: none;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md, 8px);
   background: transparent;
