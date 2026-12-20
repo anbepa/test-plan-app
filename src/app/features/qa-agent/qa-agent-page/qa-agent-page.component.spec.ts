@@ -78,4 +78,16 @@ describe('QaAgentPageComponent', () => {
     fixture.detectChanges();
     expect(root.classList).not.toContain('list-open');
   });
+
+  it('el interruptor Profundo cambia de estado', () => {
+    localStorage.removeItem('qa-agent-deep');
+    const { fixture, el } = setup();
+    fixture.detectChanges();
+    const toggle = el.querySelector('.deep-toggle') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    localStorage.removeItem('qa-agent-deep');
+  });
 });

@@ -60,7 +60,7 @@ export interface HuAgentGateway {
   /** onText: texto de la respuesta mientras se escribe (si el proveedor permite streaming). */
   llm(
     messages: ChatMessage[],
-    options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
+    options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void; thinking?: boolean },
   ): Promise<{ message: ChatMessage; usage?: LlmUsage; truncated?: boolean }>;
   /** null si la HU no tiene origen de código. */
   openCode: (() => Promise<HuCodeAccess>) | null;

@@ -31,6 +31,18 @@
         <h1>{{ texts.title }}</h1>
         <p class="subtitle">{{ texts.subtitle }} {{ texts.approvalNote }}</p>
       </div>
+      <button
+        type="button"
+        class="deep-toggle"
+        role="switch"
+        [attr.aria-checked]="store.deep()"
+        [disabled]="store.isRunning()"
+        [title]="store.deep() ? texts.deepOn : texts.deepOff"
+        (click)="store.toggleDeep()"
+      >
+        <span class="deep-track" aria-hidden="true"><span class="deep-thumb"></span></span>
+        {{ texts.deep }}
+      </button>
       @if (domainLabels().length) {
         <p class="domains" [attr.aria-label]="texts.domainsLabel">
           @for (label of domainLabels(); track label) {

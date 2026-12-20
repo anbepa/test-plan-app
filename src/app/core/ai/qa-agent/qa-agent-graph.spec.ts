@@ -8,10 +8,10 @@ import type {
   QaPlanReader,
   QaScenarioWorkbench,
 } from './qa-agent.models';
-import { runQaAgentGraph } from './qa-agent-graph';
+import { thinkingFor, runQaAgentGraph } from './qa-agent-graph';
 import { QA_AGENT_BUDGET } from '../../config/qa-agent-prompts.config';
 
-type LlmOptions = { tools: unknown[]; forceTool?: string };
+type LlmOptions = { tools: unknown[]; forceTool?: string; thinking?: boolean };
 type Reply = { message: ChatMessage; truncated?: boolean };
 
 let seq = 0;
@@ -241,5 +241,33 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     // Tras el aviso, el paso siguiente queda obligado a consultar el estado real.
     expect(seen[1].options.forceTool).toBe('stabilization_status');
     expect(result?.answer).toContain('rejected');
+  });
+
+  it('razona solo en automatización/pipelines y nunca al forzar la respuesta', () => {
+    expect(thinkingFor(['automatizacion'], false)).toBeTrue();
+    expect(thinkingFor(['plan', 'pipelines'], false)).toBeTrue();
+    expect(thinkingFor(['plan', 'azure'], false)).toBeFalse();
+    expect(thinkingFor(['automatizacion'], true)).toBeFalse();
+  });
+
+  it('reenvía el reasoning_content del modelo en el ciclo de herramientas', async () => {
+    const tools = fakeReaders();
+    const { llm, seen } = scripted([
+      {
+        message: {
+          role: 'assistant',
+          content: '',
+          reasoning_content: 'Primero busco los planes.',
+          tool_calls: [call('search_plans', { query: '8104789' })],
+        },
+      },
+      reply([call('answer', { answer: 'Tienes 1 plan.' })]),
+    ]);
+    const { result } = await run({ llm, openCode: null, tools }, 'mis planes de la HU 8104789');
+    expect(result?.answer).toBe('Tienes 1 plan.');
+    const assistant = seen[1].messages.find((m) => m.role === 'assistant' && m.tool_calls?.length);
+    expect(assistant?.reasoning_content).toBe('Primero busco los planes.');
+    // «plan» no es un dominio de razonamiento: el adaptador no lo pide.
+    expect(seen[0].options.thinking).toBeUndefined();
   });
 });

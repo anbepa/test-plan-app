@@ -28,7 +28,7 @@ export const PROVIDER_TOOL_CALLS = 'provider_tool_calls';
 /** Llamada al proveedor de IA activo (DeepSeek o GitHub Models) en formato OpenAI. */
 export type GatewayLlm = (
   messages: ChatMessage[],
-  options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
+  options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void; thinking?: boolean },
 ) => Promise<{ message: ChatMessage; usage?: LlmUsage; truncated?: boolean }>;
 
 export interface GatewayCallOptions extends BaseChatModelCallOptions {
@@ -38,6 +38,8 @@ export interface GatewayCallOptions extends BaseChatModelCallOptions {
   forceTool?: string;
   /** Texto de la respuesta mientras se escribe (streaming del proveedor). */
   onText?: (text: string) => void;
+  /** Pide razonamiento del modelo en esta llamada (si el proveedor lo permite). */
+  thinking?: boolean;
 }
 
 /**
@@ -67,6 +69,7 @@ export class GatewayChatModel extends BaseChatModel<GatewayCallOptions> {
       tools: options.tools ?? [],
       forceTool: options.forceTool,
       onText: options.onText,
+      ...(options.thinking ? { thinking: true } : {}),
     });
     const ai = fromProviderMessage(message, usage, truncated);
     return {

@@ -168,7 +168,11 @@ function withProgress(toolCtx: QaToolContext, emit: (event: QaAgentEvent) => voi
 }
 
 /** Herramientas comunes: cambian el estado del grafo. null si no es una de ellas. */
-function runCommonTool(name: string, raw: Record<string, unknown>, { state, ctx, emit }: CallScope): CallOutcome | null {
+function runCommonTool(
+  name: string,
+  raw: Record<string, unknown>,
+  { state, ctx, emit }: CallScope,
+): CallOutcome | null {
   switch (name) {
     case 'answer':
       return answerOutcome(raw, state, ctx.question);

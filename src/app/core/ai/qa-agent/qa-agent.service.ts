@@ -108,8 +108,14 @@ export class QaAgentService {
    * Responde un pedido: eventos del grafo y, al final, `done` con la respuesta o `approval` si
    * quedó esperando que el usuario apruebe acciones de escritura.
    */
-  ask(question: string, conversation: QaConversation, signal: AbortSignal): AsyncGenerator<QaAgentStreamEvent> {
+  ask(
+    question: string,
+    conversation: QaConversation,
+    signal: AbortSignal,
+    deep = false,
+  ): AsyncGenerator<QaAgentStreamEvent> {
     const providerId = this.codeAgent.agentProviderId();
+    this.deep = deep;
     return this.pump(conversation.id, signal, null, (hooks) =>
       import('./qa-agent-graph').then(({ startQaAgentGraph }) =>
         startQaAgentGraph(
@@ -128,7 +134,10 @@ export class QaAgentService {
     pause: QaAgentPause,
     decisions: QaApprovalDecision[],
     signal: AbortSignal,
+    deep = false,
   ): AsyncGenerator<QaAgentStreamEvent> {
+    // El hilo reanudado usa el modelo de la pregunta original; «Profundo» se lee al llamar.
+    this.deep = deep;
     void this.audit(() => this.repository.recordDecisions(conversation.id, auditDecisions(pause, decisions)));
     return this.pump(conversation.id, signal, pause.threadId, (hooks) =>
       import('./qa-agent-graph').then(({ resumeQaAgentGraph }) => resumeQaAgentGraph(pause.threadId, decisions, hooks)),
@@ -196,7 +205,7 @@ export class QaAgentService {
 
   private gateway(providerId: string, emit: (event: QaAgentEvent) => void): QaAgentGateway {
     return {
-      llm: (messages, options) => this.callLlm(providerId, messages, options),
+      llm: (messages, options) => this.callLlm(providerId, this.deep || !!options.thinking, messages, options),
       openCode: (workItemId) => this.openCode(workItemId, providerId, emit),
       tools: {
         azure: this.azure,
@@ -247,12 +256,21 @@ export class QaAgentService {
     };
   }
 
-  /** Streaming si el proveedor lo permite; si falla, la llamada normal (con reintentos). */
+  /** «Profundo» de la pregunta en curso (razonamiento en todos los pasos). */
+  private deep = false;
+
+  /**
+   * Streaming si el proveedor lo permite; si falla, la llamada normal (con reintentos). Con
+   * razonamiento (Profundo, o automatización/pipelines) DeepSeek piensa antes de responder; si una
+   * llamada excede el tiempo, se repite sin razonamiento (igual que el agente de HU).
+   */
   private async callLlm(
     providerId: string,
+    wantsThinking: boolean,
     messages: ChatMessage[],
     options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
   ) {
+    const thinking = wantsThinking && providerId === 'deepseek';
     if (options.onText && this.streaming) {
       try {
         return await this.codeAgent.streamAgentLlm(
@@ -260,7 +278,7 @@ export class QaAgentService {
           messages,
           options.tools,
           options.forceTool,
-          {},
+          { thinking },
           options.onText,
         );
       } catch (error) {
@@ -268,7 +286,12 @@ export class QaAgentService {
         options.onText('');
       }
     }
-    return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, {});
+    return this.codeAgent
+      .callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking })
+      .catch((error) => {
+        if (!error?.thinkingTimeout) throw error;
+        return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: false });
+      });
   }
 }
 

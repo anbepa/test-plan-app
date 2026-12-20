@@ -31,6 +31,16 @@ interface LiveRun {
   draft: string;
 }
 
+const DEEP_KEY = 'qa-agent-deep';
+
+function readDeep(): boolean {
+  try {
+    return localStorage.getItem(DEEP_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Estado de la pantalla del Agente de QA con signals. Se provee en la página (no es global).
  * El stream del grafo se consume con `for await`; cancelar aborta la ejecución.
@@ -56,6 +66,18 @@ export class QaAgentStore {
   readonly handoff = signal<QaHandoff | null>(null);
   /** Archivos adjuntados en el chat (📎). */
   readonly attachments = this.agent.attachments;
+  /** «Profundo»: el modelo razona en todos los pasos (más preciso, más lento). Se recuerda en el navegador. */
+  readonly deep = signal(readDeep());
+
+  toggleDeep(): void {
+    if (this.isRunning()) return;
+    this.deep.update((on) => !on);
+    try {
+      localStorage.setItem(DEEP_KEY, this.deep() ? '1' : '0');
+    } catch {
+      /* sin almacenamiento local (modo privado): solo dura esta sesión */
+    }
+  }
 
   /** Lee un archivo del equipo en base64 (no se envía al modelo; solo se usa al adjuntarlo en Azure). */
   async attachFile(file: File): Promise<void> {
@@ -168,7 +190,7 @@ export class QaAgentStore {
     await this.consume(question, QA_AGENT_TEXTS.errors.run, async (signal) => {
       const conversation = this.conversation() ?? (await this.agent.createConversation(question));
       if (!this.conversation()) this.conversation.set(conversation);
-      return { conversation, stream: this.agent.ask(question, conversation, signal) };
+      return { conversation, stream: this.agent.ask(question, conversation, signal, this.deep()) };
     });
   }
 
@@ -191,7 +213,7 @@ export class QaAgentStore {
     });
     await this.consume(question, QA_AGENT_TEXTS.errors.resume, async (signal) => ({
       conversation,
-      stream: this.agent.resume(conversation, pending.pause, decisions, signal),
+      stream: this.agent.resume(conversation, pending.pause, decisions, signal, this.deep()),
     }));
   }
 

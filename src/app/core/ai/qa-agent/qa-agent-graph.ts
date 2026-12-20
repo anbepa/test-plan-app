@@ -230,6 +230,14 @@ function forcedStatusTool(state: QaAgentGraphState, question: string, tools: unk
   return freshStatusTool(question, names);
 }
 
+/** Dominios donde el modelo razona aunque «Profundo» esté apagado: escribir/corregir código y diagnosticar fallos. */
+export const THINKING_DOMAINS = ['automatizacion', 'pipelines'];
+
+/** Razonamiento en este paso: no al forzar la respuesta final (ahí solo se redacta). */
+export function thinkingFor(domains: readonly string[], overBudget: boolean): boolean {
+  return !overBudget && domains.some((d) => THINKING_DOMAINS.includes(d));
+}
+
 async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConfig): Promise<Update> {
   const ctx = runContext(config);
   const emit = emitter(config);
@@ -258,6 +266,7 @@ async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConf
     {
       tools,
       forceTool: overBudget ? 'answer' : forcedStatusTool(state, ctx.question, tools),
+      thinking: thinkingFor(state.domains, overBudget),
       onText: (draft: string) => emit({ type: 'draft', text: draft }),
       signal: ctx.signal,
     },
@@ -306,10 +315,12 @@ async function toolsNode(state: QaAgentGraphState, config: LangGraphRunnableConf
   const emit = emitter(config);
   const reply = state.reply!;
   const calls = rawCalls(reply);
+  const reasoning = reply.additional_kwargs?.['reasoning_content'] as string | undefined;
   const messages: BaseMessage[] = [
     new AIMessage({
       content: replyText(reply),
-      additional_kwargs: { [PROVIDER_TOOL_CALLS]: calls },
+      // Con razonamiento, DeepSeek exige recibir de vuelta su reasoning_content en el ciclo de herramientas.
+      additional_kwargs: { [PROVIDER_TOOL_CALLS]: calls, ...(reasoning ? { reasoning_content: reasoning } : {}) },
       tool_calls: reply.tool_calls ?? [],
       invalid_tool_calls: reply.invalid_tool_calls ?? [],
     }),

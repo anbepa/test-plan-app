@@ -27,7 +27,9 @@ function conversation(id = 'c1'): QaConversation {
 /** Servicio falso: `ask` emite los eventos dados (puede esperar a que se cancele). */
 function fakeService(events: QaAgentStreamEvent[], options: { waitAbort?: boolean; fail?: boolean } = {}) {
   const attachments = signal<readonly QaChatFile[]>([]);
+  const deepSeen: boolean[] = [];
   return {
+    deepSeen,
     attachments,
     attach: jasmine.createSpy('attach').and.callFake((f: QaChatFile) => attachments.update((l) => [...l, f])),
     removeAttachment: jasmine
@@ -48,7 +50,8 @@ function fakeService(events: QaAgentStreamEvent[], options: { waitAbort?: boolea
         { role: 'assistant', content: result.answer, at: '' },
       ],
     }),
-    async *ask(_q: string, _c: QaConversation, signal: AbortSignal): AsyncGenerator<QaAgentStreamEvent> {
+    async *ask(_q: string, _c: QaConversation, signal: AbortSignal, deep = false): AsyncGenerator<QaAgentStreamEvent> {
+      deepSeen.push(deep);
       for (const event of events) yield event;
       if (options.fail) throw new Error('sin proveedor');
       if (options.waitAbort) await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
@@ -98,6 +101,21 @@ function setup(service: ReturnType<typeof fakeService>) {
 }
 
 describe('QaAgentStore', () => {
+  beforeEach(() => localStorage.removeItem('qa-agent-deep'));
+  afterEach(() => localStorage.removeItem('qa-agent-deep'));
+
+  it('Profundo se recuerda en el navegador y viaja con cada pregunta', async () => {
+    const service = fakeService([{ type: 'done', result: ANSWER }]);
+    const { store } = setup(service);
+    expect(store.deep()).toBeFalse();
+    await store.send('uno');
+    store.toggleDeep();
+    expect(store.deep()).toBeTrue();
+    expect(localStorage.getItem('qa-agent-deep')).toBe('1');
+    await store.send('dos');
+    expect(service.deepSeen).toEqual([false, true]);
+  });
+
   it('carga las conversaciones', async () => {
     const { store } = setup(fakeService([]));
     await store.loadConversations();
