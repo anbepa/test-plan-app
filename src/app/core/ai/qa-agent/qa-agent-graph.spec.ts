@@ -202,6 +202,36 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(result?.answer).toBe('Encontrado.');
   });
 
+  it('un repo nombrado en el pedido se abre por nombre, sin HU', async () => {
+    const runTool = jasmine.createSpy('runTool').and.resolveTo('ForgivenessController.java');
+    const openCode = jasmine.createSpy('openCode').and.resolveTo({ label: 'NU0139001_SAF_ms_maintenance', runTool });
+    const { llm } = scripted([
+      reply([call('search_code', { query: 'forgiveness' })]),
+      reply([call('answer', { answer: 'Endpoints encontrados.' })]),
+    ]);
+    const { result } = await run(
+      { llm, openCode, tools: fakeReaders() },
+      'Prueba el repo NU0139001_SAF_ms_maintenance que está en GitHub: ¿qué endpoints expone?',
+    );
+    expect(openCode).toHaveBeenCalledOnceWith('NU0139001_SAF_ms_maintenance');
+    expect(runTool).toHaveBeenCalledWith('search_code', { query: 'forgiveness' });
+    expect(result?.context.codeRepo).toBe('NU0139001_SAF_ms_maintenance');
+  });
+
+  it('open_repo abre el repo elegido por el modelo y las lecturas siguientes lo usan', async () => {
+    const runTool = jasmine.createSpy('runTool').and.resolveTo('contenido');
+    const openCode = jasmine.createSpy('openCode').and.resolveTo({ label: 'NU0139001_SAF_ms_users', runTool });
+    const { llm } = scripted([
+      reply([call('open_repo', { repo: 'ms_users' })]),
+      reply([call('read_files', { files: [{ path: '/README.md' }] })]),
+      reply([call('answer', { answer: 'Listo.' })]),
+    ]);
+    const { result } = await run({ llm, openCode, tools: fakeReaders() }, '¿qué hace el código del microservicio de usuarios?');
+    expect(openCode).toHaveBeenCalledOnceWith('ms_users');
+    expect(runTool).toHaveBeenCalledWith('read_files', { files: [{ path: '/README.md' }] });
+    expect(result?.answer).toBe('Listo.');
+  });
+
   it('agota el presupuesto: fuerza answer en el último paso', async () => {
     const replies: Reply[] = Array.from({ length: QA_AGENT_BUDGET.maxSteps }, () => reply([call('search_plans', {})]));
     replies.push(reply([call('answer', { answer: 'Resumen con lo que hay.' })]));

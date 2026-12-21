@@ -585,8 +585,8 @@ export interface QaActionOutcome {
 
 export interface QaAgentGateway {
   llm: HuAgentGateway['llm'];
-  /** Abre el código de una HU (work item). null si no hay acceso a código. */
-  openCode: ((workItemId: number) => Promise<HuCodeAccess>) | null;
+  /** Abre el código de una HU (id del work item) o de un repo por su nombre. null si no hay acceso a código. */
+  openCode: ((scope: number | string) => Promise<HuCodeAccess>) | null;
   tools: QaToolContext;
 }
 
@@ -639,6 +639,8 @@ export interface QaConversationContext {
   facts: string[];
   domains: string[];
   workItemId?: number;
+  /** Repo abierto por nombre en la conversación (código sin HU). */
+  codeRepo?: string;
   /** Última automatización validada en la conversación (para corregirla sin reescribirla). */
   automationDraft?: QaAutomationDraft;
 }

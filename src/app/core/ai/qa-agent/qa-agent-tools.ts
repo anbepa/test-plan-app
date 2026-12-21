@@ -54,7 +54,7 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
   {
     domain: CODE_DOMAIN,
     pattern:
-      /\b(c[oó]digo|archivo|clase|m[eé]todo|funci[oó]n|endpoint|repositorio|repo|pr|pull request|diff|query|consulta sql)\b/i,
+      /\b(c[oó]digo|archivo|clase|m[eé]todo|funci[oó]n|endpoints?|repositorios?|repos?|pr|pull request|diff|query|consulta sql|github|[A-Za-z]{1,6}\d{4,}_\w+)\b/i,
   },
   {
     domain: 'azure',

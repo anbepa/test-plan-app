@@ -10,8 +10,25 @@ export const CODE_DOMAIN = 'codigo';
 
 export const CODE_MODEL_TOOLS = HU_AGENT_CODE_TOOLS as unknown as ModelTool[];
 
+/** Abre un repo por su nombre (sin HU): luego search_code, read_files, list_files y search_app leen ese repo. */
+export const OPEN_REPO = 'open_repo';
+
+export const OPEN_REPO_TOOL: ModelTool = {
+  type: 'function',
+  function: {
+    name: OPEN_REPO,
+    description:
+      'Abre el código de un repositorio por su nombre (o URL de GitHub), sin HU. Úsalo cuando el usuario nombra un repo o pregunta por código que no es de una HU. Si el nombre no es exacto, devuelve los repos del aplicativo parecidos para elegir. Después usa search_code, list_files, read_files y search_app (busca en todos los repos del aplicativo con el índice de código).',
+    parameters: {
+      type: 'object',
+      properties: { repo: { type: 'string', description: 'Nombre del repo (p. ej. NU0139001_SAF_ms_maintenance), parte del nombre o URL.' } },
+      required: ['repo'],
+    },
+  },
+} as unknown as ModelTool;
+
 export function isCodeTool(name: string): boolean {
-  return HU_AGENT_CODE_TOOL_NAMES.has(name);
+  return name === OPEN_REPO || HU_AGENT_CODE_TOOL_NAMES.has(name);
 }
 
 /** Archivos leídos por una herramienta de código (para las fuentes de la respuesta). */

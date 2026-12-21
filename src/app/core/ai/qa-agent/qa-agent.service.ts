@@ -8,7 +8,10 @@ import type { HuCodeAccess } from '../hu-agent-runner';
 import { QaAgentConversationPort, QA_MAX_STORED_TURNS } from '@core/data/ports/qa-agent-conversation.port';
 import { AzureTestPlansService } from '@core/integrations/azure-test-plans.service';
 import { QaPlanReaderService } from '@core/plan/qa-plan-reader.service';
-import type { CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
+import type { AzureRepository, CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
+import { AzureReposService } from '@core/integrations/azure-repos.service';
+import { firstValueFrom } from 'rxjs';
+import { cleanRepoName, pickRepo } from './code-repo';
 import { errorMessage } from '@shared/utils/error-message';
 import { hashArgs } from '../agent-kit/approval';
 import type { QaRunOutcome } from './qa-agent-graph';
@@ -33,6 +36,7 @@ import type {
 export class QaAgentService {
   private readonly repository = inject(QaAgentConversationPort);
   private readonly codeAgent = inject(CodeExplorerAgentService);
+  private readonly codeRepos = inject(AzureReposService);
   private readonly azure = inject(AzureTestPlansService);
   private readonly plans = inject(QaPlanReaderService);
   private readonly scenarios = inject(QaScenarioWorkbenchService);
@@ -206,7 +210,7 @@ export class QaAgentService {
   private gateway(providerId: string, emit: (event: QaAgentEvent) => void): QaAgentGateway {
     return {
       llm: (messages, options) => this.callLlm(providerId, this.deep || !!options.thinking, messages, options),
-      openCode: (workItemId) => this.openCode(workItemId, providerId, emit),
+      openCode: (scope) => this.openCode(scope, providerId, emit),
       tools: {
         azure: this.azure,
         azureWrite: this.azure,
@@ -229,19 +233,32 @@ export class QaAgentService {
     }
   }
 
+  /** Abre el código de una HU (id numérico) o de un repo del aplicativo por su nombre (sin HU). */
   private async openCode(
-    workItemId: number,
+    scope: number | string,
     providerId: string,
     emit: (event: QaAgentEvent) => void,
   ): Promise<HuCodeAccess> {
-    const input: CodeExplorationInput = {
-      target: null,
-      workItemId,
-      mode: 'code' as CodeExplorationInput['mode'],
-      description: '',
-      acceptanceCriteria: '',
-      userRequest: '',
-    };
+    const base = { mode: 'code' as CodeExplorationInput['mode'], description: '', acceptanceCriteria: '', userRequest: '' };
+    let input: CodeExplorationInput;
+    if (typeof scope === 'number') {
+      input = { ...base, target: null, workItemId: scope };
+    } else {
+      const repo = await this.findRepo(scope);
+      this.codeRepos.warmAppIndex([repo.name]);
+      input = {
+        ...base,
+        target: {
+          project: repo.projectId || '',
+          repositoryId: repo.id,
+          repositoryName: repo.name,
+          branch: repo.defaultBranch || 'main',
+          commitId: '',
+          scopePath: '/',
+          baseBranch: '',
+        },
+      };
+    }
     const codeEmit = (event: CodeAgentEvent) => {
       if (event.type === 'tool') emit({ type: 'tool', message: event.message });
       else if (event.message) emit({ type: 'progress', message: event.message });
@@ -254,6 +271,29 @@ export class QaAgentService {
       label: session.repoLabel,
       runTool: (name, args) => runner.runTool(session, name, args, filesReviewed, codeEmit),
     };
+  }
+
+  /**
+   * Busca el repo por nombre en la organización conectada (incluye el nombre exacto aunque el filtro
+   * de la conexión sea otro); si no aparece, entre los repos del aplicativo (filtro de la conexión).
+   */
+  private async findRepo(name: string): Promise<AzureRepository> {
+    const wanted = cleanRepoName(name);
+    const searched =
+      wanted.length >= 2 ? await firstValueFrom(this.codeRepos.searchRepositories(wanted)).catch(() => []) : [];
+    let pick = pickRepo(wanted, searched);
+    if (!pick.repo) {
+      const listed = await firstValueFrom(this.codeRepos.listRepositories('')).catch(() => [] as AzureRepository[]);
+      const listedPick = pickRepo(wanted, listed);
+      pick = listedPick.repo || !pick.candidates.length ? listedPick : pick;
+    }
+    if (pick.repo) return pick.repo;
+    const names = pick.candidates.slice(0, 40).map((repo) => repo.name);
+    throw new Error(
+      names.length
+        ? `No hay un repo único para "${wanted}". Repos del aplicativo: ${names.join(', ')}. Llama open_repo con el nombre exacto.`
+        : `No encontré el repo "${wanted}" en la conexión de GitHub (Configuración → Código). Revisa el nombre o la conexión.`,
+    );
   }
 
   /** «Profundo» de la pregunta en curso (razonamiento en todos los pasos). */

@@ -122,6 +122,11 @@ export class AzureReposService {
     return this.authorizedGet<AzureRepository[]>(`${this.baseUrl}/repositories`, { project });
   }
 
+  /** Repos por nombre (GitHub: búsqueda en la organización conectada, incluye el nombre exacto). */
+  searchRepositories(text: string): Observable<AzureRepository[]> {
+    return this.authorizedGet<AzureRepository[]>(`${this.baseUrl}/repositories`, { project: '', search: text });
+  }
+
   listBranches(project: string, repositoryId: string): Observable<AzureRepoBranch[]> {
     return this.authorizedGet<AzureRepoBranch[]>(`${this.baseUrl}/branches`, { project, repositoryId });
   }

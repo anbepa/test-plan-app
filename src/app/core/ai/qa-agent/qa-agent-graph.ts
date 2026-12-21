@@ -31,7 +31,8 @@ import type {
   QaToolContext,
 } from './qa-agent.models';
 import { cleanDomains, createQaToolRegistry, mentionedWorkItemId, routeByKeywords } from './qa-agent-tools';
-import { CODE_DOMAIN, CODE_MODEL_TOOLS } from './tools/code.tools';
+import { CODE_DOMAIN, CODE_MODEL_TOOLS, OPEN_REPO_TOOL } from './tools/code.tools';
+import { mentionedRepo } from './code-repo';
 import { selectDomainsTool } from './tools/common.tools';
 import { partialJsonString } from '../chat-stream';
 import { freshStatusTool, needsFreshStatus, pendingActionsFor, runCall } from './qa-agent-calls';
@@ -64,7 +65,7 @@ export interface QaAgentRunContext {
   startedAt: number;
   openCode: QaAgentGateway['openCode'];
   /** Código abierto por HU: se abre una vez por pregunta. */
-  code: Map<number, Promise<HuCodeAccess>>;
+  code: Map<number | string, Promise<HuCodeAccess>>;
   isCancelled: () => boolean;
   signal?: AbortSignal;
   /** Hilo del checkpointer (una pregunta = un hilo). */
@@ -90,6 +91,8 @@ export const QaAgentState = Annotation.Root({
   step: replace<number>(() => 0),
   domains: replace<string[]>(() => []),
   workItemId: replace<number | undefined>(() => undefined),
+  /** Repo abierto por nombre (sin HU): tiene prioridad sobre la HU para las herramientas de código. */
+  codeRepo: replace<string | undefined>(() => undefined),
   plan: replace<string[]>(() => []),
   facts: replace<string[]>(() => []),
   automationDraft: replace<QaAutomationDraft | undefined>(() => undefined),
@@ -130,7 +133,7 @@ export function compact(messages: BaseMessage[], domains: readonly string[] = []
 /** Herramientas que ve el modelo: comunes + las de los dominios elegidos (+ código si aplica). */
 export function toolsFor(ctx: QaAgentRunContext, domains: readonly string[]): unknown[] {
   const tools: unknown[] = ctx.registry.modelTools(domains);
-  return domains.includes(CODE_DOMAIN) && ctx.openCode ? [...tools, ...CODE_MODEL_TOOLS] : tools;
+  return domains.includes(CODE_DOMAIN) && ctx.openCode ? [...tools, OPEN_REPO_TOOL, ...CODE_MODEL_TOOLS] : tools;
 }
 
 /** Presupuesto del turno: automatizar (leer el repo, escribir y validar) necesita más que una consulta. */
@@ -203,8 +206,11 @@ async function routeNode(state: QaAgentGraphState, config: LangGraphRunnableConf
       ? cleanDomains([AUTOMATION_DOMAIN, ...picked])
       : picked;
   emit({ type: 'domains', domains: chosen });
-  const workItemId = mentionedWorkItemId(ctx.question) ?? state.workItemId;
-  return { domains: chosen, workItemId, stats };
+  const mentionedHu = mentionedWorkItemId(ctx.question);
+  const workItemId = mentionedHu ?? state.workItemId;
+  // Un repo nombrado en el pedido se abre por nombre; nombrar solo una HU vuelve al código de la HU.
+  const codeRepo = mentionedRepo(ctx.question) ?? (mentionedHu ? undefined : state.codeRepo);
+  return { domains: chosen, workItemId, codeRepo, stats };
 }
 
 /**
@@ -513,6 +519,7 @@ export async function startQaAgentGraph(
     domains: context.domains,
     facts: context.facts,
     workItemId: context.workItemId,
+    codeRepo: context.codeRepo,
     automationDraft: context.automationDraft,
   };
   return execute(input, ctx, hooks);
@@ -629,6 +636,7 @@ function toAnswer(last: QaAgentGraphState, startedAt: number): QaAgentAnswer {
       facts: last.facts,
       domains: last.domains,
       ...(last.workItemId ? { workItemId: last.workItemId } : {}),
+      ...(last.codeRepo ? { codeRepo: last.codeRepo } : {}),
       ...(last.automationDraft ? { automationDraft: last.automationDraft } : {}),
     },
     actions: last.actions,

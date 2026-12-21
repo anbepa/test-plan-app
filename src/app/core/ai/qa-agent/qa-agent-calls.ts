@@ -14,7 +14,7 @@ import { normalizeNote } from '../hu-agent-runner';
 import type { QaAgentGraphState, QaAgentRunContext } from './qa-agent-graph';
 import type { QaActionOutcome, QaAgentEvent, QaPendingAction, QaToolContext } from './qa-agent.models';
 import { QA_DOMAINS, cleanDomains } from './qa-agent-tools';
-import { CODE_DOMAIN, codeSources, isCodeTool } from './tools/code.tools';
+import { CODE_DOMAIN, OPEN_REPO, codeSources, isCodeTool } from './tools/code.tools';
 import { describeDraft, draftAfterValidation } from './qa-agent-draft';
 
 /** Ejecución de cada llamada del modelo dentro del nodo `tools` del Agente de QA. */
@@ -257,25 +257,42 @@ function listOf(value: unknown): string[] {
   return (Array.isArray(value) ? value : []).map((item) => String(item).trim()).filter(Boolean);
 }
 
-/** Lecturas de código: se abre el código de la HU activa una sola vez por pregunta. */
+/**
+ * Lecturas de código: se abre una sola vez por pregunta el repo nombrado (open_repo o mencionado en el
+ * pedido) o, si no hay, el código de la HU activa.
+ */
 async function runCodeTool(
   name: string,
   args: Record<string, unknown>,
   { state, ctx, emit }: CallScope,
 ): Promise<CallOutcome> {
-  if (!ctx.openCode || !state.domains.includes(CODE_DOMAIN) || !state.workItemId)
-    return { result: QA_AGENT_PROMPTS.NO_CODE };
+  if (!ctx.openCode || !state.domains.includes(CODE_DOMAIN)) return { result: QA_AGENT_PROMPTS.NO_CODE };
   if (state.overBudget) return { result: 'Presupuesto agotado. Llama a answer ahora.' };
-  const workItemId = state.workItemId;
+  const opening = name === OPEN_REPO;
+  const repo = opening ? String(args['repo'] ?? '').trim() : state.codeRepo;
+  const scope: number | string | undefined = repo || (opening ? undefined : state.workItemId);
+  if (scope === undefined || scope === '') return { result: QA_AGENT_PROMPTS.NO_CODE };
   try {
-    let access = ctx.code.get(workItemId);
+    let access = ctx.code.get(scope);
     if (!access) {
-      emit({ type: 'progress', message: `Abriendo el código de la HU ${workItemId}…` });
-      access = ctx.openCode(workItemId);
-      ctx.code.set(workItemId, access);
+      emit({
+        type: 'progress',
+        message: typeof scope === 'number' ? `Abriendo el código de la HU ${scope}…` : `Abriendo el repo ${scope}…`,
+      });
+      access = ctx.openCode(scope);
+      ctx.code.set(scope, access);
+      access.catch(() => ctx.code.delete(scope));
     }
     state.stats.toolCalls++;
-    const result = await (await access).runTool(name, args);
+    const opened = await access;
+    if (opening) {
+      return {
+        result: `Repo abierto: ${opened.label}. Usa search_code, list_files y read_files sobre él; search_app busca en todos los repos del aplicativo.`,
+        update: { codeRepo: repo },
+        sources: [opened.label],
+      };
+    }
+    const result = await opened.runTool(name, args);
     return { result, sources: codeSources(name, args) };
   } catch (error: unknown) {
     return { result: `No se pudo ejecutar ${name}: ${error instanceof Error ? error.message : 'error'}.` };
