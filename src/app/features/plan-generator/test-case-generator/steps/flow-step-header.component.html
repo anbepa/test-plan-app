@@ -1,0 +1,53 @@
+<header class="flow-step-header">
+  <span class="flow-step-num" aria-hidden="true">
+    @if (step.status === 'running') {
+      <span class="spinner-inline"></span>
+    }
+    @if (step.status === 'done') {
+      ✓
+    }
+    @if (step.status === 'stale') {
+      !
+    }
+    @if (step.status !== 'running' && step.status !== 'done' && step.status !== 'stale') {
+      {{ step.num }}
+    }
+  </span>
+  <div class="flow-step-heading">
+    <h3>{{ step.title }}</h3>
+    <!-- Resumido: lo que contiene el paso; abierto: para qué sirve -->
+    @if (vm.isStepCollapsed(step.id)) {
+      <p class="flow-step-summary" [title]="step.summary">{{ step.summary }}</p>
+    } @else {
+      <p>{{ help }}</p>
+    }
+  </div>
+  @if (step.status === 'running' || step.status === 'stale' || step.status === 'optional') {
+    <span class="flow-status-chip" [ngClass]="'is-' + step.status">
+      @if (step.status === 'running') {
+        <span class="spinner-inline"></span>
+      }
+      {{ step.statusLabel }}
+    </span>
+  }
+  @if (vm.canToggleStep(step.id)) {
+    <button
+      type="button"
+      class="flow-step-toggle"
+      (click)="vm.toggleStep(step.id)"
+      [attr.aria-expanded]="!vm.isStepCollapsed(step.id)"
+      [attr.aria-controls]="'flow-body-' + step.id"
+    >
+      {{ vm.isStepCollapsed(step.id) ? 'Editar' : 'Contraer' }}
+    </button>
+  }
+</header>
+@if (vm.flowNotice(step.id); as notice) {
+  <div class="flow-notice" role="status">
+    <span class="flow-notice-icon" aria-hidden="true">ℹ</span>
+    <span>{{ notice }}</span>
+    <button type="button" class="flow-notice-close" (click)="vm.dismissFlowNotice(step.id)" aria-label="Cerrar aviso">
+      ×
+    </button>
+  </div>
+}
