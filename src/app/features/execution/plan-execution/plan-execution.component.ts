@@ -1344,25 +1344,25 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
           const fullHuDb = await this.databaseService.getUserStoryWithTestCases(huUuid);
           if (fullHuDb) {
             latestHu = {
-              id: fullHuDb.custom_id || fullHuDb.id,
+              id: fullHuDb.custom_id || fullHuDb.id!,
               dbUuid: fullHuDb.id,
               title: fullHuDb.title,
               sprint: fullHuDb.sprint || '',
               originalInput: {
-                generationMode: fullHuDb.generation_mode || 'text',
+                generationMode: (fullHuDb.generation_mode || 'text') as 'text',
                 description: fullHuDb.description || '',
                 acceptanceCriteria: fullHuDb.acceptance_criteria || '',
               },
-              detailedTestCases: (fullHuDb.test_cases || []).map((tc: any) => ({
+              detailedTestCases: (fullHuDb.test_cases || []).map((tc) => ({
                 dbId: tc.id,
                 title: tc.title,
-                preconditions: tc.preconditions,
-                steps: (tc.test_case_steps || []).map((step: any) => ({
+                preconditions: tc.preconditions!,
+                steps: (tc.test_case_steps || []).map((step) => ({
                   dbId: step.id,
                   numero_paso: step.step_number,
                   accion: step.action,
                 })),
-                expectedResults: tc.expected_results,
+                expectedResults: tc.expected_results!,
               })),
             };
 

@@ -1,12 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DbTestCaseStep } from '@shared/models/database.model';
+import type { DbTestCaseStep, DbTestCaseWithRelations } from '@shared/models/database.model';
 import type { DetailedTestCase } from '@shared/models/hu-data.model';
 import { throwIfDataError } from '../data-error';
 import { chunkedInsert } from './supabase-plan-graph';
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- filas sin tipo, igual que antes del refactor */
-
-type TestCaseChanged = (existing: any, incoming: DetailedTestCase) => boolean;
+type TestCaseChanged = (existing: DbTestCaseWithRelations, incoming: DetailedTestCase) => boolean;
 
 const stepsOf = (testCaseId: string, tc: DetailedTestCase): DbTestCaseStep[] =>
   tc.steps
@@ -103,7 +101,7 @@ export async function deleteOwnedTestCases(
     .in('id', testCaseIds);
   throwIfDataError(ownedError);
 
-  const ids = (owned || []).map((row: any) => row.id);
+  const ids = (owned || []).map((row) => row.id);
   if (ids.length === 0) return;
 
   const { error: stepsError } = await supabase.from('test_case_steps').delete().in('test_case_id', ids);
@@ -165,7 +163,7 @@ export async function saveSingleTestCase(
     throwIfDataError(stepError);
   }
 
-  const oldStepIds = (oldSteps || []).map((row: any) => row.id);
+  const oldStepIds = (oldSteps || []).map((row) => row.id);
   if (oldStepIds.length > 0) {
     const { error: delError } = await supabase.from('test_case_steps').delete().in('id', oldStepIds);
     throwIfDataError(delError);

@@ -3,11 +3,13 @@
  * La librería se carga solo la primera vez que aparece un diagrama. Si el código no es válido,
  * queda el código visible con un aviso, para que el QA pueda copiarlo o pedir que lo corrija.
  */
-let mermaidLoader: Promise<any> | null = null;
+type MermaidApi = (typeof import('mermaid'))['default'];
+
+let mermaidLoader: Promise<MermaidApi> | null = null;
 let counter = 0;
 let downloads = 0;
 
-function loadMermaid(): Promise<any> {
+function loadMermaid(): Promise<MermaidApi> {
   if (!mermaidLoader) {
     mermaidLoader = import('mermaid')
       .then((module) => {
@@ -45,7 +47,7 @@ export async function renderMermaidDiagrams(
   if (!pending.length) return 0;
   pending.forEach((el) => el.setAttribute('data-state', 'loading'));
 
-  let mermaid: any;
+  let mermaid: MermaidApi;
   try {
     mermaid = await loadMermaid();
   } catch {

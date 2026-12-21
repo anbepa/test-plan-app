@@ -40,11 +40,11 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   private ngZone = inject(NgZone);
   private cdr = inject(ChangeDetectorRef);
 
-  readonly data = input<any[][]>([]);
+  readonly data = input<unknown[][]>([]);
   readonly hasHeader = model<boolean>(true);
   readonly rowColors = input<string[]>();
   readonly save = output<{
-    data: any[][];
+    data: unknown[][];
     hasHeader: boolean;
     rowColors?: string[];
   }>();
@@ -52,8 +52,8 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   @ViewChild('tableScrollContainer') tableScrollContainer!: ElementRef<HTMLDivElement>;
 
-  localData: any[][] = [];
-  virtualRows: { data: any[]; index: number }[] = [];
+  localData: unknown[][] = [];
+  virtualRows: { data: unknown[]; index: number }[] = [];
   topSpacerHeight: number = 0;
   bottomSpacerHeight: number = 0;
   localRowColors: string[] = [];
@@ -175,7 +175,7 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     this.cancelled.emit();
   }
 
-  trackByFn(index: number, _item: any) {
+  trackByFn(index: number, _item: unknown) {
     return index;
   }
 

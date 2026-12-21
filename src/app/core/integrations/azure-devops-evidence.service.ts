@@ -6,11 +6,13 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import {
+  AttachmentUploadResponse,
   AzureDevOpsWorkItem,
   ValidatedPlanInfo,
   PlanValidationError,
 } from '@shared/models/azure-devops-evidence.model';
 import { SessionService } from '@core/auth/session.service';
+import { asApiError } from '@shared/utils/error-message';
 import { API, apiUrl } from '@core/http/api-config';
 
 @Injectable({
@@ -75,10 +77,11 @@ export class AzureDevOpsEvidenceService {
       };
 
       return result;
-    } catch (error: any) {
+    } catch (caught) {
+      const error = asApiError(caught);
       // Si ya es un PlanValidationError, re-lanzar
       if (error.code && error.message) {
-        throw error;
+        throw caught;
       }
 
       // Interpretar errores HTTP
@@ -98,8 +101,8 @@ export class AzureDevOpsEvidenceService {
       }
 
       // Error desconocido
-      console.error('Plan validation error:', error);
-      throw this.createError('UNKNOWN', error?.error?.message || 'Error desconocido al validar el plan');
+      console.error('Plan validation error:', caught);
+      throw this.createError('UNKNOWN', error.error?.message || 'Error desconocido al validar el plan');
     }
   }
 
@@ -109,9 +112,12 @@ export class AzureDevOpsEvidenceService {
     if (validationError) throw validationError;
     const headers = await this.buildAuthHeaders();
     const workItem = await firstValueFrom(
-      this.http.get<any>(`${this.baseUrl}/work-items?workItemId=${encodeURIComponent(workItemId)}`, { headers }),
+      this.http.get<{ fields?: Record<string, unknown> } | null>(
+        `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(workItemId)}`,
+        { headers },
+      ),
     );
-    return (workItem?.fields || {}) as Record<string, unknown>;
+    return workItem?.fields || {};
   }
 
   /**
@@ -137,7 +143,7 @@ export class AzureDevOpsEvidenceService {
     title: string,
     description: string,
     fields?: Record<string, string>,
-  ): Promise<any> {
+  ): Promise<unknown> {
     const validationError = this.validatePlanIdFormat(planId);
     if (validationError) {
       throw validationError;
@@ -156,8 +162,9 @@ export class AzureDevOpsEvidenceService {
       );
 
       return response;
-    } catch (error: any) {
-      console.error('Error updating test plan fields:', error);
+    } catch (caught) {
+      const error = asApiError(caught);
+      console.error('Error updating test plan fields:', caught);
       if (error.status === 401 || error.status === 403) {
         throw this.createError('UNAUTHORIZED', 'No tienes permisos para actualizar este plan en Azure DevOps.');
       }
@@ -166,7 +173,7 @@ export class AzureDevOpsEvidenceService {
       }
       throw this.createError(
         'UNKNOWN',
-        error?.error?.message || 'Error al actualizar los campos del plan en Azure DevOps',
+        error.error?.message || 'Error al actualizar los campos del plan en Azure DevOps',
       );
     }
   }
@@ -186,7 +193,7 @@ export class AzureDevOpsEvidenceService {
     fileBase64: string,
     planTitle?: string,
     projectId?: string,
-  ): Promise<any> {
+  ): Promise<AttachmentUploadResponse> {
     const validationError = this.validatePlanIdFormat(planId);
     if (validationError) {
       throw validationError;
@@ -266,14 +273,15 @@ export class AzureDevOpsEvidenceService {
       // 4) Vincular el adjunto recién subido al Work Item (plan) — sí pasa por Vercel (solo metadatos)
       const linkUrl = `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(planId)}&action=link-attachment`;
       const linked = await firstValueFrom(
-        this.http.patch<any>(linkUrl, { attachmentUrl: uploaded.url, planTitle }, { headers }),
+        this.http.patch<object | null>(linkUrl, { attachmentUrl: uploaded.url, planTitle }, { headers }),
       );
 
       return { ...uploaded, ...linked };
-    } catch (error: any) {
-      console.error('Error uploading attachment:', error);
+    } catch (caught) {
+      const error = asApiError(caught);
+      console.error('Error uploading attachment:', caught);
       if (error.code && error.message) {
-        throw error;
+        throw caught;
       }
       if (error.status === 401 || error.status === 403) {
         throw this.createError(
@@ -284,7 +292,7 @@ export class AzureDevOpsEvidenceService {
       if (error.status === 404) {
         throw this.createError('NOT_FOUND', `El plan ${planId} no existe en Azure DevOps.`);
       }
-      throw this.createError('UNKNOWN', error?.error?.message || 'Error al subir el adjunto a Azure DevOps');
+      throw this.createError('UNKNOWN', error.error?.message || 'Error al subir el adjunto a Azure DevOps');
     }
   }
 
@@ -358,9 +366,9 @@ export class AzureDevOpsEvidenceService {
   /**
    * Construcción de error estandarizado
    */
-  private createError(code: string, message: string): PlanValidationError {
+  private createError(code: PlanValidationError['code'], message: string): PlanValidationError {
     return {
-      code: code as any,
+      code,
       message,
     };
   }

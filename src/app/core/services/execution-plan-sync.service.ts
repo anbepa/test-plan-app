@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { DatabaseService } from '../database/database.service';
+import type { DbTestCaseWithRelations, DbUserStoryWithRelations } from '@shared/models/database.model';
 import { HUData, PlanExecution } from '@shared/models/hu-data.model';
 import { buildSyncPreview, matchExecutionToPlan, SyncChange, SyncPreview } from './execution-plan-sync';
 
@@ -11,6 +12,9 @@ export interface PlanSyncResult {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Casos leídos de la BD: siempre traen `id`. */
+const casesOf = (hu: DbUserStoryWithRelations) => (hu.test_cases || []) as (DbTestCaseWithRelations & { id: string })[];
 
 /**
  * Lleva al plan de pruebas (tablas user_stories → test_cases → test_case_steps)
@@ -31,7 +35,7 @@ export class ExecutionPlanSyncService {
     const huDb = await this.databaseService.getUserStoryWithTestCases(huUuid);
     if (!huDb) throw new Error('No se pudo leer la HU del plan de pruebas.');
     if (!execution.huDbUuid) execution.huDbUuid = huDb.id;
-    return buildSyncPreview(execution, huDb.test_cases || []);
+    return buildSyncPreview(execution, casesOf(huDb));
   }
 
   /**
@@ -90,8 +94,8 @@ export class ExecutionPlanSyncService {
       return { applied, failures, updatedHu: null };
     }
 
-    const planCases: any[] = huDb.test_cases || [];
-    const planById = new Map<string, any>(planCases.map((p) => [p.id, p]));
+    const planCases = casesOf(huDb);
+    const planById = new Map(planCases.map((p) => [p.id, p]));
     const matches = matchExecutionToPlan(execution.testCases, planCases);
     for (const tc of execution.testCases) {
       const planId = matches.get(tc.testCaseId);
@@ -136,12 +140,12 @@ export class ExecutionPlanSyncService {
 
     const updatedHu: HUData = {
       ...(baseHu || ({} as HUData)),
-      id: huDb.custom_id || huDb.id,
+      id: huDb.custom_id || huDb.id!,
       dbUuid: huDb.id,
       title: huDb.title,
       sprint: huDb.sprint || baseHu?.sprint || '',
       originalInput: baseHu?.originalInput || {
-        generationMode: huDb.generation_mode || 'text',
+        generationMode: (huDb.generation_mode || 'text') as 'text',
         description: huDb.description || '',
         acceptanceCriteria: huDb.acceptance_criteria || '',
       },
@@ -151,7 +155,7 @@ export class ExecutionPlanSyncService {
         preconditions: p.preconditions || '',
         expectedResults: p.expected_results || '',
         position: p.position,
-        steps: (p.test_case_steps || []).map((st: any) => ({
+        steps: (p.test_case_steps || []).map((st) => ({
           dbId: st.id,
           numero_paso: st.step_number,
           accion: st.action,

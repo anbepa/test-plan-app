@@ -14,8 +14,6 @@ import {
 import { persistUserStoriesGraph } from './supabase-plan-graph';
 import { deleteOwnedTestCases, saveSingleTestCase, syncTestCases } from './supabase-test-cases';
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- filas sin tipo, igual que antes del refactor */
-
 const USER_STORY_WITH_CASES = `
   id,
   custom_id,
@@ -89,7 +87,7 @@ export class SupabaseUserStoryAdapter implements UserStoryPort {
     throwIfDataError(error);
   }
 
-  async saveScenariosSafe(userStoryId: string, testCases: ScenarioPayload[]): Promise<any> {
+  async saveScenariosSafe(userStoryId: string, testCases: ScenarioPayload[]): Promise<unknown> {
     const { data, error } = await this.supabase.rpc('save_hu_scenarios_safe', {
       p_user_story_id: userStoryId,
       p_test_cases: testCases,
@@ -172,7 +170,7 @@ export class SupabaseUserStoryAdapter implements UserStoryPort {
     );
   }
 
-  async getWithTestCases(userStoryId: string): Promise<any> {
+  async getWithTestCases(userStoryId: string): Promise<DbUserStoryWithRelations | null> {
     const { data, error } = await this.supabase
       .from('user_stories')
       .select(

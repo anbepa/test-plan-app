@@ -54,8 +54,6 @@ export interface ScenarioPayload {
   steps: { step_number: number; action: string }[];
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- filas sin tipo, igual que antes del refactor */
-
 /**
  * Contrato de acceso a historias de usuario con sus casos y pasos.
  * Implementación actual: Supabase. En la migración: llamadas al BFF.
@@ -69,7 +67,7 @@ export abstract class UserStoryPort {
   abstract updateMetadata(id: string, changes: Record<string, unknown>): Promise<void>;
 
   /** Guarda escenarios de la HU en una transacción (rpc `save_hu_scenarios_safe`). */
-  abstract saveScenariosSafe(userStoryId: string, testCases: ScenarioPayload[]): Promise<any>;
+  abstract saveScenariosSafe(userStoryId: string, testCases: ScenarioPayload[]): Promise<unknown>;
   /** HU sin plan con sus casos y pasos. Devuelve el id de la HU. */
   abstract createIndividual(userStory: DbUserStoryWithRelations): Promise<string>;
   abstract assignToTestPlan(testPlanId: string, userStoryIds: string[]): Promise<void>;
@@ -77,7 +75,7 @@ export abstract class UserStoryPort {
   /** `custom_id` de cada HU por su id (o el id si no tiene). */
   abstract customIds(userStoryIds: string[]): Promise<Record<string, string>>;
   /** HU con casos y pasos (sin ordenar). */
-  abstract getWithTestCases(userStoryId: string): Promise<any>;
+  abstract getWithTestCases(userStoryId: string): Promise<DbUserStoryWithRelations | null>;
   abstract updateRefinement(userStoryId: string, refinementContext: string, refinementTechnique: string): Promise<void>;
 
   /** Ajusta las HUs del plan: borra las que no vienen, inserta las nuevas y actualiza las cambiadas. */

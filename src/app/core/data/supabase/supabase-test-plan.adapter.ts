@@ -4,12 +4,19 @@ import type {
   DbTestPlan,
   DbTestPlanWithRelations,
   DbUserStoryWithRelations,
+  TestPlanSummary,
 } from '@shared/models/database.model';
 import { SupabaseClientService } from '@core/database/supabase-client.service';
 import { throwIfDataError } from '../data-error';
-import type { Page, PickerPage, PlanStatistics, RecentTestPlan, TestPlanPort } from '../ports/test-plan.port';
-
-/* eslint-disable @typescript-eslint/no-explicit-any -- filas sin tipo, igual que antes del refactor */
+import type {
+  Page,
+  PickerPage,
+  PlanStatistics,
+  RecentTestPlan,
+  TestPlanListRow,
+  TestPlanPickerRow,
+  TestPlanPort,
+} from '../ports/test-plan.port';
 
 const PLAN_WITH_RELATIONS = `
           *,
@@ -67,7 +74,7 @@ export class SupabaseTestPlanAdapter implements TestPlanPort {
     return data.id;
   }
 
-  async listWithRelations(userId: string, page: number, pageSize: number): Promise<Page<any>> {
+  async listWithRelations(userId: string, page: number, pageSize: number): Promise<Page<TestPlanListRow>> {
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
     const { data, error, count } = await this.supabase
@@ -90,7 +97,12 @@ export class SupabaseTestPlanAdapter implements TestPlanPort {
     return { data: data || [], count: count || 0 };
   }
 
-  async searchForPicker(userId: string, search: string, page: number, pageSize: number): Promise<PickerPage<any>> {
+  async searchForPicker(
+    userId: string,
+    search: string,
+    page: number,
+    pageSize: number,
+  ): Promise<PickerPage<TestPlanPickerRow>> {
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
     // Caracteres reservados por los filtros de PostgREST (or/ilike).
@@ -117,8 +129,8 @@ export class SupabaseTestPlanAdapter implements TestPlanPort {
         .select('id, test_plan_id')
         .or(`custom_id.ilike.%${term}%,title.ilike.%${term}%`)
         .limit(300);
-      matchedHuIds = (hus || []).map((h: any) => h.id);
-      const planIds = Array.from(new Set((hus || []).map((h: any) => h.test_plan_id).filter(Boolean)));
+      matchedHuIds = (hus || []).map((h) => h.id);
+      const planIds = Array.from(new Set((hus || []).map((h) => h.test_plan_id).filter(Boolean)));
       query = planIds.length
         ? query.or(`title.ilike.%${term}%,id.in.(${planIds.join(',')})`)
         : query.ilike('title', `%${term}%`);
@@ -130,7 +142,7 @@ export class SupabaseTestPlanAdapter implements TestPlanPort {
     return { data: data || [], count: count || 0, matchedHuIds };
   }
 
-  async listSummaries(userId: string, page: number, pageSize: number): Promise<Page<any>> {
+  async listSummaries(userId: string, page: number, pageSize: number): Promise<Page<TestPlanSummary>> {
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
     const { data, error, count } = await this.supabase
@@ -143,7 +155,7 @@ export class SupabaseTestPlanAdapter implements TestPlanPort {
     return { data: data || [], count: count || 0 };
   }
 
-  async listHeaders(userId: string): Promise<any[]> {
+  async listHeaders(userId: string): Promise<TestPlanSummary[]> {
     const { data, error } = await this.supabase
       .from('v_test_plan_summary')
       .select('*')
@@ -153,7 +165,7 @@ export class SupabaseTestPlanAdapter implements TestPlanPort {
     return data || [];
   }
 
-  async getHeaderById(id: string, userId: string): Promise<any> {
+  async getHeaderById(id: string, userId: string): Promise<TestPlanSummary> {
     const { data, error } = await this.supabase
       .from('v_test_plan_summary')
       .select('*')

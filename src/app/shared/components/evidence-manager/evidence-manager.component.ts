@@ -89,7 +89,7 @@ export class EvidenceManagerComponent implements OnDestroy {
   serenityReport: SerenityReportRecord | null = null;
   isLoadingSerenityReport = false;
   private isAttachingSerenity = false;
-  private serenityPollTimer: any = null;
+  private serenityPollTimer: ReturnType<typeof setInterval> | null = null;
 
   private previousBodyOverflow: string | null = null;
   private lastFocusedElement: HTMLElement | null = null;
@@ -421,7 +421,7 @@ export class EvidenceManagerComponent implements OnDestroy {
     this.planValidated.emit(event);
   }
 
-  setProcessing(event: any): void {
+  setProcessing(event: { isProcessing: boolean; message: string }): void {
     this.isProcessing = event.isProcessing;
     this.processingMessage = event.message;
   }

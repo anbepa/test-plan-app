@@ -5,7 +5,7 @@ import { SerenityExportService } from './serenity-export.service';
 import { TestRun } from '@shared/models/hu-data.model';
 import { ExecutionStorageService } from '../database/execution-storage.service';
 import { SerenityResultsPort, type SerenityResultRow } from '@core/data/ports/serenity-results.port';
-import { errorMessage } from '@shared/utils/error-message';
+import { asApiError, errorMessage } from '@shared/utils/error-message';
 import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
 
@@ -43,6 +43,23 @@ export interface SerenityReportRecord {
   releaseUrl?: string;
 }
 
+/** Respuesta al iniciar el release de Serenity. */
+interface SerenityStartResponse {
+  success?: boolean;
+  error?: string;
+  jobId?: string;
+  releaseId?: number;
+}
+
+/** Estado del release de Serenity. */
+interface SerenityPollResponse {
+  status?: string;
+  phase?: string;
+  message?: string;
+  artifactDownloadUrl?: string;
+  releaseUrl?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SerenityReportService {
   private http = inject(HttpClient);
@@ -58,7 +75,7 @@ export class SerenityReportService {
    */
   backend: SerenityBackend = 'azure';
   _currentRunName = 'Reporte Serenity';
-  private pollTimer: any = null;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
   private readonly azApiUrl = apiUrl(API.serenityAzure);
   private bundlePath: string | null = null;
 
@@ -237,16 +254,17 @@ export class SerenityReportService {
   }
 
   private async dispatchAzure(bundlePath: string, headers: HttpHeaders, executionId?: string): Promise<void> {
-    let startResult: any;
+    let startResult: SerenityStartResponse;
     try {
       startResult = await firstValueFrom(
-        this.http.post<unknown>(this.azApiUrl, { bundlePath, executionId }, { headers }),
+        this.http.post<SerenityStartResponse>(this.azApiUrl, { bundlePath, executionId }, { headers }),
       );
-    } catch (err: any) {
+    } catch (error) {
+      const err = asApiError(error);
       // Mostrar el mensaje del servidor (p. ej. PAT vencido) y no el genérico
       // "Http failure response … 502".
-      const serverMessage = err?.error?.error || err?.error?.message;
-      throw new Error(serverMessage || `No se pudo iniciar el release de Azure DevOps (HTTP ${err?.status ?? '?'}).`);
+      const serverMessage = err.error?.error || err.error?.message;
+      throw new Error(serverMessage || `No se pudo iniciar el release de Azure DevOps (HTTP ${err.status ?? '?'}).`);
     }
 
     if (!startResult.success) {
@@ -286,7 +304,9 @@ export class SerenityReportService {
       }
 
       const headers = await this.buildAuthHeaders();
-      const result = await firstValueFrom(this.http.get<any>(`${this.azApiUrl}?${params.toString()}`, { headers }));
+      const result = await firstValueFrom(
+        this.http.get<SerenityPollResponse>(`${this.azApiUrl}?${params.toString()}`, { headers }),
+      );
 
       if (result.status === 'done') {
         this.stopPolling();
@@ -323,7 +343,7 @@ export class SerenityReportService {
         this.state = {
           ...this.state,
           phase: 'polling',
-          statusMessage: phaseLabels[result.phase] || 'Release en progreso...',
+          statusMessage: phaseLabels[result.phase ?? ''] || 'Release en progreso...',
         };
       } else {
         this.stopPolling();
@@ -374,11 +394,12 @@ export class SerenityReportService {
           }),
         );
         if (res?.url) return res.url;
-      } catch (err: any) {
-        if (err?.status === 404 || err?.status === 410) {
-          throw new Error(err?.error?.error || 'El reporte Serenity ya no está disponible. Vuelve a generarlo.');
+      } catch (error) {
+        const err = asApiError(error);
+        if (err.status === 404 || err.status === 410) {
+          throw new Error(err.error?.error || 'El reporte Serenity ya no está disponible. Vuelve a generarlo.');
         }
-        console.warn('[Serenity] No se pudo renovar el enlace del reporte; se usa el guardado.', err?.message);
+        console.warn('[Serenity] No se pudo renovar el enlace del reporte; se usa el guardado.', err.message);
       }
     }
     if (report?.artifactDownloadUrl) return report.artifactDownloadUrl;

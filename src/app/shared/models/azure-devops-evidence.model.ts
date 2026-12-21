@@ -47,13 +47,13 @@ export interface AzureDevOpsWorkItem {
     'System.AreaPath': string;
     'System.WorkItemType': string;
     'System.State': string;
-    [key: string]: any;
+    [key: string]: string | undefined;
   };
   _links?: {
     self?: { href: string };
   };
   url?: string;
-  relations?: any[];
+  relations?: unknown[];
 }
 
 export interface ValidatedPlanInfo {

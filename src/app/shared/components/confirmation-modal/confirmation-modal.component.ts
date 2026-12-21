@@ -10,6 +10,15 @@ import {
   inject,
 } from '@angular/core';
 
+/** Fase del razonamiento de la IA que muestra el modal. */
+interface ThoughtPhase {
+  id: string;
+  label: string;
+  active: boolean;
+  done: boolean;
+  thoughts: string[];
+}
+
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-confirmation-modal',
@@ -42,12 +51,12 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
   /** Indica si estamos en fase de aceptación visual de escenarios */
   readonly isAcceptancePhase = input<boolean>(false);
   /** Datos del plan de pruebas para contexto de análisis */
-  readonly testPlanData = input<any>(null);
+  readonly testPlanData = input<{ huDescription: string } | null>(null);
 
   /** Texto que se muestra realmente en la UI (con efecto typewriter) */
   displayedReasoning: string = '';
   private reasoningBuffer: string = '';
-  private typewriterInterval: any;
+  private typewriterInterval: ReturnType<typeof setInterval> | null = null;
 
   /** Calcula el porcentaje de progreso basado en las fases del stream */
   get streamProgress(): number {
@@ -243,6 +252,7 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
     // 4. Pensamiento del modelo (Viñetas dinámicas)
     const rules: string[] = [];
     const lines = text.split(/[.\n]+/).map((l) => l.trim());
+    const testPlanData = this.testPlanData();
     for (const line of lines) {
       const lowerLine = line.toLowerCase();
 
@@ -263,7 +273,7 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
       // Ignorar si es solo el título de la HU
       if (
         lowerLine.includes('login usuario') ||
-        (this.testPlanData() && lowerLine.includes(this.testPlanData().huDescription.toLowerCase()))
+        (!!testPlanData && lowerLine.includes(testPlanData.huDescription.toLowerCase()))
       )
         continue;
 
@@ -320,7 +330,7 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
     this.expandedPhases[phaseId] = !this.expandedPhases[phaseId];
   }
 
-  trackByPhase(index: number, phase: any): string {
+  trackByPhase(index: number, phase: ThoughtPhase): string {
     return phase.id;
   }
 
@@ -353,7 +363,7 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
             this.displayedReasoning += nextChars;
             this.cdr.markForCheck();
           } else if (this.streamingPhase === 'generating') {
-            clearInterval(this.typewriterInterval);
+            clearInterval(this.typewriterInterval ?? undefined);
             this.typewriterInterval = null;
           }
         }, 25); // Un poco más rápido (25ms) para evitar que se quede muy atrás
@@ -375,7 +385,7 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
     const isGenerating = this.streamingPhase === 'generating';
     const rawRules = this.reasoningMetadata?.rules || [];
 
-    const phases: any[] = [];
+    const phases: ThoughtPhase[] = [];
 
     // 1. Comprensión de Requisitos (Core)
     const reqThoughts = rawRules.filter((r) => /historia|usuario|requerimiento|funcionalidad|objetivo/i.test(r));

@@ -20,7 +20,15 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
-import { errorMessage } from '@shared/utils/error-message';
+import { asApiError, errorMessage } from '@shared/utils/error-message';
+
+/** Respuesta del backend al cargar o vincular evidencias. */
+interface EvidenceApiResponse {
+  success?: boolean;
+  error?: string;
+  attachmentId?: string;
+  attachmentUrl?: string;
+}
 
 export interface EvidenceExtraFile {
   /** Nombre con el que se adjunta el archivo, ej: "Evidencia_7695070.docx" */
@@ -254,7 +262,7 @@ export class EvidenceUploadOrchestrator {
       }
 
       const pollStartTime = Date.now();
-      let pollInterval: any = null;
+      let pollInterval: ReturnType<typeof setInterval> | null = null;
 
       const cleanup = () => {
         if (pollInterval) clearInterval(pollInterval);
@@ -324,10 +332,10 @@ export class EvidenceUploadOrchestrator {
               }
             }, this.SERENITY_POLL_TIMEOUT + 5000);
           })
-          .catch((err: any) => {
+          .catch((err: unknown) => {
             cleanup();
             this.serenityReportService.suppressAutoDownload = false;
-            reject(new Error(`Error iniciando Serenity: ${err.message}`));
+            reject(new Error(`Error iniciando Serenity: ${errorMessage(err)}`));
           });
       } catch (error: unknown) {
         cleanup();
@@ -363,7 +371,7 @@ export class EvidenceUploadOrchestrator {
       const headers = await this.buildAuthHeaders();
 
       const response = await firstValueFrom(
-        this.http.post<any>(
+        this.http.post<EvidenceApiResponse>(
           `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(this.currentValidatedPlan.planId)}&action=upload-evidence`,
           {
             artifactDownloadUrl: this.currentArtifactUrl,
@@ -381,8 +389,8 @@ export class EvidenceUploadOrchestrator {
         throw new Error(response?.error || 'Respuesta inválida del servidor al cargar evidencia');
       }
 
-      this.currentAttachmentId = response.attachmentId;
-      this.currentAttachmentUrl = response.attachmentUrl;
+      this.currentAttachmentId = response.attachmentId ?? null;
+      this.currentAttachmentUrl = response.attachmentUrl ?? null;
 
       this.updateProgress((p) => ({
         ...p,
@@ -390,8 +398,8 @@ export class EvidenceUploadOrchestrator {
         attachmentUrl: response.attachmentUrl,
         attachmentId: response.attachmentId,
       }));
-    } catch (error: any) {
-      throw new Error(`Error cargando evidencia: ${error?.error?.message || error.message}`);
+    } catch (error) {
+      throw new Error(`Error cargando evidencia: ${asApiError(error).error?.message || errorMessage(error)}`);
     }
   }
 
@@ -626,7 +634,7 @@ export class EvidenceUploadOrchestrator {
       const headers = await this.buildAuthHeaders();
 
       const response = await firstValueFrom(
-        this.http.patch<any>(
+        this.http.patch<EvidenceApiResponse>(
           `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(this.currentValidatedPlan.planId)}&action=link-attachment`,
           {
             attachmentUrl: this.currentAttachmentUrl,

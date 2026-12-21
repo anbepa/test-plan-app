@@ -8,11 +8,18 @@ import {
   DbTestPlanWithRelations,
   DbUserStoryWithRelations,
   DbTestCaseWithRelations,
+  TestPlanSummary,
 } from '@shared/models/database.model';
 import { DetailedTestCase } from '@shared/models/hu-data.model';
 import { SessionService } from '@core/auth/session.service';
 import { errorMessage } from '@shared/utils/error-message';
-import { TestPlanPort } from '@core/data/ports/test-plan.port';
+import {
+  type Page,
+  type PickerPage,
+  TestPlanPort,
+  type TestPlanListRow,
+  type TestPlanPickerRow,
+} from '@core/data/ports/test-plan.port';
 import { UserStoryPort } from '@core/data/ports/user-story.port';
 import { sortPlanRelations, sortTestCasesByPosition } from './plan-sorting';
 
@@ -28,8 +35,6 @@ export type {
   DbTestCaseWithRelations,
 };
 export { sortPlanRelations, sortTestCasesByPosition };
-
-/* eslint-disable @typescript-eslint/no-explicit-any -- firmas públicas sin cambios */
 
 /**
  * Fachada de datos de planes y HUs. Mantiene la firma pública de siempre (17 consumidores)
@@ -121,7 +126,7 @@ export class DatabaseService {
     return this.logged('❌ Error al obtener HUs huérfanas:', () => this.stories.listOrphans());
   }
 
-  async getAllTestPlansWithRelations(page: number = 1, pageSize: number = 10): Promise<{ data: any[]; count: number }> {
+  async getAllTestPlansWithRelations(page: number = 1, pageSize: number = 10): Promise<Page<TestPlanListRow>> {
     return this.logged('❌ Error al obtener test plans:', async () =>
       this.plans.listWithRelations(await this.getCurrentUserIdOrThrow(), page, pageSize),
     );
@@ -135,26 +140,23 @@ export class DatabaseService {
     search: string = '',
     page: number = 1,
     pageSize: number = 25,
-  ): Promise<{ data: any[]; count: number; matchedHuIds: string[] }> {
+  ): Promise<PickerPage<TestPlanPickerRow>> {
     return this.plans.searchForPicker(await this.getCurrentUserIdOrThrow(), search, page, pageSize);
   }
 
-  async getTestPlanSummariesPaginated(
-    page: number = 1,
-    pageSize: number = 10,
-  ): Promise<{ data: any[]; count: number }> {
+  async getTestPlanSummariesPaginated(page: number = 1, pageSize: number = 10): Promise<Page<TestPlanSummary>> {
     return this.logged('❌ Error en getTestPlanSummariesPaginated:', async () =>
       this.plans.listSummaries(await this.getCurrentUserIdOrThrow(), page, pageSize),
     );
   }
 
-  async getTestPlanHeaders(): Promise<any[]> {
+  async getTestPlanHeaders(): Promise<TestPlanSummary[]> {
     return this.logged('❌ Error al obtener headers desde la vista:', async () =>
       this.plans.listHeaders(await this.getCurrentUserIdOrThrow()),
     );
   }
 
-  async getTestPlanHeaderById(id: string): Promise<any | null> {
+  async getTestPlanHeaderById(id: string): Promise<TestPlanSummary | null> {
     return this.orFallback('❌ Error al obtener resumen del plan por ID:', null, async () =>
       this.plans.getHeaderById(id, await this.getCurrentUserIdOrThrow()),
     );
@@ -176,16 +178,14 @@ export class DatabaseService {
     return this.stories.customIds(ids);
   }
 
-  async getUserStoryWithTestCases(userStoryId: string): Promise<any | null> {
+  async getUserStoryWithTestCases(userStoryId: string): Promise<DbUserStoryWithRelations | null> {
     return this.orFallback('❌ Error al obtener detalles de la HU:', null, async () => {
       const data = await this.stories.getWithTestCases(userStoryId);
       // Orden estable: casos por posición y pasos por número.
       if (data?.test_cases) {
-        data.test_cases = sortTestCasesByPosition(data.test_cases).map((tc: any) => ({
+        data.test_cases = sortTestCasesByPosition(data.test_cases).map((tc) => ({
           ...tc,
-          test_case_steps: [...(tc.test_case_steps || [])].sort(
-            (a: any, b: any) => (a.step_number ?? 0) - (b.step_number ?? 0),
-          ),
+          test_case_steps: [...(tc.test_case_steps || [])].sort((a, b) => (a.step_number ?? 0) - (b.step_number ?? 0)),
         }));
       }
       return data;
@@ -274,7 +274,7 @@ export class DatabaseService {
     return this.stories.updateRefinement(userStoryId, refinementContext, refinementTechnique);
   }
 
-  async saveHuScenariosTransactional(userStoryId: string, testCases: DetailedTestCase[]): Promise<any> {
+  async saveHuScenariosTransactional(userStoryId: string, testCases: DetailedTestCase[]): Promise<unknown> {
     this.invalidateTestPlanCache();
     const payload = testCases.map((tc, index) => ({
       temp_id: `temp_${index}`,

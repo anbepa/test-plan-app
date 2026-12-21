@@ -57,7 +57,7 @@ export interface DbTestCaseStep {
 export interface DbRiskStrategy {
   id?: string;
   test_plan_id: string;
-  risk_data: any;
+  risk_data: Record<string, unknown>;
   created_at?: string;
   updated_at?: string;
 }

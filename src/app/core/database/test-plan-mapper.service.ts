@@ -20,6 +20,32 @@ export interface HuSummaryOptions {
   maxScenarios?: number;
 }
 
+/** Caso de una HU leída de la BD; en el listado llega solo `{ count }`. */
+interface MappableTestCase {
+  id?: string;
+  title?: string;
+  preconditions?: string | null;
+  expected_results?: string | null;
+  test_case_steps?: { id?: string; step_number: number | null; action: string }[] | null;
+  count?: number;
+}
+
+/** HU leída de la BD, con o sin el detalle de sus casos según la consulta. */
+export interface MappableUserStory {
+  id?: string;
+  custom_id?: string | null;
+  title?: string | null;
+  sprint?: string | null;
+  description?: string | null;
+  acceptance_criteria?: string | null;
+  generation_mode?: string | null;
+  generated_scope?: string | null;
+  generated_test_case_titles?: string | null;
+  refinement_technique?: string | null;
+  refinement_context?: string | null;
+  test_cases?: MappableTestCase[] | null;
+}
+
 /**
  * Servicio para transformar datos entre formatos de la aplicación y la base de datos
  */
@@ -202,50 +228,53 @@ export class TestPlanMapperService {
   /**
    * Convierte un DbTestPlanWithRelations a una lista de HUData
    */
-  mapDbTestPlanToHUList(testPlan: any): HUData[] {
+  mapDbTestPlanToHUList(testPlan: { user_stories?: MappableUserStory[] | null }): HUData[] {
     if (!testPlan.user_stories) return [];
 
-    return testPlan.user_stories.map((us: any) => ({
-      dbUuid: us.id,
-      id: us.custom_id || us.id,
-      title: us.title,
-      sprint: us.sprint,
-      originalInput: {
-        description: us.description,
-        acceptanceCriteria: us.acceptance_criteria,
-        generationMode: us.generation_mode || 'text',
-        selectedTechnique: us.refinement_technique,
-      },
-      generatedScope: us.generated_scope,
-      generatedTestCaseTitles: us.generated_test_case_titles,
-      refinementTechnique: us.refinement_technique,
-      refinementContext: us.refinement_context,
-      testCasesCount:
-        us.test_cases && us.test_cases[0] && us.test_cases[0].count !== undefined
-          ? us.test_cases[0].count
-          : us.test_cases
-            ? us.test_cases.length
-            : 0,
-      detailedTestCases:
-        us.test_cases && us.test_cases[0] && us.test_cases[0].count !== undefined
-          ? []
-          : (us.test_cases || []).map((tc: any) => ({
-              dbId: tc.id,
-              title: tc.title,
-              preconditions: tc.preconditions,
-              steps: (tc.test_case_steps || []).map((step: any) => ({
-                dbId: step.id,
-                numero_paso: step.step_number,
-                accion: step.action,
-              })),
-              expectedResults: tc.expected_results,
-            })),
-      isScopeDetailsOpen: false,
-      isScenariosDetailsOpen: false,
-      editingScope: false,
-      editingTestCases: false,
-      loadingScope: false,
-      errorScope: null,
-    }));
+    return testPlan.user_stories.map(
+      (us) =>
+        ({
+          dbUuid: us.id,
+          id: us.custom_id || us.id,
+          title: us.title,
+          sprint: us.sprint,
+          originalInput: {
+            description: us.description,
+            acceptanceCriteria: us.acceptance_criteria,
+            generationMode: us.generation_mode || 'text',
+            selectedTechnique: us.refinement_technique,
+          },
+          generatedScope: us.generated_scope,
+          generatedTestCaseTitles: us.generated_test_case_titles,
+          refinementTechnique: us.refinement_technique,
+          refinementContext: us.refinement_context,
+          testCasesCount:
+            us.test_cases && us.test_cases[0] && us.test_cases[0].count !== undefined
+              ? us.test_cases[0].count
+              : us.test_cases
+                ? us.test_cases.length
+                : 0,
+          detailedTestCases:
+            us.test_cases && us.test_cases[0] && us.test_cases[0].count !== undefined
+              ? []
+              : (us.test_cases || []).map((tc) => ({
+                  dbId: tc.id,
+                  title: tc.title,
+                  preconditions: tc.preconditions,
+                  steps: (tc.test_case_steps || []).map((step) => ({
+                    dbId: step.id,
+                    numero_paso: step.step_number,
+                    accion: step.action,
+                  })),
+                  expectedResults: tc.expected_results,
+                })),
+          isScopeDetailsOpen: false,
+          isScenariosDetailsOpen: false,
+          editingScope: false,
+          editingTestCases: false,
+          loadingScope: false,
+          errorScope: null,
+        }) as HUData,
+    );
   }
 }

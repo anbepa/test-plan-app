@@ -220,7 +220,7 @@ ${safeContent}
     const htmlContent = this.buildApaClipboardHtml();
 
     try {
-      const ClipboardItemCtor = (window as any).ClipboardItem;
+      const ClipboardItemCtor = (window as Window & { ClipboardItem?: typeof ClipboardItem }).ClipboardItem;
       if (navigator.clipboard?.write && ClipboardItemCtor) {
         const item = new ClipboardItemCtor({
           'text/html': new Blob([htmlContent], { type: 'text/html' }),
@@ -272,9 +272,9 @@ ${safeContent}
       this.validatedPlan = result;
       this.planValidated = true;
       this.toastService.success('Plan de Azure DevOps validado correctamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error al validar plan en Azure:', error);
-      this.validationError = error || {
+      this.validationError = (error as PlanValidationError | null) || {
         code: 'UNKNOWN',
         message: 'Error desconocido al validar el plan en Azure DevOps',
       };

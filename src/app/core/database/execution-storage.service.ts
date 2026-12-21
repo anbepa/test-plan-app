@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { EvidenceStoragePort } from '@core/data/ports/evidence-storage.port';
-import { ExecutionRecordsPort } from '@core/data/ports/execution-records.port';
+import { ExecutionRecordsPort, type ExecutionRow } from '@core/data/ports/execution-records.port';
 import { PlanExecution, AssetEvidence, DetailedTestCase } from '@shared/models/hu-data.model';
 import { SessionService } from '@core/auth/session.service';
+import { type ApiErrorLike, asApiError } from '@shared/utils/error-message';
 
 /**
  * Servicio que almacena las ejecuciones de plan en Supabase:
@@ -47,7 +48,7 @@ export class ExecutionStorageService {
   private cachedUserId: string | null = null;
 
   /** Debounce para saveExecution: executionId → timeoutId */
-  private saveDebounceMap = new Map<string, any>();
+  private saveDebounceMap = new Map<string, ReturnType<typeof setTimeout>>();
   private pendingSaves = new Map<
     string,
     { execution: PlanExecution; resolve: () => void; reject: (e: unknown) => void }[]
@@ -88,8 +89,9 @@ export class ExecutionStorageService {
    * o cuando el proyecto Supabase está "frío"): `TypeError: Failed to fetch`,
    * `ERR_TIMED_OUT`, `NetworkError`, `AbortError`, etc.
    */
-  private isNetworkError(error: any): boolean {
-    if (!error) return false;
+  private isNetworkError(caught: unknown): boolean {
+    if (!caught) return false;
+    const error = asApiError(caught);
     const msg = `${error.message || ''} ${error.details || ''} ${error.name || ''}`.toLowerCase();
     return (
       msg.includes('failed to fetch') ||
@@ -102,8 +104,9 @@ export class ExecutionStorageService {
     );
   }
 
-  private isAuthError(error: any): boolean {
-    if (!error) return false;
+  private isAuthError(caught: unknown): boolean {
+    if (!caught) return false;
+    const error = asApiError(caught);
     return (
       error.code === '403' ||
       error.code === '401' ||
@@ -120,13 +123,14 @@ export class ExecutionStorageService {
   private async withRetry<T>(
     operation: () => Promise<{ data: T | null; error: unknown }>,
     maxNetworkRetries = 3,
-  ): Promise<{ data: T | null; error: any }> {
-    const run = async (): Promise<{ data: T | null; error: any }> => {
+  ): Promise<{ data: T | null; error: ApiErrorLike | null }> {
+    const run = async (): Promise<{ data: T | null; error: ApiErrorLike | null }> => {
       try {
-        return await operation();
+        const { data, error } = await operation();
+        return { data, error: error as ApiErrorLike | null };
       } catch (e: unknown) {
         // supabase-js normalmente no lanza, pero el fetch puede fallar antes de entrar
-        return { data: null, error: e };
+        return { data: null, error: e as ApiErrorLike };
       }
     };
 
@@ -1060,19 +1064,19 @@ export class ExecutionStorageService {
   /**
    * Convierte un row de la tabla a PlanExecution
    */
-  private rowToExecution(row: any): PlanExecution {
-    const data = row.execution_data || {};
+  private rowToExecution(row: ExecutionRow): PlanExecution {
+    const data = (row.execution_data || {}) as Partial<PlanExecution>;
     return {
-      id: row.id || data.id,
-      huId: row.hu_id || data.huId,
+      id: row.id || data.id!,
+      huId: row.hu_id || data.huId!,
       huDbUuid: data.huDbUuid,
-      huTitle: row.hu_title || data.huTitle,
+      huTitle: row.hu_title || data.huTitle!,
       huFingerprint: data.huFingerprint,
       testCases: data.testCases || [],
       deletedTestCaseDbIds: data.deletedTestCaseDbIds || [],
       deletedTestCaseTitles: data.deletedTestCaseTitles || [],
-      createdAt: data.createdAt || new Date(row.created_at).getTime(),
-      updatedAt: data.updatedAt || new Date(row.updated_at).getTime(),
+      createdAt: data.createdAt || new Date(row.created_at!).getTime(),
+      updatedAt: data.updatedAt || new Date(row.updated_at!).getTime(),
       completedAt: data.completedAt,
     };
   }

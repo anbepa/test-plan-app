@@ -805,7 +805,9 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       component.deleteSinglePlan(component.testPlans[1], stop);
       expect(stop.stopPropagation).toHaveBeenCalled();
       expect(component.isDeleteModalOpen).toBeTrue();
-      expect(component.deleteModalMessage).toBe('¿Estás seguro de eliminar "Plan 2"?\n\nEsta acción no se puede deshacer.');
+      expect(component.deleteModalMessage).toBe(
+        '¿Estás seguro de eliminar "Plan 2"?\n\nEsta acción no se puede deshacer.',
+      );
 
       component.onCancelDeleteTestPlan();
       expect(component.isDeleteModalOpen).toBeFalse();
@@ -850,9 +852,7 @@ describe('TestPlanViewerComponent (caracterización)', () => {
         ['plan-3', FAKE_USER_ID],
       ]);
       expect(toast.loading).toHaveBeenCalledWith('Eliminando 2 test plans...');
-      expect(toast.warning).toHaveBeenCalledWith(
-        'Se eliminaron 1 de 2 test plans. Revisa permisos/políticas en BD.',
-      );
+      expect(toast.warning).toHaveBeenCalledWith('Se eliminaron 1 de 2 test plans. Revisa permisos/políticas en BD.');
       expect(ids(component.testPlans)).toEqual(['plan-2', 'plan-3']);
       expect(component.selectedPlanIds).toEqual(['plan-3']);
     });

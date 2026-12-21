@@ -22,9 +22,23 @@ import {
   ShadingType,
 } from 'docx';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import autoTable, { type RowInput } from 'jspdf-autotable';
 
 import { escapeFilename } from './export-utils';
+
+/** Distribución de las evidencias de un paso dentro de su celda del PDF. */
+interface PdfStepLayout {
+  rowIndex: number;
+  evidences: AssetEvidence[];
+  grid: (AssetEvidence | null)[][];
+  rowHeights: number[];
+  cols: number;
+  rows: number;
+  colWidth: number;
+  maxW: number;
+  maxH: number;
+  notes?: string;
+}
 
 /**
  * Implementación pesada de las exportaciones (DOCX, PDF, XLSX).
@@ -60,7 +74,7 @@ export class ExportEngine {
       `${hu.id}_CP${index + 1}`,
       norm(tc.title) || 'Sin escenario',
       norm(tc.preconditions) || 'No especificadas',
-      formatSteps(tc.steps as any),
+      formatSteps(tc.steps),
       norm(tc.expectedResults) || 'No especificados',
     ]);
 
@@ -493,8 +507,8 @@ export class ExportEngine {
         const stepNumber = step.numero_paso ?? stepIndex + 1;
         const stepAction = step.accion?.trim() || `Paso ${stepNumber}`;
 
-        const cols = Math.max(1, Number((step as any).evidenceColumns) || 1);
-        const rows = Math.max(1, Number((step as any).evidenceRows) || 1);
+        const cols = Math.max(1, Number(step.evidenceColumns) || 1);
+        const rows = Math.max(1, Number(step.evidenceRows) || 1);
         const isGrid = cols > 1 || rows > 1;
 
         // Leer evidencias desde caché (ya hidratadas arriba)
@@ -595,7 +609,7 @@ export class ExportEngine {
    * Construye un grid anidado (tabla) para las evidencias si el usuario ha configurado cols > 1 o rows > 1
    */
   private buildEvidenceGrid(
-    evidences: unknown[],
+    evidences: AssetEvidence[],
     cols: number = 1,
     rows: number = 1,
     notes?: string,
@@ -628,7 +642,7 @@ export class ExportEngine {
         tableCells.push(
           new TableCell({
             width: { size: 100 / validCols, type: WidthType.PERCENTAGE },
-            children: this.buildEvidenceCellContent(cellEvidences, undefined, true, validCols) as any,
+            children: this.buildEvidenceCellContent(cellEvidences, undefined, true, validCols),
           }),
         );
         evIndex++;
@@ -669,7 +683,7 @@ export class ExportEngine {
    * Si hay imágenes, las incrusta; si no, muestra el placeholder.
    */
   private buildEvidenceCellContent(
-    evidences: any[],
+    evidences: AssetEvidence[],
     notes?: string,
     isNestedCell: boolean = false,
     cols: number = 1,
@@ -709,7 +723,7 @@ export class ExportEngine {
             return;
           }
 
-          const dataUrl: string = evidence.base64Data;
+          const dataUrl = evidence.base64Data;
           if (!dataUrl) return;
 
           // Extraer mime type y datos base64 del data URL
@@ -727,7 +741,7 @@ export class ExportEngine {
           }
 
           // Tipo para docx: extraer "png", "jpg", etc.
-          const imgType = (mimeType.split('/')[1]?.replace('jpeg', 'jpg') as any) || 'png';
+          const imgType = (mimeType.split('/')[1]?.replace('jpeg', 'jpg') as 'jpg' | 'png' | 'gif' | 'bmp') || 'png';
 
           const dims = this.scaleImageDimensions(
             evidence.naturalWidth || 1280,
@@ -967,7 +981,7 @@ export class ExportEngine {
           : [{ numero_paso: 1, accion: '', status: 'pending' as const, stepId: '', evidences: [], notes: '' }];
 
       const tableBody = [];
-      const stepLayouts: any[] = []; // Guardar info de layout por fila
+      const stepLayouts: PdfStepLayout[] = []; // Guardar info de layout por fila
 
       const cellWidthCol1 = 359.94; // 25% of printable width
       const cellWidthCol2 = 1079.81; // 75% of printable width
@@ -978,8 +992,8 @@ export class ExportEngine {
         const stepNumber = step.numero_paso ?? sIdx + 1;
         const stepAction = step.accion?.trim() || `Paso ${stepNumber}`;
 
-        const cols = Math.max(1, Number((step as any).evidenceColumns) || 1);
-        const rowsConfig = Math.max(1, Number((step as any).evidenceRows) || 1);
+        const cols = Math.max(1, Number(step.evidenceColumns) || 1);
+        const rowsConfig = Math.max(1, Number(step.evidenceRows) || 1);
 
         // Get hydrated evidences
         const hydratedEvidences = (step.evidences || []).map((ev) => {
@@ -1004,7 +1018,7 @@ export class ExportEngine {
           validCols === 1 ? (validRows === 1 ? 675 : Math.min(675, 1100 / validRows)) : Math.min(450, 1100 / validRows);
 
         // Build grid arrays
-        const grid: unknown[][] = [];
+        const grid: PdfStepLayout['grid'] = [];
         const rowHeights: number[] = [];
         let evIndex = 0;
 
@@ -1131,12 +1145,13 @@ export class ExportEngine {
                       // Instead constrain via right margin so autoTable distributes
                       // column widths proportionally within the available slot.
                       const hasHeader = ev.csvConfig?.hasHeader ?? true;
+                      const tableRows = (ev.tabularData ?? []) as RowInput[];
                       const csvRightMargin = pageSize - (currentX + layout.colWidth);
                       autoTable(doc, {
                         startY: currentY,
                         margin: { left: currentX, right: Math.max(csvRightMargin, 0) },
-                        head: hasHeader ? [ev.tabularData[0]] : undefined,
-                        body: hasHeader ? ev.tabularData.slice(1) : ev.tabularData,
+                        head: hasHeader ? [tableRows[0]] : undefined,
+                        body: hasHeader ? tableRows.slice(1) : tableRows,
                         theme: 'grid',
                         styles: {
                           fontSize: 6,
@@ -1223,7 +1238,7 @@ export class ExportEngine {
       });
 
       // Resultado Esperado (Usando autoTable para asegurar ajuste perfecto y saltos de página)
-      const finalY = (doc as any).lastAutoTable.finalY;
+      const finalY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
       autoTable(doc, {
         startY: finalY + 30,
         margin: { left: margin, right: margin },
@@ -1354,10 +1369,7 @@ export class ExportEngine {
       // La hoja tendrá 1 (Paso a paso) + maxGridCols columnas físicas, de
       // modo que el encabezado y el título cubran todo el ancho aunque los
       // pasos tengan distinto nº de columnas de evidencias.
-      const maxGridCols = Math.max(
-        1,
-        ...stepsToRender.map((st) => Math.max(1, Number((st as any).evidenceColumns) || 1)),
-      );
+      const maxGridCols = Math.max(1, ...stepsToRender.map((st) => Math.max(1, Number(st.evidenceColumns) || 1)));
       const lastGridCol = 1 + maxGridCols; // índice de columna Excel (1-based)
 
       // Ancho de cada sub-columna de evidencias: reparte un lienzo amplio
@@ -1406,12 +1418,12 @@ export class ExportEngine {
         });
 
         const imageEvidences = hydratedEvidences.filter(
-          (ev: any) => ev.type !== 'csv' && typeof ev.base64Data === 'string' && ev.base64Data,
+          (ev) => ev.type !== 'csv' && typeof ev.base64Data === 'string' && ev.base64Data,
         );
 
         // Configuración de la cuadrícula "Ajustes de reporte" (COLS x FILAS)
-        const gridCols = Math.max(1, Number((step as any).evidenceColumns) || 1);
-        let gridRows = Math.max(1, Number((step as any).evidenceRows) || 1);
+        const gridCols = Math.max(1, Number(step.evidenceColumns) || 1);
+        let gridRows = Math.max(1, Number(step.evidenceRows) || 1);
         if (imageEvidences.length > 0) {
           const requiredRows = Math.ceil(imageEvidences.length / gridCols);
           if (requiredRows > gridRows) gridRows = requiredRows;
@@ -1442,7 +1454,7 @@ export class ExportEngine {
           let evIdx = 0;
           for (let r = 0; r < gridRows; r++) {
             // 1) Fila de descripciones (si alguna imagen de la fila la tiene)
-            const evRow: any[] = [];
+            const evRow: (AssetEvidence | undefined)[] = [];
             for (let c = 0; c < gridCols; c++) evRow.push(imageEvidences[evIdx + c]);
             const hasAnyDesc = evRow.some((ev) => ev && (ev.description || '').trim());
             if (hasAnyDesc) {
@@ -1508,7 +1520,7 @@ export class ExportEngine {
               const colOffset = IMG_PAD / (spanWidthChars * PX_PER_CHAR);
               const rowOffset = (IMG_PAD * PT_PER_PX) / rowHeightPt;
               sheet.addImage(imageId, {
-                tl: { col: physCol - 1 + colOffset, row: imgRowIndex - 1 + rowOffset } as any,
+                tl: { col: physCol - 1 + colOffset, row: imgRowIndex - 1 + rowOffset } as ExcelJS.Anchor,
                 ext: { width: cd.w, height: cd.h },
                 editAs: 'oneCell',
               });

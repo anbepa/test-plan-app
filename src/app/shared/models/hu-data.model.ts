@@ -40,7 +40,7 @@ export interface AssetEvidence {
   naturalWidth?: number;
   naturalHeight?: number;
   // Para CSV/Datos
-  tabularData?: any[][];
+  tabularData?: unknown[][];
   rowColors?: string[];
   csvConfig?: {
     hasHeader: boolean;

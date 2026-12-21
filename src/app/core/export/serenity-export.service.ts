@@ -31,7 +31,29 @@ const WARNING_TAGS: { pattern: RegExp; tag: string }[] = [
 /** One evidence file carried inline as a base64 data URL. */
 interface BundleEvidence {
   name: string;
-  base64: string;
+  /** Falta en el bundle de solo metadatos. */
+  base64?: string;
+}
+/** Resultado de un paso dentro del bundle. */
+interface BundleStepResult {
+  status: string;
+  evidences: string[];
+  /** Primera evidencia (compatibilidad con la webapp). */
+  evidence?: string;
+  notes: string;
+}
+
+/** Archivo que consume Manual BDD Studio. */
+export interface SerenityBundle {
+  schemaVersion: number;
+  generatedAt: string;
+  run: { id: string; name: string; huTitle: string; testPlanTitle: string };
+  feature: { name: string; description: string[]; tags: string[]; scenarios: BundleScenario[] };
+  results: Record<string, { steps: Record<string, BundleStepResult>; notes: string }>;
+  evidences: BundleEvidence[];
+  /** Nombre de la evidencia → ruta en Storage (solo en el bundle de metadatos). */
+  evidenceMap?: Record<string, string>;
+  meta: { skippedEvidence: number; totalScenarios: number };
 }
 
 /**
@@ -66,7 +88,7 @@ export class SerenityExportService {
   }
 
   /** Fetches the execution + evidences and converts it to the bundle object. */
-  async buildBundle(run: TestRun): Promise<any> {
+  async buildBundle(run: TestRun): Promise<SerenityBundle> {
     if (!run.executionId) {
       throw new Error('Esta ejecucion no tiene datos ejecutados todavia.');
     }
@@ -80,7 +102,7 @@ export class SerenityExportService {
   }
 
   /** Converts an already-hydrated execution into the bundle object (public). */
-  buildBundleFromExecution(execution: PlanExecution, run: TestRun): any {
+  buildBundleFromExecution(execution: PlanExecution, run: TestRun): SerenityBundle {
     return this.convert(execution, run);
   }
 
@@ -95,7 +117,7 @@ export class SerenityExportService {
     run: TestRun,
     maxWidth: number = 1600,
     quality: number = 0.85,
-  ): Promise<any> {
+  ): Promise<SerenityBundle> {
     // 1) Build full bundle (convert handles all naming consistently)
     const fullBundle = this.convert(execution, run);
 
@@ -121,8 +143,7 @@ export class SerenityExportService {
 
     // 3) Patch results only for evidence that was successfully renamed
     for (const [, sc] of Object.entries(fullBundle.results || {})) {
-      for (const [, r] of Object.entries((sc as any).steps || {})) {
-        const stepResult: any = r;
+      for (const [, stepResult] of Object.entries(sc.steps || {})) {
         const origNames: string[] = Array.isArray(stepResult.evidences)
           ? stepResult.evidences
           : stepResult.evidence
@@ -201,10 +222,10 @@ export class SerenityExportService {
    * maps each bundle evidence name → Supabase storage path so the workflow can
    * download them directly from Supabase.
    */
-  buildMetadataBundle(execution: PlanExecution, run: TestRun, userId: string): any {
+  buildMetadataBundle(execution: PlanExecution, run: TestRun, userId: string): SerenityBundle {
     const full = this.convert(execution, run);
     if (full.evidences && Array.isArray(full.evidences)) {
-      full.evidences = full.evidences.map((ev: any) => ({ name: ev.name }));
+      full.evidences = full.evidences.map((ev) => ({ name: ev.name }));
     }
     full.evidenceMap = this.buildEvidenceMap(execution, userId);
     return full;
@@ -232,9 +253,9 @@ export class SerenityExportService {
 
   // ── Conversion ──────────────────────────────────────────────
 
-  private convert(execution: PlanExecution, run: TestRun): any {
+  private convert(execution: PlanExecution, run: TestRun): SerenityBundle {
     const scenarios: BundleScenario[] = [];
-    const results: Record<string, unknown> = {};
+    const results: SerenityBundle['results'] = {};
     const evidences: BundleEvidence[] = [];
     const usedNames = new Set<string>();
     let skippedEvidence = 0;
@@ -242,7 +263,7 @@ export class SerenityExportService {
     (execution.testCases || []).forEach((tc, sIdx) => {
       const scenarioName = this.uniqueName(tc.title || `Caso ${sIdx + 1}`, usedNames);
       const steps: BundleStep[] = [];
-      const stepResults: Record<string, unknown> = {};
+      const stepResults: Record<string, BundleStepResult> = {};
 
       // Índice global del paso dentro del escenario. Debe permanecer alineado
       // con las claves de stepResults (evidencias/veredicto por paso), por eso

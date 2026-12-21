@@ -1,21 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DbUserStoryWithRelations } from '@shared/models/database.model';
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- filas sin tipo, igual que antes del refactor */
-
 const INSERT_CHUNK_SIZE = 200;
 
 export type ChunkTable = 'user_stories' | 'test_cases' | 'test_case_steps';
 
 /** Inserta filas en lotes para evitar límites de tamaño de request (antes `DatabaseHelperService.chunkedInsert`). */
-export async function chunkedInsert<T extends Record<string, any>>(
+export async function chunkedInsert<T extends object, R = unknown>(
   supabase: SupabaseClient,
   table: ChunkTable,
   rows: T[],
   selectColumns?: string,
-): Promise<any[]> {
+): Promise<R[]> {
   if (!rows.length) return [];
-  const accumulated: unknown[] = [];
+  const accumulated: R[] = [];
 
   for (let start = 0; start < rows.length; start += INSERT_CHUNK_SIZE) {
     const chunk = rows.slice(start, start + INSERT_CHUNK_SIZE);
@@ -25,7 +23,7 @@ export async function chunkedInsert<T extends Record<string, any>>(
       console.error(`❌ Error al insertar lote en ${table}:`, error);
       throw new Error(`Error en ${table}: ${error.message || error.hint || JSON.stringify(error)}`);
     }
-    if (selectColumns) accumulated.push(...((data as unknown[] | null) || []));
+    if (selectColumns) accumulated.push(...((data as R[] | null) || []));
   }
 
   return accumulated;
@@ -52,12 +50,17 @@ export async function persistUserStoriesGraph(
     position: us.position,
   }));
 
-  const insertedHUs = await chunkedInsert(supabase, 'user_stories', husToInsert, 'id, custom_id, title, position');
+  const insertedHUs = await chunkedInsert<object, { id: string }>(
+    supabase,
+    'user_stories',
+    husToInsert,
+    'id, custom_id, title, position',
+  );
   if (insertedHUs.length !== userStories.length) {
     throw new Error('Mismatch in inserted user stories count');
   }
 
-  const testCasesPayload: any[] = [];
+  const testCasesPayload: object[] = [];
   const tcMetadata: { originalUs: DbUserStoryWithRelations; insertedId: string }[] = [];
 
   insertedHUs.forEach((insertedHu, index) => {
@@ -76,9 +79,14 @@ export async function persistUserStoriesGraph(
 
   if (testCasesPayload.length === 0) return;
 
-  const insertedTCs = await chunkedInsert(supabase, 'test_cases', testCasesPayload, 'id, user_story_id, title');
+  const insertedTCs = await chunkedInsert<object, { id: string; title: string }>(
+    supabase,
+    'test_cases',
+    testCasesPayload,
+    'id, user_story_id, title',
+  );
 
-  const stepsPayload: any[] = [];
+  const stepsPayload: object[] = [];
   insertedTCs.forEach((insertedTc, index) => {
     const originalTc = tcMetadata[index].originalUs.test_cases?.find((tc) => tc.title === insertedTc.title);
     if (!originalTc) return;

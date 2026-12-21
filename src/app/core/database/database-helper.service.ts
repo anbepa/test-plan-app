@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { DbUserStoryWithRelations } from '@shared/models/database.model';
+import { DbTestCaseWithRelations, DbUserStoryWithRelations } from '@shared/models/database.model';
 import { DetailedTestCase } from '@shared/models/hu-data.model';
 
 /** Comparaciones puras para decidir qué HUs/casos cambiaron (sin acceso a datos). */
@@ -8,7 +8,7 @@ import { DetailedTestCase } from '@shared/models/hu-data.model';
 })
 export class DatabaseHelperService {
   hasUserStoryChanged(existing: DbUserStoryWithRelations, incoming: DbUserStoryWithRelations): boolean {
-    const norm = (v: any) => (v === null || v === undefined ? '' : String(v));
+    const norm = (v: unknown) => (v === null || v === undefined ? '' : String(v));
     const simplify = (hu: DbUserStoryWithRelations) => ({
       title: norm(hu.title),
       sprint: norm(hu.sprint),
@@ -24,16 +24,14 @@ export class DatabaseHelperService {
     return JSON.stringify(simplify(existing)) !== JSON.stringify(simplify(incoming));
   }
 
-  hasTestCaseChanged(existing: any, incoming: DetailedTestCase): boolean {
+  hasTestCaseChanged(existing: DbTestCaseWithRelations, incoming: DetailedTestCase): boolean {
     // Simplificar para comparar
     const simplifyExisting = {
       t: existing.title,
       p: existing.preconditions || '',
       e: existing.expected_results || '',
       pos: existing.position,
-      s: (existing.test_case_steps || [])
-        .sort((a: any, b: any) => a.step_number - b.step_number)
-        .map((s: any) => s.action),
+      s: (existing.test_case_steps || []).sort((a, b) => a.step_number - b.step_number).map((s) => s.action),
     };
 
     const simplifyIncoming = {

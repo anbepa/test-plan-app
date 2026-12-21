@@ -1750,7 +1750,7 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const riskData = savedRisk.risk_data;
+    const riskData = savedRisk.risk_data as Partial<RiskStrategyData>;
     this.riskStrategyData = {
       probabilidadDe: (riskData?.probabilidadDe || '').toString().trim(),
       puedeOcurrir: (riskData?.puedeOcurrir || '').toString().trim(),
@@ -1758,14 +1758,10 @@ export class TestPlanViewerComponent implements OnInit, OnDestroy {
       impacto: (riskData?.impacto || '').toString().trim(),
       probabilidad: (riskData?.probabilidad || '').toString().trim(),
       positiveScenarios: Array.isArray(riskData?.positiveScenarios)
-        ? riskData.positiveScenarios
-            .map((item: any) => (item ?? '').toString().trim())
-            .filter((item: string) => item.length > 0)
+        ? riskData.positiveScenarios.map((item) => (item ?? '').toString().trim()).filter((item) => item.length > 0)
         : ['', ''],
       alternateScenarios: Array.isArray(riskData?.alternateScenarios)
-        ? riskData.alternateScenarios
-            .map((item: any) => (item ?? '').toString().trim())
-            .filter((item: string) => item.length > 0)
+        ? riskData.alternateScenarios.map((item) => (item ?? '').toString().trim()).filter((item) => item.length > 0)
         : [''],
     };
 
