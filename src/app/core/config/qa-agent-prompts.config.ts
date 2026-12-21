@@ -12,6 +12,13 @@ export const QA_AGENT_BUDGET = {
   automationToolResultChars: 16_000,
   automationKeepToolResults: 8,
   automationOldToolResultChars: 3_000,
+  /** Explorar un repo completo (sin HU que acote los cambios): más pasos y lecturas a la vista. */
+  codeSteps: 12,
+  codeToolOutputChars: 120_000,
+  codeDurationMs: 240_000,
+  codeToolResultChars: 16_000,
+  codeKeepToolResults: 6,
+  codeOldToolResultChars: 2_000,
   /** Turnos anteriores de la conversación que se envían al modelo. */
   historyTurns: 6,
   historyChars: 2_000,

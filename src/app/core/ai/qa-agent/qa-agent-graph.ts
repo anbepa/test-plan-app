@@ -157,14 +157,23 @@ export function budgetFor(domains: readonly string[]): QaTurnBudget {
         keepResults: b.automationKeepToolResults,
         oldResultChars: b.automationOldToolResultChars,
       }
-    : {
-        steps: b.maxSteps,
-        chars: b.maxToolOutputChars,
-        ms: b.maxDurationMs,
-        resultChars: b.maxToolResultChars,
-        keepResults: b.keepRecentToolResults,
-        oldResultChars: b.oldToolResultChars,
-      };
+    : domains.includes(CODE_DOMAIN)
+      ? {
+          steps: b.codeSteps,
+          chars: b.codeToolOutputChars,
+          ms: b.codeDurationMs,
+          resultChars: b.codeToolResultChars,
+          keepResults: b.codeKeepToolResults,
+          oldResultChars: b.codeOldToolResultChars,
+        }
+      : {
+          steps: b.maxSteps,
+          chars: b.maxToolOutputChars,
+          ms: b.maxDurationMs,
+          resultChars: b.maxToolResultChars,
+          keepResults: b.keepRecentToolResults,
+          oldResultChars: b.oldToolResultChars,
+        };
 }
 
 export function stepsFor(domains: readonly string[]): number {
