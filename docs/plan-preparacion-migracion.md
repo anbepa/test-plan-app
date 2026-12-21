@@ -8,6 +8,19 @@
 
 ---
 
+## Qué puede y qué no puede hacer quien implementa
+
+| Puede | No puede (lo hace Claude, el agente QA de la sesión) |
+|---|---|
+| Leer y cambiar el código del repo, hacer commit y push a `feature/35535_optimizarAngular` | Entrar a Vercel: ver previews, logs, despliegues o variables |
+| Correr pruebas de código: `tsc`, `lint`, `ng test` (Karma en ChromeHeadless), `ng build` | Abrir la app desplegada o probar con usuarios reales |
+| Usar Docker o PostgreSQL **local** si los tiene (no es obligatorio) | Conectarse a Supabase (BD, Auth o Storage) o a Azure DevOps |
+| Simular (*mock*) Supabase, `HttpClient` y `fetch` en las pruebas | Pedir tokens, contraseñas o cadenas de conexión |
+
+**Regla de oro:** todo lo que diga "preview", "producción", "comparar respuestas" o "probar login" es **trabajo de Claude**, no de quien implementa. Quien implementa entrega el commit con la nota de entrega (sección 13) y sigue con la siguiente fase solo cuando el usuario se lo indique.
+
+---
+
 ## 0. Reglas que no se pueden romper
 
 1. **No cambiar el comportamiento visible.** Toda fase es un *refactor*: las mismas pantallas, los mismos datos, las mismas respuestas de `/api`.
@@ -22,7 +35,7 @@
    - `npx ng test --watch=false --browsers=ChromeHeadless`. **Línea base:** 458 pruebas, **1 falla que ya existía** (`TestCaseRefinerComponent should create`). Ninguna prueba nueva puede fallar ni puede aumentar el número de fallas.
    - `npx ng build` (el build de producción debe compilar).
 7. **No borrar ni desactivar pruebas** para pasar a verde.
-8. **No hacer merge a `main`.** Cada fase se sube a la rama y se valida en el preview de Vercel (lo hace Claude, ver sección 9).
+8. **No hacer merge a `main`.** Cada fase se sube a la rama. Después, Claude la valida en el preview de Vercel (ver sección 13). Quien implementa no tiene acceso a Vercel.
 9. **Los agentes de IA (HU, QA, código) no se reescriben.** Se quedan en el navegador (decisión "opción A", ver Fase 7).
 
 ---
@@ -214,7 +227,8 @@ features/*  ──>  core/<dominio>/*.service (casos de uso)
 **Criterios de aceptación:**
 - `@supabase/supabase-js` solo se importa en `core/data/supabase/**`, `core/auth/supabase/**` y `supabase-client.service.ts`.
 - El lint no tiene warnings de esa regla.
-- Login, registro, cierre de sesión y renovación de token funcionan igual en el preview (lo prueba Claude).
+- Pruebas de código del gateway con `supabase.auth` simulado: inicio de sesión, registro, cierre, renovación de token y usuario sin sesión.
+- *(Lo valida Claude después, en el preview: login, registro, cierre de sesión y renovación de token.)*
 
 ---
 
@@ -248,12 +262,13 @@ features/*  ──>  core/<dominio>/*.service (casos de uso)
 3. Refactor sin cambio de comportamiento en `api/`:
    - Crea `api/_lib/supabase-server.ts` con la creación de clientes (`authClient`, `adminClient`) y `verifyUser(token)`, que hoy está duplicada en `azure-devops/_shared.ts` y `github-models/_shared.ts`. Los dos `_shared.ts` la importan.
    - Crea `api/_lib/connection-store.ts`: interfaz `ConnectionStore` (`upsert`, `getSecret`, `disconnect`, `updateStatus`) con la implementación Supabase que llama las rpc actuales.
-   - Comprueba que Vercel no publique `api/_lib/` como endpoint: los archivos que empiezan con `_` no se publican; revísalo en el preview.
+   - Vercel no publica como endpoint las carpetas y archivos que empiezan con `_`, así que `api/_lib/` no queda expuesto. *(Claude lo confirma en el preview.)*
 4. Pruebas: en `src/app/core/integrations/devops-backend-*.spec.ts` ya hay pruebas del backend. Agrega las de `verifyUser` y `ConnectionStore` con Supabase simulado.
 
 **Criterios de aceptación:**
-- `openapi.yaml` pasa `npx @redocly/cli lint docs/api/openapi.yaml`, ejecutado con `npx`, sin agregarlo a `package.json`.
-- Todos los endpoints del preview responden igual que antes. Claude lo compara.
+- `openapi.yaml` pasa `npx @redocly/cli lint docs/api/openapi.yaml`, ejecutado con `npx`, sin agregarlo a `package.json`. Si no hay red para `npx`, déjalo anotado en la nota de entrega.
+- Las pruebas de código de `api/` (`devops-backend-*.spec.ts`) siguen pasando: misma forma de respuesta y mismos códigos HTTP.
+- *(Claude compara después las respuestas del preview contra producción.)*
 
 ---
 
@@ -269,7 +284,7 @@ features/*  ──>  core/<dominio>/*.service (casos de uso)
    - Cada **función SQL** (unas 20): si es lógica de negocio (pasa al backend) o utilitaria (se queda en la BD).
    - Cada **FK a `auth.users`**: con qué se reemplaza (una tabla `app_users` propia).
    - **Storage** (bucket `execution-evidence`): rutas, tamaños y quién lee o escribe. Destino futuro: S3.
-5. Prueba local: `docker compose -f db/docker-compose.db.yml up` aplica `compat/supabase_auth_stub.sql` y luego `V1..Vn` en un PostgreSQL vacío, sin errores. Deja el comando en el **Anexo B**.
+5. Prueba local **solo si quien implementa tiene Docker o PostgreSQL 16 local** (ver Anexo B). Si no, no la intenta: la corre Claude. Nunca contra Supabase.
 6. **Opcional:** un workflow de GitHub Actions que haga esa prueba en cada push, sin acceso a Supabase. Solo si el usuario lo aprueba, porque hoy no hay CI en el repo.
 
 **Criterios de aceptación:** Flyway aplica todo sin errores en un Postgres vacío; el inventario cubre el 100 % de las políticas, funciones y FK; no hay ningún cambio en Supabase.
@@ -294,7 +309,7 @@ features/*  ──>  core/<dominio>/*.service (casos de uso)
    - Genera `runtime-config.json` desde variables de entorno al arrancar (`deploy/nginx/entrypoint.sh`).
 4. `.dockerignore`, y agrega `deploy/`, `db/` y `Dockerfile` a `.vercelignore` si hace falta.
 5. **Borradores** de Kubernetes en `deploy/k8s/` (Deployment, Service, ConfigMap, `secret.example.yaml` sin valores). Más adelante, VirtualService y DestinationRule de Istio en `deploy/k8s/istio/`. Marca todo como *borrador*: no se despliega.
-6. Prueba local: `docker build` y `docker run -e API_UPSTREAM=https://test-plan-app.vercel.app`. La app carga y el login funciona contra el mismo Supabase.
+6. Pruebas de código: spec de la lectura de `runtime-config.json` (con archivo, sin archivo y con JSON inválido) y de `apiBaseUrl()`. Si quien implementa tiene Docker, verifica además que `docker build` compile. *(Claude corre después el contenedor y prueba el login.)*
 
 **Criterios de aceptación:**
 - La imagen compila y sirve la app.
@@ -342,7 +357,7 @@ Tareas:
 
 ## 13. Reparto de pruebas y nota de entrega
 
-- **Quien implementa** hace las pruebas de código: unitarias (Karma/Jasmine), tsc, lint y build, y garantiza que **no se rompa ninguna prueba existente**.
+- **Quien implementa** hace **solo pruebas de código**: unitarias (Karma/Jasmine) con todo lo externo simulado, más tsc, lint y build, y garantiza que **no se rompa ninguna prueba existente**. No tiene acceso a Vercel, Supabase ni Azure.
 - **Claude (agente QA de esta sesión)** hace las pruebas funcionales en el **preview de Vercel** de cada fase, con el usuario de pruebas. Prueba login, crear y editar planes, ejecución con evidencias, exportes, agente HU, agente QA y conexiones Azure/GitHub. Respalda y limpia los datos de prueba, y compara contra producción.
 - **Nota de entrega por fase** (en la descripción del commit o en el PR):
   1. qué se hizo y qué archivos se tocaron;
