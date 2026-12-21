@@ -10,6 +10,7 @@ import { SessionService } from '@core/auth/session.service';
 import { StreamEvent } from './deepseek-client.service';
 import { AiUsageMeter } from './ai-usage-meter.service';
 import { API, apiUrl } from '@core/http/api-config';
+import { OwnApiFetch } from '@core/http/own-api-fetch';
 
 /**
  * Servicio de generación/refinamiento de casos usando GitHub Models (Copilot).
@@ -32,6 +33,7 @@ export class GitHubModelsService {
   private readonly session = inject(SessionService);
   private ngZone = inject(NgZone);
   private usageMeter = inject(AiUsageMeter);
+  private ownApi = inject(OwnApiFetch);
 
   private readonly chatUrl = apiUrl(API.ai.githubModelsChat);
   private readonly MAX_CONTINUATIONS = 2;
@@ -115,22 +117,11 @@ export class GitHubModelsService {
       };
 
       (async () => {
-        let token: string;
-        try {
-          token = await this.getAccessToken();
-        } catch (err) {
-          this.ngZone.run(() => observer.error(err));
-          return;
-        }
-
         let response: Response;
         try {
-          response = await fetch(this.chatUrl, {
+          response = await this.ownApi.request(API.ai.githubModelsChat, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ...payload, stream: true }),
           });
         } catch (err) {
