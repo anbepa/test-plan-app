@@ -53,6 +53,7 @@ Thumbs.db
 .env.*
 !.env.example
 !.env.sample
+!.env.e2e.example
 
 # Angular/local environment overrides (secret-safe)
 src/environments/environment.local.ts
