@@ -127,12 +127,18 @@ module.exports = tseslint.config(
     ],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
-        'warn',
+        'error',
         {
           paths: [
             {
               name: '@supabase/supabase-js',
               message: 'Supabase solo se usa en core/data/supabase o core/auth/supabase: inyecta un puerto.',
+            },
+          ],
+          patterns: [
+            {
+              group: ['**/supabase-client.service'],
+              message: 'SupabaseClientService solo se usa en los adaptadores: inyecta un puerto o AuthGateway.',
             },
           ],
         },

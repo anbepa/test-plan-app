@@ -3,6 +3,7 @@ import { fakeAsync, flushMicrotasks } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { AzureDevOpsIntegrationService } from './azure-devops-integration.service';
 import { SupabaseClientService } from '../database/supabase-client.service';
+import { provideSupabaseAuth } from '@core/auth/supabase/supabase-auth.gateway';
 
 describe('AzureDevOpsIntegrationService', () => {
   let service: AzureDevOpsIntegrationService;
@@ -35,7 +36,11 @@ describe('AzureDevOpsIntegrationService', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
-      providers: [AzureDevOpsIntegrationService, { provide: SupabaseClientService, useValue: supabaseMock }],
+      providers: [
+        AzureDevOpsIntegrationService,
+        { provide: SupabaseClientService, useValue: supabaseMock },
+        ...provideSupabaseAuth(),
+      ],
     });
 
     service = TestBed.inject(AzureDevOpsIntegrationService);

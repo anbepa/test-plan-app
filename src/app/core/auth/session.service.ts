@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpHeaders } from '@angular/common/http';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { AuthGateway } from './auth-gateway.port';
 
 /** Evento de cambio de sesión, independiente del proveedor de identidad. */
 export type SessionChangeEvent = 'SIGNED_IN' | 'SIGNED_OUT' | 'USER_UPDATED' | 'TOKEN_REFRESHED' | 'OTHER';
@@ -25,20 +25,16 @@ export interface SessionTokenOptions {
  */
 @Injectable({ providedIn: 'root' })
 export class SessionService {
-  private readonly supabaseClient = inject(SupabaseClientService);
-
-  private get auth() {
-    return this.supabaseClient.supabase.auth;
-  }
+  private readonly auth = inject(AuthGateway);
 
   /** Token de acceso vigente; lo renueva si vence en menos de 1 minuto. `null` si no hay sesión. */
   async getAccessToken(): Promise<string | null> {
     const { data, error } = await this.auth.getSession();
-    let session = data?.session ?? null;
+    let session = data;
     const expiring = !!session?.expires_at && session.expires_at * 1000 <= Date.now() + REFRESH_MARGIN_MS;
     if ((!session?.access_token || expiring) && !error) {
       const refreshed = await this.auth.refreshSession();
-      session = refreshed.data?.session ?? null;
+      session = refreshed.data;
     }
     return session?.access_token ?? null;
   }
@@ -63,7 +59,7 @@ export class SessionService {
   async refresh(): Promise<string | null> {
     try {
       const { data } = await this.auth.refreshSession();
-      return data?.session?.access_token ?? null;
+      return data?.access_token ?? null;
     } catch {
       return null;
     }
@@ -73,7 +69,7 @@ export class SessionService {
   async sessionUserId(): Promise<string> {
     try {
       const { data } = await this.auth.getSession();
-      return data?.session?.user?.id || '';
+      return data?.user?.id || '';
     } catch {
       return '';
     }
@@ -86,7 +82,7 @@ export class SessionService {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const { data, error } = await this.auth.getUser();
-        if (!error && data?.user?.id) return data.user.id;
+        if (!error && data?.id) return data.id;
         return null;
       } catch {
         if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -102,7 +98,7 @@ export class SessionService {
   async verifiedUserId(): Promise<string | null> {
     const { data, error } = await this.auth.getUser();
     if (error) throw new Error(error.message);
-    return data?.user?.id ?? null;
+    return data?.id ?? null;
   }
 
   /** Igual que `verifiedUserId`, pero falla con el mensaje indicado si no hay usuario. */

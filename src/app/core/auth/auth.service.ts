@@ -1,13 +1,16 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
-import { Session, User } from '@supabase/supabase-js';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { AuthGateway, type AuthSession, type AuthUser } from './auth-gateway.port';
+
+/** Alias conservados para no cambiar la API pública. */
+export type Session = AuthSession;
+export type User = AuthUser;
 
 @Injectable({
   providedIn: 'root',
 })
 export class AuthService {
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly gateway = inject(AuthGateway);
 
   private readonly disposableEmailDomains = new Set([
     '10minutemail.com',
@@ -30,7 +33,7 @@ export class AuthService {
       console.error('Error inicializando autenticación:', error);
       this.loadingSubject.next(false);
     });
-    this.supabaseClient.supabase.auth.onAuthStateChange((_event, session) => {
+    this.gateway.onAuthStateChange((_event, session) => {
       this.sessionSubject.next(session);
       this.userSubject.next(session?.user ?? null);
       this.loadingSubject.next(false);
@@ -73,9 +76,7 @@ export class AuthService {
 
     // Resolución segura: la función RPC retorna NULL si no existe el usuario,
     // lo que produce el mismo error de Supabase que una contraseña incorrecta.
-    const { data: emailData, error: rpcError } = await this.supabaseClient.supabase.rpc('get_email_by_username', {
-      p_username: username.trim().toLowerCase(),
-    });
+    const { data: emailData, error: rpcError } = await this.gateway.emailByUsername(username.trim().toLowerCase());
 
     if (rpcError) {
       throw new Error('No fue posible autenticarte. Intenta de nuevo.');
@@ -83,12 +84,9 @@ export class AuthService {
 
     // Si el username no existe, usamos un email ficticio para normalizar el tiempo
     // de respuesta y no revelar si el usuario existe o no.
-    const resolvedEmail = (emailData as string | null) ?? `${Date.now()}@no-reply.invalid`;
+    const resolvedEmail = emailData ?? `${Date.now()}@no-reply.invalid`;
 
-    const { error } = await this.supabaseClient.supabase.auth.signInWithPassword({
-      email: resolvedEmail,
-      password,
-    });
+    const { error } = await this.gateway.signInWithPassword(resolvedEmail, password);
 
     if (error) {
       // Mensaje genérico para no revelar si el username existe o la clave es incorrecta
@@ -114,9 +112,7 @@ export class AuthService {
     if (emailError) throw new Error(emailError);
 
     // Verificar disponibilidad del username antes de registrar
-    const { data: available, error: availError } = await this.supabaseClient.supabase.rpc('is_username_available', {
-      p_username: username.trim().toLowerCase(),
-    });
+    const { data: available, error: availError } = await this.gateway.isUsernameAvailable(username.trim().toLowerCase());
 
     if (availError) {
       throw new Error('Error verificando disponibilidad del nombre de usuario.');
@@ -126,15 +122,13 @@ export class AuthService {
       throw new Error('El nombre de usuario ya está en uso. Elige otro.');
     }
 
-    const { data, error } = await this.supabaseClient.supabase.auth.signUp({
+    const { data, error } = await this.gateway.signUp({
       email: normalizedEmail,
       password,
-      options: {
-        data: {
-          username: username.trim().toLowerCase(),
-          full_name: fullName ?? username,
-          display_name: fullName ?? username,
-        },
+      metadata: {
+        username: username.trim().toLowerCase(),
+        full_name: fullName ?? username,
+        display_name: fullName ?? username,
       },
     });
 
@@ -148,10 +142,7 @@ export class AuthService {
   /** @internal Uso interno: login directo por email (no expuesto en UI) */
   private async signInWithEmail(email: string, password: string): Promise<void> {
     const normalizedEmail = this.normalizeEmail(email);
-    const { error } = await this.supabaseClient.supabase.auth.signInWithPassword({
-      email: normalizedEmail,
-      password,
-    });
+    const { error } = await this.gateway.signInWithPassword(normalizedEmail, password);
     if (error) throw error;
   }
 
@@ -166,7 +157,7 @@ export class AuthService {
     try {
       // scope 'local' elimina el token de este navegador de inmediato,
       // sin depender de una llamada de red que invalide sesiones globales.
-      const { error } = await this.supabaseClient.supabase.auth.signOut({ scope: 'local' });
+      const { error } = await this.gateway.signOut('local');
       if (error) {
         // No relanzamos: la sesion local ya se limpio arriba; solo lo registramos.
         console.warn('signOut: el proveedor devolvio un error, pero la sesion local ya se cerro.', error);
@@ -299,36 +290,36 @@ export class AuthService {
 
     this.sessionReadInFlight = (async () => {
       try {
-        const result = await this.supabaseClient.supabase.auth.getSession();
+        const result = await this.gateway.getSession();
         if (result.error) {
           console.error(`Error ${context}:`, result.error);
           return null;
         }
 
-        let session = result.data?.session ?? null;
+        let session = result.data;
 
         if (this.isSessionUsable(session)) {
           return session;
         }
 
-        const refreshed = await this.supabaseClient.supabase.auth.refreshSession();
+        const refreshed = await this.gateway.refreshSession();
         if (refreshed.error) {
           console.error(`Error ${context} al refrescar sesión:`, refreshed.error);
           return null;
         }
 
-        session = refreshed.data?.session ?? null;
+        session = refreshed.data;
         if (this.isSessionUsable(session)) {
           return session;
         }
 
-        const userResult = await this.supabaseClient.supabase.auth.getUser();
+        const userResult = await this.gateway.getUser();
         if (userResult.error) {
           console.error(`Error ${context} al validar usuario:`, userResult.error);
           return null;
         }
 
-        return userResult.data?.user && session ? session : null;
+        return userResult.data && session ? session : null;
       } catch (caughtError) {
         console.error(`Error ${context} (excepción):`, caughtError);
         return null;

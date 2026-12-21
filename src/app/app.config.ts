@@ -5,6 +5,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { routes } from './app.routes';
 import { authInterceptor } from '@core/http/auth.interceptor';
 import { provideSupabaseData } from '@core/data/supabase/data.providers';
+import { provideSupabaseAuth } from '@core/auth/supabase/supabase-auth.gateway';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -21,5 +22,6 @@ export const appConfig: ApplicationConfig = {
     provideNoopAnimations(),
     // Puertos de datos → adaptadores Supabase (en la migración: adaptadores HTTP del BFF).
     ...provideSupabaseData(),
+    ...provideSupabaseAuth(),
   ],
 };

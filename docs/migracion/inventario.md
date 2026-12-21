@@ -64,3 +64,9 @@ Todos los accesos a tablas y Storage pasan por puertos (`core/data/ports`) con s
 Verificación: `grep -rn "\.from('" src` (sin specs) solo aparece en `core/data/supabase`; `SupabaseClientService` solo en `core/data/supabase`, `core/auth` y su propio archivo. Errores: `DataError` conserva `code`, `details`, `hint` y `name`.
 
 Pendiente para Fase 2: `app.component.ts` y `auth.service.ts` aún importan `@supabase/supabase-js`.
+
+## Fase 2: puerto de identidad
+
+`AuthGateway` (`core/auth/auth-gateway.port.ts`) cubre sesión, refresco, usuario, login, registro, cierre de sesión, eventos y las rpc `get_email_by_username` / `is_username_available`. Implementación: `core/auth/supabase/supabase-auth.gateway.ts`, registrada con `provideSupabaseAuth()` en `app.config.ts`.
+
+`AuthService` y `SessionService` delegan en el gateway sin cambiar su API pública (`Session`/`User` quedan como alias de `AuthSession`/`AuthUser`). La regla ESLint pasa a `error` y también prohíbe importar `supabase-client.service` fuera de los adaptadores. Resultado: 0 imports de `@supabase/supabase-js` fuera de `core/data/supabase`, `core/auth/supabase` y el cliente.

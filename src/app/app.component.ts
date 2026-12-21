@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { map } from 'rxjs';
-import { User } from '@supabase/supabase-js';
+import type { AuthUser as User } from '@core/auth/auth-gateway.port';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DestroyRef, inject, OnInit } from '@angular/core';
 import { ToastComponent } from '@core/layout/toast/toast.component';
