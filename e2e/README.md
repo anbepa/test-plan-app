@@ -28,6 +28,14 @@ npm ci && npm install --no-save playwright@1.49.1 && npx playwright install chro
 EVAL_USER=... EVAL_PASSWORD=... bash e2e/start-and-test.sh
 ```
 
+Probar el front de la rama (compilado en local) contra el backend de un preview ya desplegado, sin llaves de IA locales:
+
+```bash
+SUPABASE_URL=... SUPABASE_KEY=... bash build-vercel.sh
+NODE_USE_ENV_PROXY=1 E2E_API_UPSTREAM=https://<preview>.vercel.app node e2e/serve.js &
+EVAL_USER=... EVAL_PASSWORD=... node e2e/run.js http://localhost:4300
+```
+
 Contra un preview ya desplegado (sin levantar nada local):
 
 ```bash
@@ -46,6 +54,10 @@ EVAL_USER=... EVAL_PASSWORD=... node e2e/run.js https://<preview>.vercel.app
 ## Línea base (antes de la Fase 3)
 
 Contra el preview del 2026-12-21: **16/18 OK**. Fallan, como se espera, las 2 verificaciones de `Authorization` en `/api/deepseek-proxy`: hoy esa llamada sale **sin token** (`deepseek-client.service.ts` usa `fetch` directo). La Fase 3 (`ownApiFetch`) las debe dejar en OK. Después de cada fase, el resultado debe ser **igual o mejor** que esta línea base.
+
+## Resultado tras las fases 0 a 3 (2026-12-21)
+
+**18/18 OK** (front de la rama + backend del preview). Además, con un plan temporal del usuario de pruebas, las pantallas del plan (lista, detalle, vista previa, escenarios, secciones generales y riesgos) muestran **exactamente el mismo texto** que antes de las fases.
 
 ## Reglas
 
