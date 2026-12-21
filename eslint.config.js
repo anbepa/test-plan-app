@@ -117,6 +117,29 @@ module.exports = tseslint.config(
     },
   },
   {
+    // Migración BFF: solo los adaptadores hablan con Supabase (fase 0: warn; fase 2: error).
+    files: ['src/**/*.ts'],
+    ignores: [
+      'src/app/core/data/supabase/**',
+      'src/app/core/auth/supabase/**',
+      'src/app/core/database/supabase-client.service.ts',
+      'src/**/*.spec.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'warn',
+        {
+          paths: [
+            {
+              name: '@supabase/supabase-js',
+              message: 'Supabase solo se usa en core/data/supabase o core/auth/supabase: inyecta un puerto.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.spec.ts'],
     rules: {
       'max-lines': 'off',

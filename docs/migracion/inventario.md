@@ -2,6 +2,12 @@
 
 > Se actualiza al cerrar cada fase de [plan-preparacion-migracion.md](../plan-preparacion-migracion.md).
 
+## Fase 0 — Línea base
+
+- tsc app/spec OK; lint 0 errores; `ng test` 463 pruebas, 1 falla ya existente (`TestCaseRefinerComponent should create`); build OK (inicial 657,6 kB).
+- Regla `@typescript-eslint/no-restricted-imports` (warn) para `@supabase/supabase-js` fuera de `core/data/supabase/**`, `core/auth/supabase/**`, `supabase-client.service.ts` y specs. Warnings iniciales (4): `app.component.ts`, `core/auth/auth.service.ts`, `core/database/database.service.ts`, `core/database/execution-storage-supabase.service.ts`.
+- Consultas `.from('` fuera de `core/data/supabase`: `database.service.ts`, `repositories/{test-plan,user-story,test-run}.repository.ts`, `plan/plan-settings.service.ts`, `ai/hu-agent.service.ts`, `ai/hu-agent-prompts.service.ts`, `export/serenity-report.service.ts`.
+
 ## Fase 3 — Llamadas a la API propia
 
 ### `fetch` a la API propia → `OwnApiFetch` (`core/http/own-api-fetch.ts`)
