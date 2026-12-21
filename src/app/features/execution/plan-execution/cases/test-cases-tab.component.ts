@@ -1,0 +1,18 @@
+import { Component, Input } from '@angular/core';
+import { NgClass } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { CaseActionsMenuComponent } from './case-actions-menu.component';
+import { StepEvidenceComponent } from './step-evidence.component';
+import { EvidenceState } from '../state/evidence.state';
+
+/** Pestaña de casos: tabla de escenarios con sus pasos y paginación. El estado vive en la pantalla (`vm`). */
+@Component({
+  selector: 'app-test-cases-tab',
+  standalone: true,
+  imports: [NgClass, FormsModule, CaseActionsMenuComponent, StepEvidenceComponent],
+  templateUrl: './test-cases-tab.component.html',
+  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './test-cases-tab.component.css'],
+})
+export class TestCasesTabComponent {
+  @Input({ required: true }) vm!: EvidenceState;
+}

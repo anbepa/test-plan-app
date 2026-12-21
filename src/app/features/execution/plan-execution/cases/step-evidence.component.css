@@ -1,0 +1,515 @@
+/* Evidence zone */
+.step-evidence-zone {
+  border-top: 1px solid var(--border-color, #d1d1d6);
+  padding: 14px;
+  background: var(--surface-color, #f5f5f7);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* #3 evidence header: buttons left, label+cells right */
+.evidence-zone-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* Grupo de botones segmentado: unifica Subir Evidencia, Pegar imagen y el icono de ajustes */
+.btn-group-segmented {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1.5px solid var(--border-color, #d1d1d6);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--background-color, #fff);
+}
+.btn-group-segmented .btn-upload,
+.btn-group-segmented .btn-report-settings {
+  border-radius: 0 !important;
+  border: none !important;
+  height: 32px;
+  min-height: 32px;
+  box-shadow: none !important;
+}
+.btn-group-segmented > * + * {
+  border-left: 1.5px solid var(--border-color, #d1d1d6);
+}
+.btn-group-segmented .btn-report-settings {
+  width: 34px;
+  transform: none;
+}
+.btn-group-segmented .btn-report-settings:hover {
+  transform: none;
+}
+.evidence-zone-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary, #1d1d1f);
+}
+/* #4 edit-state action button */
+.ev-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-color, #007aff);
+  color: #fff;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 7px;
+  margin-left: 4px;
+}
+.btn-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0.35rem 0.9rem;
+  border-radius: 18px;
+  border: 1.5px solid rgba(0, 122, 255, 0.3);
+  background: var(--background-color, #fff);
+  color: var(--primary-color, #007aff);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 200ms;
+}
+.btn-upload:hover {
+  background: rgba(0, 122, 255, 0.09);
+}
+.btn-unified {
+  background: var(--primary-color, #007aff) !important;
+  color: white !important;
+  border: none !important;
+}
+.btn-unified:hover {
+  opacity: 0.85;
+}
+.btn-upload-secondary {
+  border-color: var(--border-color, #d1d1d6) !important;
+  color: var(--text-secondary, #6e6e73) !important;
+}
+.chevron {
+  font-size: 10px;
+}
+.upload-dropdown {
+  position: relative;
+  display: inline-block;
+}
+.upload-menu-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 90;
+}
+.upload-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 100;
+  min-width: 150px;
+  border: 1px solid var(--border-color, #d1d1d6);
+}
+.upload-menu-fixed {
+  position: fixed !important;
+  top: unset;
+  right: unset;
+  transform: translateX(-100%);
+  z-index: 2000;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #1d1d1f);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.menu-item:hover {
+  background: var(--surface-color, #f5f5f7);
+}
+.ev-gallery {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.ev-thumb {
+  position: relative;
+  width: 200px;
+  border-radius: 8px;
+  overflow: visible;
+  border: 2px solid var(--border-color, #d1d1d6);
+  flex-shrink: 0;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+.ev-thumb-img-wrap {
+  width: 100%;
+  height: 130px;
+  overflow: hidden;
+  border-radius: 0 0 6px 6px;
+  position: relative;
+}
+.ev-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: pointer;
+  display: block;
+}
+.ev-thumb-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.2s;
+  z-index: 5;
+}
+.ev-thumb:hover .ev-thumb-actions {
+  opacity: 1;
+}
+.ev-thumb-actions button {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  font-size: 0.85rem;
+  transition: background 0.2s;
+}
+.ev-thumb-actions button:hover {
+  background: #f3f4f6;
+}
+/* Descripción sutil de evidencia */
+.ev-description-wrap {
+  width: 100%;
+  padding: 0;
+  background: #fafafa;
+  border-bottom: 1px solid var(--border-color, #d1d1d6);
+  border-radius: 6px 6px 0 0;
+}
+.ev-description-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 8px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  border-radius: 6px 6px 0 0;
+  transition: background 0.15s;
+}
+.ev-description-btn:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+.ev-description-btn svg {
+  flex-shrink: 0;
+  opacity: 0.35;
+}
+.ev-description-text {
+  font-size: 11px;
+  color: var(--text-secondary, #6e6e73);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
+  opacity: 0.6;
+  font-style: italic;
+}
+.ev-description-has-text .ev-description-text {
+  opacity: 1;
+  font-style: normal;
+  color: var(--text-primary, #1d1d1f);
+  font-weight: 500;
+}
+.ev-description-has-text svg {
+  opacity: 0.6;
+}
+.ev-description-input {
+  width: 100%;
+  font-size: 11px;
+  border: none;
+  border-radius: 6px 6px 0 0;
+  padding: 6px 8px;
+  outline: none;
+  background: #fafafa;
+  color: var(--text-primary, #1d1d1f);
+  transition: background 0.15s;
+  font-weight: 500;
+}
+.ev-description-input:focus {
+  background: #fff;
+  box-shadow: inset 0 0 0 2px rgba(0, 122, 255, 0.1);
+}
+.ev-empty {
+  font-size: 13px;
+  color: var(--text-secondary, #6e6e73);
+  text-align: center;
+  padding: 12px 0;
+}
+.csv-thumb-preview {
+  width: 100%;
+  height: 130px;
+  display: flex;
+  flex-direction: column;
+  background: #f8fafc;
+  overflow: hidden;
+  cursor: pointer;
+  padding: 6px;
+}
+.csv-icon {
+  font-size: 20px;
+  text-align: center;
+  margin-bottom: 4px;
+}
+.csv-peek {
+  flex: 1;
+  background: white;
+  border: 1px solid #f1f5f9;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.csv-peek table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 7px;
+  color: #64748b;
+}
+.csv-peek td {
+  border: 1px solid #f1f5f9;
+  padding: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 36px;
+}
+/* Evidence skeleton placeholder */
+.ev-skeleton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 80px;
+  background: linear-gradient(110deg, #f0f0f3 8%, #e8e8ec 18%, #f0f0f3 33%);
+  background-size: 200% 100%;
+  animation: ev-shimmer 1.4s linear infinite;
+  border-radius: var(--radius-md, 10px);
+  cursor: pointer;
+  gap: 6px;
+}
+.ev-skeleton-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--border-color, #d1d1d6);
+  border-top-color: var(--primary-color, #007aff);
+  border-radius: 50%;
+  animation: ev-spin 0.8s linear infinite;
+}
+.ev-skeleton-text {
+  font-size: 11px;
+  color: var(--text-secondary, #86868b);
+}
+@keyframes ev-shimmer {
+  to {
+    background-position-x: -200%;
+  }
+}
+@keyframes ev-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* ── Report Settings Popover ── */
+.ev-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+.btn-report-settings {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px solid #d1d5db;
+  background: white;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.2s;
+  padding: 0;
+}
+.btn-report-settings:hover {
+  background: #f8fafc;
+  border-color: var(--primary-color, #007aff);
+  color: var(--primary-color, #007aff);
+  transform: rotate(30deg);
+}
+.report-settings-popover {
+  min-width: 130px;
+  padding: 8px !important;
+  border-radius: 12px;
+  background: white;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+  z-index: 10000;
+}
+.popover-header {
+  padding: 4px 8px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #6b7280;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid #f3f4f6;
+  margin-bottom: 8px;
+}
+.popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.popover-grid-inputs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.popover-input-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.popover-input {
+  width: 36px;
+  height: 28px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #111827;
+  outline: none;
+  padding: 0;
+  -webkit-appearance: none;
+  margin: 0;
+}
+.popover-input::-webkit-outer-spin-button,
+.popover-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.popover-input:focus {
+  border-color: #007aff;
+  background: white;
+}
+.popover-input-hint {
+  font-size: 9px;
+  font-weight: 600;
+  color: #9ca3af;
+  text-transform: uppercase;
+}
+.popover-sep {
+  font-size: 14px;
+  color: #d1d5db;
+  margin-top: -12px;
+}
+/* 4) Barra de evidencias: agrupar "+ Subir Evidencia", "Pegar imagen" y
+      el ícono ⚙ en un único button group segmentado. */
+.btn-group-segmented {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1.5px solid var(--border-color, #d1d1d6);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--background-color, #fff);
+}
+.btn-group-segmented:focus-within {
+  border-color: var(--primary-color, #007aff);
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14);
+}
+/* Neutraliza radios/bordes/sombras propios de cada segmento interno */
+.btn-group-segmented > * {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+}
+/* Separador vertical entre segmentos */
+.btn-group-segmented > * + * {
+  border-left: 1.5px solid var(--border-color, #d1d1d6) !important;
+}
+/* Los dropdowns internos (upload / ⚙) son wrappers: se normalizan igual */
+.btn-group-segmented .upload-dropdown,
+.btn-group-segmented .report-settings-dropdown {
+  display: inline-flex;
+  align-items: stretch;
+}
+/* Alturas homogéneas de los segmentos */
+.btn-group-segmented .btn-upload {
+  height: 34px;
+  border-radius: 0 !important;
+  padding: 0 0.9rem;
+}
+.btn-group-segmented .btn-report-settings {
+  width: 40px;
+  height: 34px;
+  border-radius: 0 !important;
+}
+/* Dentro del grupo el ⚙ no debe girar ni comportarse como botón circular */
+.btn-group-segmented .btn-report-settings:hover {
+  transform: none;
+}
+/* Punto 3: grupo segmentado de la barra de evidencias (botones pegados) */
+.evidence-zone-header .btn-group-segmented {
+  display: inline-flex;
+  align-items: stretch;
+}
+.btn-group-segmented .upload-dropdown {
+  display: inline-flex;
+}
+.btn-group-segmented .btn-upload,
+.btn-group-segmented .btn-report-settings,
+.btn-group-segmented .upload-dropdown > .btn-upload {
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+}
+.btn-group-segmented > * + * {
+  border-left: 1.5px solid var(--border-color, #d1d1d6) !important;
+}
