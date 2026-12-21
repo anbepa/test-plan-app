@@ -241,6 +241,21 @@ describe('PlanExecutionComponent (caracterización)', () => {
       flush();
     }));
 
+    it('al recargar tras crearla se abre la misma, no otra vacía', fakeAsync(() => {
+      const before = history.state;
+      history.replaceState({ navigationId: 1, forceNewExecution: true, testRunId: 'run-1' }, '');
+      openExecution({ forceNewExecution: true, testRunId: 'run-1' });
+      const afterReload = history.state;
+      history.replaceState(before, '');
+      expect(afterReload).toEqual({
+        navigationId: 1,
+        forceNewExecution: false,
+        testRunId: 'run-1',
+        executionId: 'exec_nueva',
+      });
+      flush();
+    }));
+
     it('por test run usa la ejecución enlazada', fakeAsync(() => {
       ports.testRuns.findExecutionId.and.resolveTo('exec_1');
       open({ hu: buildHu(), testRunId: 'run-1' });

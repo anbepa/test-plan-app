@@ -94,6 +94,7 @@ export class PlanExecutionComponent extends PlanSyncState implements OnInit, OnD
             if (state?.testRunId) {
               this.linkExecutionToTestRun(state.testRunId, this.execution.id);
             }
+            this.reopenOnReload(this.execution.id);
           }
         } else {
           // --- 1. Intentar cargar por executionId explícito de navegación ---
@@ -204,6 +205,12 @@ export class PlanExecutionComponent extends PlanSyncState implements OnInit, OnD
       this.isLoading = false;
       this.toastService.error('Error al cargar la ejecución');
     }
+  }
+
+  /** Recargar la página debe abrir la ejecución recién creada, no crear otra vacía en su lugar. */
+  private reopenOnReload(executionId: string): void {
+    if (history.state?.forceNewExecution !== true) return;
+    history.replaceState({ ...history.state, forceNewExecution: false, executionId }, '');
   }
 
   ngOnDestroy(): void {
