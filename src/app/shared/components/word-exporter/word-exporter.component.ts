@@ -484,7 +484,7 @@ export class WordExporterComponent {
 
       // Casos de prueba
       if (hu.detailedTestCases && hu.detailedTestCases.length > 0) {
-        hu.detailedTestCases.forEach((tc: any, _index: number) => {
+        hu.detailedTestCases.forEach((tc, _index: number) => {
           paragraphs.push(
             new D.Paragraph({
               style: 'APAParagraph',

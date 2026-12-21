@@ -68,7 +68,7 @@ export class ExcelMatrixExporterComponent {
     }
 
     try {
-      const excelModule: any = await import('exceljs');
+      const excelModule = (await import('exceljs')) as typeof ExcelJS & { default?: typeof ExcelJS };
       const Excel = (excelModule.default ?? excelModule) as typeof ExcelJS;
       const workbook = new Excel.Workbook();
       workbook.creator = 'Test Plan App';

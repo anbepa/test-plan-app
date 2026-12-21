@@ -14,7 +14,20 @@ import {
 
 import { JSZIP_CDN_URL, loadScript } from '@shared/utils/load-script';
 
-declare const JSZip: any; // JSZip se carga desde CDN bajo demanda (ensureJSZipLoaded)
+/** Parte de la API de JSZip que usa este servicio. */
+interface JSZipInstance {
+  parent: JSZipInstance;
+  folder(name: string): JSZipInstance | null;
+  file(path: string, data: Blob | Uint8Array): JSZipInstance;
+  generateAsync(options: {
+    type: 'blob';
+    compression: 'DEFLATE';
+    compressionOptions: { level: number };
+    streamFiles: boolean;
+  }): Promise<Blob>;
+}
+
+declare const JSZip: new () => JSZipInstance; // JSZip se carga desde CDN bajo demanda (ensureJSZipLoaded)
 
 @Injectable({
   providedIn: 'root',

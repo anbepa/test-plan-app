@@ -37,7 +37,7 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   serenityHistoryCount = 0;
   serenityDispatched = false;
   serenityStatusMessage = '';
-  private serenityStatusTimer: any = null;
+  private serenityStatusTimer: ReturnType<typeof setInterval> | null = null;
 
   get effectiveTestRun(): TestRun | null {
     const testRun = this.testRun();

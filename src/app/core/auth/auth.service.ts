@@ -173,7 +173,7 @@ export class AuthService {
       return '';
     }
 
-    const metadata = (user.user_metadata ?? {}) as Record<string, any>;
+    const metadata = (user.user_metadata ?? {}) as Record<string, string | undefined>;
     return metadata['full_name'] || metadata['name'] || metadata['user_name'] || user.email || 'Usuario';
   }
 
@@ -182,7 +182,7 @@ export class AuthService {
       return '';
     }
 
-    const metadata = (user.user_metadata ?? {}) as Record<string, any>;
+    const metadata = (user.user_metadata ?? {}) as Record<string, string | undefined>;
     return metadata['avatar_url'] || metadata['picture'] || '';
   }
 

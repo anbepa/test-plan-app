@@ -169,10 +169,10 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       this.planValidated = true;
       this.planValidatedEvent.emit({ planId: result.planId, planTitle: result.planTitle });
       this.toastService.success('Plan validado correctamente');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[validatePlan] Error:', error);
 
-      this.validationError = error || {
+      this.validationError = (error as PlanValidationError | null) || {
         code: 'UNKNOWN',
         message: 'Error desconocido al validar el plan',
       };
