@@ -1,5 +1,7 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
 import fetch from 'node-fetch';
+import { withSession } from './_ai-session';
+import { getAuthenticatedUser } from './integrations/azure-devops/_shared';
 
 let lastRequestTime = 0;
 const MIN_REQUEST_INTERVAL = 5000; // 5 segundos entre peticiones
@@ -166,7 +168,7 @@ async function resolveImageUrls(apiBody: any): Promise<void> {
   }
 }
 
-export default async function handler(
+async function handler(
   request: VercelRequest,
   response: VercelResponse
 ) {
@@ -233,3 +235,6 @@ export default async function handler(
     });
   }
 }
+
+// Solo usuarios con sesión de la app pueden gastar la API key del proveedor.
+export default withSession(handler, getAuthenticatedUser);
