@@ -75,15 +75,11 @@ export interface DbTestCaseWithRelations extends DbTestCase {
   test_case_steps?: DbTestCaseStep[];
 }
 
-// Interface para resumen de test plans
-export interface TestPlanSummary {
-  id: string;
-  title: string;
-  repository_link?: string;
-  created_at: string;
-  updated_at: string;
-  user_stories_count: number;
-  test_cases_count: number;
+// Fila de la vista `v_test_plan_summary`: cabecera del plan con datos agregados
+export interface TestPlanSummary extends DbTestPlan {
+  main_sprint?: string | null;
+  user_stories_count?: number;
+  test_cases_count?: number;
 }
 
 export interface DbEvidenceHU {

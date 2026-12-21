@@ -13,7 +13,7 @@ import {
   HuCodeAccess,
   mergeNotes,
 } from './hu-agent-runner';
-import { CodeExplorationInput } from '@shared/models/code-agent.model';
+import { CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
 import { SessionService } from '@core/auth/session.service';
 import { errorMessage } from '@shared/utils/error-message';
 
@@ -59,14 +59,14 @@ export class HuAgentService {
     if (!huKey.trim()) return empty;
     const keys = Array.from(new Set([huKey.trim(), chatKey.trim()].filter(Boolean)));
     const data = await this.memory.findByKeys(keys);
-    const base: any = data.find((row) => row.hu_key === huKey.trim());
-    const chat: any = data.find((row) => row.hu_key === chatKey.trim());
+    const base = data.find((row) => row.hu_key === huKey.trim());
+    const chat = data.find((row) => row.hu_key === chatKey.trim());
     const source =
       base?.code_source && Object.keys(base.code_source).length ? (base.code_source as HuCodeSource) : null;
     return {
       technicalContext: base?.technical_context || '',
       notes: Array.isArray(base?.notes) ? base.notes : [],
-      history: Array.isArray(chat?.messages) ? chat.messages : [],
+      history: Array.isArray(chat?.messages) ? (chat.messages as HuChatTurn[]) : [],
       codeSource: source,
       filesReviewed: Array.isArray(base?.files_reviewed) ? base.files_reviewed : [],
       contextUpdatedAt: base?.context_updated_at || null,
@@ -200,19 +200,19 @@ export class HuAgentService {
       acceptanceCriteria: hu.criteria,
       userRequest: '',
     };
-    const codeEmit = (event: { type: string; message: string }) => {
+    const codeEmit = (event: CodeAgentEvent) => {
       if (event.type === 'tool') emit({ type: 'tool', message: event.message });
       else if (event.message) emit({ type: 'progress', message: event.message });
     };
-    const runner = new CodeAgentRunner(this.codeAgent.createGateway(input, codeEmit as any, providerId));
+    const runner = new CodeAgentRunner(this.codeAgent.createGateway(input, codeEmit, providerId));
     // El chat responde una pregunta concreta: vale más encontrar el archivo que ahorrar lecturas.
     // Los flujos cruzan microservicios: más búsquedas en el aplicativo que el generador (4).
     runner.searchOptions = { thorough: true, maxFiles: 900, fallbackToApp: true, maxAppSearches: 8 };
-    const session: CodeSession = await runner.openSession(input, codeEmit as any);
+    const session: CodeSession = await runner.openSession(input, codeEmit);
     const filesReviewed = new Set<string>();
     return {
       label: session.repoLabel,
-      runTool: (name, args) => runner.runTool(session, name, args, filesReviewed, codeEmit as any),
+      runTool: (name, args) => runner.runTool(session, name, args, filesReviewed, codeEmit),
     };
   }
 

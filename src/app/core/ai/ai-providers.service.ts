@@ -13,7 +13,7 @@ export interface AiProvider {
   defaultModel: string | null;
   isActive: boolean;
   hasApiKey: boolean;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 /**

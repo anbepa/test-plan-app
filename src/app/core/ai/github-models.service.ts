@@ -5,12 +5,33 @@ import { from, Observable, of } from 'rxjs';
 import { map, switchMap, tap } from 'rxjs/operators';
 import { PROMPTS } from '../config/prompts.config';
 import { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
-import { GeminiParserService, PartialParseResult } from './gemini-parser.service';
+import {
+  AiJsonObject,
+  GeminiParserService,
+  PartialParseResult,
+  RawAiTestCase,
+  RawAiTestStep,
+} from './gemini-parser.service';
 import { SessionService } from '@core/auth/session.service';
 import { StreamEvent } from './deepseek-client.service';
 import { AiUsageMeter } from './ai-usage-meter.service';
+import type { LlmUsage } from './code-agent-runner';
 import { API, apiUrl } from '@core/http/api-config';
 import { OwnApiFetch } from '@core/http/own-api-fetch';
+
+/** Respuesta (OpenAI-compatible) del backend de chat de GitHub Models. */
+interface GitHubModelsChatResponse {
+  model?: string;
+  usage?: LlmUsage | null;
+  choices?: { message?: { content?: string | null }; finish_reason?: string | null }[];
+  [key: string]: unknown;
+}
+
+/** Cuerpo de error devuelto por el backend al fallar la llamada en stream. */
+interface GitHubModelsErrorBody {
+  message?: string;
+  [key: string]: unknown;
+}
 
 /**
  * Servicio de generación/refinamiento de casos usando GitHub Models (Copilot).
@@ -43,7 +64,7 @@ export class GitHubModelsService {
   private readonly MAX_GEN_TOKENS = 8000;
 
   // ---- Infra HTTP -------------------------------------------------------
-  private getContentFromResponse(response: any): string {
+  private getContentFromResponse(response: GitHubModelsChatResponse | null | undefined): string {
     return response?.choices?.[0]?.message?.content || '';
   }
 
@@ -56,10 +77,10 @@ export class GitHubModelsService {
       response_format?: { type: 'json_object' | 'text' };
     },
     label: string = 'chat',
-  ): Observable<any> {
+  ): Observable<GitHubModelsChatResponse> {
     const body = payload;
     return from(this.buildAuthHeaders()).pipe(
-      switchMap((headers) => this.http.post<any>(this.chatUrl, body, { headers })),
+      switchMap((headers) => this.http.post<GitHubModelsChatResponse>(this.chatUrl, body, { headers })),
       tap((response) =>
         this.usageMeter.recordResponse(label, response?.model, response?.usage, {
           promptText: payload.messages.map((m) => m.content).join('\n'),
@@ -94,7 +115,7 @@ export class GitHubModelsService {
   ): Observable<StreamEvent> {
     return new Observable<StreamEvent>((observer) => {
       let accContent = '';
-      let streamUsage: unknown = null;
+      let streamUsage: LlmUsage | null = null;
       let streamModel: string | undefined;
       let pendingEmit = false;
       const scheduleEmit = (done: boolean) => {
@@ -130,7 +151,7 @@ export class GitHubModelsService {
         }
 
         if (!response.ok) {
-          let errBody: any = {};
+          let errBody: GitHubModelsErrorBody = {};
           try {
             errBody = await response.json();
           } catch {
@@ -348,7 +369,7 @@ export class GitHubModelsService {
     availableScenarios: string[],
     huCount: number = 1,
     previousRisks: string[] = [],
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     const promptText = PROMPTS.RISK_STRATEGY_PROMPT(huSummary, availableScenarios, previousRisks, huCount);
     return this.callChat(
       {
@@ -374,7 +395,7 @@ export class GitHubModelsService {
     acceptanceCriteria: string,
     technique: string,
     userRequest: string = '',
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique, userRequest);
     return this.callChat(
       {
@@ -388,10 +409,12 @@ export class GitHubModelsService {
         const textContent = this.getContentFromResponse(response).trim();
         const finalJSON = this.parserService.cleanAndParseJSON(textContent);
         if (finalJSON && Array.isArray(finalJSON.testCases)) {
-          finalJSON.testCases = finalJSON.testCases.map((tc: any) => ({
+          finalJSON.testCases = finalJSON.testCases.map((tc: RawAiTestCase) => ({
             ...tc,
             steps: Array.isArray(tc.steps)
-              ? tc.steps.filter((step: any) => step && typeof step.accion === 'string' && step.accion.trim() !== '')
+              ? tc.steps.filter(
+                  (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
+                )
               : [],
           }));
         }
@@ -405,7 +428,7 @@ export class GitHubModelsService {
     acceptanceCriteria: string,
     technique: string,
     userRequest: string = '',
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique, userRequest);
     return this.callChat(
       {
@@ -420,10 +443,12 @@ export class GitHubModelsService {
         const result: PartialParseResult = this.parserService.cleanAndParseJSONWithMeta(textContent);
 
         if (result.parsed && Array.isArray(result.parsed.testCases)) {
-          result.parsed.testCases = result.parsed.testCases.map((tc: any) => ({
+          result.parsed.testCases = result.parsed.testCases.map((tc: RawAiTestCase) => ({
             ...tc,
             steps: Array.isArray(tc.steps)
-              ? tc.steps.filter((step: any) => step && typeof step.accion === 'string' && step.accion.trim() !== '')
+              ? tc.steps.filter(
+                  (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
+                )
               : [],
           }));
         }
@@ -440,9 +465,9 @@ export class GitHubModelsService {
     description: string,
     acceptanceCriteria: string,
     technique: string,
-    accumulatedResult: any,
+    accumulatedResult: AiJsonObject,
     continuationCount: number,
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     if (continuationCount >= this.MAX_CONTINUATIONS) {
       return of(accumulatedResult);
     }
@@ -473,14 +498,16 @@ export class GitHubModelsService {
           return of(accumulatedResult);
         }
 
-        const cleanedNewCases = newTestCases.map((tc: any) => ({
+        const cleanedNewCases = newTestCases.map((tc: RawAiTestCase) => ({
           ...tc,
           steps: Array.isArray(tc.steps)
-            ? tc.steps.filter((step: any) => step && typeof step.accion === 'string' && step.accion.trim() !== '')
+            ? tc.steps.filter(
+                (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
+              )
             : [],
         }));
 
-        accumulatedResult.testCases = [...accumulatedResult.testCases, ...cleanedNewCases];
+        accumulatedResult.testCases = [...accumulatedResult.testCases!, ...cleanedNewCases];
 
         if (continuationResult.possiblyTruncated && cleanedNewCases.length > 0) {
           return this.continueGeneration(
@@ -501,7 +528,7 @@ export class GitHubModelsService {
     editedTestCases: DetailedTestCase[],
     newTechnique: string,
     userReanalysisContext: string,
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     const currentCasesStr = JSON.stringify(editedTestCases, null, 2);
     const originalReqStr = `HU: ${originalHuInput.description}\nCA: ${originalHuInput.acceptanceCriteria}`;
     const promptText = PROMPTS.DIRECT_REFINE_PROMPT(

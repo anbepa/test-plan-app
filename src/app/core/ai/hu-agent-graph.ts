@@ -582,7 +582,7 @@ export async function runHuAgentGraph(
 
 // ─── Utilidades ───────────────────────────────────────────────────────────────
 
-function collectSources(name: string, args: Record<string, any>): string[] {
+function collectSources(name: string, args: Record<string, unknown>): string[] {
   if (name === 'read_files' && Array.isArray(args['files'])) {
     return args['files']
       .map((file: { path?: string; start_line?: number; end_line?: number }) => {

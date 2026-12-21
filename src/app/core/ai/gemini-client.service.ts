@@ -1,4 +1,4 @@
-import { ProxyRequestBody } from '@shared/models/ai.model';
+import { AiProxyAction, ProxyRequestBody } from '@shared/models/ai.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
@@ -16,27 +16,27 @@ export type { ProxyRequestBody } from '@shared/models/ai.model';
 export interface GeminiCandidate {
   content: GeminiContent;
   finishReason?: string;
-  safetyRatings?: any[];
-  [key: string]: any;
+  safetyRatings?: unknown[];
+  [key: string]: unknown;
 }
 export interface GeminiResponse {
   candidates?: GeminiCandidate[];
-  promptFeedback?: any;
-  [key: string]: any;
+  promptFeedback?: unknown;
+  [key: string]: unknown;
 }
 export interface GeminiErrorDetail {
   '@type'?: string;
   reason?: string;
   domain?: string;
   metadata?: { [key: string]: string };
-  [key: string]: any;
+  [key: string]: unknown;
 }
 export interface GeminiError {
   code: number;
   message: string;
   status: string;
   details?: GeminiErrorDetail[];
-  [key: string]: any;
+  [key: string]: unknown;
 }
 export interface GeminiErrorResponse {
   error?: GeminiError;
@@ -54,7 +54,7 @@ export class GeminiClientService {
   private useProxy = environment.useGeminiProxy;
 
   // Sistema de cola para controlar el rate limiting en el cliente
-  private requestQueue: Array<() => Promise<any>> = [];
+  private requestQueue: Array<() => Promise<void>> = [];
   private isProcessingQueue = false;
   private readonly MIN_REQUEST_INTERVAL = 5000; // 5 segundos entre peticiones
   private lastRequestTime = 0;
@@ -65,7 +65,7 @@ export class GeminiClientService {
    */
   public callGemini(action: string, payload: unknown): Observable<GeminiResponse> {
     if (this.useProxy) {
-      const requestToProxy: ProxyRequestBody = { action: action as any, payload };
+      const requestToProxy: ProxyRequestBody = { action: action as AiProxyAction, payload };
 
       // Envolver la petición HTTP en una Promise para la cola
       return new Observable<GeminiResponse>((observer) => {

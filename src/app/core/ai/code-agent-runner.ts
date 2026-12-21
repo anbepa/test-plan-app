@@ -94,6 +94,34 @@ interface AppScope {
   repoPrefixes: string[];
 }
 
+/** Argumentos de una herramienta tal como los envía el modelo (JSON sin validar). */
+interface ToolArgs {
+  repo?: unknown;
+  path?: unknown;
+  path_prefix?: unknown;
+  contains?: unknown;
+  terms?: unknown;
+  files?: unknown;
+  start_line?: unknown;
+  end_line?: unknown;
+  recipe?: unknown;
+  technical_context?: unknown;
+}
+
+/** Archivo pedido en "files" de read_files (sin validar). */
+interface ToolFileArg {
+  path?: unknown;
+  start_line?: unknown;
+  end_line?: unknown;
+}
+
+/** Error de herramienta o de HTTP (HttpErrorResponse, Error o el cuerpo del backend). */
+interface ToolErrorLike {
+  status?: number;
+  message?: string;
+  error?: { message?: string };
+}
+
 export interface CodeAgentResult {
   context: string;
   /** Hechos del agente (reglas con código literal) antes del juez. */
@@ -434,7 +462,7 @@ export class CodeAgentRunner {
     filesReviewed: Set<string>,
     emit: (event: CodeAgentEvent) => void,
   ): Promise<string> {
-    return this.executeTool(name, args, { ...session, filesReviewed, emit });
+    return this.executeTool(name, args as ToolArgs, { ...session, filesReviewed, emit });
   }
 
   async run(
@@ -754,7 +782,8 @@ export class CodeAgentRunner {
         });
       }
       return workspaces;
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as ToolErrorLike | null | undefined;
       const message = error?.error?.message || error?.message || 'error';
       // Token vencido o revocado (424) o sin conexión (404): no es "la HU no tiene PRs"; se detiene con el motivo real.
       if (error?.status === 424 || error?.status === 404 || /token|configurad/i.test(message)) {
@@ -827,7 +856,10 @@ export class CodeAgentRunner {
       if (priority(file.path) === 2) return null; // build/config: solo se listan
       return this.gateway
         .getFileDiff(ws.ref, { path: file.path, changeType: file.changeType }, file.baseCommit, file.targetCommit, file)
-        .catch((error: any) => ({ path: file.path, error: error?.message || 'error' }) as AzureFileDiff);
+        .catch(
+          (error: ToolErrorLike | null | undefined) =>
+            ({ path: file.path, error: error?.message || 'error' }) as AzureFileDiff,
+        );
     });
 
     // Presupuesto repartido por capa: el back no debe dejar fuera la pantalla ni la BD de la HU.
@@ -923,7 +955,8 @@ export class CodeAgentRunner {
           : `La rama no tiene cambios de código propios vs ${baseBranch}; se explorará el código existente.`,
       });
       return diff;
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as ToolErrorLike | null | undefined;
       emit({
         type: 'tool',
         message: `⚠️ No se pudo comparar con ${baseBranch}: ${error?.error?.message || error?.message || 'error'}. Se explora la rama completa.`,
@@ -1056,7 +1089,8 @@ export class CodeAgentRunner {
           } else {
             result = `Herramienta desconocida: ${call.function.name}`;
           }
-        } catch (error: any) {
+        } catch (caught) {
+          const error = caught as ToolErrorLike | null | undefined;
           result = `ERROR al ejecutar ${call.function.name}: ${error?.error?.message || error?.message || 'Error desconocido'}`;
         }
         messages.push({
@@ -1074,7 +1108,7 @@ export class CodeAgentRunner {
 
   private async executeTool(
     name: string,
-    args: any,
+    args: ToolArgs,
     ctx: {
       primaryRef: RepoRef;
       workspaces: Workspace[];
@@ -1275,7 +1309,7 @@ export class CodeAgentRunner {
         case 'read_files': {
           const requested = (Array.isArray(args.files) ? args.files : [])
             .slice(0, 6)
-            .map((file: any) => ({
+            .map((file: ToolFileArg | null | undefined) => ({
               path: String(file?.path || ''),
               startLine: Number(file?.start_line) || undefined,
               endLine: Number(file?.end_line) || undefined,
@@ -1334,7 +1368,8 @@ export class CodeAgentRunner {
         default:
           return `Herramienta desconocida: ${name}`;
       }
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as ToolErrorLike | null | undefined;
       const message = error?.error?.message || error?.message || 'Error desconocido';
       emit({ type: 'tool', message: `⚠️ ${name}: ${message}` });
       return `ERROR al ejecutar ${name}: ${message}`;
@@ -1438,7 +1473,7 @@ export class CodeAgentRunner {
    * "REPO:/ruta" que muestra search_app), devuelve ese repo y deja las rutas sin el prefijo.
    */
   private externalAppRepo(
-    args: any,
+    args: ToolArgs,
     ctx: { workspaces: Workspace[]; appScope: AppScope | null },
   ): { name: string; ref: RepoRef } | null {
     const scope = ctx.appScope;
@@ -1470,8 +1505,8 @@ export class CodeAgentRunner {
     args.path = strip(args.path);
     args.path_prefix = strip(args.path_prefix);
     if (Array.isArray(args.files))
-      args.files = args.files.map((file: any) =>
-        file && typeof file === 'object' ? { ...file, path: strip(file.path) } : file,
+      args.files = args.files.map((file: unknown) =>
+        file && typeof file === 'object' ? { ...file, path: strip((file as ToolFileArg).path) } : file,
       );
     return { name, ref: { project: scope.projectId, repositoryId: name, branch: known?.branch || 'HEAD' } };
   }
@@ -1479,7 +1514,7 @@ export class CodeAgentRunner {
   /** read_files y list_files sobre un repo del aplicativo fuera de la HU (rama principal). */
   private async runExternalTool(
     name: string,
-    args: any,
+    args: ToolArgs,
     repo: { name: string; ref: RepoRef },
     ctx: { filesReviewed: Set<string>; emit: (event: CodeAgentEvent) => void },
   ): Promise<string> {
@@ -1517,7 +1552,7 @@ export class CodeAgentRunner {
       }
       const requested = (Array.isArray(args.files) ? args.files : [])
         .slice(0, 6)
-        .map((file: any) => ({
+        .map((file: ToolFileArg | null | undefined) => ({
           path: String(file?.path || ''),
           startLine: Number(file?.start_line) || undefined,
           endLine: Number(file?.end_line) || undefined,
@@ -1537,7 +1572,8 @@ export class CodeAgentRunner {
           return `=== ${repo.name}:${file.path} (${branch}, líneas ${file.startLine}-${file.endLine} de ${file.totalLines}${file.truncated ? ', truncado' : ''}) ===\n${file.content}`;
         })
         .join('\n\n');
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as ToolErrorLike | null | undefined;
       const message = error?.error?.message || error?.message || 'Error desconocido';
       emit({ type: 'tool', message: `⚠️ ${name} en ${repo.name}: ${message}` });
       return `ERROR al ejecutar ${name} en ${repo.name}: ${message}`;
@@ -1548,7 +1584,7 @@ export class CodeAgentRunner {
    * Quita el prefijo "REPO:" de path/path_prefix/files[].path (así los muestran list_files y search_code
    * con varios repos) y devuelve ese repo para resolver el espacio de trabajo.
    */
-  private splitRepoPaths(args: any, workspaces: Workspace[]): string {
+  private splitRepoPaths(args: ToolArgs, workspaces: Workspace[]): string {
     if (!args || workspaces.length < 2) return '';
     let found = '';
     const strip = (value: unknown): unknown => {
@@ -1563,8 +1599,8 @@ export class CodeAgentRunner {
     args.path = strip(args.path);
     args.path_prefix = strip(args.path_prefix);
     if (Array.isArray(args.files))
-      args.files = args.files.map((file: any) =>
-        file && typeof file === 'object' ? { ...file, path: strip(file.path) } : file,
+      args.files = args.files.map((file: unknown) =>
+        file && typeof file === 'object' ? { ...file, path: strip((file as ToolFileArg).path) } : file,
       );
     return found;
   }
@@ -1665,7 +1701,7 @@ export class CodeAgentRunner {
     ].join('\n');
   }
 
-  private parseArgs(raw: string): any {
+  private parseArgs(raw: string): ToolArgs {
     try {
       return JSON.parse(raw || '{}');
     } catch {

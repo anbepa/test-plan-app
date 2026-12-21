@@ -19,6 +19,21 @@ import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code
 import { API, apiUrl } from '@core/http/api-config';
 import { OwnApiFetch } from '@core/http/own-api-fetch';
 
+/** Error del proveedor de IA (HttpErrorResponse, Error o el cuerpo de error del backend). */
+interface AiErrorLike {
+  status?: number;
+  message?: string;
+  userMessage?: string;
+  error?: { message?: string; userMessage?: string; technicalDetails?: string };
+}
+
+/** Respuesta de chat completions (formato OpenAI) del backend. */
+interface ChatCompletionResponse {
+  model?: string;
+  usage?: LlmUsage;
+  choices?: { message?: ChatMessage }[];
+}
+
 /**
  * Agente autónomo (acotado) que explora el código de la HU en Azure Repos y
  * devuelve un "Contexto técnico" para complementar la generación de escenarios.
@@ -211,7 +226,8 @@ export class CodeExplorerAgentService {
               targetCommit: diff.targetCommit as string,
             })),
           };
-        } catch (error: any) {
+        } catch (caught) {
+          const error = caught as AiErrorLike | null | undefined;
           emit({
             type: 'tool',
             message: `⚠️ No se pudo leer ${label}: ${error?.error?.message || error?.message || 'error'}.`,
@@ -280,7 +296,7 @@ export class CodeExplorerAgentService {
       auth: github ? 'required' : 'optional',
     });
     if (!response.ok || !response.body) {
-      const error: any = await response.json().catch(() => ({}));
+      const error: AiErrorLike | null = await response.json().catch(() => ({}));
       throw Object.assign(
         new Error(error?.userMessage || error?.error?.message || error?.message || `HTTP ${response.status}`),
         { status: response.status, error },
@@ -333,11 +349,11 @@ export class CodeExplorerAgentService {
     const attempts = TRANSIENT_RETRY_DELAYS_MS.length + 1;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        let response: any;
+        let response: ChatCompletionResponse | null;
         if (providerId === 'github-models') {
           const headers = await this.buildAuthHeaders();
           response = await firstValueFrom(
-            this.http.post<unknown>(apiUrl(API.ai.githubModelsChat), common, { headers }),
+            this.http.post<ChatCompletionResponse>(apiUrl(API.ai.githubModelsChat), common, { headers }),
           );
           this.usageMeter.recordResponse(tools.length ? 'code-agent' : 'complete', response?.model, response?.usage, {
             promptText: messages.map((m) => String(m.content || '')).join('\n'),
@@ -345,7 +361,7 @@ export class CodeExplorerAgentService {
           });
         } else {
           response = await firstValueFrom(
-            this.http.post<unknown>(apiUrl(API.ai.deepseek), {
+            this.http.post<ChatCompletionResponse>(apiUrl(API.ai.deepseek), {
               action: 'codeAgent',
               // thinking solo lo pide el agente de la HU; el generador sigue sin razonamiento (límite de 60 s de Vercel).
               payload: {
@@ -360,7 +376,8 @@ export class CodeExplorerAgentService {
         const message = response?.choices?.[0]?.message;
         if (!message) throw new Error('Respuesta vacía del proveedor de IA.');
         return { message: message as ChatMessage, usage: response?.usage };
-      } catch (error: any) {
+      } catch (caught) {
+        const error = caught as AiErrorLike | null | undefined;
         // Algunos modelos (p. ej. con razonamiento) no aceptan forzar una herramienta:
         // se repite en modo auto pidiéndole en el mensaje que la use.
         if (forceFinish && tools.length && isForcedToolUnsupported(error)) {
@@ -410,7 +427,8 @@ export class CodeExplorerAgentService {
 }
 
 /** La función de Vercel o el proveedor cortaron por tiempo. */
-export function isTimeoutError(error: any): boolean {
+export function isTimeoutError(caught: unknown): boolean {
+  const error = caught as AiErrorLike | null | undefined;
   const status = Number(error?.status ?? -1);
   const text = [error?.error?.userMessage, error?.error?.message, error?.error?.technicalDetails, error?.message]
     .filter(Boolean)
@@ -420,7 +438,8 @@ export function isTimeoutError(error: any): boolean {
 }
 
 /** El proveedor rechazó tool_choice forzado (el modelo solo admite 'auto'). */
-export function isForcedToolUnsupported(error: any): boolean {
+export function isForcedToolUnsupported(caught: unknown): boolean {
+  const error = caught as AiErrorLike | null | undefined;
   const text = [error?.error?.userMessage, error?.error?.message, error?.message]
     .filter(Boolean)
     .join(' ')

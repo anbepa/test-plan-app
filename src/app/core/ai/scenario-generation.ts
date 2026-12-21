@@ -1,7 +1,22 @@
 // Lógica de generación de escenarios de "Generar planes de prueba".
 
+/** Caso de prueba tal como lo devuelve la IA (JSON sin validar). */
+export type AiScenarioCase = Record<string, unknown> & {
+  coveredCriteria?: string[];
+  preconditions?: unknown;
+  executionLayer?: unknown;
+  technicalReference?: unknown;
+};
+
+/** JSON final de generación/refinamiento devuelto por la IA. */
+export interface ParsedScenarioResult {
+  scope?: string;
+  testCases?: AiScenarioCase[];
+  [key: string]: unknown;
+}
+
 /** Parsea el contenido JSON del stream final (con recuperación de JSON truncado). */
-export function parseStreamResult(content: string): any {
+export function parseStreamResult(content: string): ParsedScenarioResult | null {
   if (!content) return null;
   const clean = content
     .trim()
@@ -139,13 +154,16 @@ export function coverageRepairRequest(gap: readonly string[], existingTitles: re
 }
 
 /** Casos nuevos que realmente cubren algún criterio del hueco. */
-export function casesCoveringGap(testCases: unknown[] | undefined, gap: readonly string[]): any[] {
-  return (testCases || []).filter((tc: any) => (tc.coveredCriteria || []).some((id: string) => gap.includes(id)));
+export function casesCoveringGap(
+  testCases: readonly AiScenarioCase[] | undefined,
+  gap: readonly string[],
+): AiScenarioCase[] {
+  return (testCases || []).filter((tc) => (tc.coveredCriteria || []).some((id: string) => gap.includes(id)));
 }
 
 /** Agrega la "Referencia técnica" a las precondiciones de casos de back (igual que "Generar planes"). */
-export function withTechnicalReference(tc: any, contextSource: string): any {
-  const { executionLayer, technicalReference, ...rest } = tc || {};
+export function withTechnicalReference(tc: unknown, contextSource: string): AiScenarioCase {
+  const { executionLayer, technicalReference, ...rest } = (tc || {}) as AiScenarioCase;
   const reference = String(technicalReference || '').trim();
   let preconditions = String(rest.preconditions || '').trim();
   if (

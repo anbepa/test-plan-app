@@ -9,6 +9,7 @@ import { AzureReposService } from '@core/integrations/azure-repos.service';
 import { CodeExplorerAgentService } from '@core/ai/code-explorer-agent.service';
 import { CriteriaNormalizerService } from '@core/ai/criteria-normalizer.service';
 import { HuAgentService } from '@core/ai/hu-agent.service';
+import { ScenarioGenerationService } from '@core/ai/scenario-generation.service';
 
 export interface TestCaseGeneratorDeps {
   aiService?: unknown;
@@ -22,6 +23,10 @@ export interface TestCaseGeneratorDeps {
   codeAgent?: unknown;
   criteriaNormalizer?: unknown;
   ngZone?: unknown;
+  /** Opcional: si no se indica se usa el servicio real (con el AiUnifiedService simulado). */
+  scenarioGeneration?: unknown;
+  /** Opcional: por defecto no hay memoria del agente de la HU (null). */
+  huAgent?: unknown;
 }
 
 /**
@@ -48,7 +53,8 @@ export function createTestCaseGenerator(deps: TestCaseGeneratorDeps = {}): TestC
       { provide: AzureReposService, useValue: deps.azureRepos ?? {} },
       { provide: CodeExplorerAgentService, useValue: deps.codeAgent ?? {} },
       { provide: CriteriaNormalizerService, useValue: deps.criteriaNormalizer ?? {} },
-      { provide: HuAgentService, useValue: null },
+      { provide: HuAgentService, useValue: deps.huAgent ?? null },
+      ...(deps.scenarioGeneration ? [{ provide: ScenarioGenerationService, useValue: deps.scenarioGeneration }] : []),
     ],
   });
   const component = TestBed.runInInjectionContext(() => new TestCaseGeneratorComponent());

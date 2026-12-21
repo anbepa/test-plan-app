@@ -7,6 +7,7 @@ import { GitHubModelsService } from './github-models.service';
 import { AiProvidersService } from './ai-providers.service';
 import { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
 import { StreamEvent } from './deepseek-client.service';
+import type { AiJsonObject } from './gemini-parser.service';
 
 /**
  * Servicio unificado que delega las llamadas al proveedor de IA activo
@@ -106,12 +107,12 @@ export class AiUnifiedService {
     availableScenarios: string[],
     huCount: number = 1,
     previousRisks: string[] = [],
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     const service = this.getActiveService();
 
     const primary =
       'generateRiskStrategy' in service
-        ? (service as any).generateRiskStrategy(huSummary, availableScenarios, huCount, previousRisks)
+        ? service.generateRiskStrategy(huSummary, availableScenarios, huCount, previousRisks)
         : this.deepSeekService.generateRiskStrategy(huSummary, availableScenarios, huCount, previousRisks);
 
     return this.withDeepSeekFallback(primary, () =>
@@ -122,12 +123,16 @@ export class AiUnifiedService {
   /**
    * Generar casos de prueba usando el flujo directo del proveedor activo
    */
-  public generateTestCasesDirect(description: string, acceptanceCriteria: string, technique: string): Observable<any> {
+  public generateTestCasesDirect(
+    description: string,
+    acceptanceCriteria: string,
+    technique: string,
+  ): Observable<AiJsonObject> {
     const service = this.getActiveService();
 
     const primary =
       'generateTestCasesDirect' in service
-        ? (service as any).generateTestCasesDirect(description, acceptanceCriteria, technique)
+        ? service.generateTestCasesDirect(description, acceptanceCriteria, technique)
         : this.deepSeekService.generateTestCasesDirect(description, acceptanceCriteria, technique);
 
     return this.withDeepSeekFallback(primary, () =>
@@ -139,12 +144,16 @@ export class AiUnifiedService {
    * Generación inteligente con continuación automática si la respuesta es truncada.
    * Usa este método para HUs complejas con muchos escenarios.
    */
-  public generateTestCasesSmart(description: string, acceptanceCriteria: string, technique: string): Observable<any> {
+  public generateTestCasesSmart(
+    description: string,
+    acceptanceCriteria: string,
+    technique: string,
+  ): Observable<AiJsonObject> {
     const service = this.getActiveService();
 
     const primary =
       'generateTestCasesSmart' in service
-        ? (service as any).generateTestCasesSmart(description, acceptanceCriteria, technique)
+        ? service.generateTestCasesSmart(description, acceptanceCriteria, technique)
         : this.deepSeekService.generateTestCasesSmart(description, acceptanceCriteria, technique);
 
     return this.withDeepSeekFallback(primary, () =>
@@ -160,12 +169,12 @@ export class AiUnifiedService {
     editedTestCases: DetailedTestCase[],
     newTechnique: string,
     userReanalysisContext: string,
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     const service = this.getActiveService();
 
     const primary =
       'refineTestCasesDirect' in service
-        ? (service as any).refineTestCasesDirect(originalHuInput, editedTestCases, newTechnique, userReanalysisContext)
+        ? service.refineTestCasesDirect(originalHuInput, editedTestCases, newTechnique, userReanalysisContext)
         : this.deepSeekService.refineTestCasesDirect(
             originalHuInput,
             editedTestCases,

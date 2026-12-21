@@ -13,6 +13,33 @@ export interface StreamedChat {
   truncated?: boolean;
 }
 
+/** Fragmento SSE (formato OpenAI) tal como lo envía el proveedor. */
+interface StreamChunk {
+  error?: { message?: string } | string;
+  message?: string;
+  model?: string;
+  usage?: LlmUsage;
+  choices?: StreamChoice[];
+}
+
+interface StreamChoice {
+  finish_reason?: string | null;
+  delta?: StreamDelta;
+  message?: StreamDelta;
+}
+
+interface StreamDelta {
+  content?: unknown;
+  reasoning_content?: unknown;
+  tool_calls?: StreamToolCallPart[];
+}
+
+interface StreamToolCallPart {
+  index?: number;
+  id?: string;
+  function?: { name?: string; arguments?: string };
+}
+
 interface ToolCallDraft {
   id: string;
   name: string;
@@ -51,7 +78,7 @@ export async function readChatStream(
       done = true;
       return;
     }
-    let chunk: any;
+    let chunk: StreamChunk;
     try {
       chunk = JSON.parse(data);
     } catch {

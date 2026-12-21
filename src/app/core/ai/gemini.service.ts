@@ -4,7 +4,13 @@ import { map, switchMap } from 'rxjs/operators';
 import { PROMPTS } from '../config/prompts.config';
 import { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
 import { GeminiClientService } from './gemini-client.service';
-import { GeminiParserService, PartialParseResult } from './gemini-parser.service';
+import {
+  AiJsonObject,
+  GeminiParserService,
+  PartialParseResult,
+  RawAiTestCase,
+  RawAiTestStep,
+} from './gemini-parser.service';
 
 @Injectable({
   providedIn: 'root',
@@ -51,7 +57,7 @@ export class GeminiService {
     availableScenarios: string[],
     huCount: number = 1,
     previousRisks: string[] = [],
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     const promptText = PROMPTS.RISK_STRATEGY_PROMPT(huSummary, availableScenarios, previousRisks, huCount);
     const payload: unknown = {
       contents: [{ parts: [{ text: promptText }] }],
@@ -73,7 +79,11 @@ export class GeminiService {
   /**
    * Generación directa de casos de prueba (sin CoT)
    */
-  public generateTestCasesDirect(description: string, acceptanceCriteria: string, technique: string): Observable<any> {
+  public generateTestCasesDirect(
+    description: string,
+    acceptanceCriteria: string,
+    technique: string,
+  ): Observable<AiJsonObject> {
     const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique);
     const payload: unknown = {
       contents: [{ parts: [{ text: promptText }] }],
@@ -91,7 +101,11 @@ export class GeminiService {
   /**
    * Generación INTELIGENTE con continuación automática en caso de truncamiento.
    */
-  public generateTestCasesSmart(description: string, acceptanceCriteria: string, technique: string): Observable<any> {
+  public generateTestCasesSmart(
+    description: string,
+    acceptanceCriteria: string,
+    technique: string,
+  ): Observable<AiJsonObject> {
     const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique);
     const payload: unknown = {
       contents: [{ parts: [{ text: promptText }] }],
@@ -105,10 +119,12 @@ export class GeminiService {
 
         // Filtrar pasos nulos
         if (result.parsed && Array.isArray(result.parsed.testCases)) {
-          result.parsed.testCases = result.parsed.testCases.map((tc: any) => ({
+          result.parsed.testCases = result.parsed.testCases.map((tc: RawAiTestCase) => ({
             ...tc,
             steps: Array.isArray(tc.steps)
-              ? tc.steps.filter((step: any) => step && typeof step.accion === 'string' && step.accion.trim() !== '')
+              ? tc.steps.filter(
+                  (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
+                )
               : [],
           }));
         }
@@ -130,9 +146,9 @@ export class GeminiService {
     description: string,
     acceptanceCriteria: string,
     technique: string,
-    accumulatedResult: any,
+    accumulatedResult: AiJsonObject,
     continuationCount: number,
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     if (continuationCount >= this.MAX_CONTINUATIONS) {
       console.warn(
         `[Gemini Smart] ⚠️ Máximo de continuaciones alcanzado (${this.MAX_CONTINUATIONS}). Devolviendo resultado parcial.`,
@@ -167,15 +183,17 @@ export class GeminiService {
         }
 
         // Filtrar pasos nulos
-        const cleanedNewCases = newTestCases.map((tc: any) => ({
+        const cleanedNewCases = newTestCases.map((tc: RawAiTestCase) => ({
           ...tc,
           steps: Array.isArray(tc.steps)
-            ? tc.steps.filter((step: any) => step && typeof step.accion === 'string' && step.accion.trim() !== '')
+            ? tc.steps.filter(
+                (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
+              )
             : [],
         }));
 
         // Fusionar
-        accumulatedResult.testCases = [...accumulatedResult.testCases, ...cleanedNewCases];
+        accumulatedResult.testCases = [...accumulatedResult.testCases!, ...cleanedNewCases];
 
         // Si esta continuación también fue truncada, intentar otra
         if (continuationResult.possiblyTruncated && cleanedNewCases.length > 0) {
@@ -201,7 +219,7 @@ export class GeminiService {
     editedTestCases: DetailedTestCase[],
     newTechnique: string,
     userReanalysisContext: string,
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     const currentCasesStr = JSON.stringify(editedTestCases, null, 2);
     const originalReqStr = `HU: ${originalHuInput.description}\nCA: ${originalHuInput.acceptanceCriteria}`;
 

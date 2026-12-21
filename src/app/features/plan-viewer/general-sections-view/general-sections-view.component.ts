@@ -4,6 +4,7 @@ import {
   AfterViewChecked,
   ChangeDetectorRef,
   Component,
+  DestroyRef,
   ElementRef,
   NgZone,
   OnInit,
@@ -11,6 +12,7 @@ import {
   inject,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, finalize, from, of, switchMap } from 'rxjs';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
@@ -46,6 +48,7 @@ export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
   private toastService = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
   private ngZone = inject(NgZone);
+  private destroyRef = inject(DestroyRef);
 
   testPlanId: string = '';
   testPlanTitle: string = '';
@@ -288,6 +291,7 @@ export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
             this.cdr.detectChanges();
           });
         }),
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
   }

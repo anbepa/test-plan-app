@@ -143,7 +143,7 @@ ${notes.length ? notes.map((note) => `- ${note}`).join('\n') : '(ninguno)'}`,
 const CODE_TOOL_NAMES = new Set(['read_files', 'search_code', 'search_app', 'list_files', 'diff_file']);
 
 /** Herramientas de código: las mismas del agente del generador (sin finish). */
-export const HU_AGENT_CODE_TOOLS = CODE_AGENT_TOOLS.filter((tool: any) => CODE_TOOL_NAMES.has(tool.function.name));
+export const HU_AGENT_CODE_TOOLS = CODE_AGENT_TOOLS.filter((tool) => CODE_TOOL_NAMES.has(tool.function.name));
 
 export const HU_AGENT_OWN_TOOLS = [
   {

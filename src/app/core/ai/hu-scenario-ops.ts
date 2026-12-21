@@ -55,6 +55,9 @@ interface WorkCase {
   deleted: boolean;
 }
 
+/** Campos de texto del escenario que el agente puede editar. */
+type CaseTextField = 'title' | 'preconditions' | 'expectedResults';
+
 const MAX_TEXT = 4000;
 
 export function applyScenarioOps(cases: DetailedTestCase[], ops: ScenarioOp[]): ScenarioEditResult {
@@ -142,7 +145,7 @@ export function applyScenarioOps(cases: DetailedTestCase[], ops: ScenarioOp[]): 
       case 'update_case': {
         const wc = getCase();
         if (!wc) return;
-        const fields: [keyof DetailedTestCase, string, unknown][] = [
+        const fields: [CaseTextField, string, unknown][] = [
           ['title', 'título', op.title],
           ['preconditions', 'precondiciones', op.preconditions],
           ['expectedResults', 'resultado esperado', op.expected_results],
@@ -154,7 +157,7 @@ export function applyScenarioOps(cases: DetailedTestCase[], ops: ScenarioOp[]): 
         }
         for (const [key, label, value] of touched) {
           const before = String(wc.tc[key] || '');
-          (wc.tc as any)[key] = text(value);
+          wc.tc[key] = text(value);
           changes.push({
             kind: 'update',
             target: `CP${op.case}`,
@@ -271,7 +274,7 @@ export function applyScenarioOps(cases: DetailedTestCase[], ops: ScenarioOp[]): 
           return;
         }
         const before = String(wc.tc[key] || '');
-        (wc.tc as any)[key] = joinNote(before, value);
+        wc.tc[key] = joinNote(before, value);
         const label =
           key === 'expectedResults' ? 'resultado esperado' : key === 'preconditions' ? 'precondiciones' : 'título';
         changes.push({
@@ -279,7 +282,7 @@ export function applyScenarioOps(cases: DetailedTestCase[], ops: ScenarioOp[]): 
           target: `CP${op.case}`,
           detail: `Agrega una anotación a ${label}`,
           before,
-          after: (wc.tc as any)[key],
+          after: wc.tc[key],
         });
         return;
       }

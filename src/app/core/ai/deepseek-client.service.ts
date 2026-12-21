@@ -1,4 +1,4 @@
-import { ProxyRequestBody } from '@shared/models/ai.model';
+import { AiProxyAction, ProxyRequestBody } from '@shared/models/ai.model';
 import { Injectable, NgZone, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
@@ -53,7 +53,7 @@ export interface DeepSeekResponse {
   model: string;
   choices: DeepSeekChoice[];
   usage: DeepSeekUsage;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 /** Cuerpo del proxy de DeepSeek (tipo común en `shared/models/ai.model.ts`). */
@@ -82,13 +82,13 @@ export class DeepSeekClientService {
   private proxyApiUrl = apiUrl(API.ai.deepseek);
 
   // Sistema de cola para controlar el rate limiting
-  private requestQueue: Array<() => Promise<any>> = [];
+  private requestQueue: Array<() => Promise<void>> = [];
   private isProcessingQueue = false;
   private readonly MIN_REQUEST_INTERVAL = 500; // Optimizado: reducido de 800ms para mayor velocidad
   private lastRequestTime = 0;
 
   public callDeepSeek(action: string, payload: DeepSeekRequest): Observable<DeepSeekResponse> {
-    const requestToProxy: DeepSeekProxyRequestBody = { action: action as any, payload };
+    const requestToProxy: DeepSeekProxyRequestBody = { action: action as AiProxyAction, payload };
 
     return new Observable<DeepSeekResponse>((observer) => {
       this.enqueueRequest(async () => {
@@ -149,7 +149,7 @@ export class DeepSeekClientService {
         })
         .then(async (response) => {
           if (!response.ok) {
-            let errBody: any = {};
+            let errBody: { userMessage?: string } | null = {};
             try {
               errBody = await response.json();
             } catch {

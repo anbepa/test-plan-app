@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { provideRouter } from '@angular/router';
 import { TestCaseRefinerComponent } from './test-case-refiner.component';
+import { provideFakePorts } from '../../../../testing/fake-ports';
 
 describe('TestCaseRefinerComponent', () => {
   let component: TestCaseRefinerComponent;
@@ -9,6 +11,7 @@ describe('TestCaseRefinerComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [TestCaseRefinerComponent],
+      providers: [provideRouter([]), ...provideFakePorts()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(TestCaseRefinerComponent);

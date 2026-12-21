@@ -4,8 +4,14 @@ import { Observable, of, throwError } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
 import { PROMPTS } from '../config/prompts.config';
 import { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
-import { DeepSeekClientService, DeepSeekRequest, StreamEvent } from './deepseek-client.service';
-import { GeminiParserService, PartialParseResult } from './gemini-parser.service';
+import { DeepSeekClientService, DeepSeekRequest, DeepSeekResponse, StreamEvent } from './deepseek-client.service';
+import {
+  AiJsonObject,
+  GeminiParserService,
+  PartialParseResult,
+  RawAiTestCase,
+  RawAiTestStep,
+} from './gemini-parser.service';
 
 @Injectable({
   providedIn: 'root',
@@ -32,7 +38,7 @@ export class DeepSeekService {
   private readonly MAX_CONTINUATIONS = 2; // Máximo de llamadas de continuación
   private readonly RISK_STRATEGY_MAX_RETRIES = 1;
 
-  private getContentFromResponse(response: any): string {
+  private getContentFromResponse(response: DeepSeekResponse | null | undefined): string {
     return response?.choices?.[0]?.message?.content || '';
   }
 
@@ -55,7 +61,7 @@ export class DeepSeekService {
     };
   }
 
-  private parseRiskStrategyResponse(response: any): any {
+  private parseRiskStrategyResponse(response: DeepSeekResponse): AiJsonObject {
     const textContent = this.getContentFromResponse(response).trim();
     const finishReason = response?.choices?.[0]?.finish_reason || 'unknown';
 
@@ -75,7 +81,7 @@ export class DeepSeekService {
     return this.parserService.cleanAndParseJSON(textContent);
   }
 
-  private retryRiskStrategy(promptText: string, attempt: number): Observable<any> {
+  private retryRiskStrategy(promptText: string, attempt: number): Observable<AiJsonObject> {
     if (attempt > this.RISK_STRATEGY_MAX_RETRIES) {
       return of(null).pipe(
         map(() => {
@@ -152,7 +158,7 @@ export class DeepSeekService {
     availableScenarios: string[],
     huCount: number = 1,
     previousRisks: string[] = [],
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     const promptText = PROMPTS.RISK_STRATEGY_PROMPT(huSummary, availableScenarios, previousRisks, huCount);
 
     return this.deepSeekClient.callDeepSeek('generateRiskStrategy', this.buildRiskStrategyPayload(promptText)).pipe(
@@ -171,7 +177,11 @@ export class DeepSeekService {
    * Generación DIRECTA (sin CoT) - 1 sola llamada, respuestas concisas
    * Ideal para casos rápidos con 2-4 pasos máximo
    */
-  public generateTestCasesDirect(description: string, acceptanceCriteria: string, technique: string): Observable<any> {
+  public generateTestCasesDirect(
+    description: string,
+    acceptanceCriteria: string,
+    technique: string,
+  ): Observable<AiJsonObject> {
     const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique);
     const payload: DeepSeekRequest = {
       model: this.MODEL,
@@ -200,10 +210,12 @@ export class DeepSeekService {
 
         // Filtrar pasos nulos o vacíos en cada test case
         if (finalJSON && Array.isArray(finalJSON.testCases)) {
-          finalJSON.testCases = finalJSON.testCases.map((tc: any) => ({
+          finalJSON.testCases = finalJSON.testCases.map((tc: RawAiTestCase) => ({
             ...tc,
             steps: Array.isArray(tc.steps)
-              ? tc.steps.filter((step: any) => step && typeof step.accion === 'string' && step.accion.trim() !== '')
+              ? tc.steps.filter(
+                  (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
+                )
               : [],
           }));
         }
@@ -217,7 +229,11 @@ export class DeepSeekService {
    * Generación INTELIGENTE con continuación automática en caso de truncamiento.
    * Detecta si la respuesta fue truncada y hace una segunda llamada para completar.
    */
-  public generateTestCasesSmart(description: string, acceptanceCriteria: string, technique: string): Observable<any> {
+  public generateTestCasesSmart(
+    description: string,
+    acceptanceCriteria: string,
+    technique: string,
+  ): Observable<AiJsonObject> {
     const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique);
     const payload: DeepSeekRequest = {
       model: this.MODEL,
@@ -246,10 +262,12 @@ export class DeepSeekService {
 
         // Filtrar pasos nulos
         if (result.parsed && Array.isArray(result.parsed.testCases)) {
-          result.parsed.testCases = result.parsed.testCases.map((tc: any) => ({
+          result.parsed.testCases = result.parsed.testCases.map((tc: RawAiTestCase) => ({
             ...tc,
             steps: Array.isArray(tc.steps)
-              ? tc.steps.filter((step: any) => step && typeof step.accion === 'string' && step.accion.trim() !== '')
+              ? tc.steps.filter(
+                  (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
+                )
               : [],
           }));
         }
@@ -271,9 +289,9 @@ export class DeepSeekService {
     description: string,
     acceptanceCriteria: string,
     technique: string,
-    accumulatedResult: any,
+    accumulatedResult: AiJsonObject,
     continuationCount: number,
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     if (continuationCount >= this.MAX_CONTINUATIONS) {
       console.warn(
         `[DeepSeek Smart] ⚠️ Máximo de continuaciones alcanzado (${this.MAX_CONTINUATIONS}). Devolviendo resultado parcial.`,
@@ -312,15 +330,17 @@ export class DeepSeekService {
         }
 
         // Filtrar pasos nulos de los nuevos test cases
-        const cleanedNewCases = newTestCases.map((tc: any) => ({
+        const cleanedNewCases = newTestCases.map((tc: RawAiTestCase) => ({
           ...tc,
           steps: Array.isArray(tc.steps)
-            ? tc.steps.filter((step: any) => step && typeof step.accion === 'string' && step.accion.trim() !== '')
+            ? tc.steps.filter(
+                (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
+              )
             : [],
         }));
 
         // Fusionar con los resultados acumulados
-        accumulatedResult.testCases = [...accumulatedResult.testCases, ...cleanedNewCases];
+        accumulatedResult.testCases = [...accumulatedResult.testCases!, ...cleanedNewCases];
 
         // Si esta continuación también fue truncada, intentar otra
         if (continuationResult.possiblyTruncated && cleanedNewCases.length > 0) {
@@ -346,7 +366,7 @@ export class DeepSeekService {
     editedTestCases: DetailedTestCase[],
     newTechnique: string,
     userReanalysisContext: string,
-  ): Observable<any> {
+  ): Observable<AiJsonObject> {
     const currentCasesStr = JSON.stringify(editedTestCases, null, 2);
     const originalReqStr = `HU: ${originalHuInput.description}\nCA: ${originalHuInput.acceptanceCriteria}`;
 

@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import type { LlmUsage } from './code-agent-runner';
 
 /** Una llamada al modelo: lo mínimo para saber dónde se gastan los tokens. */
 export interface AiCallUsage {
@@ -47,7 +48,7 @@ export class AiUsageMeter {
   recordResponse(
     label: string,
     model: string | undefined,
-    usage: any,
+    usage: LlmUsage | null | undefined,
     fallback: { promptText: string; completionText: string },
   ): void {
     if (!this.current) return;

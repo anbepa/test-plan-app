@@ -2,8 +2,32 @@ import { Injectable } from '@angular/core';
 import { GeminiTextPart } from './gemini-client.service';
 import { errorMessage } from '@shared/utils/error-message';
 
+/** Caso de prueba tal como lo devuelve la IA, antes de validarlo. */
+export interface RawAiTestCase {
+  title?: unknown;
+  steps?: unknown;
+  expectedResults?: unknown;
+  [key: string]: unknown;
+}
+
+/** Paso de un caso de prueba tal como lo devuelve la IA. */
+export interface RawAiTestStep {
+  accion?: unknown;
+  [key: string]: unknown;
+}
+
+/**
+ * JSON que devuelve la IA tras limpiarlo y parsearlo. No se valida: normalmente trae
+ * `scope` y `testCases` (o los campos del riesgo), pero puede venir incompleto.
+ */
+export interface AiJsonObject {
+  scope?: string;
+  testCases?: RawAiTestCase[];
+  [key: string]: unknown;
+}
+
 export interface PartialParseResult {
-  parsed: any;
+  parsed: AiJsonObject;
   wasRepaired: boolean;
   completedTestCaseCount: number;
   possiblyTruncated: boolean;
@@ -27,7 +51,7 @@ export class GeminiParserService {
           return '';
         }
 
-        const text = (part as any).text;
+        const text: unknown = part.text;
         return typeof text === 'string' ? text : '';
       })
       .filter(Boolean)
@@ -39,7 +63,7 @@ export class GeminiParserService {
    * Limpia y parsea una respuesta JSON que puede contener markdown o estar truncada.
    * Si el JSON está truncado, intenta extraer los test cases completos que sí llegaron.
    */
-  public cleanAndParseJSON(rawText: string): any {
+  public cleanAndParseJSON(rawText: string): AiJsonObject {
     const result = this.cleanAndParseJSONWithMeta(rawText);
     return result.parsed;
   }
@@ -131,7 +155,9 @@ export class GeminiParserService {
         completedTestCaseCount: tcCount,
         possiblyTruncated: false,
       };
-    } catch (e: any) {
+    } catch (error: unknown) {
+      // JSON.parse siempre lanza SyntaxError.
+      const e = error as Error;
       console.warn('[cleanAndParseJSON] ⚠️ Error parseando JSON completo, intentando reparar...');
       console.warn('[cleanAndParseJSON] Error original:', e.message);
       console.warn(
@@ -191,8 +217,8 @@ export class GeminiParserService {
    * Extrae los test cases completos de un JSON truncado.
    * Busca objetos completos dentro del array "testCases" usando una máquina de estados.
    */
-  public extractCompletedTestCases(truncatedJson: string): { scope?: string; testCases: any[] } {
-    const completedTestCases: unknown[] = [];
+  public extractCompletedTestCases(truncatedJson: string): { scope?: string; testCases: RawAiTestCase[] } {
+    const completedTestCases: RawAiTestCase[] = [];
     let scope: string | undefined;
 
     // Intentar extraer el scope primero
@@ -277,7 +303,7 @@ export class GeminiParserService {
   /**
    * Cuenta la cantidad de test cases en un objeto parseado
    */
-  private countTestCases(parsed: any): number {
+  private countTestCases(parsed: AiJsonObject | null): number {
     if (!parsed) return 0;
     if (Array.isArray(parsed.testCases)) return parsed.testCases.length;
     if (Array.isArray(parsed)) return parsed.length;

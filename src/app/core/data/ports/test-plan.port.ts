@@ -3,6 +3,7 @@ import type {
   DbTestPlan,
   DbTestPlanWithRelations,
   DbUserStoryWithRelations,
+  TestPlanSummary,
 } from '@shared/models/database.model';
 
 export interface RecentTestPlan {
@@ -26,7 +27,53 @@ export interface PlanStatistics {
   testCases: number;
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- filas de vistas/consultas que hoy se usan sin tipo */
+/** Conteo agregado de PostgREST (`test_cases:test_cases(count)`). */
+export interface RowCount {
+  count: number;
+}
+
+/** HU del listado de planes: columnas básicas y conteo de casos. */
+export interface TestPlanListUserStory {
+  id: string;
+  custom_id: string | null;
+  title: string;
+  sprint: string | null;
+  description: string | null;
+  acceptance_criteria: string | null;
+  position: number | null;
+  test_plan_id: string;
+  test_cases: RowCount[];
+}
+
+/** Plan del listado (`listWithRelations`). */
+export interface TestPlanListRow {
+  id: string;
+  title: string;
+  cell_name: string | null;
+  team: string | null;
+  created_at: string;
+  updated_at: string;
+  repository_link: string | null;
+  user_stories: TestPlanListUserStory[];
+}
+
+/** HU del selector de planes: columnas mínimas y conteo de casos. */
+export interface TestPlanPickerUserStory {
+  id: string;
+  custom_id: string | null;
+  title: string;
+  sprint: string | null;
+  position: number | null;
+  test_cases: RowCount[];
+}
+
+/** Plan del selector de "Nueva ejecución" (`searchForPicker`). */
+export interface TestPlanPickerRow {
+  id: string;
+  title: string;
+  created_at: string;
+  user_stories: TestPlanPickerUserStory[];
+}
 
 /**
  * Contrato de acceso a planes de prueba. Implementación actual: Supabase
@@ -44,12 +91,12 @@ export abstract class TestPlanPort {
 
   /** Guarda plan + HUs + casos + pasos en una transacción. Devuelve el id del plan. */
   abstract saveComplete(testPlan: DbTestPlan, userStories: DbUserStoryWithRelations[]): Promise<string>;
-  abstract listWithRelations(userId: string, page: number, pageSize: number): Promise<Page<any>>;
+  abstract listWithRelations(userId: string, page: number, pageSize: number): Promise<Page<TestPlanListRow>>;
   /** Selector de planes: busca por título del plan, ID o título de la HU. */
-  abstract searchForPicker(userId: string, search: string, page: number, pageSize: number): Promise<PickerPage<any>>;
-  abstract listSummaries(userId: string, page: number, pageSize: number): Promise<Page<any>>;
-  abstract listHeaders(userId: string): Promise<any[]>;
-  abstract getHeaderById(id: string, userId: string): Promise<any>;
+  abstract searchForPicker(userId: string, search: string, page: number, pageSize: number): Promise<PickerPage<TestPlanPickerRow>>;
+  abstract listSummaries(userId: string, page: number, pageSize: number): Promise<Page<TestPlanSummary>>;
+  abstract listHeaders(userId: string): Promise<TestPlanSummary[]>;
+  abstract getHeaderById(id: string, userId: string): Promise<TestPlanSummary>;
   /** Plan con HUs, casos y pasos (sin ordenar). */
   abstract getById(id: string, userId: string): Promise<DbTestPlanWithRelations>;
   /** Actualiza el plan; con `userId` solo si es del usuario. */
