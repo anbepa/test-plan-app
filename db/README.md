@@ -34,5 +34,5 @@ Si cambia producción antes de migrar, se vuelve a sacar **solo la estructura** 
 ## Lo que se deja fuera a propósito
 
 - El schema `legacy_archive` (7 tablas antiguas archivadas) y la vista o datos de otros schemas de Supabase (`storage`, `realtime`, …).
-- Los 4 buckets de Storage (`test-evidences`, `evidence-analysis`, `serenity-reports`, `execution-evidence`) y sus políticas: están documentados en `docs/migracion/bd-dependencias.md` y pasan a S3.
+- Los 4 buckets de Storage (`test-evidences`, `evidence-analysis`, `serenity-reports`, `execution-evidence`) y sus políticas: están documentados en el Anexo A de `docs/plan-preparacion-migracion.md` y pasan a S3.
 - Las funciones de `pg_trgm` aparecen en `public` en la base local porque la extensión se crea ahí. En Supabase viven en el schema `extensions`.
