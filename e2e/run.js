@@ -84,12 +84,13 @@ async function login(page) {
     // Abrir el primer plan, si el usuario de pruebas tiene alguno.
     await page.goto(`${BASE}/viewer`);
     await page.waitForTimeout(4000);
-    const card = page.locator('.plan-card, .plan-item, tr.plan-row, [class*=plan] h3').first();
+    const card = page.getByRole('button', { name: /test plan|HU/i }).first();
     if (await card.count()) {
       const errs = pageErrors.length;
       await card.click().catch(() => {});
       await page.waitForTimeout(5000);
-      check('F1', 'Abrir un plan existente', pageErrors.length === errs, page.url().replace(BASE, ''));
+      const opened = await page.getByText('Ver secciones generales').count();
+      check('F1', 'Abrir un plan existente', opened > 0 && pageErrors.length === errs, page.url().replace(BASE, ''));
     } else {
       check('F1', 'Abrir un plan existente', true, 'omitido: el usuario de pruebas no tiene planes');
     }

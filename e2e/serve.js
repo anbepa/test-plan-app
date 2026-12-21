@@ -35,6 +35,7 @@ function proxyApi(req, res) {
     },
   );
   upstream.on('error', () => {
+    if (res.headersSent) return res.destroy();
     res.writeHead(502, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ message: 'API local no disponible' }));
   });
