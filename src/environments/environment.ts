@@ -5,7 +5,6 @@ export const environment = {
   apiBaseUrl: '/api',
 
   useGeminiProxy: true,
-  geminiApiUrl: '/api/gemini-proxy',
   geminiApiKey: '',
   geminiApiEndpoint: '',
 

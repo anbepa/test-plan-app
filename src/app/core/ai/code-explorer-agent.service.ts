@@ -17,6 +17,7 @@ import {
 import { AiUsageMeter } from './ai-usage-meter.service';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';
 import { API, apiUrl } from '@core/http/api-config';
+import { OwnApiFetch } from '@core/http/own-api-fetch';
 
 /**
  * Agente autónomo (acotado) que explora el código de la HU en Azure Repos y
@@ -36,6 +37,7 @@ export class CodeExplorerAgentService {
   private azureRepos = inject(AzureReposService);
   private readonly session = inject(SessionService);
   private usageMeter = inject(AiUsageMeter);
+  private ownApi = inject(OwnApiFetch);
 
   explore(input: CodeExplorationInput): Observable<CodeAgentEvent> {
     return new Observable<CodeAgentEvent>((observer) => {
@@ -264,18 +266,19 @@ export class CodeExplorerAgentService {
       stream: true,
       stream_options: { include_usage: true },
     };
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    let url = apiUrl(API.ai.deepseek);
-    let body: unknown = {
-      action: 'codeAgent',
-      payload: { model: 'deepseek-flash', thinking: { type: options.thinking ? 'enabled' : 'disabled' }, ...common },
-    };
-    if (providerId === 'github-models') {
-      url = apiUrl(API.ai.githubModelsChat);
-      body = common;
-      headers['Authorization'] = (await this.buildAuthHeaders()).get('Authorization') || '';
-    }
-    const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    const github = providerId === 'github-models';
+    const body: unknown = github
+      ? common
+      : {
+          action: 'codeAgent',
+          payload: { model: 'deepseek-flash', thinking: { type: options.thinking ? 'enabled' : 'disabled' }, ...common },
+        };
+    const response = await this.ownApi.request(github ? API.ai.githubModelsChat : API.ai.deepseek, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      auth: github ? 'required' : 'optional',
+    });
     if (!response.ok || !response.body) {
       const error: any = await response.json().catch(() => ({}));
       throw Object.assign(

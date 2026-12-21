@@ -4,6 +4,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { API, apiUrl } from '@core/http/api-config';
+import { OwnApiFetch } from '@core/http/own-api-fetch';
 
 export interface DeepSeekMessage {
   role: 'user' | 'assistant' | 'system';
@@ -74,6 +75,7 @@ export interface StreamEvent {
 export class DeepSeekClientService {
   private http = inject(HttpClient);
   private ngZone = inject(NgZone);
+  private ownApi = inject(OwnApiFetch);
 
   // Se asume que en environment existe deepSeekApiUrl o se usa una convención
   // Por ahora hardcodeamos la ruta relativa al proxy local/vercel
@@ -138,11 +140,13 @@ export class DeepSeekClientService {
         }
       };
 
-      fetch(this.proxyApiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestToProxy),
-      })
+      this.ownApi
+        .request(API.ai.deepseek, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestToProxy),
+          auth: 'optional',
+        })
         .then(async (response) => {
           if (!response.ok) {
             let errBody: any = {};
