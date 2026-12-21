@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { UserSettingsPort } from '@core/data/ports/user-settings.port';
+import { errorMessage } from '@shared/utils/error-message';
 
 /**
  * Gestiona la lista de "Nombre Célula" usada en el generador.
@@ -18,12 +19,11 @@ import { SupabaseClientService } from '../database/supabase-client.service';
 })
 export class CellsConfigService {
   private authService = inject(AuthService);
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly settings = inject(UserSettingsPort);
 
   /** Valores por defecto (globales) para todos los usuarios. */
   static readonly DEFAULT_CELLS: string[] = ['BRAINSTORM', 'WAYRA', 'FURY', 'WAKANDA'];
 
-  private readonly TABLE = 'user_cell_lists';
   private readonly CACHE_PREFIX = 'cells_config:';
 
   private readonly cellsSubject = new BehaviorSubject<string[]>([...CellsConfigService.DEFAULT_CELLS]);
@@ -75,19 +75,14 @@ export class CellsConfigService {
 
     // 2) Fuente de verdad: Supabase.
     try {
-      const { data, error } = await this.supabaseClient.supabase
-        .from(this.TABLE)
-        .select('cells')
-        .eq('user_id', userId)
-        .limit(1)
-        .maybeSingle();
-
-      if (error) {
-        console.warn('[CellsConfig] Error al leer células del usuario:', error.message);
+      let cells: string[] | null;
+      try {
+        cells = await this.settings.getCells(userId);
+      } catch (error) {
+        console.warn('[CellsConfig] Error al leer células del usuario:', errorMessage(error));
         return; // Se mantiene cache/defaults ya emitidos.
       }
 
-      const cells = (data?.['cells'] as string[] | undefined) ?? null;
       if (cells && cells.length) {
         const normalized = this.normalize(cells);
         this.cellsSubject.next(normalized);
@@ -117,12 +112,10 @@ export class CellsConfigService {
       throw new Error('La lista de células no puede quedar vacía.');
     }
 
-    const { error } = await this.supabaseClient.supabase
-      .from(this.TABLE)
-      .upsert({ user_id: userId, cells: normalized }, { onConflict: 'user_id' });
-
-    if (error) {
-      throw new Error(error.message || 'No se pudo guardar la lista de células.');
+    try {
+      await this.settings.saveCells(userId, normalized);
+    } catch (error) {
+      throw new Error(errorMessage(error) || 'No se pudo guardar la lista de células.');
     }
 
     this.cellsSubject.next(normalized);
@@ -140,10 +133,10 @@ export class CellsConfigService {
       throw new Error('Debes iniciar sesión para restaurar tu lista de células.');
     }
 
-    const { error } = await this.supabaseClient.supabase.from(this.TABLE).delete().eq('user_id', userId);
-
-    if (error) {
-      throw new Error(error.message || 'No se pudo restaurar la lista de células.');
+    try {
+      await this.settings.removeCells(userId);
+    } catch (error) {
+      throw new Error(errorMessage(error) || 'No se pudo restaurar la lista de células.');
     }
 
     const defaults = this.getDefaults();

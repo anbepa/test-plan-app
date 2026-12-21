@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { saveAs } from 'file-saver';
 import { HUData, PlanExecution } from '@shared/models/hu-data.model';
-import { ExecutionStorageService } from '../database/execution-storage-supabase.service';
+import { ExecutionStorageService } from '../database/execution-storage.service';
 import { escapeCsvField, escapeFilename } from './export-utils';
 import type { ExportEngine } from './export-engine';
 

@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { HuAgentPromptsPort } from '@core/data/ports/hu-agent-prompts.port';
+import { errorMessage } from '@shared/utils/error-message';
 import { SessionService } from '@core/auth/session.service';
 
 /** Prompt frecuente del agente de la HU: botón en el chat que llena la pregunta. */
@@ -102,17 +103,13 @@ export function newPromptId(): string {
  */
 @Injectable({ providedIn: 'root' })
 export class HuAgentPromptsService {
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly store = inject(HuAgentPromptsPort);
   private readonly session = inject(SessionService);
 
   private readonly subject = new BehaviorSubject<HuAgentPrompt[]>(DEFAULT_HU_AGENT_PROMPTS);
   readonly prompts$ = this.subject.asObservable();
   private inFlight: Promise<HuAgentPrompt[]> | null = null;
   private loadedFor = '';
-
-  private get db() {
-    return this.supabaseClient.supabase;
-  }
 
   /** Carga y publica la lista del usuario de la sesión (una vez por usuario). Si falla, quedan los actuales. */
   async load(force = false): Promise<HuAgentPrompt[]> {
@@ -121,13 +118,11 @@ export class HuAgentPromptsService {
     if (!force && this.loadedFor === userId) return this.subject.value;
     if (!force && this.inFlight) return this.inFlight;
     this.inFlight = (async () => {
-      const { data, error } = await this.db
-        .from('hu_agent_prompts')
-        .select('prompts')
-        .eq('user_id', userId)
-        .maybeSingle();
-      if (error) {
-        console.warn('No se pudieron cargar los prompts del agente:', error.message);
+      let data: { prompts: unknown } | null;
+      try {
+        data = await this.store.get(userId);
+      } catch (error) {
+        console.warn('No se pudieron cargar los prompts del agente:', errorMessage(error));
         return this.subject.value;
       }
       this.loadedFor = userId;
@@ -141,10 +136,7 @@ export class HuAgentPromptsService {
   async save(prompts: HuAgentPrompt[]): Promise<HuAgentPrompt[]> {
     const clean = normalizeHuAgentPrompts(prompts);
     const userId = await this.userId();
-    const { error } = await this.db
-      .from('hu_agent_prompts')
-      .upsert({ user_id: userId, prompts: clean }, { onConflict: 'user_id' });
-    if (error) throw new Error(error.message);
+    await this.store.save(userId, clean);
     this.loadedFor = userId;
     return this.publish(clean);
   }
@@ -152,8 +144,7 @@ export class HuAgentPromptsService {
   /** Vuelve a los predeterminados (borra la fila del usuario). */
   async reset(): Promise<HuAgentPrompt[]> {
     const userId = await this.userId();
-    const { error } = await this.db.from('hu_agent_prompts').delete().eq('user_id', userId);
-    if (error) throw new Error(error.message);
+    await this.store.remove(userId);
     this.loadedFor = userId;
     return this.publish(DEFAULT_HU_AGENT_PROMPTS);
   }

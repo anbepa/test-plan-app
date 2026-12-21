@@ -12,7 +12,7 @@ import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';
 import { Subscription } from 'rxjs';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { HuAgentChatComponent } from './hu-agent-chat/hu-agent-chat.component';
-import { UserStoryRepository } from '@core/database/repositories/user-story.repository';
+import { UserStoryPort } from '@core/data/ports/user-story.port';
 import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
@@ -29,7 +29,7 @@ export class HuScenariosViewComponent implements OnInit, OnDestroy {
   private exportService = inject(ExportService);
   private huSyncService = inject(HuSyncService);
   private databaseService = inject(DatabaseService);
-  private readonly userStories = inject(UserStoryRepository);
+  private readonly userStories = inject(UserStoryPort);
   private mapper = inject(TestPlanMapperService);
   private cdr = inject(ChangeDetectorRef);
   private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);

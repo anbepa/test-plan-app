@@ -1,57 +1,12 @@
-import { Injectable, inject } from '@angular/core';
-import { SupabaseClientService } from './supabase-client.service';
+import { Injectable } from '@angular/core';
 import { DbUserStoryWithRelations } from '@shared/models/database.model';
 import { DetailedTestCase } from '@shared/models/hu-data.model';
 
+/** Comparaciones puras para decidir qué HUs/casos cambiaron (sin acceso a datos). */
 @Injectable({
   providedIn: 'root',
 })
 export class DatabaseHelperService {
-  private supabaseClient = inject(SupabaseClientService);
-
-  private static readonly INSERT_CHUNK_SIZE = 200;
-
-  /**
-   * Inserta filas en lotes para evitar límites de tamaño de request
-   */
-  async chunkedInsert<T extends Record<string, any>>(
-    table: 'user_stories' | 'test_cases' | 'test_case_steps',
-    rows: T[],
-    selectColumns?: string,
-  ): Promise<any[]> {
-    if (!rows.length) {
-      return [];
-    }
-
-    const chunkSize = DatabaseHelperService.INSERT_CHUNK_SIZE;
-    const accumulated: unknown[] = [];
-
-    for (let start = 0; start < rows.length; start += chunkSize) {
-      const chunk = rows.slice(start, start + chunkSize);
-      const query = this.supabaseClient.supabase.from(table).insert(chunk);
-
-      if (selectColumns) {
-        const { data, error } = await query.select(selectColumns);
-
-        if (error) {
-          console.error(`❌ Error al insertar lote en ${table}:`, error);
-          throw new Error(`Error en ${table}: ${error.message || error.hint || JSON.stringify(error)}`);
-        }
-
-        accumulated.push(...(data || []));
-      } else {
-        const { error } = await query;
-
-        if (error) {
-          console.error(`❌ Error al insertar lote en ${table}:`, error);
-          throw new Error(`Error en ${table}: ${error.message || error.hint || JSON.stringify(error)}`);
-        }
-      }
-    }
-
-    return accumulated;
-  }
-
   hasUserStoryChanged(existing: DbUserStoryWithRelations, incoming: DbUserStoryWithRelations): boolean {
     const norm = (v: any) => (v === null || v === undefined ? '' : String(v));
     const simplify = (hu: DbUserStoryWithRelations) => ({

@@ -8,8 +8,8 @@ import { ToastService } from '@core/services/toast.service';
 import { DbTestCaseWithRelations } from '@shared/models/database.model';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { HuSyncService } from '@core/services/hu-sync.service';
-import { UserStoryRepository } from '@core/database/repositories/user-story.repository';
-import { TestPlanRepository } from '@core/database/repositories/test-plan.repository';
+import { UserStoryPort } from '@core/data/ports/user-story.port';
+import { TestPlanPort } from '@core/data/ports/test-plan.port';
 import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
@@ -23,8 +23,8 @@ export class TestCaseRefinerComponent implements OnInit {
   private router = inject(Router);
   private location = inject(Location);
   private databaseService = inject(DatabaseService);
-  private readonly userStories = inject(UserStoryRepository);
-  private readonly testPlans = inject(TestPlanRepository);
+  private readonly userStories = inject(UserStoryPort);
+  private readonly testPlans = inject(TestPlanPort);
   private toastService = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
   private huSyncService = inject(HuSyncService);

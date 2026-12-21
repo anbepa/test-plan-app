@@ -1,0 +1,94 @@
+import { TestBed } from '@angular/core/testing';
+import { SupabaseClientService } from '@core/database/supabase-client.service';
+import { DataError } from '../data-error';
+import { SupabaseTestPlanAdapter } from './supabase-test-plan.adapter';
+import { SupabaseUserStoryAdapter } from './supabase-user-story.adapter';
+import { SupabaseExecutionRecordsAdapter } from './supabase-execution.adapters';
+
+type Call = [string, ...unknown[]];
+
+/** Cliente Supabase falso: registra la cadena de llamadas y resuelve con `result`. */
+function fakeSupabase(result: { data: unknown; error: unknown; count?: number }) {
+  const calls: Call[] = [];
+  const builder: any = new Proxy(
+    {},
+    {
+      get(_t, prop: string) {
+        if (prop === 'then') return (resolve: (v: unknown) => unknown) => resolve(result);
+        return (...args: unknown[]) => {
+          calls.push([prop, ...args]);
+          return builder;
+        };
+      },
+    },
+  );
+  const supabase = {
+    from: (table: string) => {
+      calls.push(['from', table]);
+      return builder;
+    },
+  };
+  return { supabase, calls };
+}
+
+function setup(result: { data: unknown; error: unknown }) {
+  const fake = fakeSupabase(result);
+  TestBed.configureTestingModule({
+    providers: [{ provide: SupabaseClientService, useValue: { supabase: fake.supabase } }],
+  });
+  return fake;
+}
+
+describe('Adaptadores Supabase de datos', () => {
+  it('TestPlan.recentByUser consulta test_plans del usuario, ordenado y limitado', async () => {
+    const fake = setup({ data: [{ id: 'p1', hu_title: 'T', updated_at: 'x' }], error: null });
+    const rows = await TestBed.inject(SupabaseTestPlanAdapter).recentByUser('u1', 5);
+    expect(rows.length).toBe(1);
+    expect(fake.calls).toContain(['from', 'test_plans']);
+    expect(fake.calls).toContain(['eq', 'user_id', 'u1']);
+    expect(fake.calls).toContain(['order', 'updated_at', { ascending: false }]);
+    expect(fake.calls).toContain(['limit', 5]);
+  });
+
+  it('TestPlan traduce el error del proveedor a DataError conservando code y details', async () => {
+    setup({ data: null, error: { code: '42501', message: 'denegado', details: 'rls' } });
+    const err = await TestBed.inject(SupabaseTestPlanAdapter)
+      .getCellName('p1')
+      .then(() => null, (e: unknown) => e);
+    expect(err instanceof DataError).toBeTrue();
+    expect((err as DataError).code).toBe('42501');
+    expect((err as DataError).details).toBe('rls');
+    expect((err as DataError).message).toBe('denegado');
+  });
+
+  it('UserStory.customIds usa user_stories filtrado por ids y cae al id si no hay custom_id', async () => {
+    const fake = setup({
+      data: [
+        { id: 'a', custom_id: 'HU-1' },
+        { id: 'b', custom_id: null },
+      ],
+      error: null,
+    });
+    const ids = await TestBed.inject(SupabaseUserStoryAdapter).customIds(['a', 'b']);
+    expect(ids).toEqual({ a: 'HU-1', b: 'b' });
+    expect(fake.calls).toContain(['from', 'user_stories']);
+    expect(fake.calls).toContain(['in', 'id', ['a', 'b']]);
+  });
+
+  it('UserStory.assignToTestPlan propaga errores como DataError', async () => {
+    setup({ data: null, error: { code: 'PGRST301', message: 'jwt' } });
+    const err = await TestBed.inject(SupabaseUserStoryAdapter)
+      .assignToTestPlan('p1', ['a'])
+      .then(() => null, (e: unknown) => e);
+    expect((err as DataError).code).toBe('PGRST301');
+  });
+
+  it('ExecutionRecords devuelve { data, error } sin lanzar y conserva el name del error de red', async () => {
+    const fake = setup({ data: null, error: { name: 'TypeError', message: 'Failed to fetch' } });
+    const res = await TestBed.inject(SupabaseExecutionRecordsAdapter).listByUser('u1', 'hu1');
+    expect(res.data).toBeNull();
+    expect(res.error?.name).toBe('TypeError');
+    expect(fake.calls).toContain(['from', 'plan_executions']);
+    expect(fake.calls).toContain(['eq', 'hu_id', 'hu1']);
+  });
+});

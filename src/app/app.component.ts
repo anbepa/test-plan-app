@@ -10,7 +10,7 @@ import { AuthUiComponent } from '@core/auth/ui/auth-ui.component';
 import { AuthService } from '@core/auth/auth.service';
 import { GitHubModelsIntegrationService } from '@core/integrations/github-models-integration.service';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
-import { TestPlanRepository } from '@core/database/repositories/test-plan.repository';
+import { TestPlanPort } from '@core/data/ports/test-plan.port';
 
 interface MenuItem {
   icon: string;
@@ -340,7 +340,7 @@ interface MenuItem {
 export class AppComponent implements OnInit {
   authService = inject(AuthService);
   router = inject(Router);
-  private readonly testPlans = inject(TestPlanRepository);
+  private readonly testPlans = inject(TestPlanPort);
   private readonly location = inject(Location);
   private githubModels = inject(GitHubModelsIntegrationService);
   private aiProviders = inject(AiProvidersService);

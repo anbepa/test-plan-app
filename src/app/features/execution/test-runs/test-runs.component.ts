@@ -5,11 +5,11 @@ import { Router } from '@angular/router';
 import { HUData, DetailedTestCase, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
 import { ToastService } from '@core/services/toast.service';
 import { HuSyncService } from '@core/services/hu-sync.service';
-import { ExecutionStorageService } from '@core/database/execution-storage-supabase.service';
+import { ExecutionStorageService } from '@core/database/execution-storage.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { Subscription } from 'rxjs';
 import { SessionService } from '@core/auth/session.service';
-import { TestRunRepository, testRunFromRecord } from '@core/database/repositories/test-run.repository';
+import { TestRunPort, testRunFromRecord } from '@core/data/ports/test-run.port';
 
 @Component({
   selector: 'app-test-runs',
@@ -24,7 +24,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   private huSyncService = inject(HuSyncService);
   private storageService = inject(ExecutionStorageService);
   private readonly session = inject(SessionService);
-  private readonly testRunRepo = inject(TestRunRepository);
+  private readonly testRunRepo = inject(TestRunPort);
   private cdr = inject(ChangeDetectorRef);
 
   hu: HUData | null = null;

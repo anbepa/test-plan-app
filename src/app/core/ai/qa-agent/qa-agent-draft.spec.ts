@@ -1,7 +1,7 @@
 import { AIMessage } from '@langchain/core/messages';
 import { rawCalls } from '../agent-kit/create-agent-graph';
 import { PROVIDER_TOOL_CALLS } from '../gateway-chat-model';
-import { toConversation } from '../../database/repositories/qa-agent.repository';
+import { toConversation } from '@core/data/supabase/supabase-qa-agent-conversation.adapter';
 import { describeDraft, draftAfterValidation, draftContext, resolveDraftArgs, withDraftCalls } from './qa-agent-draft';
 import type { QaAutomationDraft } from './qa-agent.models';
 

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { HuAgentMemoryPort } from '@core/data/ports/hu-agent-memory.port';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
 import { ChatMessage, CodeAgentRunner, CodeSession } from './code-agent-runner';
 import {
@@ -39,13 +39,9 @@ const MAX_STORED_TURNS = 40;
  */
 @Injectable({ providedIn: 'root' })
 export class HuAgentService {
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly memory = inject(HuAgentMemoryPort);
   private readonly session = inject(SessionService);
   private codeAgent = inject(CodeExplorerAgentService);
-
-  private get db() {
-    return this.supabaseClient.supabase;
-  }
 
   /**
    * huKey: la HU (contexto técnico del generador y hechos del código, compartidos por todos sus planes).
@@ -62,13 +58,9 @@ export class HuAgentService {
     };
     if (!huKey.trim()) return empty;
     const keys = Array.from(new Set([huKey.trim(), chatKey.trim()].filter(Boolean)));
-    const { data, error } = await this.db
-      .from('hu_agent_memory')
-      .select('hu_key, technical_context, code_source, files_reviewed, notes, messages, context_updated_at')
-      .in('hu_key', keys);
-    if (error) throw new Error(error.message);
-    const base = (data || []).find((row: any) => row.hu_key === huKey.trim());
-    const chat = (data || []).find((row: any) => row.hu_key === chatKey.trim());
+    const data = await this.memory.findByKeys(keys);
+    const base: any = data.find((row) => row.hu_key === huKey.trim());
+    const chat: any = data.find((row) => row.hu_key === chatKey.trim());
     const source =
       base?.code_source && Object.keys(base.code_source).length ? (base.code_source as HuCodeSource) : null;
     return {
@@ -90,18 +82,14 @@ export class HuAgentService {
   ): Promise<void> {
     if (!huKey.trim() || !technicalContext.trim()) return;
     const userId = await this.userId();
-    const { error } = await this.db.from('hu_agent_memory').upsert(
-      {
-        user_id: userId,
-        hu_key: huKey.trim(),
-        technical_context: technicalContext,
-        code_source: codeSource,
-        files_reviewed: filesReviewed.slice(0, 200),
-        context_updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,hu_key' },
-    );
-    if (error) throw new Error(error.message);
+    await this.memory.upsert({
+      user_id: userId,
+      hu_key: huKey.trim(),
+      technical_context: technicalContext,
+      code_source: codeSource as Record<string, unknown>,
+      files_reviewed: filesReviewed.slice(0, 200),
+      context_updated_at: new Date().toISOString(),
+    });
   }
 
   async saveConversation(huKey: string, history: HuChatTurn[], notes: string[], chatKey = huKey): Promise<void> {
@@ -122,8 +110,7 @@ export class HuAgentService {
             { user_id: userId, hu_key: chatKey.trim(), messages },
           ];
     for (const row of rows) {
-      const { error } = await this.db.from('hu_agent_memory').upsert(row, { onConflict: 'user_id,hu_key' });
-      if (error) throw new Error(error.message);
+      await this.memory.upsert(row);
     }
   }
 

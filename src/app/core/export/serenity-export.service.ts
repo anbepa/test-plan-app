@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { ExecutionStorageService } from '../database/execution-storage-supabase.service';
+import { ExecutionStorageService } from '../database/execution-storage.service';
 import { PlanExecution, TestRun, TestCaseExecution } from '@shared/models/hu-data.model';
 
 /** A single step inside a Gherkin scenario. */

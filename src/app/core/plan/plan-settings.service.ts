@@ -1,30 +1,30 @@
 import { Injectable, inject } from '@angular/core';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { UserSettingsPort } from '@core/data/ports/user-settings.port';
 import { RiskMatrixConfig, toRiskMatrixConfig } from './risk-matrix';
 import { SessionService } from '@core/auth/session.service';
+import { errorMessage } from '@shared/utils/error-message';
 
 /** Datos de la Matriz de riesgos del usuario (columna risk_matrix de user_general_sections). */
 @Injectable({ providedIn: 'root' })
 export class PlanSettingsService {
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly settings = inject(UserSettingsPort);
   private readonly session = inject(SessionService);
 
-  private get db() {
-    return this.supabaseClient.supabase;
-  }
-
   async loadRiskMatrix(): Promise<RiskMatrixConfig> {
-    const { data, error } = await this.db.from('user_general_sections').select('risk_matrix').maybeSingle();
-    if (error) throw new Error(this.explain(error.message));
-    return toRiskMatrixConfig((data as any)?.risk_matrix);
+    try {
+      return toRiskMatrixConfig(await this.settings.getRiskMatrix());
+    } catch (error) {
+      throw new Error(this.explain(errorMessage(error) ?? ''));
+    }
   }
 
   async saveRiskMatrix(config: RiskMatrixConfig): Promise<void> {
     const userId = await this.session.requireVerifiedUserId('Sesión inválida. Inicia sesión nuevamente.');
-    const { error } = await this.db
-      .from('user_general_sections')
-      .upsert({ user_id: userId, risk_matrix: config }, { onConflict: 'user_id' });
-    if (error) throw new Error(this.explain(error.message));
+    try {
+      await this.settings.saveRiskMatrix(userId, config);
+    } catch (error) {
+      throw new Error(this.explain(errorMessage(error) ?? ''));
+    }
   }
 
   private explain(message: string): string {

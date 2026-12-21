@@ -45,3 +45,22 @@ Sin header a mano (lo pone el interceptor): `core/ai/deepseek-client.service.ts`
 ### Rutas `'/api/` escritas a mano
 
 Ninguna en código fuera de `core/http/api-config.ts` (solo quedan menciones en comentarios). Se quitó `environment.geminiApiUrl` (no se usaba). `build-vercel.sh` aún la escribe en `environment.prod.ts`; es inofensivo.
+
+## Fase 1: puertos de datos
+
+Todos los accesos a tablas y Storage pasan por puertos (`core/data/ports`) con su adaptador Supabase (`core/data/supabase`), registrados en `provideSupabaseData()`.
+
+| Puerto | Tablas / recursos | Consumidores |
+| --- | --- | --- |
+| `TestPlanPort` | `test_plans`, rpc `save_complete_test_plan`, `risk_strategies` | `DatabaseService` (fachada) |
+| `UserStoryPort` | `user_stories`, `test_cases`, `test_case_steps`, rpc `save_hu_scenarios_safe` | `DatabaseService` |
+| `TestRunPort` | `test_runs` | ejecución, test-runs, QA desk |
+| `QaAgentConversationPort` | conversaciones del agente QA | `QaAgentService`, QA desk |
+| `HuAgentMemoryPort` / `HuAgentPromptsPort` | `hu_agent_memory`, prompts por usuario | `HuAgentService`, `HuAgentPromptsService` |
+| `UserSettingsPort` | matriz de riesgos, secciones generales, células | servicios de configuración |
+| `SerenityResultsPort` | `serenity_report_results` + bundles | `SerenityReportService` |
+| `EvidenceStoragePort` / `ExecutionRecordsPort` | bucket `execution-evidence`, `plan_executions` | `ExecutionStorageService` |
+
+Verificación: `grep -rn "\.from('" src` (sin specs) solo aparece en `core/data/supabase`; `SupabaseClientService` solo en `core/data/supabase`, `core/auth` y su propio archivo. Errores: `DataError` conserva `code`, `details`, `hint` y `name`.
+
+Pendiente para Fase 2: `app.component.ts` y `auth.service.ts` aún importan `@supabase/supabase-js`.

@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { SessionService } from '@core/auth/session.service';
 import { DatabaseService } from '@core/database/database.service';
-import { ExecutionStorageService } from '@core/database/execution-storage-supabase.service';
-import { TestRunRepository, type TestRunRecord } from '@core/database/repositories/test-run.repository';
+import { ExecutionStorageService } from '@core/database/execution-storage.service';
+import { TestRunPort, type TestRunRecord } from '@core/data/ports/test-run.port';
 import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';
 import { SerenityReportService } from '@core/export/serenity-report.service';
 import type { DetailedTestCase, HUData, PlanExecution } from '@shared/models/hu-data.model';
@@ -28,7 +28,7 @@ const RECORD: TestRunRecord = {
 };
 
 function setup(records: TestRunRecord[] = [RECORD]) {
-  const runs = jasmine.createSpyObj<TestRunRepository>('runs', [
+  const runs = jasmine.createSpyObj<TestRunPort>('runs', [
     'listByUser',
     'create',
     'linkExecution',
@@ -57,7 +57,7 @@ function setup(records: TestRunRecord[] = [RECORD]) {
   const serenity = { state: { phase: 'idle' }, generateReport: jasmine.createSpy('generateReport').and.resolveTo() };
   TestBed.configureTestingModule({
     providers: [
-      { provide: TestRunRepository, useValue: runs },
+      { provide: TestRunPort, useValue: runs },
       { provide: ExecutionStorageService, useValue: storage },
       { provide: DatabaseService, useValue: database },
       { provide: TestPlanMapperService, useValue: mapper },

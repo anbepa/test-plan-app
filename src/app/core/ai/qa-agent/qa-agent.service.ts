@@ -5,7 +5,7 @@ import { QaPlanDeskService } from '@core/plan/qa-plan-desk.service';
 import { CodeExplorerAgentService } from '../code-explorer-agent.service';
 import { CodeAgentRunner, type ChatMessage, type CodeSession } from '../code-agent-runner';
 import type { HuCodeAccess } from '../hu-agent-runner';
-import { QaAgentRepository, QA_MAX_STORED_TURNS } from '@core/database/repositories/qa-agent.repository';
+import { QaAgentConversationPort, QA_MAX_STORED_TURNS } from '@core/data/ports/qa-agent-conversation.port';
 import { AzureTestPlansService } from '@core/integrations/azure-test-plans.service';
 import { QaPlanReaderService } from '@core/plan/qa-plan-reader.service';
 import type { CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
@@ -31,7 +31,7 @@ import type {
  */
 @Injectable({ providedIn: 'root' })
 export class QaAgentService {
-  private readonly repository = inject(QaAgentRepository);
+  private readonly repository = inject(QaAgentConversationPort);
   private readonly codeAgent = inject(CodeExplorerAgentService);
   private readonly azure = inject(AzureTestPlansService);
   private readonly plans = inject(QaPlanReaderService);

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { SupabaseClient } from '@supabase/supabase-js';
-import { SupabaseClientService } from './supabase-client.service';
+import { EvidenceStoragePort } from '@core/data/ports/evidence-storage.port';
+import { ExecutionRecordsPort } from '@core/data/ports/execution-records.port';
 import { PlanExecution, AssetEvidence, DetailedTestCase } from '@shared/models/hu-data.model';
 import { SessionService } from '@core/auth/session.service';
 
@@ -22,11 +22,10 @@ import { SessionService } from '@core/auth/session.service';
   providedIn: 'root',
 })
 export class ExecutionStorageService {
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly evidence = inject(EvidenceStoragePort);
+  private readonly records = inject(ExecutionRecordsPort);
   private readonly session = inject(SessionService);
 
-  private readonly BUCKET = 'execution-evidence';
-  private readonly TABLE = 'plan_executions';
   private readonly WEBP_QUALITY = 0.85;
   private readonly MAX_CONCURRENT_UPLOADS = 3;
 
@@ -64,10 +63,6 @@ export class ExecutionStorageService {
         this.storageIndexPromise = null;
       }
     });
-  }
-
-  private get supabase(): SupabaseClient {
-    return this.supabaseClient.supabase;
   }
 
   private async getCurrentUserId(): Promise<string> {
@@ -170,11 +165,7 @@ export class ExecutionStorageService {
   async getAllExecutions(): Promise<PlanExecution[]> {
     const { data, error } = await this.withRetry(async () => {
       const userId = await this.getCurrentUserId();
-      return await this.supabase
-        .from(this.TABLE)
-        .select('id, hu_id, hu_title, execution_data, created_at, updated_at')
-        .eq('user_id', userId)
-        .order('updated_at', { ascending: false });
+      return await this.records.listByUser(userId);
     });
 
     if (error) {
@@ -195,12 +186,7 @@ export class ExecutionStorageService {
   async getExecution(executionId: string, options: { throwOnError?: boolean } = {}): Promise<PlanExecution | null> {
     const { data, error } = await this.withRetry(async () => {
       const userId = await this.getCurrentUserId();
-      return await this.supabase
-        .from(this.TABLE)
-        .select('id, hu_id, hu_title, execution_data, created_at, updated_at')
-        .eq('id', executionId)
-        .eq('user_id', userId)
-        .maybeSingle();
+      return await this.records.get(executionId, userId);
     });
 
     if (error) {
@@ -226,12 +212,7 @@ export class ExecutionStorageService {
   async getExecutionsByHU(huId: string): Promise<PlanExecution[]> {
     const { data, error } = await this.withRetry(async () => {
       const userId = await this.getCurrentUserId();
-      return await this.supabase
-        .from(this.TABLE)
-        .select('id, hu_id, hu_title, execution_data, created_at, updated_at')
-        .eq('user_id', userId)
-        .eq('hu_id', huId)
-        .order('updated_at', { ascending: false });
+      return await this.records.listByUser(userId, huId);
     });
 
     if (error) {
@@ -304,17 +285,14 @@ export class ExecutionStorageService {
 
     const { error } = await this.withRetry(async () => {
       const userId = await this.getCurrentUserId();
-      return await this.supabase.from(this.TABLE).upsert(
-        {
-          id: execution.id,
-          user_id: userId,
-          hu_id: execution.huId,
-          hu_title: execution.huTitle,
-          execution_data: compactExecution,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'id' },
-      );
+      return await this.records.upsert({
+        id: execution.id,
+        user_id: userId,
+        hu_id: execution.huId,
+        hu_title: execution.huTitle,
+        execution_data: compactExecution,
+        updated_at: new Date().toISOString(),
+      });
     });
 
     if (error) {
@@ -336,7 +314,7 @@ export class ExecutionStorageService {
       // 2. Eliminar registro de la tabla
       const { error } = await this.withRetry(async () => {
         const currentUserId = await this.getCurrentUserId();
-        return await this.supabase.from(this.TABLE).delete().eq('id', executionId).eq('user_id', currentUserId);
+        return await this.records.delete(executionId, currentUserId);
       });
 
       if (error) {
@@ -401,7 +379,7 @@ export class ExecutionStorageService {
         const userId = await this.getCurrentUserId();
 
         // 1 petición: lista carpetas de ejecución del usuario
-        const { data: execFolders, error } = await this.supabase.storage.from(this.BUCKET).list(userId, { limit: 200 });
+        const { data: execFolders, error } = await this.evidence.list(userId, { limit: 200 });
 
         if (error || !execFolders) return;
 
@@ -410,7 +388,7 @@ export class ExecutionStorageService {
           .filter((f) => f.name)
           .map(async (folder) => {
             const folderPath = `${userId}/${folder.name}`;
-            const { data: files } = await this.supabase.storage.from(this.BUCKET).list(folderPath, { limit: 1000 });
+            const { data: files } = await this.evidence.list(folderPath, { limit: 1000 });
 
             if (!files) return;
             for (const file of files) {
@@ -507,7 +485,7 @@ export class ExecutionStorageService {
 
       if (!filePath) return null;
 
-      const { data, error } = await this.supabase.storage.from(this.BUCKET).download(filePath);
+      const { data, error } = await this.evidence.download(filePath);
 
       if (error || !data) return null;
 
@@ -534,7 +512,7 @@ export class ExecutionStorageService {
         // Intentar cargar metadata JSON adicional si existe
         const metaPath = filePath.replace(/\.(webp|png|jpe?g)$/i, '.meta.json');
         try {
-          const { data: metaBlob } = await this.supabase.storage.from(this.BUCKET).download(metaPath);
+          const { data: metaBlob } = await this.evidence.download(metaPath);
 
           if (metaBlob) {
             const metaText = await metaBlob.text();
@@ -588,7 +566,7 @@ export class ExecutionStorageService {
           filesToDelete.push(metaPath);
         }
 
-        await this.supabase.storage.from(this.BUCKET).remove(filesToDelete);
+        await this.evidence.remove(filesToDelete);
       }
 
       this.imageCache.delete(imageId);
@@ -708,7 +686,7 @@ export class ExecutionStorageService {
     await this.deleteStorageFolder(userId);
 
     // Borrar todos los registros
-    const { error } = await this.supabase.from(this.TABLE).delete().eq('user_id', userId);
+    const { error } = await this.records.deleteAll(userId);
 
     if (error) {
       console.error('Error limpiando ejecuciones:', error);
@@ -827,7 +805,7 @@ export class ExecutionStorageService {
 
     const filePath = `${userId}/${executionId}/${image.id}.${extension}`;
 
-    const { error } = await this.supabase.storage.from(this.BUCKET).upload(filePath, fileBlob, {
+    const { error } = await this.evidence.upload(filePath, fileBlob, {
       cacheControl: '3600',
       upsert: true,
       contentType: `image/${extension}`,
@@ -853,7 +831,7 @@ export class ExecutionStorageService {
     const metaPath = `${userId}/${executionId}/${image.id}.meta.json`;
     const metaBlob = new Blob([JSON.stringify(meta)], { type: 'application/json' });
 
-    await this.supabase.storage.from(this.BUCKET).upload(metaPath, metaBlob, {
+    await this.evidence.upload(metaPath, metaBlob, {
       cacheControl: '3600',
       upsert: true,
       contentType: 'application/json',
@@ -880,7 +858,7 @@ export class ExecutionStorageService {
 
     const blob = new Blob([JSON.stringify(serialized)], { type: 'application/json' });
 
-    const { error } = await this.supabase.storage.from(this.BUCKET).upload(filePath, blob, {
+    const { error } = await this.evidence.upload(filePath, blob, {
       cacheControl: '3600',
       upsert: true,
       contentType: 'application/json',
@@ -966,7 +944,7 @@ export class ExecutionStorageService {
   private async findFileInStorage(userId: string, imageId: string): Promise<string | null> {
     try {
       // Listar todas las carpetas de ejecución del usuario
-      const { data: execFolders, error } = await this.supabase.storage.from(this.BUCKET).list(userId, { limit: 100 });
+      const { data: execFolders, error } = await this.evidence.list(userId, { limit: 100 });
 
       if (error || !execFolders) return null;
 
@@ -975,7 +953,7 @@ export class ExecutionStorageService {
         if (!folder.name) continue;
 
         const folderPath = `${userId}/${folder.name}`;
-        const { data: files } = await this.supabase.storage.from(this.BUCKET).list(folderPath, { limit: 200 });
+        const { data: files } = await this.evidence.list(folderPath, { limit: 200 });
 
         if (!files) continue;
 
@@ -998,7 +976,7 @@ export class ExecutionStorageService {
    */
   private async deleteStorageFolder(folderPath: string): Promise<void> {
     try {
-      const { data: files } = await this.supabase.storage.from(this.BUCKET).list(folderPath, { limit: 1000 });
+      const { data: files } = await this.evidence.list(folderPath, { limit: 1000 });
 
       if (!files || files.length === 0) return;
 
@@ -1013,7 +991,7 @@ export class ExecutionStorageService {
       const filePaths = files.filter((f) => f.id !== null).map((f) => `${folderPath}/${f.name}`);
 
       if (filePaths.length > 0) {
-        await this.supabase.storage.from(this.BUCKET).remove(filePaths);
+        await this.evidence.remove(filePaths);
       }
     } catch (err) {
       console.error('Error eliminando carpeta de Storage:', err);

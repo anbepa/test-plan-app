@@ -1,6 +1,6 @@
 import * as ExcelJS from 'exceljs';
 import { HUData, PlanExecution, AssetEvidence } from '@shared/models/hu-data.model';
-import { ExecutionStorageService } from '../database/execution-storage-supabase.service';
+import { ExecutionStorageService } from '../database/execution-storage.service';
 import { saveAs } from 'file-saver';
 import {
   AlignmentType,

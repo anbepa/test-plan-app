@@ -3,11 +3,11 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SerenityExportService } from './serenity-export.service';
 import { TestRun } from '@shared/models/hu-data.model';
-import { ExecutionStorageService } from '../database/execution-storage-supabase.service';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { ExecutionStorageService } from '../database/execution-storage.service';
+import { SerenityResultsPort, type SerenityResultRow } from '@core/data/ports/serenity-results.port';
+import { errorMessage } from '@shared/utils/error-message';
 import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
-import { errorMessage } from '@shared/utils/error-message';
 
 export interface HydrateProgress {
   current: number;
@@ -48,7 +48,7 @@ export class SerenityReportService {
   private http = inject(HttpClient);
   private serenityExport = inject(SerenityExportService);
   private storage = inject(ExecutionStorageService);
-  private supabaseClient = inject(SupabaseClientService);
+  private results = inject(SerenityResultsPort);
   private readonly session = inject(SessionService);
 
   state: SerenityReportState = { phase: 'idle' };
@@ -182,16 +182,14 @@ export class SerenityReportService {
     const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     // El primer segmento del path DEBE ser el userId: la policy RLS de Storage
     // valida (storage.foldername(name))[1] = auth.uid(), igual que el resto de
-    // rutas de evidencia usadas en execution-storage-supabase.service.ts.
+    // rutas de evidencia usadas en execution-storage.service.ts.
     const path = `${userId}/serenity-bundles/${name}.json`;
     const blob = new Blob([bundleJson], { type: 'application/json' });
 
-    const { error } = await this.supabaseClient.supabase.storage
-      .from('execution-evidence')
-      .upload(path, blob, { contentType: 'application/json', upsert: true });
-
-    if (error) {
-      throw new Error('No se pudo subir el bundle a Storage: ' + error.message);
+    try {
+      await this.results.uploadBundle(path, blob);
+    } catch (error) {
+      throw new Error('No se pudo subir el bundle a Storage: ' + errorMessage(error));
     }
 
     return path;
@@ -206,11 +204,9 @@ export class SerenityReportService {
   private async cleanupOldBundles(userId: string): Promise<void> {
     try {
       const folder = `${userId}/serenity-bundles`;
-      const { data: files, error } = await this.supabaseClient.supabase.storage
-        .from('execution-evidence')
-        .list(folder, { limit: 100 });
+      const files = await this.results.listBundles(folder);
 
-      if (error || !files?.length) return;
+      if (!files?.length) return;
 
       const oneHourAgo = Date.now() - 60 * 60 * 1000;
       const stale = files
@@ -221,7 +217,7 @@ export class SerenityReportService {
         .map((f) => `${folder}/${f.name}`);
 
       if (stale.length) {
-        await this.supabaseClient.supabase.storage.from('execution-evidence').remove(stale);
+        await this.results.removeBundles(stale);
       }
     } catch {
       /* no-op */
@@ -234,7 +230,7 @@ export class SerenityReportService {
     const path = this.bundlePath;
     this.bundlePath = null;
     try {
-      await this.supabaseClient.supabase.storage.from('execution-evidence').remove([path]);
+      await this.results.removeBundles([path]);
     } catch {
       /* no-op */
     }
@@ -394,32 +390,8 @@ export class SerenityReportService {
       const userId = await this.session.verifiedUserId();
       if (!userId) return [];
 
-      let query = this.supabaseClient.supabase
-        .from('serenity_report_results')
-        .select('id, name, backend, status, progress, execution_id, artifact_download_url, release_url, created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false });
-
-      if (executionId) {
-        query = query.eq('execution_id', executionId);
-      }
-
-      // Solo se conserva/muestra el último reporte generado (no se guarda histórico).
-      const { data: rows, error } = await query.limit(1);
-
-      if (error || !rows) return [];
-
-      return rows.map((r: any) => ({
-        id: r.id,
-        name: r.name || '',
-        generatedAt: r.created_at,
-        backend: r.backend as SerenityBackend,
-        status: r.artifact_download_url ? 'completed' : r.status || 'pending',
-        progress: r.artifact_download_url ? 100 : r.progress || 0,
-        executionId: r.execution_id || undefined,
-        artifactDownloadUrl: r.artifact_download_url || undefined,
-        releaseUrl: r.release_url || undefined,
-      }));
+      const rows = await this.results.latest(userId, executionId);
+      return rows.map(toRecord);
     } catch {
       return [];
     }
@@ -427,26 +399,8 @@ export class SerenityReportService {
 
   async checkReportStatus(id: string): Promise<SerenityReportRecord | null> {
     try {
-      const { data: rows, error } = await this.supabaseClient.supabase
-        .from('serenity_report_results')
-        .select('id, name, backend, status, progress, execution_id, artifact_download_url, release_url, created_at')
-        .eq('id', id)
-        .limit(1);
-
-      if (error || !rows?.length) return null;
-
-      const r = rows[0];
-      return {
-        id: r.id,
-        name: r.name || '',
-        generatedAt: r.created_at,
-        backend: r.backend as SerenityBackend,
-        status: r.artifact_download_url ? 'completed' : r.status || 'pending',
-        progress: r.artifact_download_url ? 100 : r.progress || 0,
-        executionId: r.execution_id || undefined,
-        artifactDownloadUrl: r.artifact_download_url || undefined,
-        releaseUrl: r.release_url || undefined,
-      };
+      const row = await this.results.findById(id);
+      return row ? toRecord(row) : null;
     } catch {
       return null;
     }
@@ -457,20 +411,17 @@ export class SerenityReportService {
       const userId = await this.session.verifiedUserId();
       if (!userId) return;
 
-      await this.supabaseClient.supabase.from('serenity_report_results').upsert(
-        {
-          id: record.id,
-          user_id: userId,
-          execution_id: record.executionId || null,
-          name: record.name,
-          backend: record.backend,
-          status: record.status,
-          progress: record.progress,
-          artifact_download_url: record.artifactDownloadUrl || null,
-          release_url: record.releaseUrl || null,
-        },
-        { onConflict: 'id' },
-      );
+      await this.results.upsert({
+        id: record.id,
+        user_id: userId,
+        execution_id: record.executionId || null,
+        name: record.name,
+        backend: record.backend,
+        status: record.status,
+        progress: record.progress,
+        artifact_download_url: record.artifactDownloadUrl || null,
+        release_url: record.releaseUrl || null,
+      });
     } catch {
       /* no-op */
     }
@@ -480,20 +431,23 @@ export class SerenityReportService {
     try {
       const userId = await this.session.verifiedUserId();
       if (!userId) return;
-
-      let query = this.supabaseClient.supabase
-        .from('serenity_report_results')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', userId);
-
-      if (executionId) {
-        query = query.eq('execution_id', executionId);
-      }
-
-      await query;
+      await this.results.remove(id, userId, executionId);
     } catch {
       /* no-op */
     }
   }
+}
+
+function toRecord(r: SerenityResultRow): SerenityReportRecord {
+  return {
+    id: r.id,
+    name: r.name || '',
+    generatedAt: r.created_at as string,
+    backend: r.backend as SerenityBackend,
+    status: (r.artifact_download_url ? 'completed' : r.status || 'pending') as SerenityReportRecord['status'],
+    progress: r.artifact_download_url ? 100 : r.progress || 0,
+    executionId: r.execution_id || undefined,
+    artifactDownloadUrl: r.artifact_download_url || undefined,
+    releaseUrl: r.release_url || undefined,
+  };
 }

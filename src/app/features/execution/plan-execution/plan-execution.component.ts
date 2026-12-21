@@ -24,7 +24,7 @@ import {
   DetailedTestCase,
   TestCaseExecution,
 } from '@shared/models/hu-data.model';
-import { ExecutionStorageService } from '@core/database/execution-storage-supabase.service';
+import { ExecutionStorageService } from '@core/database/execution-storage.service';
 import { DatabaseService } from '@core/database/database.service';
 import { ToastService } from '@core/services/toast.service';
 import { ExportService } from '@core/export/export.service';
@@ -36,7 +36,7 @@ import { Subscription } from 'rxjs';
 import { SyncChange, SyncPreview } from '@core/services/execution-plan-sync';
 import { ExecutionPlanSyncService } from '@core/services/execution-plan-sync.service';
 import { SessionService } from '@core/auth/session.service';
-import { TestRunRepository, testRunProgressOf } from '@core/database/repositories/test-run.repository';
+import { TestRunPort, testRunProgressOf } from '@core/data/ports/test-run.port';
 import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
@@ -66,7 +66,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
   private planSyncService = inject(ExecutionPlanSyncService);
   private cdr = inject(ChangeDetectorRef);
   private readonly session = inject(SessionService);
-  private readonly testRunRepo = inject(TestRunRepository);
+  private readonly testRunRepo = inject(TestRunPort);
 
   @ViewChild('fileInput') fileInput!: ElementRef;
   @ViewChild('csvInput') csvInput!: ElementRef;

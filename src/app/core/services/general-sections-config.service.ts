@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
-import { SupabaseClientService } from '../database/supabase-client.service';
+import { GeneralSectionsRow, UserSettingsPort } from '@core/data/ports/user-settings.port';
+import { errorMessage } from '@shared/utils/error-message';
 import { DEFAULT_PLAN_TITLE_TEMPLATE } from '@shared/utils/plan-title';
 
 export interface GeneralSectionsConfig {
@@ -42,9 +43,8 @@ export interface GeneralSectionsSaveResult {
 })
 export class GeneralSectionsConfigService {
   private authService = inject(AuthService);
-  private supabaseClient = inject(SupabaseClientService);
+  private readonly settings = inject(UserSettingsPort);
 
-  private readonly TABLE = 'user_general_sections';
   /** Clave anterior (global, sin usuario). Solo se lee para migrar. */
   private readonly LEGACY_KEY = 'general_sections_config';
   private readonly CACHE_PREFIX = 'general_sections_config:';
@@ -110,27 +110,21 @@ export class GeneralSectionsConfigService {
       return { config: updated, savedToDatabase: false, error: 'No hay sesión activa.' };
     }
 
-    const { data, error } = await this.supabaseClient.supabase
-      .from(this.TABLE)
-      .upsert(
-        {
-          user_id: userId,
-          repository_link: updated.repositoryLink,
-          team_content: updated.teamContent,
-          plan_title_template: updated.planTitleTemplate,
-        },
-        { onConflict: 'user_id' },
-      )
-      .select('updated_at')
-      .maybeSingle();
-
-    if (error) {
-      console.warn('[GeneralSectionsConfig] No se pudo guardar en la base de datos:', error.message);
+    let updatedAt: string | null;
+    try {
+      updatedAt = await this.settings.saveGeneralSections(userId, {
+        repository_link: updated.repositoryLink,
+        team_content: updated.teamContent,
+        plan_title_template: updated.planTitleTemplate,
+      });
+    } catch (err) {
+      const message = errorMessage(err) ?? '';
+      console.warn('[GeneralSectionsConfig] No se pudo guardar en la base de datos:', message);
       this.metaSubject.next({ source: 'local', updatedAt: null });
-      return { config: updated, savedToDatabase: false, error: error.message };
+      return { config: updated, savedToDatabase: false, error: message };
     }
 
-    this.metaSubject.next({ source: 'database', updatedAt: (data as any)?.updated_at ?? new Date().toISOString() });
+    this.metaSubject.next({ source: 'database', updatedAt: updatedAt ?? new Date().toISOString() });
     return { config: updated, savedToDatabase: true };
   }
 
@@ -153,28 +147,25 @@ export class GeneralSectionsConfigService {
 
     // 2) Fuente de verdad: Supabase.
     try {
-      const { data, error } = await this.supabaseClient.supabase
-        .from(this.TABLE)
-        .select('repository_link, team_content, plan_title_template, updated_at')
-        .eq('user_id', userId)
-        .limit(1)
-        .maybeSingle();
-
-      if (userId !== this.currentUserId) return; // cambió el usuario mientras cargaba
-
-      if (error) {
-        console.warn('[GeneralSectionsConfig] Error al leer los parámetros del usuario:', error.message);
+      let data: GeneralSectionsRow | null;
+      try {
+        data = await this.settings.getGeneralSections(userId);
+      } catch (err) {
+        if (userId !== this.currentUserId) return; // cambió el usuario mientras cargaba
+        console.warn('[GeneralSectionsConfig] Error al leer los parámetros del usuario:', errorMessage(err));
         return; // se mantiene lo local
       }
 
+      if (userId !== this.currentUserId) return; // cambió el usuario mientras cargaba
+
       if (data) {
         const config = this.normalize({
-          repositoryLink: (data as any).repository_link,
-          teamContent: (data as any).team_content,
-          planTitleTemplate: (data as any).plan_title_template,
+          repositoryLink: data.repository_link ?? undefined,
+          teamContent: data.team_content ?? undefined,
+          planTitleTemplate: data.plan_title_template ?? undefined,
         });
         this.configSubject.next(config);
-        this.metaSubject.next({ source: 'database', updatedAt: (data as any).updated_at ?? null });
+        this.metaSubject.next({ source: 'database', updatedAt: data.updated_at ?? null });
         this.writeCache(userId, config);
       } else if (local) {
         // Sin fila en BD pero con datos en este navegador: se copian a la BD

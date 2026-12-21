@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { HuAgentService } from './hu-agent.service';
 import { SupabaseClientService } from '../database/supabase-client.service';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
+import { HuAgentMemoryPort } from '@core/data/ports/hu-agent-memory.port';
+import { SupabaseHuAgentMemoryAdapter } from '@core/data/supabase/supabase-user-data.adapters';
 
 /** Tabla hu_agent_memory en memoria: solo lo que usa el servicio (select…in y upsert por user_id+hu_key). */
 function fakeDb(initial: any[]) {
@@ -50,6 +52,7 @@ describe('HuAgentService · memoria por HU y por plan', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: SupabaseClientService, useValue: { supabase: db } },
+        { provide: HuAgentMemoryPort, useClass: SupabaseHuAgentMemoryAdapter },
         { provide: CodeExplorerAgentService, useValue: {} },
       ],
     });

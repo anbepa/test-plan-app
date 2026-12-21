@@ -8,13 +8,13 @@ import type {
   QaTestRunSummary,
 } from '@core/ai/qa-agent/qa-agent.models';
 import { DatabaseService } from '@core/database/database.service';
-import { ExecutionStorageService } from '@core/database/execution-storage-supabase.service';
+import { ExecutionStorageService } from '@core/database/execution-storage.service';
 import {
-  TestRunRepository,
+  TestRunPort,
   testRunFromRecord,
   testRunProgressOf,
   type TestRunRecord,
-} from '@core/database/repositories/test-run.repository';
+} from '@core/data/ports/test-run.port';
 import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';
 import { SerenityReportService } from '@core/export/serenity-report.service';
 import type { HUData, PlanExecution } from '@shared/models/hu-data.model';
@@ -57,7 +57,7 @@ export function runCases(record: TestRunRecord, hu: HUData) {
  */
 @Injectable({ providedIn: 'root' })
 export class QaExecutionDeskService implements QaExecutionDesk {
-  private readonly runs = inject(TestRunRepository);
+  private readonly runs = inject(TestRunPort);
   private readonly storage = inject(ExecutionStorageService);
   private readonly session = inject(SessionService);
   private readonly database = inject(DatabaseService);

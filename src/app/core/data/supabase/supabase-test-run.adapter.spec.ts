@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { SupabaseClientService } from '../supabase-client.service';
-import { TestRunRepository } from './test-run.repository';
+import { SupabaseClientService } from '@core/database/supabase-client.service';
+import { TestRunPort } from '../ports/test-run.port';
+import { SupabaseTestRunAdapter } from './supabase-test-run.adapter';
 
 /** Constructor de consultas falso que registra los filtros aplicados. */
 function fakeSupabase(result: { data?: unknown; error?: unknown } = {}) {
@@ -16,11 +17,16 @@ function fakeSupabase(result: { data?: unknown; error?: unknown } = {}) {
   return { calls, supabase: { from: (table: string) => (calls.push({ op: 'from', args: [table] }), builder) } };
 }
 
-describe('TestRunRepository (Supabase)', () => {
+describe('SupabaseTestRunAdapter', () => {
   function setup(result?: { data?: unknown; error?: unknown }) {
     const fake = fakeSupabase(result);
-    TestBed.configureTestingModule({ providers: [{ provide: SupabaseClientService, useValue: fake }] });
-    return { repo: TestBed.inject(TestRunRepository), calls: fake.calls };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: SupabaseClientService, useValue: fake },
+        { provide: TestRunPort, useClass: SupabaseTestRunAdapter },
+      ],
+    });
+    return { repo: TestBed.inject(TestRunPort), calls: fake.calls };
   }
 
   it('filtra por execution_id cuando el id es exec_…', async () => {

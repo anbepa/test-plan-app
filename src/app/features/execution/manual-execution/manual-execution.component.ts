@@ -8,12 +8,12 @@ import { HUData, DetailedTestCase, TestRun, TestRunStatus } from '@shared/models
 import { ToastService } from '@core/services/toast.service';
 import { DatabaseService } from '@core/database/database.service';
 import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';
-import { ExecutionStorageService } from '@core/database/execution-storage-supabase.service';
+import { ExecutionStorageService } from '@core/database/execution-storage.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { SerenityExportService } from '@core/export/serenity-export.service';
 import { SerenityReportService, SerenityReportState } from '@core/export/serenity-report.service';
 import { SessionService } from '@core/auth/session.service';
-import { TestRunRepository } from '@core/database/repositories/test-run.repository';
+import { TestRunPort } from '@core/data/ports/test-run.port';
 import { errorMessage } from '@shared/utils/error-message';
 
 interface PlanNode {
@@ -50,7 +50,7 @@ export class ManualExecutionComponent implements OnInit {
   private mapperService = inject(TestPlanMapperService);
   private storageService = inject(ExecutionStorageService);
   private readonly session = inject(SessionService);
-  private readonly testRunRepo = inject(TestRunRepository);
+  private readonly testRunRepo = inject(TestRunPort);
   private serenityExport = inject(SerenityExportService);
   private serenityReportService = inject(SerenityReportService);
   private cdr = inject(ChangeDetectorRef);

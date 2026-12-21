@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { SupabaseClientService } from '../supabase-client.service';
+import { SupabaseClientService } from '@core/database/supabase-client.service';
 import { SessionService } from '@core/auth/session.service';
-import { QaAgentRepository, cleanTitle, toConversation } from './qa-agent.repository';
+import { QaAgentConversationPort, cleanTitle } from '../ports/qa-agent-conversation.port';
+import { SupabaseQaAgentConversationAdapter, toConversation } from './supabase-qa-agent-conversation.adapter';
 
 /** Constructor de consultas falso que registra lo aplicado. */
 function fakeSupabase(result: { data?: unknown; error?: unknown } = {}) {
@@ -18,16 +19,17 @@ function fakeSupabase(result: { data?: unknown; error?: unknown } = {}) {
   return { calls, supabase: { from: (table: string) => (calls.push({ op: 'from', args: [table] }), builder) } };
 }
 
-describe('QaAgentRepository (Supabase)', () => {
+describe('SupabaseQaAgentConversationAdapter', () => {
   function setup(result?: { data?: unknown; error?: unknown }) {
     const fake = fakeSupabase(result);
     TestBed.configureTestingModule({
       providers: [
         { provide: SupabaseClientService, useValue: fake },
         { provide: SessionService, useValue: { requireVerifiedUserId: async () => 'u1' } },
+        { provide: QaAgentConversationPort, useClass: SupabaseQaAgentConversationAdapter },
       ],
     });
-    return { repo: TestBed.inject(QaAgentRepository), calls: fake.calls };
+    return { repo: TestBed.inject(QaAgentConversationPort), calls: fake.calls };
   }
 
   it('list filtra por usuario y ordena por la más reciente', async () => {
