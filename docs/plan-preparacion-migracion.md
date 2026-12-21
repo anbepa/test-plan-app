@@ -96,7 +96,7 @@
 
 **Base de datos (`supabase/migrations/`):**
 - 16 scripts incrementales, sin numeración ni herramienta de versionado.
-- **El esquema base no está en el repo.** No hay `CREATE TABLE` de `test_plans`, `user_stories`, etc. Se crearon desde el panel de Supabase.
+- **El esquema base no estaba en el repo** (las tablas se crearon desde el panel de Supabase). **Ya se extrajo:** `db/flyway/sql/V1__baseline.sql`, probado en PostgreSQL puro (ver `db/README.md`).
 - 8 scripts usan `auth.uid()` (24 usos) en políticas RLS y funciones.
 - Unas 20 funciones SQL: `*_upsert_connection`, `*_get_connection_secret`, `code_index_*`, triggers `*_set_updated_at`, etc.
 
@@ -261,27 +261,10 @@ features/*  ──>  core/<dominio>/*.service (casos de uso)
 
 **Objetivo:** tener el esquema completo en archivos, versionado con Flyway y probado en un PostgreSQL puro, **sin tocar Supabase**.
 
-1. **Esquema base (el paso que falta hoy):**
-   - Hay que sacar el esquema actual *solo estructura*: `pg_dump --schema-only --no-owner --no-privileges --schema=public`.
-   - **Quien implementa NO tiene credenciales de la base de datos y no debe pedirlas en el chat.** Deja el comando documentado en `db/README.md`. El usuario (o Claude, con acceso autorizado por el usuario) genera el archivo y lo deja en `db/baseline/supabase_public_schema.sql`.
-   - Revisa el archivo antes de subirlo: no debe tener datos ni secretos.
-2. Estructura de Flyway:
-
-   ```
-   db/
-     README.md
-     baseline/supabase_public_schema.sql   (tal cual sale del dump)
-     flyway/
-       sql/V1__baseline.sql                (esquema base limpio)
-       sql/V2__....sql                     (los 16 scripts actuales, en orden de aplicación, uno por versión)
-       flyway.conf.example                 (sin credenciales)
-     compat/
-       supabase_auth_stub.sql              (schema auth + auth.users + auth.uid() de mentira, SOLO para pruebas locales)
-     docker-compose.db.yml                 (postgres:16 + flyway para probar localmente)
-   ```
-
+1. **YA HECHO (2026-12-21):** `db/` con `flyway/sql/V1__baseline.sql` (esquema completo de producción, que ya incluye lo de los 16 scripts), `compat/supabase_auth_stub.sql`, `tests/rls_smoke.sql`, `docker-compose.db.yml`, `flyway/flyway.conf.example` y `README.md`. **Quien implementa no lo regenera ni pide credenciales:** solo agrega cambios futuros como `V2__…`.
+2. Si quieres agregar CI para esta prueba, sigue el punto 6.
 3. Las migraciones actuales de `supabase/migrations/` **no se borran ni se mueven**: Supabase de producción sigue usándolas. `db/flyway` es una copia ordenada para el futuro.
-4. **Inventario de dependencias de Supabase** en `docs/migracion/bd-dependencias.md`:
+4. **Inventario de dependencias de Supabase** en `docs/migracion/bd-dependencias.md` (**YA HECHO**; mantenerlo al día):
    - Cada **política RLS**: tabla, operación y regla en palabras ("el usuario solo ve sus planes: `user_id = usuario actual`"). Esto será el filtro de Spring.
    - Cada **función SQL** (unas 20): si es lógica de negocio (pasa al backend) o utilitaria (se queda en la BD).
    - Cada **FK a `auth.users`**: con qué se reemplaza (una tabla `app_users` propia).
@@ -350,7 +333,7 @@ Tareas:
 | 2 Auth detrás de puerto | **Medio** (login) | M | 1 |
 | 3 Un solo camino a la API | Bajo | S | — |
 | 4 OpenAPI y orden en `api/` | Bajo | M | 1 |
-| 5 BD versionada (solo repo) | Ninguno | M | Esquema base dado por el usuario |
+| 5 BD versionada (solo repo) | Ninguno | S (el esquema base ya está hecho) | — |
 | 6 Docker y configuración en tiempo de ejecución | Bajo | M | 3 |
 | 7 Agentes (frontera) | Ninguno | S | 1, 3 |
 | 8 Calidad | Ninguno | XS | — |

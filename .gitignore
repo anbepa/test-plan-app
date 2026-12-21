@@ -102,3 +102,6 @@ SAF_front_Manual/
 # Local token notes (may contain credentials) — not versioned
 token.md
 scratch/
+
+# Flyway local (credenciales)
+db/flyway/flyway.conf
