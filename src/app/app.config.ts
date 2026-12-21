@@ -21,7 +21,7 @@ export const appConfig: ApplicationConfig = {
     // Deshabilita las animaciones para evitar dependencia de @angular/animations
     provideNoopAnimations(),
     // Puertos de datos → adaptadores Supabase (en la migración: adaptadores HTTP del BFF).
-    ...provideSupabaseData(),
-    ...provideSupabaseAuth(),
+    provideSupabaseData(),
+    provideSupabaseAuth(),
   ],
 };

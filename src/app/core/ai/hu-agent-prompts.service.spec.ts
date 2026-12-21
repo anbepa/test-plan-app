@@ -1,8 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { SupabaseClientService } from '../database/supabase-client.service';
 import { HuAgentPromptsPort } from '@core/data/ports/hu-agent-prompts.port';
-import { SupabaseHuAgentPromptsAdapter } from '@core/data/supabase/supabase-user-data.adapters';
-import { provideSupabaseAuth } from '@core/auth/supabase/supabase-auth.gateway';
+import { SessionService } from '@core/auth/session.service';
 import {
   DEFAULT_HU_AGENT_PROMPTS,
   HU_AGENT_PROMPT_LIMITS,
@@ -12,37 +10,24 @@ import {
 
 function fakeDb(row: { prompts: unknown } | null, userId = 'u1') {
   const calls: any[] = [];
-  const table = {
-    select: () => table,
-    eq: () => table,
-    maybeSingle: async () => ({ data: row, error: null }),
-    upsert: async (value: any, opts: any) => {
-      calls.push(['upsert', value, opts]);
-      return { error: null };
+  const port: HuAgentPromptsPort = {
+    get: async () => row,
+    save: async (uid: string, prompts: unknown[]) => {
+      calls.push(['save', uid, prompts]);
     },
-    delete: () => ({
-      eq: async (col: string, val: string) => {
-        calls.push(['delete', col, val]);
-        return { error: null };
-      },
-    }),
+    remove: async (uid: string) => {
+      calls.push(['remove', uid]);
+    },
   };
-  const supabase = {
-    auth: {
-      getSession: async () => ({ data: { session: userId ? { user: { id: userId } } : null } }),
-      getUser: async () => ({ data: { user: userId ? { id: userId } : null } }),
-    },
-    from: (name: string) => {
-      calls.push(['from', name]);
-      return table;
-    },
+  const session = {
+    sessionUserId: async () => userId,
+    requireVerifiedUserId: async () => userId,
   };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: SupabaseClientService, useValue: { supabase } },
-      { provide: HuAgentPromptsPort, useClass: SupabaseHuAgentPromptsAdapter },
-      ...provideSupabaseAuth(),
+      { provide: HuAgentPromptsPort, useValue: port },
+      { provide: SessionService, useValue: session },
     ],
   });
   return { service: TestBed.runInInjectionContext(() => new HuAgentPromptsService()), calls };
@@ -89,11 +74,11 @@ describe('HuAgentPromptsService', () => {
     const seen: number[] = [];
     service.prompts$.subscribe((list) => seen.push(list.length));
     await service.save([{ id: 'x', label: 'Mío', text: 'Pregunta', deep: true }]);
-    const upsert = calls.find((c) => c[0] === 'upsert');
-    expect(upsert[1]).toEqual({ user_id: 'u1', prompts: [{ id: 'x', label: 'Mío', text: 'Pregunta', deep: true }] });
-    expect(upsert[2]).toEqual({ onConflict: 'user_id' });
+    const saved = calls.find((c) => c[0] === 'save');
+    expect(saved[1]).toBe('u1');
+    expect(saved[2]).toEqual([{ id: 'x', label: 'Mío', text: 'Pregunta', deep: true }]);
     await service.reset();
-    expect(calls.some((c) => c[0] === 'delete' && c[2] === 'u1')).toBeTrue();
+    expect(calls).toContain(['remove', 'u1']);
     expect(seen).toEqual([4, 1, 4]);
   });
 });

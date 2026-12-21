@@ -385,6 +385,14 @@ export class SerenityReportService {
     throw new Error('Aún no hay un enlace al reporte Serenity.');
   }
 
+  /** Descarga el ZIP del reporte con un enlace vigente (firmado por el servidor; no lleva token). */
+  async downloadReport(report: { id?: string; artifactDownloadUrl?: string } | null | undefined): Promise<Blob> {
+    const url = await this.getFreshDownloadUrl(report);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`No se pudo descargar el reporte (HTTP ${res.status})`);
+    return res.blob();
+  }
+
   async loadHistory(executionId?: string): Promise<SerenityReportRecord[]> {
     try {
       const userId = await this.session.verifiedUserId();

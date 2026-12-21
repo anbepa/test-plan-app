@@ -4,6 +4,7 @@ import { DataError } from '../data-error';
 import { SupabaseTestPlanAdapter } from './supabase-test-plan.adapter';
 import { SupabaseUserStoryAdapter } from './supabase-user-story.adapter';
 import { SupabaseExecutionRecordsAdapter } from './supabase-execution.adapters';
+import { SupabaseHuAgentPromptsAdapter } from './supabase-user-data.adapters';
 
 type Call = [string, ...unknown[]];
 
@@ -81,6 +82,17 @@ describe('Adaptadores Supabase de datos', () => {
       .assignToTestPlan('p1', ['a'])
       .then(() => null, (e: unknown) => e);
     expect((err as DataError).code).toBe('PGRST301');
+  });
+
+  it('HuAgentPrompts guarda con upsert por user_id y restaura borrando la fila del usuario', async () => {
+    const fake = setup({ data: null, error: null });
+    const adapter = TestBed.inject(SupabaseHuAgentPromptsAdapter);
+    await adapter.save('u1', [{ id: 'x' }]);
+    await adapter.remove('u1');
+    expect(fake.calls).toContain(['from', 'hu_agent_prompts']);
+    expect(fake.calls).toContain(['upsert', { user_id: 'u1', prompts: [{ id: 'x' }] }, { onConflict: 'user_id' }]);
+    expect(fake.calls).toContain(['delete']);
+    expect(fake.calls).toContain(['eq', 'user_id', 'u1']);
   });
 
   it('ExecutionRecords devuelve { data, error } sin lanzar y conserva el name del error de red', async () => {

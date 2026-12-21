@@ -29,7 +29,7 @@ function setup() {
     return { data: name === 'get_email_by_username' ? 'x@y.co' : true, error: null };
   };
   TestBed.configureTestingModule({
-    providers: [{ provide: SupabaseClientService, useValue: { supabase: { auth, rpc } } }, ...provideSupabaseAuth()],
+    providers: [{ provide: SupabaseClientService, useValue: { supabase: { auth, rpc } } }, provideSupabaseAuth()],
   });
   return { gateway: TestBed.inject(AuthGateway), calls };
 }

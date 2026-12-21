@@ -1,36 +1,21 @@
 import { TestBed } from '@angular/core/testing';
 import { HuAgentService } from './hu-agent.service';
-import { SupabaseClientService } from '../database/supabase-client.service';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
-import { HuAgentMemoryPort } from '@core/data/ports/hu-agent-memory.port';
-import { SupabaseHuAgentMemoryAdapter } from '@core/data/supabase/supabase-user-data.adapters';
-import { provideSupabaseAuth } from '@core/auth/supabase/supabase-auth.gateway';
+import { HuAgentMemoryPort, type HuAgentMemoryUpsert } from '@core/data/ports/hu-agent-memory.port';
+import { SessionService } from '@core/auth/session.service';
 
-/** Tabla hu_agent_memory en memoria: solo lo que usa el servicio (select…in y upsert por user_id+hu_key). */
+/** Puerto de memoria en memoria: busca por clave y combina por user_id+hu_key. */
 function fakeDb(initial: any[]) {
   const rows = initial.map((r) => ({ ...r }));
-  const db = {
-    rows,
-    auth: {
-      getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }),
-      getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }),
+  const port: HuAgentMemoryPort = {
+    findByKeys: async (keys: string[]) => rows.filter((r) => keys.includes(r.hu_key)),
+    upsert: async (row: HuAgentMemoryUpsert) => {
+      const found = rows.find((r) => r.user_id === row.user_id && r.hu_key === row.hu_key);
+      if (found) Object.assign(found, row);
+      else rows.push({ ...row });
     },
-    from: () => ({
-      select: () => ({
-        in: async (_col: string, keys: string[]) => ({
-          data: rows.filter((r) => keys.includes(r.hu_key)),
-          error: null,
-        }),
-      }),
-      upsert: async (row: any) => {
-        const found = rows.find((r) => r.user_id === row.user_id && r.hu_key === row.hu_key);
-        if (found) Object.assign(found, row);
-        else rows.push({ ...row });
-        return { error: null };
-      },
-    }),
   };
-  return db;
+  return { rows, port };
 }
 
 describe('HuAgentService · memoria por HU y por plan', () => {
@@ -52,9 +37,8 @@ describe('HuAgentService · memoria por HU y por plan', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SupabaseClientService, useValue: { supabase: db } },
-        { provide: HuAgentMemoryPort, useClass: SupabaseHuAgentMemoryAdapter },
-        ...provideSupabaseAuth(),
+        { provide: HuAgentMemoryPort, useValue: db.port },
+        { provide: SessionService, useValue: { requireVerifiedUserId: async () => 'u1' } },
         { provide: CodeExplorerAgentService, useValue: {} },
       ],
     });

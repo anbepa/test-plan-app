@@ -1,4 +1,4 @@
-import { Provider } from '@angular/core';
+import { EnvironmentProviders, makeEnvironmentProviders } from '@angular/core';
 import { TestPlanPort } from '../ports/test-plan.port';
 import { UserStoryPort } from '../ports/user-story.port';
 import { TestRunPort } from '../ports/test-run.port';
@@ -25,8 +25,8 @@ import { SupabaseEvidenceStorageAdapter, SupabaseExecutionRecordsAdapter } from 
  * Implementación de cada puerto de datos. En la migración al BFF se cambia
  * cada `useExisting` por su adaptador HTTP (`core/data/http`).
  */
-export function provideSupabaseData(): Provider[] {
-  return [
+export function provideSupabaseData(): EnvironmentProviders {
+  return makeEnvironmentProviders([
     { provide: TestPlanPort, useExisting: SupabaseTestPlanAdapter },
     { provide: UserStoryPort, useExisting: SupabaseUserStoryAdapter },
     { provide: TestRunPort, useExisting: SupabaseTestRunAdapter },
@@ -37,5 +37,5 @@ export function provideSupabaseData(): Provider[] {
     { provide: SerenityResultsPort, useExisting: SupabaseSerenityResultsAdapter },
     { provide: EvidenceStoragePort, useExisting: SupabaseEvidenceStorageAdapter },
     { provide: ExecutionRecordsPort, useExisting: SupabaseExecutionRecordsAdapter },
-  ];
+  ]);
 }

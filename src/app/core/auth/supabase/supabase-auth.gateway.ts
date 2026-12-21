@@ -1,4 +1,4 @@
-import { Injectable, Provider, inject } from '@angular/core';
+import { EnvironmentProviders, Injectable, inject, makeEnvironmentProviders } from '@angular/core';
 import type { Session, User } from '@supabase/supabase-js';
 import { SupabaseClientService } from '@core/database/supabase-client.service';
 import {
@@ -73,6 +73,6 @@ export class SupabaseAuthGateway implements AuthGateway {
 }
 
 /** Registra Supabase Auth como implementación de `AuthGateway`. */
-export function provideSupabaseAuth(): Provider[] {
-  return [{ provide: AuthGateway, useExisting: SupabaseAuthGateway }];
+export function provideSupabaseAuth(): EnvironmentProviders {
+  return makeEnvironmentProviders([{ provide: AuthGateway, useExisting: SupabaseAuthGateway }]);
 }

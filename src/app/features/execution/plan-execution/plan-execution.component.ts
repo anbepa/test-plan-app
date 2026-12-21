@@ -1795,7 +1795,7 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
       const validated = await this.azureEvidenceService.validateTestPlan(planId);
       this.toastService.success(`Plan ${validated.planId} validado`);
 
-      const zipBlob = await this.fetchAsBlob(await this.serenityReportService.getFreshDownloadUrl(report));
+      const zipBlob = await this.serenityReportService.downloadReport(report);
       const base64 = await this.blobToBase64(zipBlob);
 
       const fileName = (this.attachFileNameInput || this.buildDefaultAttachFileName(report)).trim();
@@ -1820,12 +1820,6 @@ export class PlanExecutionComponent implements OnInit, OnDestroy {
     } finally {
       this.isAttaching = false;
     }
-  }
-
-  private async fetchAsBlob(url: string): Promise<Blob> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`No se pudo descargar el reporte (HTTP ${res.status})`);
-    return res.blob();
   }
 
   private blobToBase64(blob: Blob): Promise<string> {
