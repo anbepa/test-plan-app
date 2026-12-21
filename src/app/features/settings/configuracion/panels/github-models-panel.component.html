@@ -1,0 +1,167 @@
+<div class="card-header">
+  <h3 class="card-title sr-only">GitHub Models (Copilot)</h3>
+  <div class="card-header-actions">
+    <!-- Toggle global de activación, junto al título -->
+    @if (vm.githubConnection) {
+      <div class="header-toggle">
+        <span class="header-toggle-text" id="githubEnabled-label">Usar GitHub Models</span>
+        <label class="switch">
+          <input
+            id="githubEnabled"
+            name="githubEnabled"
+            type="checkbox"
+            [(ngModel)]="vm.githubEnabled"
+            (change)="vm.onGithubEnabledChange()"
+            aria-labelledby="githubEnabled-label"
+            aria-describedby="githubEnabled-hint"
+            [disabled]="vm.isGithubBusy"
+          />
+          <span class="slider"></span>
+        </label>
+      </div>
+    }
+    <span class="connection-badge" [attr.data-tone]="vm.githubStatusTone">{{ vm.githubStatusLabel }}</span>
+  </div>
+</div>
+
+<!-- Panel de autorización del Device Flow -->
+@if (vm.githubConnecting && vm.githubUserCode) {
+  <div class="github-device-panel" role="status" aria-live="polite">
+    <p class="device-instructions">Se abrió GitHub en una pestaña nueva. Introduce este código para autorizar:</p>
+    <div class="device-code-row">
+      <div class="device-code">{{ vm.githubUserCode }}</div>
+      <button
+        type="button"
+        class="btn-copy-code"
+        (click)="vm.copyDeviceCode()"
+        [attr.aria-label]="'Copiar código ' + vm.githubUserCode"
+        title="Copiar código al portapapeles"
+      >
+        {{ vm.deviceCodeCopied ? '✓ Copiado' : 'Copiar' }}
+      </button>
+    </div>
+    <p class="device-link">
+      ¿No se abrió?
+      <a [href]="vm.githubVerificationUri" target="_blank" rel="noopener noreferrer">Abrir github.com/login/device</a>
+    </p>
+    <p class="device-waiting">
+      <span class="device-spinner" aria-hidden="true"></span>
+      Esperando tu autorización en GitHub...
+    </p>
+    <button class="btn-secondary" type="button" (click)="vm.cancelGithubConnect()">Cancelar</button>
+  </div>
+}
+
+<!-- Preferencias (solo con conexión activa) -->
+@if (vm.githubConnection) {
+  <div class="form-grid">
+    <div class="form-group full-width">
+      <label for="githubModel">Modelo</label>
+      <div class="input-with-action">
+        <select
+          id="githubModel"
+          name="githubModel"
+          class="form-control"
+          [(ngModel)]="vm.githubSelectedModel"
+          (change)="vm.onGithubModelChange()"
+          [disabled]="vm.isGithubBusy || vm.githubModels.length === 0"
+          aria-describedby="githubModel-hint"
+        >
+          <option value="" disabled>
+            {{ vm.loadingGithubModels ? 'Cargando modelos...' : 'Selecciona un modelo' }}
+          </option>
+          @for (model of vm.githubModels; track model) {
+            <option [value]="model.id">
+              {{ model.displayName }}{{ model.publisher ? ' (' + model.publisher + ')' : '' }}
+            </option>
+          }
+        </select>
+        <!-- Refrescar modelos como ícono discreto de recarga junto al desplegable -->
+        <button
+          type="button"
+          class="input-action-btn refresh-models-btn"
+          (click)="vm.loadGithubModels()"
+          [class.spinning]="vm.loadingGithubModels"
+          [disabled]="vm.isGithubBusy || !vm.githubConnection"
+          [title]="!vm.githubConnection ? 'Conecta tu cuenta de GitHub primero' : 'Refrescar modelos disponibles'"
+          [attr.aria-label]="vm.loadingGithubModels ? 'Actualizando modelos' : 'Refrescar modelos'"
+        >
+          ↻
+        </button>
+      </div>
+      <p class="field-hint" id="githubModel-hint">
+        {{
+          vm.githubModels.length
+            ? vm.githubModels.length + ' modelos disponibles en tu cuenta.'
+            : 'Usa el ícono ↻ para cargar la lista.'
+        }}
+      </p>
+    </div>
+  </div>
+}
+
+<div class="actions-row">
+  <!-- Sin conexión: botón de conectar (Device Flow) -->
+  @if (!vm.githubConnection) {
+    <button class="btn-primary" type="button" (click)="vm.connectWithGithub()" [disabled]="vm.isGithubBusy">
+      {{ vm.githubConnecting ? 'Esperando autorización...' : 'Conectar con GitHub Copilot' }}
+    </button>
+  }
+
+  <!-- Con conexión: reconectar (primario) + menú secundario (•••) + desconectar -->
+  @if (vm.githubConnection) {
+    <button class="btn-secondary" type="button" (click)="vm.connectWithGithub()" [disabled]="vm.isGithubBusy">
+      {{ vm.githubConnecting ? 'Esperando autorización...' : 'Reconectar cuenta' }}
+    </button>
+  }
+
+  @if (vm.githubConnection) {
+    <div class="overflow-menu">
+      <button
+        type="button"
+        class="btn-secondary overflow-menu-trigger"
+        (click)="vm.toggleGithubMenu()"
+        [attr.aria-expanded]="vm.githubMenuOpen"
+        aria-haspopup="true"
+        aria-controls="github-overflow-menu"
+        [disabled]="vm.isGithubBusy"
+        title="Más acciones"
+        aria-label="Más acciones"
+      >
+        •••
+      </button>
+      @if (vm.githubMenuOpen) {
+        <div class="overflow-menu-list" id="github-overflow-menu" role="menu">
+          <button
+            type="button"
+            class="overflow-menu-item"
+            role="menuitem"
+            (click)="vm.validateGithubConnection(); vm.closeGithubMenu()"
+            [disabled]="vm.isGithubBusy || !vm.githubConnection"
+          >
+            {{ vm.validatingGithub ? 'Validando...' : 'Validar conexión' }}
+          </button>
+        </div>
+      }
+    </div>
+  }
+
+  @if (vm.githubConnection) {
+    <button
+      class="btn-danger"
+      type="button"
+      (click)="disconnectRequest.emit()"
+      [disabled]="vm.isGithubBusy || !vm.githubConnection"
+      [title]="!vm.githubConnection ? 'No hay conexión activa para desconectar' : 'Elimina la conexión con GitHub'"
+    >
+      {{ vm.disconnectingGithub ? 'Desconectando...' : 'Desconectar' }}
+    </button>
+  }
+</div>
+
+@if (vm.githubInfoMessage) {
+  <p class="message success" role="status" aria-live="polite">{{ vm.githubInfoMessage }}</p>
+}
+@if (vm.githubErrorMessage) {
+  <p class="message error" role="alert">{{ vm.githubErrorMessage }}</p>
+}

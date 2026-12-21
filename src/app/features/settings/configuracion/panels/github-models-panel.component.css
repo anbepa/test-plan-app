@@ -1,0 +1,236 @@
+/* ── GitHub Models: toggle (switch) y select ──────────────────────── */
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 46px;
+  height: 24px;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch .slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background-color: #cbd5e1;
+  border-radius: 24px;
+  transition: background-color 0.2s ease;
+}
+
+.switch .slider::before {
+  content: '';
+  position: absolute;
+  height: 18px;
+  width: 18px;
+  left: 3px;
+  bottom: 3px;
+  background-color: #fff;
+  border-radius: 50%;
+  transition: transform 0.2s ease;
+}
+
+.switch input:checked + .slider {
+  background-color: var(--color-primary-strong);
+}
+
+.switch input:checked + .slider::before {
+  transform: translateX(22px);
+}
+
+.switch input:disabled + .slider {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Código del Device Flow + botón copiar */
+
+.device-code-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn-copy-code {
+  border: 1px solid #d1d5db;
+  background: #fff;
+  color: #374151;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.btn-copy-code:hover {
+  background: #f3f4f6;
+  border-color: var(--color-muted-light);
+}
+
+.device-waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.device-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(37, 99, 235, 0.25);
+  border-top-color: var(--color-primary-strong);
+  border-radius: 50%;
+  animation: config-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes config-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Foco visible consistente */
+
+.btn-copy-code:focus-visible {
+  outline: 2px solid var(--color-primary-strong);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .device-code-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-copy-code {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .device-spinner {
+    animation: none;
+  }
+
+  .btn-copy-code {
+    transition: none;
+  }
+}
+
+/* ── Ajustes UX/UI: toggle en cabecera, refrescar ↻ y menú ••• ─────── */
+
+/* Acciones alineadas dentro de la cabecera del card (toggle + badge) */
+
+.card-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Toggle global de activación junto al título */
+
+.header-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-toggle-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+  white-space: nowrap;
+}
+
+/* Botón de refrescar modelos como ícono discreto ↻ junto al desplegable */
+
+.refresh-models-btn {
+  position: static;
+  margin-left: 6px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-primary-strong);
+  flex-shrink: 0;
+}
+
+.refresh-models-btn:hover:not(:disabled) {
+  background: var(--color-primary-soft);
+}
+
+.refresh-models-btn.spinning {
+  animation: config-spin 0.8s linear infinite;
+}
+
+/* Menú secundario (•••) para acciones poco frecuentes */
+
+.overflow-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.overflow-menu-trigger {
+  padding: 0 12px;
+  letter-spacing: 1px;
+  min-width: 44px;
+}
+
+.overflow-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 190px;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.overflow-menu-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.overflow-menu-item:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.overflow-menu-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .card-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .overflow-menu-list {
+    right: auto;
+    left: 0;
+  }
+}

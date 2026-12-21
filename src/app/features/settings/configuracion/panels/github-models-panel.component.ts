@@ -1,0 +1,17 @@
+import { Component, Input, output } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { GithubModelsState } from '../state/github-models.state';
+
+/** Panel de GitHub Models (Copilot). El estado vive en la pantalla (`vm`). */
+@Component({
+  selector: 'app-github-models-panel',
+  standalone: true,
+  imports: [FormsModule],
+  templateUrl: './github-models-panel.component.html',
+  styleUrls: ['./config-panel.css', './github-models-panel.component.css'],
+})
+export class GithubModelsPanelComponent {
+  @Input({ required: true }) vm!: GithubModelsState;
+  /** Pide confirmar la desconexión. */
+  readonly disconnectRequest = output<void>();
+}
