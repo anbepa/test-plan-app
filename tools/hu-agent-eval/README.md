@@ -14,5 +14,6 @@ EVAL_USER=<usuario> EVAL_PASSWORD=<contraseña> node tools/hu-agent-eval/run.js 
   - **matriz:** escenarios;
   - **honestidad:** debe decir que no lo encontró;
   - **razonamiento:** debe notar una contradicción con el escenario;
-  - **crud:** debe proponer, no guardar, y pedir confirmación al eliminar.
+  - **crud:** debe proponer, no guardar, y pedir confirmación al eliminar;
+  - **formato:** el diagrama y la tabla se deben ver dibujados (`expect.elements`), y en modo rápido no debe saludar ni meter relleno.
 - Las respuestas esperadas salen de lo verificado en el código de la HU en diciembre de 2026. Si el código cambia, hay que actualizar `questions.json`.

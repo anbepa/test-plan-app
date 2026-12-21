@@ -1,0 +1,300 @@
+import type { z } from 'zod';
+import { QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
+import { parseArgs } from '../agent-kit/create-agent-graph';
+import {
+  executeTool,
+  parseToolArgs,
+  toolErrorText,
+  type ToolDefinition,
+  type ToolRegistry,
+} from '../agent-kit/tool-definition';
+import { WriteRateLimiter, checkApproval, pendingAction, requiresApproval } from '../agent-kit/approval';
+import type { ToolCall } from '../code-agent-runner';
+import { normalizeNote } from '../hu-agent-runner';
+import type { QaAgentGraphState, QaAgentRunContext } from './qa-agent-graph';
+import type { QaActionOutcome, QaAgentEvent, QaPendingAction, QaToolContext } from './qa-agent.models';
+import { QA_DOMAINS, cleanDomains } from './qa-agent-tools';
+import { CODE_DOMAIN, OPEN_REPO, codeSources, isCodeTool } from './tools/code.tools';
+import { describeDraft, draftAfterValidation } from './qa-agent-draft';
+
+/** Ejecución de cada llamada del modelo dentro del nodo `tools` del Agente de QA. */
+
+export interface CallOutcome {
+  result: string;
+  update?: Partial<QaAgentGraphState>;
+  sources?: string[];
+  final?: { answer: string; sources: string[] };
+}
+
+interface CallScope {
+  state: QaAgentGraphState;
+  ctx: QaAgentRunContext;
+  emit: (event: QaAgentEvent) => void;
+}
+
+export async function runCall(call: ToolCall, scope: CallScope): Promise<CallOutcome> {
+  const name = call.function.name;
+  const raw = parseArgs(call.function.arguments);
+  const common = runCommonTool(name, raw, scope);
+  if (common) return common;
+  if (isCodeTool(name)) return runCodeTool(name, raw, scope);
+
+  const { state, ctx, emit } = scope;
+  const def = ctx.registry.get(name);
+  if (!def || !state.domains.includes(def.domain)) {
+    return { result: `Herramienta no disponible: ${name}. Si la necesitas, llama antes a switch_domains.` };
+  }
+  if (requiresApproval(def.kind)) return runWriteCall(def, call, scope);
+  emit({ type: 'tool', message: def.description.split('.')[0] });
+  state.stats.toolCalls++;
+  const result = await executeTool(def, raw, withProgress(ctx.toolCtx, emit));
+  const text = result.ok ? String(result.data) : `Error: ${result.error}`;
+  if (name === 'validate_automation' && result.ok) {
+    const automationDraft = draftAfterValidation(raw, text);
+    if (automationDraft) return { result: text, update: { automationDraft } };
+  }
+  return { result: text };
+}
+
+// ─── Escrituras con aprobación ──────────────────────────────────────────────
+
+/** Límite de escrituras por conversación (10 por minuto): evita ciclos que escriban en masa. */
+const writeLimiter = new WriteRateLimiter();
+
+/**
+ * Una escritura solo se ejecuta con la decisión aprobada del usuario para esa llamada y esos
+ * argumentos exactos (hash). Sin decisión, rechazada o con argumentos cambiados: no se ejecuta.
+ */
+async function runWriteCall(
+  def: ToolDefinition<z.ZodType, QaToolContext>,
+  call: ToolCall,
+  { state, ctx, emit }: CallScope,
+): Promise<CallOutcome> {
+  const action = state.pendingActions.find((a) => a.id === call.id);
+  const decision = state.decisions.find((d) => d.id === call.id);
+  const check = action
+    ? checkApproval(action, decision)
+    : { ok: false as const, reason: 'No se ejecutó: falta la aprobación del usuario.' };
+  const title = action?.title ?? def.name;
+  const record = (status: QaActionOutcome['status'], message: string, result: string): CallOutcome => {
+    const outcome: QaActionOutcome = { id: call.id, tool: def.name, title, status, message };
+    emit({ type: 'action', outcome });
+    return { result, update: { actions: [...state.actions, outcome] } };
+  };
+  if (!check.ok) return record(decision && !decision.approved ? 'rejected' : 'blocked', check.reason, check.reason);
+  if (!writeLimiter.tryAcquire(ctx.rateKey)) {
+    const reason = 'No se ejecutó: se alcanzó el límite de acciones por minuto. Espera un momento.';
+    return record('blocked', reason, reason);
+  }
+  emit({ type: 'tool', message: title });
+  state.stats.toolCalls++;
+  const result = await executeTool(def, check.args, withProgress(ctx.toolCtx, emit));
+  return result.ok
+    ? record('executed', String(result.data), String(result.data))
+    : record('failed', result.error, `Error: ${result.error}. No se completó la acción.`);
+}
+
+/** Llamadas del paso que escriben (y cuyo dominio está activo). */
+export function writeCallsIn(
+  registry: ToolRegistry<QaToolContext>,
+  calls: readonly ToolCall[],
+  domains: readonly string[],
+): ToolCall[] {
+  return calls.filter((call) => {
+    const def = registry.get(call.function.name);
+    return !!def && requiresApproval(def.kind) && domains.includes(def.domain);
+  });
+}
+
+/** Acciones que verá el usuario en la tarjeta. Las de argumentos inválidos no se muestran (fallan solas). */
+export async function pendingActionsFor(
+  registry: ToolRegistry<QaToolContext>,
+  calls: readonly ToolCall[],
+  domains: readonly string[],
+  toolCtx?: QaToolContext,
+): Promise<QaPendingAction[]> {
+  const actions: QaPendingAction[] = [];
+  for (const call of writeCallsIn(registry, calls, domains)) {
+    const def = registry.get(call.function.name)!;
+    const parsed = parseToolArgs(def, parseArgs(call.function.arguments));
+    if (!parsed.ok) continue;
+    const args = parsed.args as Record<string, unknown>;
+    const details: QaPendingAction['details'] = Object.entries(args)
+      .filter(([key, value]) => value !== undefined && value !== '' && !def.hiddenArgs?.includes(key))
+      .map(([key, value]) => {
+        const text = typeof value === 'string' ? value : JSON.stringify(value);
+        return {
+          key,
+          label: def.argLabels?.[key] ?? key,
+          value: text,
+          editable: typeof value === 'string',
+          block: text.length > 160 || text.includes('\n'),
+        };
+      });
+    if (def.preview && toolCtx) {
+      try {
+        const extra = await def.preview(args, toolCtx);
+        extra.forEach((row, index) => details.push({ key: `_preview${index}`, ...row, editable: false, block: true }));
+      } catch (error: unknown) {
+        details.push({
+          key: '_preview',
+          label: 'Vista previa',
+          value: `No disponible: ${toolErrorText(error)}`,
+          editable: false,
+        });
+      }
+    }
+    actions.push({
+      ...pendingAction({
+        id: call.id,
+        tool: def.name,
+        kind: def.kind,
+        args,
+        title: def.title?.(args) ?? def.description.split('.')[0],
+      }),
+      details,
+    });
+  }
+  return actions;
+}
+
+/** Las herramientas largas (generar escenarios) informan su avance en el chat. */
+function withProgress(toolCtx: QaToolContext, emit: (event: QaAgentEvent) => void): QaToolContext {
+  return {
+    ...toolCtx,
+    progress: (message) => emit({ type: 'tool', message }),
+    handoff: (handoff) => emit({ type: 'handoff', handoff }),
+  };
+}
+
+/** Herramientas comunes: cambian el estado del grafo. null si no es una de ellas. */
+function runCommonTool(
+  name: string,
+  raw: Record<string, unknown>,
+  { state, ctx, emit }: CallScope,
+): CallOutcome | null {
+  switch (name) {
+    case 'answer':
+      return answerOutcome(raw, state, ctx.question);
+    case 'plan': {
+      const steps = listOf(raw['steps']).slice(0, 4);
+      emit({ type: 'plan', steps });
+      return { result: 'Plan registrado. Sigue con el primer paso.', update: { plan: steps } };
+    }
+    case 'remember': {
+      const fact = String(raw['fact'] || '')
+        .trim()
+        .slice(0, 400);
+      if (!fact || state.facts.some((f) => normalizeNote(f) === normalizeNote(fact)))
+        return { result: 'Ya lo recordaba.' };
+      emit({ type: 'note', note: fact });
+      return {
+        result: 'Guardado en el contexto de la conversación.',
+        update: { facts: [...state.facts, fact].slice(-25) },
+      };
+    }
+    case 'get_automation_draft':
+      return { result: describeDraft(state.automationDraft, raw['path'] ? String(raw['path']) : undefined) };
+    case 'switch_domains': {
+      const requested = cleanDomains(listOf(raw['domains']));
+      if (!requested.length) return { result: `Dominios no válidos. Usa: ${QA_DOMAINS.join(', ')}.` };
+      // Agrega (los pedidos primero) sin perder los que ya estaban activos, hasta el máximo.
+      const domains = cleanDomains([...requested, ...state.domains]);
+      emit({ type: 'domains', domains });
+      const workItemId = Number(raw['work_item_id']) || state.workItemId;
+      return { result: `Herramientas activas: ${domains.join(', ')}.`, update: { domains, workItemId } };
+    }
+    default:
+      return null;
+  }
+}
+
+function answerOutcome(raw: Record<string, unknown>, state: QaAgentGraphState, question: string): CallOutcome {
+  const answer = String(raw['answer'] || '').trim();
+  if (!answer) return { result: 'La respuesta llegó vacía: vuelve a llamar a answer con el texto.' };
+  if (needsFreshStatus(question, answer, state.messages)) return { result: QA_AGENT_PROMPTS.FRESH_STATUS };
+  const sources = Array.isArray(raw['sources']) ? raw['sources'].map(String) : [];
+  return { result: '', sources, final: { answer, sources } };
+}
+
+/** Herramientas que no consultan nada afuera: no cuentan como dato fresco. */
+const LOCAL_TOOLS = new Set(['answer', 'plan', 'remember', 'switch_domains', 'get_automation_draft']);
+// Sin \b final: en JS \b no reconoce las vocales con tilde como letras.
+const STATUS_QUESTION = /\b(estado|status|resultado|terminó|termino|cómo va|como va|revisa|consulta|pasó|falló)/i;
+const STATUS_TARGET = /\b(build|release|estabilizaci[oó]n|pipeline|suite|despliegue)/i;
+const STATUS_CLAIM =
+  /\b(succeeded|partiallySucceeded|failed|rejected|canceled|inProgress|en curso|pasó|falló|fallaron|sin fallos|terminó)/i;
+
+/**
+ * Builds, releases y pipelines cambian solos: si el usuario pide su estado y el modelo responde con un
+ * estado sin haber consultado nada en este turno, lo está diciendo de memoria (o inventando). Se le
+ * devuelve una vez para que llame a la herramienta.
+ */
+export function needsFreshStatus(question: string, answer: string, messages: readonly BaseLike[]): boolean {
+  if (!STATUS_QUESTION.test(question) || !STATUS_TARGET.test(question) || !STATUS_CLAIM.test(answer)) return false;
+  return !messages.some((m) => {
+    if (m.content === QA_AGENT_PROMPTS.FRESH_STATUS) return true;
+    return (m.tool_calls ?? []).some((c) => !LOCAL_TOOLS.has(c.name ?? ''));
+  });
+}
+
+/**
+ * Tras el aviso de FRESH_STATUS el modelo a veces repite el estado inventado (lo arrastra el historial):
+ * el siguiente paso se obliga a llamar a la herramienta de estado que corresponde a la pregunta.
+ */
+export function freshStatusTool(question: string, available: readonly string[]): string | undefined {
+  const wanted = [
+    /estabilizaci|release|suite/i.test(question) ? 'stabilization_status' : '',
+    /\bbuild/i.test(question) ? 'automation_build_status' : '',
+    /pipeline|despliegue|release/i.test(question) ? 'inspect_pipeline' : '',
+  ];
+  return wanted.find((name) => name && available.includes(name));
+}
+
+type BaseLike = { content?: unknown; tool_calls?: { name?: string }[] };
+
+function listOf(value: unknown): string[] {
+  return (Array.isArray(value) ? value : []).map((item) => String(item).trim()).filter(Boolean);
+}
+
+/**
+ * Lecturas de código: se abre una sola vez por pregunta el repo nombrado (open_repo o mencionado en el
+ * pedido) o, si no hay, el código de la HU activa.
+ */
+async function runCodeTool(
+  name: string,
+  args: Record<string, unknown>,
+  { state, ctx, emit }: CallScope,
+): Promise<CallOutcome> {
+  if (!ctx.openCode || !state.domains.includes(CODE_DOMAIN)) return { result: QA_AGENT_PROMPTS.NO_CODE };
+  if (state.overBudget) return { result: 'Presupuesto agotado. Llama a answer ahora.' };
+  const opening = name === OPEN_REPO;
+  const repo = opening ? String(args['repo'] ?? '').trim() : state.codeRepo;
+  const scope: number | string | undefined = repo || (opening ? undefined : state.workItemId);
+  if (scope === undefined || scope === '') return { result: QA_AGENT_PROMPTS.NO_CODE };
+  try {
+    let access = ctx.code.get(scope);
+    if (!access) {
+      emit({
+        type: 'progress',
+        message: typeof scope === 'number' ? `Abriendo el código de la HU ${scope}…` : `Abriendo el repo ${scope}…`,
+      });
+      access = ctx.openCode(scope);
+      ctx.code.set(scope, access);
+      access.catch(() => ctx.code.delete(scope));
+    }
+    state.stats.toolCalls++;
+    const opened = await access;
+    if (opening) {
+      return {
+        result: `Repo abierto: ${opened.label}. Usa search_code, list_files y read_files sobre él; search_app busca en todos los repos del aplicativo.`,
+        update: { codeRepo: repo },
+        sources: [opened.label],
+      };
+    }
+    const result = await opened.runTool(name, args);
+    return { result, sources: codeSources(name, args) };
+  } catch (error: unknown) {
+    return { result: `No se pudo ejecutar ${name}: ${error instanceof Error ? error.message : 'error'}.` };
+  }
+}

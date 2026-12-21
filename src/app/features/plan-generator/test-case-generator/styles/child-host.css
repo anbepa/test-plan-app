@@ -1,0 +1,4 @@
+/* El componente hijo no agrega caja: su contenido se comporta como si siguiera en la pantalla. */
+:host {
+  display: contents;
+}

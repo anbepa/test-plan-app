@@ -1,0 +1,514 @@
+/**
+ * Lecturas de Azure DevOps para el Agente de QA (work items y Test Plans).
+ * Lógica pura: sin Supabase ni node-fetch (el `fetch` se inyecta), para probarla con `fetch` simulado.
+ *
+ * Seguridad: las URLs se arman aquí a partir de parámetros validados (ids numéricos, textos con
+ * longitud y caracteres limitados). Nunca se reenvía una URL que venga del cliente o del modelo.
+ */
+
+import { NOT_HANDLED, routeExplore } from './_devops-explore';
+import { routeGit } from './_devops-git';
+import { NOT_AUTOMATION, routeAutomation } from './_devops-automation';
+
+export interface FetchResponse {
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+  /** Cuerpo como texto (logs de Release, que Azure devuelve en texto plano). */
+  text?(): Promise<string>;
+}
+
+export type Fetcher = (
+  url: string,
+  init: { method: string; headers: Record<string, string>; body?: string },
+) => Promise<FetchResponse>;
+
+export interface DevopsEnv {
+  organization: string;
+  /** Proyecto por defecto (variable AZURE_DEVOPS_DEFAULT_PROJECT), si existe. */
+  defaultProject?: string;
+  authorization: string;
+  fetch: Fetcher;
+  /** Token de GitHub del repositorio de automatización (variable GITHUB_TOKEN), si existe. */
+  githubToken?: string;
+  /** Nombres (sin valores) de variables parecidas a un token de GitHub: diagnóstico. */
+  githubEnvNames?: string[];
+  githubTokenSource?: string;
+  runtimeEnv?: string;
+}
+
+export interface DevopsRequest {
+  method: string;
+  segments: string[];
+  query: Record<string, string | undefined>;
+  /** Cuerpo JSON de POST / PATCH. */
+  body?: unknown;
+}
+
+export class DevopsError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    /** Estado HTTP que devolvió Azure (401/403 = PAT rechazado). */
+    readonly azureStatus?: number,
+  ) {
+    super(message);
+  }
+}
+
+const API_VERSION = '7.1';
+const MAX_TEXT = 4_000;
+export const MAX_ITEMS = 25;
+const MAX_SUITES = 30;
+const WORK_ITEM_FIELDS = [
+  'System.Id',
+  'System.Title',
+  'System.WorkItemType',
+  'System.State',
+  'System.AssignedTo',
+  'System.IterationPath',
+];
+
+/** Enruta `devops/<recurso>/<id?>/<acción?>` al handler que corresponde. */
+export async function routeDevops(req: DevopsRequest, env: DevopsEnv): Promise<unknown> {
+  const automation = await routeAutomation(req, env);
+  if (automation !== NOT_AUTOMATION) return automation;
+  const explored = await routeExplore(req, env);
+  if (explored !== NOT_HANDLED) return explored;
+  if (req.method === 'POST' || req.method === 'PATCH') return routeWrite(req, env);
+  if (req.method !== 'GET') throw new DevopsError(405, 'Método no permitido.');
+  const [resource, rawId, ...rest] = req.segments;
+  if (rest.length) throw new DevopsError(404, 'Ruta no encontrada.');
+  if (resource === 'work-items') {
+    return rawId ? getWorkItem(env, parseId(rawId)) : searchWorkItems(env, req.query);
+  }
+  if (resource === 'test-plans') {
+    const project = await resolveProject(env, req.query['project']);
+    return rawId
+      ? getTestPlan(env, project, parseId(rawId), req.query['includeCases'] !== 'false')
+      : searchTestPlans(env, project, req.query);
+  }
+  throw new DevopsError(404, 'Ruta no encontrada.');
+}
+
+// ─── Validación ─────────────────────────────────────────────────────────────
+
+export function parseId(raw: string | undefined): number {
+  if (!raw || !/^\d{1,10}$/.test(raw)) throw new DevopsError(400, 'El id debe ser numérico.');
+  return Number(raw);
+}
+
+/** Texto libre seguro: sin caracteres de control, con longitud máxima. */
+export function safeText(raw: string | undefined, max = 200): string | undefined {
+  if (raw === undefined) return undefined;
+  const value = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  if (value.length > max) throw new DevopsError(400, `El texto supera ${max} caracteres.`);
+  return value || undefined;
+}
+
+function safeTop(raw: string | undefined): number {
+  const top = Number(raw);
+  return Number.isInteger(top) && top > 0 ? Math.min(top, MAX_ITEMS) : 15;
+}
+
+const PROJECT_NAME = /^[\p{L}\p{N}_ .\-()]{1,64}$/u;
+
+export async function resolveProject(env: DevopsEnv, raw: string | undefined): Promise<string> {
+  const requested = safeText(raw, 64) || env.defaultProject;
+  if (requested) {
+    if (!PROJECT_NAME.test(requested)) throw new DevopsError(400, 'Nombre de proyecto no válido.');
+    return requested;
+  }
+  const data = (await azure(env, `${orgUrl(env)}/_apis/projects?$top=50`)) as { value?: { name: string }[] };
+  const names = (data.value ?? []).map((p) => p.name);
+  if (names.length === 1) return names[0];
+  throw new DevopsError(
+    400,
+    `Indica el proyecto de Azure DevOps (project). Disponibles: ${names.slice(0, 20).join(', ')}`,
+  );
+}
+
+// ─── Work items ─────────────────────────────────────────────────────────────
+
+/** WIQL con valores escapados (comilla simple duplicada). */
+export function buildWiql(query: DevopsRequest['query']): string {
+  const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+  const filters: string[] = [];
+  const text = safeText(query['text']);
+  const type = safeText(query['type'], 60);
+  const state = safeText(query['state'], 60);
+  const iteration = safeText(query['iteration']);
+  const assignedTo = safeText(query['assignedTo'], 120);
+  if (text) filters.push(/^\d{1,10}$/.test(text) ? `[System.Id] = ${text}` : `[System.Title] CONTAINS ${quote(text)}`);
+  if (type) filters.push(`[System.WorkItemType] = ${quote(type)}`);
+  if (state) filters.push(`[System.State] = ${quote(state)}`);
+  if (iteration) filters.push(`[System.IterationPath] UNDER ${quote(iteration)}`);
+  if (assignedTo) filters.push(`[System.AssignedTo] CONTAINS ${quote(assignedTo)}`);
+  if (!filters.length)
+    throw new DevopsError(400, 'Indica al menos un filtro (texto, tipo, estado, iteración o asignado).');
+  return `SELECT [System.Id] FROM WorkItems WHERE ${filters.join(' AND ')} ORDER BY [System.ChangedDate] DESC`;
+}
+
+async function searchWorkItems(env: DevopsEnv, query: DevopsRequest['query']): Promise<{ items: unknown[] }> {
+  return runWiql(env, buildWiql(query), safeTop(query['top']));
+}
+
+/** Ejecuta una consulta WIQL y devuelve el resumen de los work items encontrados. */
+export async function runWiql(env: DevopsEnv, wiql: string, top: number): Promise<{ items: unknown[] }> {
+  const result = (await azure(env, `${orgUrl(env)}/_apis/wit/wiql?$top=${top}`, 'POST', {
+    query: wiql,
+  })) as { workItems?: { id: number }[] };
+  const ids = (result.workItems ?? []).slice(0, top).map((w) => w.id);
+  if (!ids.length) return { items: [] };
+  const data = (await azure(
+    env,
+    `${orgUrl(env)}/_apis/wit/workitems?ids=${ids.join(',')}&fields=${WORK_ITEM_FIELDS.join(',')}`,
+  )) as { value?: AzureWorkItem[] };
+  return { items: (data.value ?? []).map(toSummary) };
+}
+
+interface AzureWorkItem {
+  id: number;
+  fields?: Record<string, unknown>;
+  relations?: { rel?: string; url?: string; attributes?: { name?: string; comment?: string } }[];
+  _links?: { html?: { href?: string } };
+}
+
+function toSummary(w: AzureWorkItem) {
+  const f = w.fields ?? {};
+  return {
+    id: w.id,
+    title: String(f['System.Title'] ?? ''),
+    type: String(f['System.WorkItemType'] ?? ''),
+    state: String(f['System.State'] ?? ''),
+    assignedTo: identityName(f['System.AssignedTo']),
+    iteration: String(f['System.IterationPath'] ?? '') || undefined,
+  };
+}
+
+async function getWorkItem(env: DevopsEnv, id: number) {
+  const w = (await azure(env, `${orgUrl(env)}/_apis/wit/workitems/${id}?$expand=relations`)) as AzureWorkItem;
+  const f = w.fields ?? {};
+  return {
+    ...toSummary(w),
+    areaPath: String(f['System.AreaPath'] ?? '') || undefined,
+    description: htmlToText(f['System.Description']),
+    acceptanceCriteria: htmlToText(f['Microsoft.VSTS.Common.AcceptanceCriteria']),
+    relations: (w.relations ?? []).slice(0, 50).map((r) => ({
+      rel: relationLabel(r.rel ?? ''),
+      url: r.url ?? '',
+      ...(r.attributes?.name || r.attributes?.comment ? { name: r.attributes?.name || r.attributes?.comment } : {}),
+    })),
+    url: w._links?.html?.href,
+  };
+}
+
+function relationLabel(rel: string): string {
+  const known: Record<string, string> = {
+    Hyperlink: 'Link',
+    AttachedFile: 'Adjunto',
+    ArtifactLink: 'Artefacto (PR/commit/build)',
+    'System.LinkTypes.Hierarchy-Forward': 'Hijo',
+    'System.LinkTypes.Hierarchy-Reverse': 'Padre',
+    'System.LinkTypes.Related': 'Relacionado',
+    'Microsoft.VSTS.Common.TestedBy-Forward': 'Probado por',
+  };
+  return known[rel] ?? rel;
+}
+
+// ─── Test Plans ─────────────────────────────────────────────────────────────
+
+interface AzurePlan {
+  id: number;
+  name: string;
+  state?: string;
+  iteration?: string;
+  areaPath?: string;
+  owner?: { displayName?: string };
+}
+
+function toPlan(p: AzurePlan) {
+  return {
+    id: p.id,
+    name: p.name,
+    state: p.state,
+    iteration: p.iteration,
+    areaPath: p.areaPath,
+    owner: p.owner?.displayName,
+  };
+}
+
+async function searchTestPlans(env: DevopsEnv, project: string, query: DevopsRequest['query']) {
+  const name = safeText(query['name'])?.toLowerCase();
+  const data = (await azure(env, `${projectUrl(env, project)}/_apis/testplan/plans`)) as { value?: AzurePlan[] };
+  const plans = (data.value ?? []).filter((p) => !name || p.name.toLowerCase().includes(name));
+  return { plans: plans.slice(0, safeTop(query['top'])).map(toPlan) };
+}
+
+async function getTestPlan(env: DevopsEnv, project: string, id: number, includeCases: boolean) {
+  const base = `${projectUrl(env, project)}/_apis/testplan/Plans/${id}`;
+  const plan = (await azure(env, base)) as AzurePlan;
+  const suitesData = (await azure(env, `${base}/suites`)) as {
+    value?: { id: number; name: string; parentSuite?: { id: number } }[];
+  };
+  const suites = (suitesData.value ?? []).slice(0, MAX_SUITES);
+  const withCases = await Promise.all(
+    suites.map(async (s) => ({
+      id: s.id,
+      name: s.name,
+      parentId: s.parentSuite?.id,
+      testCases: includeCases ? await suiteCases(env, base, s.id) : [],
+    })),
+  );
+  return { ...toPlan(plan), suites: withCases };
+}
+
+async function suiteCases(env: DevopsEnv, planUrl: string, suiteId: number) {
+  const data = (await azure(env, `${planUrl}/Suites/${suiteId}/TestCase`)) as {
+    value?: { workItem?: { id: number; name?: string } }[];
+  };
+  return (data.value ?? [])
+    .filter((c) => c.workItem?.id)
+    .slice(0, 100)
+    .map((c) => ({ id: c.workItem!.id, title: c.workItem!.name ?? '' }));
+}
+
+// ─── Escrituras (Fase 3) ────────────────────────────────────────────────────
+//
+// Solo llegan aquí después de que el usuario aprobó la acción en el chat. Aun así, el backend
+// valida todo de nuevo: ids numéricos, textos acotados, enlaces https y una lista blanca de campos.
+
+/** Campos de un work item que se pueden cambiar desde el agente. */
+export const WRITABLE_FIELDS = new Set([
+  'System.Title',
+  'System.State',
+  'System.Tags',
+  'System.AssignedTo',
+  'System.IterationPath',
+  'System.History',
+]);
+
+async function routeWrite(req: DevopsRequest, env: DevopsEnv): Promise<unknown> {
+  const [resource, rawId, action, ...rest] = req.segments;
+  if (rest.length) throw new DevopsError(404, 'Ruta no encontrada.');
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  if (resource === 'test-plans' && req.method === 'POST') {
+    const project = await resolveProject(env, bodyText(body, 'project', 64));
+    if (!rawId && !action) return createTestPlan(env, project, body);
+    if (rawId && action === 'suites') return createTestSuite(env, project, parseId(rawId), body);
+  }
+  if (resource === 'work-items' && rawId) {
+    const id = parseId(rawId);
+    if (action === 'links' && req.method === 'POST') return addHyperlink(env, id, body);
+    if (action === 'fields' && req.method === 'PATCH') return updateFields(env, id, body);
+    if (action === 'attachments' && req.method === 'POST') return attachFile(env, id, body);
+  }
+  if (resource === 'git' && rawId && req.method === 'POST') return routeGit(env, rawId, action, body);
+  // Recurso conocido sin esa escritura: método no permitido. Recurso desconocido: no existe.
+  if (resource === 'work-items' || resource === 'test-plans' || resource === 'git')
+    throw new DevopsError(405, 'Método no permitido.');
+  throw new DevopsError(404, 'Ruta no encontrada.');
+}
+
+function bodyText(body: Record<string, unknown>, key: string, max: number): string | undefined {
+  const value = body[key];
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string') throw new DevopsError(400, `${key} debe ser texto.`);
+  return safeText(value, max);
+}
+
+function requiredText(body: Record<string, unknown>, key: string, max: number): string {
+  const value = bodyText(body, key, max);
+  if (!value) throw new DevopsError(400, `Falta ${key}.`);
+  return value;
+}
+
+async function createTestPlan(env: DevopsEnv, project: string, body: Record<string, unknown>) {
+  const payload = {
+    name: requiredText(body, 'name', 256),
+    ...(bodyText(body, 'areaPath', 256) ? { areaPath: bodyText(body, 'areaPath', 256) } : {}),
+    ...(bodyText(body, 'iteration', 256) ? { iteration: bodyText(body, 'iteration', 256) } : {}),
+  };
+  const plan = (await azure(env, `${projectUrl(env, project)}/_apis/testplan/plans`, 'POST', payload)) as AzurePlan & {
+    rootSuite?: { id: number };
+    _links?: { web?: { href?: string } };
+  };
+  return { id: plan.id, name: plan.name, rootSuiteId: plan.rootSuite?.id, url: plan._links?.web?.href };
+}
+
+async function createTestSuite(env: DevopsEnv, project: string, planId: number, body: Record<string, unknown>) {
+  const base = `${projectUrl(env, project)}/_apis/testplan/Plans/${planId}`;
+  let parentId = body['parentSuiteId'] === undefined ? undefined : parseId(String(body['parentSuiteId']));
+  if (!parentId) {
+    const plan = (await azure(env, base)) as { rootSuite?: { id: number } };
+    parentId = plan.rootSuite?.id;
+    if (!parentId) throw new DevopsError(400, 'El Test Plan no tiene suite raíz.');
+  }
+  const suite = (await azure(env, `${base}/suites`, 'POST', {
+    suiteType: 'staticTestSuite',
+    name: requiredText(body, 'name', 256),
+    parentSuite: { id: parentId },
+  })) as { id: number; name: string };
+  return { id: suite.id, name: suite.name };
+}
+
+async function addHyperlink(env: DevopsEnv, id: number, body: Record<string, unknown>) {
+  const url = requiredText(body, 'url', 2048);
+  if (!/^https:\/\/[^\s]+$/i.test(url)) throw new DevopsError(400, 'El enlace debe ser https.');
+  const comment = bodyText(body, 'comment', 500);
+  await patchWorkItem(env, id, [
+    {
+      op: 'add',
+      path: '/relations/-',
+      value: { rel: 'Hyperlink', url, ...(comment ? { attributes: { comment } } : {}) },
+    },
+  ]);
+  return { workItemId: id };
+}
+
+/** Tamaño máximo de un adjunto desde el chat (el cuerpo de una función de Vercel no pasa de ~4,5 MB). */
+export const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+const SAFE_FILE_NAME = /^[\p{L}\p{N}_ .()\-]{1,120}\.[A-Za-z0-9]{1,8}$/u;
+
+/** base64 → bytes sin depender de Buffer (atob existe en Node 18+ y en el navegador). */
+function decodeBase64(base64: string): Uint8Array {
+  try {
+    return Uint8Array.from(atob(base64.replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+  } catch {
+    throw new DevopsError(400, 'El contenido del archivo no es base64 válido.');
+  }
+}
+
+/** Sube un archivo a Azure (attachments) y lo adjunta al work item (relación AttachedFile). */
+async function attachFile(env: DevopsEnv, id: number, body: Record<string, unknown>) {
+  const fileName = requiredText(body, 'fileName', 130);
+  if (!SAFE_FILE_NAME.test(fileName)) throw new DevopsError(400, 'Nombre de archivo no válido.');
+  const base64 = typeof body['base64'] === 'string' ? body['base64'] : '';
+  if (!base64 || !/^[A-Za-z0-9+/=\s]+$/.test(base64)) throw new DevopsError(400, 'Falta el contenido del archivo.');
+  const bytes = decodeBase64(base64);
+  if (!bytes.length) throw new DevopsError(400, 'El archivo está vacío.');
+  if (bytes.length > MAX_ATTACHMENT_BYTES) throw new DevopsError(413, 'El archivo supera 3 MB.');
+  const comment = bodyText(body, 'comment', 500);
+  const upload = await env.fetch(
+    `${orgUrl(env)}/_apis/wit/attachments?fileName=${encodeURIComponent(fileName)}&uploadType=Simple&api-version=${API_VERSION}`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: env.authorization,
+        Accept: 'application/json',
+        'Content-Type': 'application/octet-stream',
+      },
+      body: bytes as unknown as string,
+    },
+  );
+  if (upload.status === 401 || upload.status === 403)
+    throw new DevopsError(424, 'Azure DevOps rechazó el PAT.', upload.status);
+  if (!upload.ok) throw new DevopsError(502, 'Azure DevOps no aceptó el archivo.');
+  const { url } = (await upload.json()) as { url?: string };
+  if (!url) throw new DevopsError(502, 'Azure DevOps no devolvió la URL del adjunto.');
+  await patchWorkItem(env, id, [
+    {
+      op: 'add',
+      path: '/relations/-',
+      value: { rel: 'AttachedFile', url, ...(comment ? { attributes: { comment } } : {}) },
+    },
+  ]);
+  return { workItemId: id, url };
+}
+
+async function updateFields(env: DevopsEnv, id: number, body: Record<string, unknown>) {
+  const fields = (body['fields'] && typeof body['fields'] === 'object' ? body['fields'] : {}) as Record<
+    string,
+    unknown
+  >;
+  const entries = Object.entries(fields);
+  if (!entries.length) throw new DevopsError(400, 'Indica al menos un campo.');
+  const ops = entries.map(([field, value]) => {
+    if (!WRITABLE_FIELDS.has(field)) throw new DevopsError(400, `No se permite cambiar ${field}.`);
+    if (typeof value !== 'string') throw new DevopsError(400, `${field} debe ser texto.`);
+    return { op: 'add', path: `/fields/${field}`, value: safeText(value, MAX_TEXT) ?? '' };
+  });
+  await patchWorkItem(env, id, ops);
+  return { workItemId: id, updated: entries.map(([field]) => field) };
+}
+
+function patchWorkItem(env: DevopsEnv, id: number, ops: unknown[]): Promise<unknown> {
+  return azure(env, `${orgUrl(env)}/_apis/wit/workitems/${id}`, 'PATCH', ops, 'application/json-patch+json');
+}
+
+// ─── HTTP ───────────────────────────────────────────────────────────────────
+
+export function orgUrl(env: DevopsEnv): string {
+  return `https://dev.azure.com/${encodeURIComponent(env.organization)}`;
+}
+
+function projectUrl(env: DevopsEnv, project: string): string {
+  return `${orgUrl(env)}/${encodeURIComponent(project)}`;
+}
+
+export async function azure(
+  env: DevopsEnv,
+  url: string,
+  method = 'GET',
+  body?: unknown,
+  contentType = 'application/json',
+): Promise<unknown> {
+  const full = /[?&]api-version=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}api-version=${API_VERSION}`;
+  const response = await env.fetch(full, {
+    method,
+    headers: {
+      Authorization: env.authorization,
+      Accept: 'application/json',
+      ...(body ? { 'Content-Type': contentType } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  if (response.ok) return response.json();
+  if (response.status === 401 || response.status === 403) {
+    throw new DevopsError(424, 'Azure DevOps rechazó el PAT.', response.status);
+  }
+  if (response.status === 404) throw new DevopsError(404, 'No existe en Azure DevOps o no tienes acceso.');
+  if (response.status === 400) {
+    const detail = await azureMessage(response);
+    throw new DevopsError(400, `Azure DevOps rechazó el pedido${detail ? `: ${detail}` : ' (revisa los datos).'}`);
+  }
+  throw new DevopsError(502, 'No fue posible consultar Azure DevOps en este momento.');
+}
+
+/** Mensaje de error de Azure (recortado), si viene. */
+async function azureMessage(response: FetchResponse): Promise<string> {
+  try {
+    const data = (await response.json()) as { message?: string } | null;
+    return (data?.message || '').slice(0, 300);
+  } catch {
+    return '';
+  }
+}
+
+// ─── Texto ──────────────────────────────────────────────────────────────────
+
+function identityName(value: unknown): string | undefined {
+  if (!value) return undefined;
+  if (typeof value === 'string') return value;
+  const v = value as { displayName?: string; uniqueName?: string };
+  return v.displayName || v.uniqueName;
+}
+
+/** HTML de Azure a texto plano (sin etiquetas), recortado. */
+export function htmlToText(value: unknown): string {
+  const text = String(value ?? '')
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|tr|h\d)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '- ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…[recortado]` : text;
+}

@@ -1,0 +1,231 @@
+:host {
+  display: block;
+}
+.msg {
+  display: flex;
+}
+.msg-user {
+  justify-content: flex-end;
+}
+.msg .bubble {
+  max-width: 80%;
+  border-radius: 16px;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.msg-user .bubble {
+  background: var(--agent-blue, var(--primary-color, #0071e3));
+  color: #fff;
+  border-bottom-right-radius: 6px;
+  white-space: pre-wrap;
+  max-width: min(80%, 760px);
+}
+.msg-agent .bubble {
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+  background: #fff;
+  color: var(--text-primary, var(--color-text));
+  border: 1px solid #ececf0;
+  border-bottom-left-radius: 6px;
+}
+.bubble-run {
+  min-width: 70%;
+}
+
+:host ::ng-deep .md :is(p, ul, ol) {
+  margin: 0 0 0.5rem;
+}
+:host ::ng-deep .md :is(ul, ol) {
+  padding-left: 1.2rem;
+}
+:host ::ng-deep .msg-agent .md :is(p, ul, ol) {
+  max-width: 900px;
+}
+:host ::ng-deep .md > :last-child {
+  margin-bottom: 0;
+}
+:host ::ng-deep .md .md-heading {
+  font-weight: 700;
+  margin-top: 0.4rem;
+}
+:host ::ng-deep .md .md-table-wrap {
+  margin: 0.3rem 0 0.7rem;
+  overflow-x: auto;
+  border: 1px solid var(--color-border-apple);
+  border-radius: 10px;
+}
+:host ::ng-deep .md .md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+:host ::ng-deep .md .md-table :is(th, td) {
+  padding: 0.4rem 0.55rem;
+  border-bottom: 1px solid #ececf0;
+  text-align: left;
+  vertical-align: top;
+}
+:host ::ng-deep .md .md-table th {
+  background: #f5f5f7;
+  font-weight: 600;
+  white-space: nowrap;
+}
+:host ::ng-deep .md .md-table tbody tr:last-child td {
+  border-bottom: none;
+}
+:host ::ng-deep .md .md-table td code {
+  white-space: normal;
+  word-break: break-word;
+}
+:host ::ng-deep .md .md-table .md-align-center {
+  text-align: center;
+}
+:host ::ng-deep .md .md-table .md-align-right {
+  text-align: right;
+}
+:host ::ng-deep .md .md-rule {
+  border: none;
+  border-top: 1px solid var(--color-border-apple);
+  margin: 0.6rem 0;
+}
+:host ::ng-deep .md code {
+  background: #f2f2f7;
+  border-radius: 5px;
+  padding: 0.05rem 0.3rem;
+  font-size: 0.82em;
+}
+:host ::ng-deep .md pre.md-code {
+  margin: 0.3rem 0 0.6rem;
+  background: var(--color-text);
+  color: #f5f5f7;
+  border-radius: 10px;
+  padding: 0.7rem 0.8rem;
+  overflow-x: auto;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+:host ::ng-deep .md pre.md-code code {
+  background: none;
+  padding: 0;
+  color: inherit;
+  white-space: pre;
+}
+:host ::ng-deep .md .md-diagram {
+  margin: 0.3rem 0 0.7rem;
+}
+:host ::ng-deep .md .md-diagram-svg {
+  background: #fff;
+  border: 1px solid var(--color-border-apple);
+  border-radius: 10px;
+  padding: 0.6rem;
+  overflow: auto;
+  max-height: min(70vh, 720px);
+  cursor: zoom-in;
+}
+:host ::ng-deep .md .md-diagram-svg svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+:host ::ng-deep .md .md-diagram-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.25rem;
+}
+:host ::ng-deep .md .md-diagram-expand {
+  border: 1px solid #d2d2d7;
+  background: #fff;
+  color: #0071e3;
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  font-size: 0.76rem;
+  cursor: pointer;
+  box-shadow: none;
+  min-height: 0;
+}
+:host ::ng-deep .md .md-diagram-code {
+  margin-top: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+}
+:host ::ng-deep .md .md-diagram-code summary {
+  cursor: pointer;
+}
+:host ::ng-deep .md .md-diagram[data-state='loading'] .md-diagram-source {
+  opacity: 0.6;
+}
+:host ::ng-deep .md .md-diagram-error {
+  margin: 0 0 0.3rem;
+  font-size: 0.78rem;
+  color: #b42318;
+}
+:host ::ng-deep .md .md-sources {
+  margin: 0.5rem 0 0.2rem;
+  border: 1px solid var(--color-border-apple);
+  border-radius: 10px;
+  padding: 0.35rem 0.7rem;
+  background: #fafafc;
+  font-size: 0.82rem;
+}
+:host ::ng-deep .md .md-sources summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #3a3a3c;
+}
+:host ::ng-deep .md .md-sources[open] summary {
+  margin-bottom: 0.3rem;
+}
+
+.msg-plan,
+.msg-sources {
+  font-size: 0.78rem;
+  color: var(--text-secondary, var(--color-text-secondary));
+}
+.msg-plan {
+  margin-bottom: 0.5rem;
+}
+.msg-sources {
+  margin-top: 0.5rem;
+  border-top: 1px solid #f0f0f3;
+  padding-top: 0.45rem;
+}
+.msg-plan summary,
+.msg-sources summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.msg-plan ol,
+.msg-sources ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.2rem;
+}
+.msg-sources code {
+  font-size: 0.74rem;
+}
+.msg-meta {
+  margin: 0.45rem 0 0;
+  font-size: 0.72rem;
+  color: var(--text-tertiary, #8e8e93);
+}
+.run-draft {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid #f0f0f3;
+  color: var(--text-primary, var(--color-text));
+}
+
+@media (max-width: 640px) {
+  .msg .bubble {
+    max-width: 92%;
+  }
+  .msg-agent .bubble {
+    max-width: 100%;
+  }
+}

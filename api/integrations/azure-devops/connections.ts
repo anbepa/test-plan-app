@@ -37,9 +37,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
 async function handleGet(req: VercelRequest, res: VercelResponse): Promise<void> {
   const user = await getAuthenticatedUser(req.headers);
-  const organization = typeof req.query['organization'] === 'string'
-    ? normalizeOrganization(req.query['organization'])
-    : null;
+  const organization =
+    typeof req.query['organization'] === 'string' ? normalizeOrganization(req.query['organization']) : null;
 
   const connection = await getAzureConnection(user.id, organization);
   if (!connection) {
@@ -70,12 +69,7 @@ async function handleSave(req: VercelRequest, res: VercelResponse): Promise<void
 
   await validateAzureConnection(organization, personalAccessToken);
 
-  const savedConnection = await upsertAzureConnection(
-    user.id,
-    organization,
-    personalAccessToken,
-    'connected'
-  );
+  const savedConnection = await upsertAzureConnection(user.id, organization, personalAccessToken, 'connected');
 
   res.status(200).json({
     id: savedConnection.id,

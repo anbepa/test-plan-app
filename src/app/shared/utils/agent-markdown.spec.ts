@@ -2,14 +2,16 @@ import { renderAgentMarkdown } from './agent-markdown';
 
 describe('renderAgentMarkdown · tablas', () => {
   it('dibuja una tabla con encabezado, filas, formato en celdas y alineación', () => {
-    const html = renderAgentMarkdown([
-      'Resumen:',
-      '| Paso | Fuente | Tabla |',
-      '|---|:---:|---:|',
-      '| Carga del Excel | `CommissionChangeFile.java:41` | — |',
-      '| Validación **producto** | `Repo.java:42` | `tbl_products_modalities` |',
-      'Fin.',
-    ].join('\n'));
+    const html = renderAgentMarkdown(
+      [
+        'Resumen:',
+        '| Paso | Fuente | Tabla |',
+        '|---|:---:|---:|',
+        '| Carga del Excel | `CommissionChangeFile.java:41` | — |',
+        '| Validación **producto** | `Repo.java:42` | `tbl_products_modalities` |',
+        'Fin.',
+      ].join('\n'),
+    );
     const root = document.createElement('div');
     root.innerHTML = html;
     const table = root.querySelector('table.md-table')!;
@@ -24,7 +26,9 @@ describe('renderAgentMarkdown · tablas', () => {
   });
 
   it('respeta | dentro de código y celdas faltantes; escapa HTML', () => {
-    const html = renderAgentMarkdown('| Condición | Nota |\n|---|---|\n| `a || b` | <script>x</script> |\n| solo una |');
+    const html = renderAgentMarkdown(
+      '| Condición | Nota |\n|---|---|\n| `a || b` | <script>x</script> |\n| solo una |',
+    );
     const root = document.createElement('div');
     root.innerHTML = html;
     const rows = root.querySelectorAll('tbody tr');

@@ -1,0 +1,536 @@
+<div class="manual-exec-page">
+  <div class="manual-exec-header">
+    <div class="breadcrumb-row">
+      <button type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
+    </div>
+  </div>
+
+  <div class="manual-exec-content">
+    <div class="title-bar">
+      <div>
+        <h2 class="section-title">Ejecución Manual</h2>
+      </div>
+      <div class="title-bar-actions">
+        <button type="button" class="button-primary" (click)="openCreateModal()">Nueva Ejecución</button>
+      </div>
+    </div>
+
+    <div class="filters-bar">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input
+          type="text"
+          class="search-input"
+          placeholder="Buscar por nombre, HU o plan..."
+          [(ngModel)]="searchQuery"
+          (input)="onSearchChange()"
+        />
+      </div>
+      <div class="filter-group">
+        <select class="filter-select" [(ngModel)]="statusFilter" (change)="onStatusFilterChange()">
+          <option value="all">Todos los estados</option>
+          @for (s of statusOptions; track s) {
+            <option [value]="s">{{ getStatusLabel(s) }}</option>
+          }
+        </select>
+        <select class="filter-select" [(ngModel)]="sortOrder" (change)="onSortChange()">
+          <option value="newest">Más recientes</option>
+          <option value="oldest">Más antiguos</option>
+        </select>
+      </div>
+    </div>
+
+    @if (isLoading) {
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <p>Cargando ejecuciones...</p>
+      </div>
+    }
+
+    @if (!isLoading && paginatedRuns.length > 0) {
+      <div class="table-results-wrapper">
+        <div class="table-container">
+          <table class="plans-table">
+            <thead>
+              <tr>
+                <th class="check-col">
+                  <input
+                    type="checkbox"
+                    [checked]="areAllVisibleSelected()"
+                    (change)="onToggleSelectAll($any($event.target).checked)"
+                  />
+                </th>
+                <th>Nombre</th>
+                <th>HU</th>
+                <th>Estado</th>
+                <th>Etiquetas</th>
+                <th>Fecha</th>
+                <th>Progreso</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (run of paginatedRuns; track run) {
+                <tr [class.row-selected]="isRunSelected(run)">
+                  <td class="check-col" data-label="Seleccionar">
+                    <input
+                      type="checkbox"
+                      [checked]="isRunSelected(run)"
+                      (change)="onRunSelectionChange(run, $any($event.target).checked)"
+                    />
+                  </td>
+                  <td data-label="Nombre">
+                    <button
+                      type="button"
+                      class="plan-title-link"
+                      (click)="executeRun(run)"
+                      [disabled]="navigatingRunId === run.id"
+                      [title]="run.name"
+                    >
+                      {{ run.name }}
+                      @if (navigatingRunId === run.id) {
+                        <span
+                          class="spinner-sm"
+                          style="
+                            display: inline-block;
+                            margin-left: 8px;
+                            vertical-align: middle;
+                            width: 12px;
+                            height: 12px;
+                            border-width: 2px;
+                          "
+                        ></span>
+                      }
+                    </button>
+                  </td>
+                  <td data-label="HU">
+                    <span class="cell-meta" [title]="run.huTitle || 'N/A'">{{ run.huTitle || 'N/A' }}</span>
+                  </td>
+                  <td data-label="Estado">
+                    <span class="status-badge" [ngClass]="getStatusClass(run.status)">{{
+                      getStatusLabel(run.status)
+                    }}</span>
+                  </td>
+                  <td data-label="Etiquetas">
+                    <div class="row-tags">
+                      @for (t of (run.tags || []).slice(0, 3); track t) {
+                        <span class="row-tag-chip">{{ t }}</span>
+                      }
+                      @if ((run.tags || []).length > 3) {
+                        <span class="row-tag-more">+{{ (run.tags || []).length - 3 }}</span>
+                      }
+                    </div>
+                  </td>
+                  <td data-label="Fecha">
+                    <div class="date-cell">
+                      <span class="date-main">{{ formatDate(run.createdAt) }}</span>
+                      <span class="date-ago">⏱ {{ formatTimeAgo(run.updatedAt) }}</span>
+                    </div>
+                  </td>
+                  <td data-label="Progreso">
+                    <div class="progress-cell">
+                      <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" [style.width.%]="getProgressPercent(run)"></div>
+                      </div>
+                      <span class="progress-text"
+                        >{{ getProgressPercent(run) }}% ({{ run.completedTestCases }}/{{ run.totalTestCases }})</span
+                      >
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
+    <!-- Bulk delete bar -->
+    @if (selectedRunIds.length > 0) {
+      <div class="bulk-delete-bar">
+        <span class="bulk-count"
+          >{{ selectedRunIds.length }} ejecución{{ selectedRunIds.length !== 1 ? 'es' : '' }} seleccionada{{
+            selectedRunIds.length !== 1 ? 's' : ''
+          }}</span
+        >
+        <button class="bulk-delete-btn" (click)="deleteSelectedRuns()">
+          <span class="icon-trash-white"></span>
+          Eliminar seleccionadas
+        </button>
+        <button class="bulk-cancel-btn" (click)="clearSelection()">Cancelar</button>
+      </div>
+    }
+
+    @if (!isLoading && testRuns.length === 0) {
+      <div class="empty-state">
+        <h3>No hay ejecuciones</h3>
+        <p>Crea tu primera ejecución para comenzar a rastrear el progreso.</p>
+        <button type="button" class="button-primary" (click)="openCreateModal()">Nueva Ejecución</button>
+      </div>
+    }
+
+    @if (!isLoading && testRuns.length > 0 && filteredRuns.length === 0) {
+      <div class="no-results">
+        <p>No se encontraron ejecuciones que coincidan con tu búsqueda.</p>
+      </div>
+    }
+
+    @if (!isLoading && filteredRuns.length > 0) {
+      <div class="pagination-container" [class.has-bulk-bar]="selectedRunIds.length > 0">
+        <div class="pagination-info">
+          <p>
+            Mostrando <strong>{{ (currentPage - 1) * itemsPerPage + 1 }}</strong> al
+            <strong>{{ Math.min(currentPage * itemsPerPage, filteredRuns.length) }}</strong> de
+            <strong>{{ filteredRuns.length }}</strong> {{ filteredRuns.length === 1 ? 'ejecución' : 'ejecuciones' }}
+          </p>
+        </div>
+        @if (totalPages > 1) {
+          <div class="pagination-controls">
+            <button class="pagination-button pagination-prev" [disabled]="currentPage === 1" (click)="previousPage()">
+              ‹ Anterior
+            </button>
+            <div class="pagination-numbers">
+              @for (page of getPageNumbers(); track page) {
+                @if (page > 0) {
+                  <button class="pagination-number" [class.active]="page === currentPage" (click)="goToPage(page)">
+                    {{ page }}
+                  </button>
+                }
+                @if (page === -1) {
+                  <span class="pagination-ellipsis">...</span>
+                }
+              }
+            </div>
+            <button
+              class="pagination-button pagination-next"
+              [disabled]="currentPage === totalPages"
+              (click)="nextPage()"
+            >
+              Siguiente ›
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</div>
+
+<!-- MODAL CREAR EJECUCIÓN -->
+@if (showCreateModal) {
+  <div class="modal-overlay" (click)="closeCreateModal()">
+    <div class="modal-container modal-wide" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h3>Nueva Ejecución</h3>
+          <p class="modal-subtitle">Define el nombre, las etiquetas y elige los casos de prueba a ejecutar.</p>
+        </div>
+        <button type="button" class="modal-close-btn" aria-label="Cerrar" title="Cerrar" (click)="closeCreateModal()">
+          ✕
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-form-grid">
+          <div class="modal-form-left">
+            <div class="form-group">
+              <label class="form-label">Nombre <span class="required">*</span></label>
+              <input
+                type="text"
+                class="form-input"
+                placeholder="Ej: Ejecución de Regresión - Módulo Login"
+                [(ngModel)]="newRunName"
+              />
+              <p class="form-hint">Usa un nombre descriptivo para identificarla luego.</p>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Etiquetas <span class="form-label-optional">Opcional</span></label>
+              <div class="tags-input-wrapper">
+                <div class="predefined-tags">
+                  @for (pt of predefinedTags; track pt) {
+                    <button
+                      type="button"
+                      class="predefined-tag-btn"
+                      [class.active]="newRunTags.includes(pt)"
+                      (click)="togglePredefinedTag(pt)"
+                    >
+                      {{ pt }}
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="add-tag-btn"
+                    (click)="toggleTagInput()"
+                    [title]="'Agregar etiqueta personalizada'"
+                  >
+                    +
+                  </button>
+                </div>
+                @if (showTagInput) {
+                  <div class="custom-tag-input-group">
+                    <input
+                      type="text"
+                      class="form-input custom-tag-input"
+                      placeholder="Nueva etiqueta..."
+                      [(ngModel)]="tagInput"
+                      (keydown)="onTagKeydown($event)"
+                    />
+                    <button type="button" class="btn-confirm-tag" (click)="addTag(); showTagInput = false">OK</button>
+                  </div>
+                }
+                @if (newRunTags.length > 0) {
+                  <div class="tags-chips-list">
+                    @for (tag of newRunTags; track tag; let i = $index) {
+                      <span class="tag-chip">
+                        {{ tag }} <button type="button" class="tag-remove" (click)="removeTag(i)">×</button>
+                      </span>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Estado</label>
+              <select class="form-input form-select" [(ngModel)]="newRunStatus">
+                @for (s of statusOptions; track s) {
+                  <option [value]="s">{{ getStatusLabel(s) }}</option>
+                }
+              </select>
+            </div>
+          </div>
+          <div class="modal-form-right">
+            <div class="form-group">
+              <label class="form-label" id="picker-label"
+                >Plan, HU y casos de prueba <span class="required">*</span></label
+              >
+
+              <div class="plan-hu-selector" aria-labelledby="picker-label">
+                <div class="plan-hu-selector-inner">
+                  <!-- Columna 1: planes y HUs -->
+                  <div class="plan-tree-sidebar">
+                    <div class="picker-search">
+                      <span class="search-icon-sm" aria-hidden="true">🔍</span>
+                      <input
+                        type="search"
+                        class="form-input search-tc-input"
+                        placeholder="Buscar plan, ID o título de HU…"
+                        aria-label="Buscar plan o HU"
+                        [(ngModel)]="planSearch"
+                        (ngModelChange)="onPlanSearchChange()"
+                      />
+                    </div>
+                    <p class="tc-sidebar-label">
+                      {{ planSearch.trim() ? 'Resultados' : 'Planes recientes' }}
+                      @if (!isLoadingPlans) {
+                        <span class="picker-count">{{ planTotal }}</span>
+                      }
+                    </p>
+
+                    @if (isLoadingPlans) {
+                      <div class="tree-loading">
+                        <div class="spinner-sm"></div>
+                        <span>{{ planSearch.trim() ? 'Buscando…' : 'Cargando planes…' }}</span>
+                      </div>
+                    }
+
+                    @if (!isLoadingPlans) {
+                      <div class="plan-tree">
+                        @for (plan of planTree; track plan) {
+                          <div class="tree-plan-node">
+                            <button
+                              type="button"
+                              class="tree-plan-header"
+                              (click)="togglePlanNode(plan)"
+                              [class.expanded]="plan.expanded"
+                              [attr.aria-expanded]="plan.expanded"
+                              [title]="plan.title"
+                            >
+                              <span class="tree-arrow" [class.expanded]="plan.expanded" aria-hidden="true">▶</span>
+                              <span class="tree-plan-text">
+                                <span class="tree-plan-name">{{ plan.label }}</span>
+                                <span class="tree-plan-meta"
+                                  >{{ plan.hus.length }} HU{{ plan.hus.length === 1 ? '' : 's' }} ·
+                                  {{ plan.createdAt | date: 'dd MMM yyyy' }}</span
+                                >
+                              </span>
+                            </button>
+                            @if (plan.expanded) {
+                              <div class="tree-hu-list">
+                                @for (hu of plan.hus; track hu) {
+                                  <button
+                                    type="button"
+                                    class="tree-hu-item"
+                                    [class.selected]="!!selectedHuNode && selectedHuNode.dbUuid === hu.dbUuid"
+                                    [class.empty]="hu.testCasesCount === 0"
+                                    [title]="hu.title"
+                                    (click)="selectHuNode(hu)"
+                                  >
+                                    <span class="tree-hu-text">
+                                      <span class="tree-hu-id">HU {{ hu.id }}</span>
+                                      <span class="tree-hu-name">{{ hu.title }}</span>
+                                    </span>
+                                    <span class="tree-hu-count" [attr.aria-label]="hu.testCasesCount + ' casos'">{{
+                                      hu.testCasesCount
+                                    }}</span>
+                                  </button>
+                                }
+                                @if (plan.hus.length === 0) {
+                                  <div class="tree-empty">Sin HUs</div>
+                                }
+                              </div>
+                            }
+                          </div>
+                        }
+
+                        @if (planTree.length === 0) {
+                          <div class="tree-empty">
+                            {{
+                              planSearch.trim()
+                                ? 'Ningún plan o HU coincide con “' + planSearch.trim() + '”.'
+                                : 'No hay planes disponibles.'
+                            }}
+                            @if (planSearch.trim()) {
+                              <button type="button" class="tc-select-all-link" (click)="clearPlanSearch()">
+                                Limpiar búsqueda
+                              </button>
+                            }
+                          </div>
+                        }
+
+                        @if (hasMorePlans) {
+                          <button
+                            type="button"
+                            class="picker-load-more"
+                            (click)="loadMorePlans()"
+                            [disabled]="isLoadingMorePlans"
+                          >
+                            {{
+                              isLoadingMorePlans
+                                ? 'Cargando…'
+                                : 'Cargar más (' + planTree.length + ' de ' + planTotal + ')'
+                            }}
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+
+                  <!-- Columna 2: casos de la HU -->
+                  <div class="plan-tree-main">
+                    @if (isLoadingTestCases) {
+                      <div class="tree-main-placeholder">
+                        <div class="spinner-sm"></div>
+                        <p>Cargando casos de prueba…</p>
+                      </div>
+                    }
+                    @if (!isLoadingTestCases && !selectedHuNode) {
+                      <div class="tree-main-placeholder">
+                        <div class="placeholder-illustration" aria-hidden="true">🗂️</div>
+                        <p class="placeholder-title">Elige una HU</p>
+                        <p class="placeholder-hint">
+                          Busca o abre un plan y selecciona una HU para ver sus casos. Se marcan todos; desmarca los que
+                          no vayas a ejecutar.
+                        </p>
+                      </div>
+                    }
+                    @if (!isLoadingTestCases && selectedHuNode) {
+                      <div class="tc-panel">
+                        <div class="tc-folder-header">
+                          <span class="tc-folder-id">HU {{ selectedHuNode.id }}</span>
+                          <strong class="tc-folder-title" [title]="selectedHuNode.title">{{
+                            selectedHuNode.title
+                          }}</strong>
+                        </div>
+                        <div class="tc-toolbar">
+                          @if (selectedHuTestCases.length > 0) {
+                            <label class="tc-select-all">
+                              <input
+                                type="checkbox"
+                                [checked]="selectAllState === 'all'"
+                                [indeterminate]="selectAllState === 'some'"
+                                (change)="toggleSelectAllTestCases()"
+                              />
+                              <span>Seleccionar todos</span>
+                            </label>
+                          }
+                          @if (selectedHuTestCases.length > 6) {
+                            <div class="search-tc-wrapper">
+                              <span class="search-icon-sm" aria-hidden="true">🔍</span>
+                              <input
+                                type="search"
+                                class="form-input search-tc-input"
+                                placeholder="Filtrar casos…"
+                                aria-label="Filtrar casos"
+                                [(ngModel)]="testCaseSelectorSearch"
+                              />
+                            </div>
+                          }
+                        </div>
+                        <div class="tc-list" role="group" aria-label="Casos de prueba">
+                          @for (tc of filteredTestCasesForSelector; track tc; let i = $index) {
+                            <label class="tc-list-item" [class.checked]="isTestCaseSelected(tc)">
+                              <input
+                                type="checkbox"
+                                class="tc-native-check"
+                                [checked]="isTestCaseSelected(tc)"
+                                (change)="toggleTestCaseSelection(tc)"
+                              />
+                              <span class="tc-item-info">
+                                <span class="tc-item-title">{{ i + 1 }}. {{ tc.title }}</span>
+                              </span>
+                            </label>
+                          }
+                          @if (filteredTestCasesForSelector.length === 0) {
+                            <div class="tree-empty" style="padding: 1rem">
+                              {{
+                                selectedHuTestCases.length === 0
+                                  ? 'Esta HU no tiene casos de prueba.'
+                                  : 'Ningún caso coincide con el filtro.'
+                              }}
+                            </div>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="modal-footer-hint" [class.ready]="newRunName.trim() && newRunSelectedTestCaseIds.length > 0">
+          {{
+            !selectedHuNode
+              ? 'Elige una HU para continuar'
+              : newRunSelectedTestCaseIds.length === 0
+                ? 'Selecciona al menos un caso'
+                : !newRunName.trim()
+                  ? 'Falta el nombre de la ejecución'
+                  : newRunSelectedTestCaseIds.length + ' de ' + selectedHuTestCases.length + ' casos se ejecutarán'
+          }}
+        </span>
+        <button type="button" class="button-cancel" (click)="closeCreateModal()">Cancelar</button>
+        <button
+          type="button"
+          class="button-primary"
+          (click)="createTestRun()"
+          [disabled]="!newRunName.trim() || !selectedHuNode || newRunSelectedTestCaseIds.length === 0 || isCreating"
+        >
+          {{ isCreating ? 'Creando...' : 'Crear' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Delete confirmation modal -->
+<app-confirmation-modal
+  [isOpen]="showDeleteModal"
+  title="Eliminar Ejecución"
+  [message]="deleteModalMessage"
+  confirmText="Eliminar"
+  cancelText="Cancelar"
+  type="danger"
+  (confirm)="deleteRun()"
+  (cancelled)="cancelDelete()"
+>
+</app-confirmation-modal>

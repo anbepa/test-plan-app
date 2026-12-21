@@ -1,0 +1,355 @@
+import { QaScenarioWorkbenchService } from '@core/plan/qa-scenario-workbench.service';
+import { Injectable, inject, signal } from '@angular/core';
+import { QaExecutionDeskService } from '@core/execution/qa-execution-desk.service';
+import { QaPlanDeskService } from '@core/plan/qa-plan-desk.service';
+import { CodeExplorerAgentService } from '../code-explorer-agent.service';
+import { CodeAgentRunner, type ChatMessage, type CodeSession } from '../code-agent-runner';
+import type { HuCodeAccess } from '../hu-agent-runner';
+import { QaAgentConversationPort, QA_MAX_STORED_TURNS } from '@core/data/ports/qa-agent-conversation.port';
+import { AzureTestPlansService } from '@core/integrations/azure-test-plans.service';
+import { QaPlanReaderService } from '@core/plan/qa-plan-reader.service';
+import type { AzureRepository, CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
+import { AzureReposService } from '@core/integrations/azure-repos.service';
+import { firstValueFrom } from 'rxjs';
+import { cleanRepoName, pickRepo } from './code-repo';
+import { errorMessage } from '@shared/utils/error-message';
+import { hashArgs } from '../agent-kit/approval';
+import type { QaRunOutcome } from './qa-agent-graph';
+import type {
+  QaAgentAnswer,
+  QaAgentEvent,
+  QaAgentGateway,
+  QaAgentPause,
+  QaAgentStreamEvent,
+  QaApprovalDecision,
+  QaChatFile,
+  QaConversation,
+  QaConversationSummary,
+  QaPendingAction,
+} from './qa-agent.models';
+
+/**
+ * Puente del Agente de QA: conversaciones (repositorio), proveedor de IA activo, lecturas de
+ * Azure y de planes, y acceso al código. El grafo (LangGraph) se carga bajo demanda.
+ */
+@Injectable({ providedIn: 'root' })
+export class QaAgentService {
+  private readonly repository = inject(QaAgentConversationPort);
+  private readonly codeAgent = inject(CodeExplorerAgentService);
+  private readonly codeRepos = inject(AzureReposService);
+  private readonly azure = inject(AzureTestPlansService);
+  private readonly plans = inject(QaPlanReaderService);
+  private readonly scenarios = inject(QaScenarioWorkbenchService);
+  private readonly planDesk = inject(QaPlanDeskService);
+  private readonly execution = inject(QaExecutionDeskService);
+
+  /** Archivos adjuntados en el chat (📎). Solo viven en el navegador; el modelo ve nombre, tipo y tamaño. */
+  readonly attachments = signal<readonly QaChatFile[]>([]);
+
+  attach(file: QaChatFile): void {
+    if (file.size > QA_MAX_CHAT_FILE_BYTES) throw new Error(`«${file.name}» supera los 3 MB.`);
+    this.attachments.update((list) => [...list.filter((f) => f.name !== file.name), file].slice(-QA_MAX_CHAT_FILES));
+  }
+
+  removeAttachment(name: string): void {
+    this.attachments.update((list) => list.filter((f) => f.name !== name));
+  }
+
+  clearAttachments(): void {
+    this.attachments.set([]);
+  }
+
+  /** Se puede apagar (p. ej. en pruebas) para usar siempre la llamada normal. */
+  streaming = typeof fetch === 'function' && typeof TextDecoder !== 'undefined';
+
+  listConversations(): Promise<QaConversationSummary[]> {
+    return this.repository.list();
+  }
+
+  /** Al abrir una conversación, las acciones que quedaron sin decidir (página recargada) vencen. */
+  async openConversation(id: string): Promise<QaConversation | null> {
+    const conversation = await this.repository.get(id);
+    if (conversation) void this.audit(() => this.repository.expirePending(conversation.id));
+    return conversation;
+  }
+
+  createConversation(title: string): Promise<QaConversation> {
+    return this.repository.create(title);
+  }
+
+  saveConversation(conversation: QaConversation): Promise<void> {
+    return this.repository.save(conversation);
+  }
+
+  deleteConversation(id: string): Promise<void> {
+    return this.repository.remove(id);
+  }
+
+  /** Une el turno respondido a la conversación (para mostrar y guardar). */
+  applyAnswer(conversation: QaConversation, question: string, result: QaAgentAnswer): QaConversation {
+    const at = new Date().toISOString();
+    return {
+      ...conversation,
+      updatedAt: at,
+      context: result.context,
+      messages: [
+        ...conversation.messages,
+        { role: 'user' as const, content: question, at },
+        {
+          role: 'assistant' as const,
+          content: result.answer,
+          at,
+          plan: result.plan,
+          sources: result.sources,
+          stats: result.stats,
+          ...(result.actions?.length ? { actions: result.actions } : {}),
+        },
+      ].slice(-QA_MAX_STORED_TURNS),
+    };
+  }
+
+  /**
+   * Responde un pedido: eventos del grafo y, al final, `done` con la respuesta o `approval` si
+   * quedó esperando que el usuario apruebe acciones de escritura.
+   */
+  ask(
+    question: string,
+    conversation: QaConversation,
+    signal: AbortSignal,
+    deep = false,
+  ): AsyncGenerator<QaAgentStreamEvent> {
+    const providerId = this.codeAgent.agentProviderId();
+    this.deep = deep;
+    return this.pump(conversation.id, signal, null, (hooks) =>
+      import('./qa-agent-graph').then(({ startQaAgentGraph }) =>
+        startQaAgentGraph(
+          this.gateway(providerId, hooks.emit),
+          withFilesNote(question, this.attachments()),
+          conversation,
+          hooks,
+        ),
+      ),
+    );
+  }
+
+  /** Reanuda una pregunta detenida con las decisiones del usuario. */
+  resume(
+    conversation: QaConversation,
+    pause: QaAgentPause,
+    decisions: QaApprovalDecision[],
+    signal: AbortSignal,
+    deep = false,
+  ): AsyncGenerator<QaAgentStreamEvent> {
+    // El hilo reanudado usa el modelo de la pregunta original; «Profundo» se lee al llamar.
+    this.deep = deep;
+    void this.audit(() => this.repository.recordDecisions(conversation.id, auditDecisions(pause, decisions)));
+    return this.pump(conversation.id, signal, pause.threadId, (hooks) =>
+      import('./qa-agent-graph').then(({ resumeQaAgentGraph }) => resumeQaAgentGraph(pause.threadId, decisions, hooks)),
+    );
+  }
+
+  /** Descarta una pregunta detenida (cancelar, nueva conversación) y marca sus acciones como vencidas. */
+  async discard(conversation: QaConversation | null, pause: QaAgentPause): Promise<void> {
+    const { discardQaAgentThread } = await import('./qa-agent-graph');
+    await discardQaAgentThread(pause.threadId);
+    if (conversation) await this.audit(() => this.repository.expirePending(conversation.id));
+  }
+
+  /** Decisión del usuario sobre una acción, con el hash de los argumentos que aprobó (o editó). */
+  decision(
+    action: QaPendingAction,
+    approved: boolean,
+    options: { editedArgs?: Record<string, unknown>; confirmed?: boolean } = {},
+  ): QaApprovalDecision {
+    const args = options.editedArgs ?? action.args;
+    return {
+      id: action.id,
+      approved,
+      argsHash: hashArgs(args),
+      ...(options.editedArgs ? { editedArgs: options.editedArgs } : {}),
+      ...(options.confirmed ? { confirmed: true } : {}),
+    };
+  }
+
+  /** Ejecuta el grafo en segundo plano y entrega sus eventos en orden (cola + `for await`). */
+  private async *pump(
+    conversationId: string,
+    signal: AbortSignal,
+    resumedThread: string | null,
+    start: (hooks: { emit: (event: QaAgentEvent) => void; isCancelled: () => boolean }) => Promise<QaRunOutcome | null>,
+  ): AsyncGenerator<QaAgentStreamEvent> {
+    const queue: QaAgentEvent[] = [];
+    let wake: (() => void) | null = null;
+    const push = (event: QaAgentEvent) => {
+      queue.push(event);
+      if (event.type === 'action' && resumedThread) {
+        const outcome = { ...event.outcome, id: `${resumedThread}:${event.outcome.id}` };
+        void this.audit(() => this.repository.recordOutcome(conversationId, outcome));
+      }
+      wake?.();
+    };
+    let finished = false;
+    const run = start({ emit: push, isCancelled: () => signal.aborted }).finally(() => {
+      finished = true;
+      wake?.();
+    });
+    run.catch(() => undefined); // el error se relanza abajo, al esperar `run`
+    while (!finished || queue.length) {
+      if (!queue.length) await new Promise<void>((resolve) => (wake = resolve));
+      wake = null;
+      while (queue.length) yield queue.shift()!;
+    }
+    const outcome = await run;
+    if (!outcome || signal.aborted) return;
+    if (outcome.kind === 'pause') {
+      void this.audit(() => this.repository.recordPending(conversationId, auditActions(outcome.pause)));
+      yield { type: 'approval', pause: outcome.pause };
+    } else yield { type: 'done', result: outcome.answer };
+  }
+
+  private gateway(providerId: string, emit: (event: QaAgentEvent) => void): QaAgentGateway {
+    return {
+      llm: (messages, options) => this.callLlm(providerId, this.deep || !!options.thinking, messages, options),
+      openCode: (scope) => this.openCode(scope, providerId, emit),
+      tools: {
+        azure: this.azure,
+        azureWrite: this.azure,
+        plans: this.plans,
+        scenarios: this.scenarios,
+        planDesk: this.planDesk,
+        execution: this.execution,
+        automation: this.azure,
+        files: () => this.attachments(),
+      },
+    };
+  }
+
+  /** La auditoría nunca interrumpe al agente: si falla, se registra en consola. */
+  private async audit(write: () => Promise<void>): Promise<void> {
+    try {
+      await write();
+    } catch (error: unknown) {
+      console.warn('[QA_AGENT] No se pudo registrar la auditoría de acciones:', errorMessage(error) || error);
+    }
+  }
+
+  /** Abre el código de una HU (id numérico) o de un repo del aplicativo por su nombre (sin HU). */
+  private async openCode(
+    scope: number | string,
+    providerId: string,
+    emit: (event: QaAgentEvent) => void,
+  ): Promise<HuCodeAccess> {
+    const base = { mode: 'code' as CodeExplorationInput['mode'], description: '', acceptanceCriteria: '', userRequest: '' };
+    let input: CodeExplorationInput;
+    if (typeof scope === 'number') {
+      input = { ...base, target: null, workItemId: scope };
+    } else {
+      const repo = await this.findRepo(scope);
+      this.codeRepos.warmAppIndex([repo.name]);
+      input = {
+        ...base,
+        target: {
+          project: repo.projectId || '',
+          repositoryId: repo.id,
+          repositoryName: repo.name,
+          branch: repo.defaultBranch || 'main',
+          commitId: '',
+          scopePath: '/',
+          baseBranch: '',
+        },
+      };
+    }
+    const codeEmit = (event: CodeAgentEvent) => {
+      if (event.type === 'tool') emit({ type: 'tool', message: event.message });
+      else if (event.message) emit({ type: 'progress', message: event.message });
+    };
+    const runner = new CodeAgentRunner(this.codeAgent.createGateway(input, codeEmit, providerId));
+    runner.searchOptions = { thorough: true, maxFiles: 900, fallbackToApp: true, maxAppSearches: 8 };
+    const session: CodeSession = await runner.openSession(input, codeEmit);
+    const filesReviewed = new Set<string>();
+    return {
+      label: session.repoLabel,
+      runTool: (name, args) => runner.runTool(session, name, args, filesReviewed, codeEmit),
+    };
+  }
+
+  /**
+   * Busca el repo por nombre en la organización conectada (incluye el nombre exacto aunque el filtro
+   * de la conexión sea otro); si no aparece, entre los repos del aplicativo (filtro de la conexión).
+   */
+  private async findRepo(name: string): Promise<AzureRepository> {
+    const wanted = cleanRepoName(name);
+    const searched =
+      wanted.length >= 2 ? await firstValueFrom(this.codeRepos.searchRepositories(wanted)).catch(() => []) : [];
+    let pick = pickRepo(wanted, searched);
+    if (!pick.repo) {
+      const listed = await firstValueFrom(this.codeRepos.listRepositories('')).catch(() => [] as AzureRepository[]);
+      const listedPick = pickRepo(wanted, listed);
+      pick = listedPick.repo || !pick.candidates.length ? listedPick : pick;
+    }
+    if (pick.repo) return pick.repo;
+    const names = pick.candidates.slice(0, 40).map((repo) => repo.name);
+    throw new Error(
+      names.length
+        ? `No hay un repo único para "${wanted}". Repos del aplicativo: ${names.join(', ')}. Llama open_repo con el nombre exacto.`
+        : `No encontré el repo "${wanted}" en la conexión de GitHub (Configuración → Código). Revisa el nombre o la conexión.`,
+    );
+  }
+
+  /** «Profundo» de la pregunta en curso (razonamiento en todos los pasos). */
+  private deep = false;
+
+  /**
+   * Streaming si el proveedor lo permite; si falla, la llamada normal (con reintentos). Con
+   * razonamiento (Profundo, o automatización/pipelines) DeepSeek piensa antes de responder; si una
+   * llamada excede el tiempo, se repite sin razonamiento (igual que el agente de HU).
+   */
+  private async callLlm(
+    providerId: string,
+    wantsThinking: boolean,
+    messages: ChatMessage[],
+    options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
+  ) {
+    const thinking = wantsThinking && providerId === 'deepseek';
+    if (options.onText && this.streaming) {
+      try {
+        return await this.codeAgent.streamAgentLlm(
+          providerId,
+          messages,
+          options.tools,
+          options.forceTool,
+          { thinking },
+          options.onText,
+        );
+      } catch (error) {
+        console.warn('[QA_AGENT] Streaming no disponible, se usa la llamada normal:', errorMessage(error) || error);
+        options.onText('');
+      }
+    }
+    return this.codeAgent
+      .callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking })
+      .catch((error) => {
+        if (!error?.thinkingTimeout) throw error;
+        return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: false });
+      });
+  }
+}
+
+export const QA_MAX_CHAT_FILE_BYTES = 3 * 1024 * 1024;
+const QA_MAX_CHAT_FILES = 5;
+
+/** El modelo solo sabe qué archivos hay (nunca su contenido). */
+export function withFilesNote(question: string, files: readonly QaChatFile[]): string {
+  if (!files.length) return question;
+  const list = files.map((f) => `${f.name} (${f.type || 'sin tipo'}, ${Math.max(1, Math.round(f.size / 1024))} KB)`);
+  return `${question}\n\n[Archivos adjuntos en el chat con 📎: ${list.join('; ')}]`;
+}
+
+/** Las filas de auditoría se identifican por hilo + llamada (los ids del modelo se pueden repetir). */
+function auditActions(pause: QaAgentPause): QaPendingAction[] {
+  return pause.actions.map((a) => ({ ...a, id: `${pause.threadId}:${a.id}` }));
+}
+
+function auditDecisions(pause: QaAgentPause, decisions: QaApprovalDecision[]): QaApprovalDecision[] {
+  return decisions.map((d) => ({ ...d, id: `${pause.threadId}:${d.id}` }));
+}

@@ -1,0 +1,210 @@
+/* Estilos comunes de los pasos del generador */
+/* Aplicar full-width sin media query para asegurar especificidad, 
+   luego el media query de mobile lo sobrescribirá si es necesario (1 columna es full width implícito) */
+.form-group.full-width {
+  grid-column: 1 / -1;
+}
+.full-width {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Margen de seguridad a la derecha para no quedar tapado por widgets flotantes (p.ej. Vercel Toolbar en previews) */
+.import-feedback {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+.import-error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+.form-group {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+.form-group label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #374151;
+}
+.form-control {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.5rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  transition:
+    border-color 0.15s ease-in-out,
+    box-shadow 0.15s ease-in-out;
+  background-color: #fff;
+  color: #1f2937;
+}
+.form-control:focus {
+  border-color: var(--color-primary-strong);
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+textarea.form-control {
+  min-height: 88px;
+  resize: vertical;
+}
+/* Auto-resize: sin scroll interno, crece con el contenido */
+textarea.form-control.auto-grow {
+  resize: none;
+  overflow-y: hidden;
+  min-height: 72px;
+  max-height: 480px;
+}
+/* === MODAL COT === */
+/* === UTILIDADES === */
+.required-indicator {
+  color: #ef4444;
+  margin-left: 4px;
+  font-weight: 600;
+}
+.validation-error {
+  color: #ef4444;
+  font-size: 13px;
+  margin-top: 6px;
+  line-height: 1.35;
+  max-width: 100%;
+}
+/* === ANIMACIONES === */
+@media (prefers-reduced-motion: reduce) {
+  .button-primary {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* === ACCIONES DEL FORMULARIO === */
+.button-primary {
+  background-color: var(--color-primary-strong);
+  color: var(--color-white);
+  padding: 14px 24px;
+  min-height: 48px;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);
+}
+.button-primary:hover:not(:disabled) {
+  background-color: var(--color-primary-darker);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 12px -2px rgba(37, 99, 235, 0.3);
+}
+.button-primary:disabled {
+  background-color: var(--color-muted-light);
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+/* Botón principal compacto y alineado a la derecha */
+.compact-action {
+  width: 100%;
+  max-width: 300px;
+}
+@media (max-width: 640px) {
+  .compact-action {
+    max-width: none;
+  }
+}
+.code-source-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary, #4b5563);
+}
+.code-link-btn {
+  margin-left: 0.5rem;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.code-source-hint code {
+  padding: 0 0.25rem;
+  border-radius: 4px;
+  background: #f1f5f9;
+  font-size: 0.78rem;
+}
+/* Indicador de carga pequeño (círculo del paso, chips y barra de acción) */
+.spinner-inline {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(0, 122, 255, 0.25);
+  border-top-color: var(--primary-color, var(--color-primary));
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+/* Tarjeta de cada paso: el estado lo indica solo el círculo numerado */
+.flow-step {
+  min-width: 0;
+  scroll-margin-top: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: #fff;
+}
+/* Paso completado y resumido en una línea */
+.flow-step.is-collapsed {
+  background: #fcfcfd;
+}
+.flow-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem 1.25rem 1.25rem;
+}
+.flow-step-body[hidden] {
+  display: none;
+}
+.flow-step-body > .form-group {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .flow-step-body {
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
+  }
+}
+/* === Errores de Azure DevOps: acciones dentro del aviso === */
+.import-error-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--color-primary-darker);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.import-error .code-link-btn {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--color-primary-darker);
+  font-weight: 600;
+  text-decoration: underline;
+}

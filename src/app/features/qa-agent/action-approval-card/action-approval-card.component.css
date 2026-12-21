@@ -1,0 +1,239 @@
+.approval {
+  border: 1px solid var(--warning-color);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--surface-color);
+  padding: 14px 16px;
+  margin: 0;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+}
+
+.approval-header h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.hint {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.actions {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.action {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.action.rejected {
+  opacity: 0.6;
+}
+
+.action.danger {
+  border-color: var(--error-color);
+}
+
+.action-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.action-title {
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.kind {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-color);
+}
+
+.kind-danger {
+  background: var(--error-color);
+  color: #fff;
+}
+
+.details {
+  margin: 8px 0;
+  display: grid;
+  gap: 4px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(110px, 22%) 1fr;
+  gap: 8px;
+  align-items: baseline;
+  margin: 0;
+  padding: 4px 0;
+}
+
+/* Valores largos (lista de escenarios, cambios, contenido): etiqueta arriba y caja a todo el ancho. */
+.row-block {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+.row-block .value {
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--background-color);
+  max-height: 14rem;
+  line-height: 1.5;
+}
+
+.label {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.value {
+  margin: 0;
+  font-size: 0.88rem;
+  word-break: break-word;
+  white-space: pre-line;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.value-input {
+  width: 100%;
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 4px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.action-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+  margin-top: 6px;
+}
+
+/* Aprobar / Rechazar como botones de selección (el radio sigue ahí para teclado y lectores). */
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  user-select: none;
+}
+
+.choice input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.choice:focus-within {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.choice-approve.selected {
+  border-color: var(--accent-color, #16a34a);
+  background: color-mix(in srgb, var(--accent-color, #16a34a) 12%, transparent);
+  color: var(--accent-color, #16a34a);
+  font-weight: 600;
+}
+
+.choice-reject.selected {
+  border-color: var(--error-color);
+  background: color-mix(in srgb, var(--error-color) 10%, transparent);
+  color: var(--error-color);
+  font-weight: 600;
+}
+
+.confirm {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.confirm {
+  margin-top: 8px;
+  font-size: 0.85rem;
+  color: var(--error-color);
+}
+
+.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--primary-color);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.approval-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.warning {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--error-color);
+}
+
+.primary,
+.secondary {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--primary-color);
+  color: #fff;
+  border: 1px solid transparent;
+}
+
+.secondary {
+  background: transparent;
+  border: 1px solid var(--border-color);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .row {
+    grid-template-columns: 1fr;
+  }
+}

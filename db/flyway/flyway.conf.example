@@ -1,0 +1,6 @@
+# Ejemplo sin credenciales. Copiar a flyway.conf (ignorado por git) y completar.
+flyway.url=jdbc:postgresql://localhost:5432/testplan
+flyway.user=<CAMBIAR>
+flyway.password=<CAMBIAR>
+flyway.locations=filesystem:db/flyway/sql
+flyway.schemas=public,code_index

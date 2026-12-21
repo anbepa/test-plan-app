@@ -1,0 +1,147 @@
+<div class="qa-agent" [class.list-open]="listOpen()">
+  <aside class="sidebar" id="qa-conversations">
+    <app-conversation-list
+      [conversations]="store.conversations()"
+      [activeId]="store.activeId()"
+      [loading]="store.loadingList()"
+      [error]="store.listError()"
+      [disabled]="store.isRunning()"
+      (selected)="openConversation($event)"
+      (created)="newConversation()"
+      (deleted)="store.deleteConversation($event)"
+    />
+  </aside>
+
+  <section class="chat" [attr.aria-label]="texts.title">
+    <header class="chat-header">
+      <button
+        type="button"
+        class="list-toggle"
+        aria-controls="qa-conversations"
+        [attr.aria-expanded]="listOpen()"
+        (click)="listOpen.set(!listOpen())"
+      >
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        {{ listOpen() ? texts.hideConversations : texts.showConversations }}
+        @if (store.conversations().length) {
+          <span class="count">{{ store.conversations().length }}</span>
+        }
+      </button>
+      <div class="titles">
+        <h1>{{ texts.title }}</h1>
+        <p class="subtitle">{{ texts.subtitle }} {{ texts.approvalNote }}</p>
+      </div>
+      <button
+        type="button"
+        class="deep-toggle"
+        role="switch"
+        [attr.aria-checked]="store.deep()"
+        [disabled]="store.isRunning()"
+        [title]="store.deep() ? texts.deepOn : texts.deepOff"
+        (click)="store.toggleDeep()"
+      >
+        <span class="deep-track" aria-hidden="true"><span class="deep-thumb"></span></span>
+        {{ texts.deep }}
+      </button>
+      @if (domainLabels().length) {
+        <p class="domains" [attr.aria-label]="texts.domainsLabel">
+          @for (label of domainLabels(); track label) {
+            <span class="domain">{{ label }}</span>
+          }
+        </p>
+      }
+    </header>
+
+    <app-agent-chat
+      [turns]="store.turns()"
+      [run]="store.run()"
+      [loadingText]="loadingText()"
+      [errors]="errors()"
+      [diagramPrefix]="diagramPrefix()"
+    >
+      <ng-template #turnExtra let-turn>
+        @if (turnActions(turn).length) {
+          <ul class="turn-actions" [attr.aria-label]="texts.actionsLabel">
+            @for (action of turnActions(turn); track action.id) {
+              <li class="turn-action" [attr.data-status]="action.status">
+                <span class="badge">{{ texts.outcome[action.status] }}</span>
+                <span class="turn-action-title">{{ action.title }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </ng-template>
+      <div agentChatEmpty class="empty">
+        <p class="empty-title">{{ texts.emptyTitle }}</p>
+        <p class="muted">{{ texts.emptyHint }}</p>
+        <ul class="examples">
+          @for (example of texts.examples; track example) {
+            <li>
+              <button type="button" class="example" (click)="useExample(example)">{{ example }}</button>
+            </li>
+          }
+        </ul>
+      </div>
+    </app-agent-chat>
+
+    @if (store.approval(); as pending) {
+      <div class="approval-zone">
+        <app-action-approval-card
+          [actions]="pending.pause.actions"
+          [busy]="store.isRunning()"
+          (decided)="store.decide($event)"
+        />
+      </div>
+    }
+
+    @if (store.handoff(); as handoff) {
+      <div class="handoff" role="status">
+        <span class="muted">{{ texts.handoffHint }}</span>
+        <button type="button" class="handoff-button" (click)="openHandoff(handoff)">{{ handoff.label }}</button>
+      </div>
+    }
+
+    <div class="files">
+      <label class="attach" [attr.title]="texts.files.attach" [attr.aria-label]="texts.files.attach">
+        📎
+        <input
+          type="file"
+          class="file-input"
+          multiple
+          [disabled]="store.isRunning()"
+          (change)="onFiles(fileInput)"
+          #fileInput
+        />
+      </label>
+      @if (store.attachments().length) {
+        <ul class="file-list" [attr.aria-label]="texts.files.label">
+          @for (file of store.attachments(); track file.name) {
+            <li class="file">
+              <span>{{ file.name }} · {{ sizeLabel(file.size) }}</span>
+              <button
+                type="button"
+                class="file-remove"
+                [attr.aria-label]="texts.files.remove + ' ' + file.name"
+                (click)="store.removeAttachment(file.name)"
+              >
+                ×
+              </button>
+            </li>
+          }
+        </ul>
+        <span class="muted file-note">{{ texts.files.note }}</span>
+      }
+    </div>
+
+    <app-agent-input
+      [value]="store.question()"
+      (valueChange)="store.question.set($event)"
+      [running]="store.isRunning()"
+      [disabled]="store.loadingConversation() || store.awaitingApproval()"
+      [placeholder]="texts.placeholder"
+      [label]="texts.inputLabel"
+      (submitted)="store.send()"
+      (stopped)="store.cancel()"
+    />
+  </section>
+</div>

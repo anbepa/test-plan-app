@@ -53,6 +53,7 @@ Thumbs.db
 .env.*
 !.env.example
 !.env.sample
+!.env.e2e.example
 
 # Angular/local environment overrides (secret-safe)
 src/environments/environment.local.ts
@@ -101,3 +102,7 @@ SAF_front_Manual/
 
 # Local token notes (may contain credentials) — not versioned
 token.md
+scratch/
+
+# Flyway local (credenciales)
+db/flyway/flyway.conf

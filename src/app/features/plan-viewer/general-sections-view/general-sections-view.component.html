@@ -1,0 +1,157 @@
+<div class="general-sections-page">
+  <!-- TOPBAR: solo breadcrumb -->
+  <div class="page-topbar">
+    <div class="breadcrumb-row">
+      <button type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
+      <span class="breadcrumb-separator">/</span>
+      <button type="button" class="breadcrumb-button breadcrumb-link" (click)="goToPlanDetail()">
+        Detalle del Plan
+      </button>
+      <span class="breadcrumb-separator">/</span>
+      <button type="button" class="breadcrumb-button breadcrumb-current" (click)="goToCurrentPage()">
+        Secciones Generales del Plan
+      </button>
+    </div>
+  </div>
+
+  <!-- Carga -->
+  @if (isLoading) {
+    <div class="loading-state">
+      <div class="spinner"></div>
+      <p>Cargando secciones generales...</p>
+    </div>
+  }
+
+  <!-- Contenido -->
+  @if (!isLoading) {
+    <div class="sections-layout">
+      <div class="sections-grid">
+        @for (section of sections; track section) {
+          <div
+            class="section-card"
+            [class.editing-card]="editingSectionKey === section.key"
+            [class.loading-card]="section.loadingAI"
+          >
+            <!-- CABECERA: título + acciones contextuales -->
+            <div class="card-header">
+              <span class="card-title">{{ section.title }}</span>
+
+              <div class="card-actions">
+                <!-- Badge "Mejorando…" durante la llamada IA -->
+                @if (section.loadingAI) {
+                  <span class="badge-improving">
+                    <span class="spinner-mini"></span>
+                    Mejorando…
+                  </span>
+                }
+
+                <!-- Modo VISTA: Editar + IA (los controles de guardar/cancelar se movieron al pie del editor) -->
+                @if (editingSectionKey !== section.key && !section.loadingAI) {
+                  @if (section.editable) {
+                    <button
+                      class="icon-btn icon-btn-edit"
+                      (click)="startEditing(section)"
+                      title="Editar"
+                      aria-label="Editar sección"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                        <path
+                          d="M5.433 13.917l1.262-3.155A4 4 0 017.58 9.42l6.92-6.918a2.121 2.121 0 013 3l-6.92 6.918c-.383.383-.84.685-1.343.886l-3.154 1.262a.5.5 0 01-.65-.65z"
+                        />
+                        <path
+                          d="M3.5 5.75c0-.69.56-1.25 1.25-1.25H10A.75.75 0 0010 3H4.75A2.75 2.75 0 002 5.75v9.5A2.75 2.75 0 004.75 18h9.5A2.75 2.75 0 0017 15.25V10a.75.75 0 00-1.5 0v5.25c0 .69-.56 1.25-1.25 1.25h-9.5c-.69 0-1.25-.56-1.25-1.25v-9.5z"
+                        />
+                      </svg>
+                    </button>
+                  }
+                  <!-- Acción IA: ícono estándar ✦ (sparkle) con etiqueta explícita -->
+                  @if (section.aiEnabled) {
+                    <button
+                      class="icon-btn icon-btn-ai"
+                      (click)="improveWithAI(section)"
+                      title="Mejorar con IA"
+                      aria-label="Mejorar con IA"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 20 20"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M10 1.5l1.72 4.19a3 3 0 001.59 1.59L17.5 9l-4.19 1.72a3 3 0 00-1.59 1.59L10 16.5l-1.72-4.19a3 3 0 00-1.59-1.59L2.5 9l4.19-1.72a3 3 0 001.59-1.59L10 1.5z"
+                        />
+                        <path
+                          d="M16.25 12.5l.62 1.5a1.4 1.4 0 00.74.74l1.5.62-1.5.62a1.4 1.4 0 00-.74.74l-.62 1.5-.62-1.5a1.4 1.4 0 00-.74-.74l-1.5-.62 1.5-.62a1.4 1.4 0 00.74-.74l.62-1.5z"
+                        />
+                      </svg>
+                      <span class="icon-btn-label">Mejorar con IA</span>
+                    </button>
+                  }
+                }
+              </div>
+            </div>
+
+            <!-- CUERPO -->
+            <div class="card-body">
+              <!-- Vista: edit-in-place. El texto se muestra directo; hover indica editable (borde suave + cursor lápiz) -->
+              @if (editingSectionKey !== section.key) {
+                <pre
+                  class="section-text"
+                  [class.text-clickable]="section.editable && !section.loadingAI"
+                  (click)="section.editable && !section.loadingAI ? startEditing(section) : null"
+                  [attr.role]="section.editable && !section.loadingAI ? 'button' : null"
+                  [attr.tabindex]="section.editable && !section.loadingAI ? 0 : null"
+                  (keydown.enter)="section.editable && !section.loadingAI ? startEditing(section) : null"
+                  [title]="section.editable && !section.loadingAI ? 'Haz clic para editar' : ''"
+                  >{{ section.value || 'Sin información' }}</pre>
+              }
+
+              <!-- Edición inline (edit-in-place): sin caja anidada; la tarjeta ya está resaltada -->
+              @if (editingSectionKey === section.key) {
+                <textarea
+                  #inlineEditor
+                  [ngModel]="editingBuffer"
+                  (ngModelChange)="updateEditingBuffer($event)"
+                  (keydown)="onEditorKeydown($event, section)"
+                  rows="6"
+                  class="inline-editor"
+                  placeholder="Escribe el contenido de la sección..."
+                ></textarea>
+
+                <!-- Controles de guardar/cancelar al pie del área editable -->
+                <div class="editor-footer">
+                  <span class="editor-hint-shortcuts">
+                    <kbd>Ctrl</kbd>+<kbd>Enter</kbd> para guardar · <kbd>Esc</kbd> para cancelar
+                  </span>
+                  <div class="editor-footer-actions">
+                    <button type="button" class="editor-btn editor-btn-cancel" (click)="cancelEditing()">
+                      Cancelar
+                    </button>
+                    <button type="button" class="editor-btn editor-btn-save" (click)="saveSection(section)">
+                      Guardar
+                    </button>
+                  </div>
+                </div>
+              }
+
+              <!-- Error IA -->
+              @if (section.errorAI && editingSectionKey !== section.key) {
+                <div class="status-error">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor">
+                    <path
+                      fill-rule="evenodd"
+                      d="M8 15A7 7 0 108 1a7 7 0 000 14zm-.75-9.25a.75.75 0 011.5 0v3.5a.75.75 0 01-1.5 0v-3.5zm.75 6.5a.75.75 0 110-1.5.75.75 0 010 1.5z"
+                      clip-rule="evenodd"
+                    />
+                  </svg>
+                  {{ section.errorAI }}
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+</div>

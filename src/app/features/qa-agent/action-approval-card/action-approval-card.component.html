@@ -1,0 +1,92 @@
+<section class="approval" role="alertdialog" aria-labelledby="approval-title" aria-describedby="approval-hint">
+  <header class="approval-header">
+    <h2 id="approval-title">{{ texts.title }}</h2>
+    <p id="approval-hint" class="hint">{{ texts.hint }}</p>
+  </header>
+
+  <ol class="actions">
+    @for (action of actions(); track action.id) {
+      @let s = state()[action.id];
+      <li class="action" [class.rejected]="s && !s.approved" [class.danger]="action.kind === 'danger'">
+        <div class="action-head">
+          <span class="kind" [class.kind-danger]="action.kind === 'danger'">{{ kindLabel(action) }}</span>
+          <h3 class="action-title">{{ action.title }}</h3>
+        </div>
+
+        @if (s?.editing) {
+          <form class="details edit" [formGroup]="forms()[action.id]" (ngSubmit)="toggleEdit(action.id)">
+            @for (d of action.details; track d.key) {
+              <label class="row" [class.row-block]="d.block">
+                <span class="label">{{ d.label }}</span>
+                @if (d.editable) {
+                  <input class="value-input" type="text" [formControlName]="d.key" />
+                } @else {
+                  <span class="value">{{ d.value }}</span>
+                }
+              </label>
+            }
+          </form>
+        } @else {
+          <dl class="details">
+            @for (d of action.details; track d.key) {
+              <div class="row" [class.row-block]="d.block">
+                <dt class="label">{{ d.label }}</dt>
+                <dd class="value">{{ shownValue(action.id, d.key, d.value) }}</dd>
+              </div>
+            }
+          </dl>
+        }
+
+        <div class="action-controls" role="group" [attr.aria-label]="texts.decisionFor + ' ' + action.title">
+          <label class="choice choice-approve" [class.selected]="s?.approved">
+            <input
+              type="radio"
+              [name]="'decision-' + action.id"
+              [checked]="s?.approved"
+              (change)="setApproved(action.id, true)"
+              [disabled]="busy()"
+            />
+            {{ texts.approve }}
+          </label>
+          <label class="choice choice-reject" [class.selected]="s && !s.approved">
+            <input
+              type="radio"
+              [name]="'decision-' + action.id"
+              [checked]="s && !s.approved"
+              (change)="setApproved(action.id, false)"
+              [disabled]="busy()"
+            />
+            {{ texts.reject }}
+          </label>
+          @if (hasEditable(action)) {
+            <button type="button" class="link" (click)="toggleEdit(action.id)" [disabled]="busy() || !s?.approved">
+              {{ s?.editing ? texts.doneEditing : texts.edit }}
+            </button>
+          }
+        </div>
+
+        @if (action.kind === 'danger' && s?.approved) {
+          <label class="confirm">
+            <input
+              type="checkbox"
+              [checked]="s.confirmed"
+              (change)="setConfirmed(action.id, $any($event.target).checked)"
+              [disabled]="busy()"
+            />
+            {{ texts.confirmDanger }}
+          </label>
+        }
+      </li>
+    }
+  </ol>
+
+  <footer class="approval-footer">
+    @if (missingConfirmation()) {
+      <p class="warning" role="status">{{ texts.needsConfirmation }}</p>
+    }
+    <button type="button" class="secondary" (click)="rejectAll()" [disabled]="busy()">{{ texts.rejectAll }}</button>
+    <button #primary type="button" class="primary" (click)="submit()" [disabled]="busy() || missingConfirmation()">
+      {{ approvedCount() ? texts.submit(approvedCount(), actions().length) : texts.submitNone }}
+    </button>
+  </footer>
+</section>

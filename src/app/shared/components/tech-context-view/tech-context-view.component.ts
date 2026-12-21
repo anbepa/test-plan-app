@@ -1,4 +1,16 @@
-import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, Input, OnDestroy, QueryList, ViewChildren } from '@angular/core';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  HostListener,
+  Input,
+  OnDestroy,
+  QueryList,
+  ViewChildren,
+  inject,
+} from '@angular/core';
 import { Subscription } from 'rxjs';
 
 import { MarkdownLitePipe, sourceCell } from '../../pipes/markdown-lite.pipe';
@@ -18,6 +30,8 @@ import { TechContextModel, parseTechContext } from '../../utils/tech-context-par
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TechContextViewComponent implements AfterViewInit, OnDestroy {
+  private cdr = inject(ChangeDetectorRef);
+
   model: TechContextModel = parseTechContext('');
   raw = '';
   /** Bloques recortados que el usuario abrió ("Ver más"). */
@@ -27,8 +41,6 @@ export class TechContextViewComponent implements AfterViewInit, OnDestroy {
   private clampSub?: Subscription;
 
   @ViewChildren('clampEl') clampEls!: QueryList<ElementRef<HTMLElement>>;
-
-  constructor(private cdr: ChangeDetectorRef) {}
 
   @Input() set context(value: string | null | undefined) {
     this.raw = value || '';
@@ -96,7 +108,10 @@ export class TechContextViewComponent implements AfterViewInit, OnDestroy {
   }
 
   get changedRules(): number {
-    return this.model.ruleGroups.reduce((sum, group) => sum + group.rules.filter((rule) => rule.change === 'CAMBIO HU').length, 0);
+    return this.model.ruleGroups.reduce(
+      (sum, group) => sum + group.rules.filter((rule) => rule.change === 'CAMBIO HU').length,
+      0,
+    );
   }
 
   get unverifiedRecipe(): number {

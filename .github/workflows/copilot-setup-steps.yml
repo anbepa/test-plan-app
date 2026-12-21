@@ -1,0 +1,62 @@
+# Prepara el ambiente del agente de GitHub Copilot (coding agent) para que pueda
+# compilar la app, levantarla en local y correr las pruebas E2E (e2e/run.js).
+# Las variables salen de: Settings → Environments → "copilot" (ver .env.e2e.example).
+# No despliega nada ni toca Vercel. Solo corre en el agente de Copilot o a mano.
+name: Copilot Setup Steps
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    environment: copilot
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_KEY }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL || 'deepseek-flash' }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Instalar Playwright y Chromium (solo para las pruebas E2E, no se guarda en package.json)
+        run: |
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      - name: Crear .env.local para la API local (está en .gitignore)
+        run: |
+          {
+            echo "SUPABASE_URL=${SUPABASE_URL}"
+            echo "SUPABASE_KEY=${SUPABASE_KEY}"
+            echo "SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}"
+            echo "DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}"
+            echo "DEEPSEEK_MODEL=${DEEPSEEK_MODEL}"
+            echo "GEMINI_API_KEY=${GEMINI_API_KEY}"
+          } > .env.local
+          echo "Variables presentes:"
+          for v in SUPABASE_URL SUPABASE_KEY DEEPSEEK_API_KEY; do
+            if [ -n "${!v}" ]; then echo "  $v: sí"; else echo "  $v: FALTA"; fi
+          done
+
+      - name: Compilar la app (genera environment.prod.ts, que está en .gitignore)
+        run: bash build-vercel.sh

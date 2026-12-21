@@ -1,0 +1,63 @@
+:host {
+  display: block;
+}
+
+.config-container {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.config-header {
+  margin-bottom: 28px;
+}
+
+.config-header h2 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #111827;
+}
+
+.config-header .header-subtitle {
+  margin: 8px 0 0;
+  font-size: 16px;
+  color: var(--color-muted);
+  line-height: 1.4;
+}
+
+@media (max-width: 768px) {
+  .config-container {
+    padding: 20px 16px 28px;
+  }
+
+  .config-header {
+    margin-bottom: 24px;
+  }
+
+  .config-header h2 {
+    font-size: 28px;
+  }
+
+  .config-header .header-subtitle {
+    font-size: 15px;
+  }
+}
+
+/* ===== Configuración más limpia ===== */
+
+.config-group-title {
+  margin: 1.4rem 0 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.config-group-title:first-of-type {
+  margin-top: 0.5rem;
+}

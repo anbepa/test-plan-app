@@ -1,0 +1,223 @@
+import { executeTool } from '../../agent-kit/tool-definition';
+import type { QaAzureWriter, QaHandoff, QaToolContext } from '../qa-agent.models';
+import { deskFakes } from '../qa-agent.testing';
+import { createQaToolRegistry, routeByKeywords } from '../qa-agent-tools';
+import { attachFileToWorkItem } from './azure-explore.tools';
+import {
+  createTestRun,
+  generateSerenityReport,
+  listTestRuns,
+  openEvidenceUpload,
+  readTestRun,
+  updateTestResults,
+} from './execution.tools';
+import { exportScenarios, updatePlanSections, updateRiskStrategy } from './plan-desk.tools';
+
+function context(files = [{ name: 'evidencia.png', size: 2048, type: 'image/png', base64: 'AAAA' }]) {
+  const desk = deskFakes(files);
+  const azureWrite = jasmine.createSpyObj<QaAzureWriter>('azureWrite', ['attachFile']);
+  const handoffs: QaHandoff[] = [];
+  const ctx = {
+    azure: {},
+    plans: {},
+    scenarios: {},
+    azureWrite,
+    ...desk,
+    handoff: (h: QaHandoff) => handoffs.push(h),
+  } as unknown as QaToolContext;
+  return { ctx, azureWrite, handoffs, ...desk };
+}
+
+const RUN = {
+  id: 'tr-abc',
+  name: 'Regresión',
+  status: 'In Progress',
+  huId: '8104789',
+  huTitle: 'Saldo',
+  planId: 'p-1',
+  planTitle: 'Plan',
+  total: 2,
+  completed: 1,
+  executionId: 'exec_1',
+};
+
+describe('Agente de QA · registro de la fase 6', () => {
+  it('registra las herramientas nuevas con su tipo y dominio', () => {
+    const registry = createQaToolRegistry();
+    const kind = (name: string) => registry.get(name)?.kind;
+    expect(kind('update_plan_sections')).toBe('write');
+    expect(kind('update_risk_strategy')).toBe('write');
+    expect(kind('export_scenarios')).toBe('read');
+    expect(kind('create_test_run')).toBe('write');
+    expect(kind('update_test_results')).toBe('write');
+    expect(kind('open_evidence_upload')).toBe('read');
+    expect(kind('generate_serenity_report')).toBe('danger');
+    expect(kind('attach_file_to_work_item')).toBe('write');
+    expect(registry.get('list_test_runs')?.domain).toBe('ejecucion');
+  });
+
+  it('enruta pedidos de ejecución, evidencias y Serenity al dominio ejecucion', () => {
+    expect(routeByKeywords('¿Cómo van mis test runs de la HU 8104789?')).toContain('ejecucion');
+    expect(routeByKeywords('carga las evidencias de la ejecución')).toContain('ejecucion');
+    expect(routeByKeywords('genera el reporte serenity')).toContain('ejecucion');
+  });
+});
+
+describe('Agente de QA · herramientas del plan (secciones, riesgos, exportar)', () => {
+  it('update_plan_sections muestra el antes → después sin guardar y luego guarda', async () => {
+    const { ctx, planDesk } = context();
+    planDesk.updateSections.and.resolveTo(['Estrategia: «a» → «b»']);
+    const preview = await updatePlanSections.preview!({ plan_id: 'p-1', strategy: 'b' }, ctx);
+    expect(planDesk.updateSections).toHaveBeenCalledWith('p-1', { strategy: 'b' }, true);
+    expect(preview[0].value).toContain('«a» → «b»');
+    const result = await executeTool(updatePlanSections, { plan_id: 'p-1', strategy: 'b' }, ctx);
+    expect(planDesk.updateSections.calls.mostRecent().args).toEqual(['p-1', { strategy: 'b' }]);
+    expect(result.ok).toBeTrue();
+  });
+
+  it('update_risk_strategy informa lo que falta', async () => {
+    const { ctx, planDesk } = context();
+    planDesk.updateRisk.and.resolveTo({ summary: 'Impacto 4', missing: ['Escenarios alternos'] });
+    const preview = await updateRiskStrategy.preview!({ plan_id: 'p-1', impacto: 4 }, ctx);
+    expect(preview.map((p) => p.label)).toEqual(['Resultado', 'Falta']);
+    const result = await executeTool(updateRiskStrategy, { plan_id: 'p-1', impacto: 4 }, ctx);
+    expect(String(result.ok && result.data)).toContain('Aún falta: Escenarios alternos');
+  });
+
+  it('update_risk_strategy rechaza un impacto fuera de 1-5', async () => {
+    const { ctx } = context();
+    const result = await executeTool(updateRiskStrategy, { plan_id: 'p-1', impacto: 9 }, ctx);
+    expect(result.ok).toBeFalse();
+  });
+
+  it('export_scenarios descarga en el formato pedido', async () => {
+    const { ctx, planDesk } = context();
+    planDesk.exportScenarios.and.resolveTo('Se descargó');
+    await executeTool(exportScenarios, { plan_id: 'p-1', hu_id: '8104789', format: 'pdf' }, ctx);
+    expect(planDesk.exportScenarios).toHaveBeenCalledWith('p-1', '8104789', 'pdf');
+  });
+});
+
+describe('Agente de QA · herramientas de ejecución', () => {
+  it('list_test_runs y read_test_run devuelven tablas', async () => {
+    const { ctx, execution } = context();
+    execution.listRuns.and.resolveTo([RUN]);
+    execution.getRun.and.resolveTo({ ...RUN, cases: [{ n: 1, title: 'Login', status: 'failed', notes: 'error 500' }] });
+    const list = await executeTool(listTestRuns, {}, ctx);
+    expect(String(list.ok && list.data)).toContain('| tr-abc | Regresión |');
+    const read = await executeTool(readTestRun, { run_id: 'tr-abc' }, ctx);
+    expect(String(read.ok && read.data)).toContain('| CP1 | Login | Falló | error 500 |');
+  });
+
+  it('create_test_run pasa los escenarios elegidos', async () => {
+    const { ctx, execution } = context();
+    execution.createRun.and.resolveTo({ ...RUN, total: 1 });
+    await executeTool(createTestRun, { plan_id: 'p-1', hu_id: '8104789', name: 'R1', cases: [2] }, ctx);
+    expect(execution.createRun).toHaveBeenCalledWith(jasmine.objectContaining({ planId: 'p-1', cases: [2] }));
+  });
+
+  it('update_test_results calcula los cambios sin guardar en la tarjeta', async () => {
+    const { ctx, execution } = context();
+    execution.updateResults.and.resolveTo({
+      changes: ['CP1 Login: Pendiente → Pasó'],
+      status: 'Completed',
+      completed: 1,
+      total: 1,
+    });
+    const args = { run_id: 'tr-abc', results: [{ case: 1, status: 'completed' as const }] };
+    const preview = await updateTestResults.preview!(args, ctx);
+    expect(execution.updateResults).toHaveBeenCalledWith('tr-abc', args.results, true);
+    expect(preview[1].value).toBe('Completed · 1/1');
+  });
+
+  it('open_evidence_upload entrega la pantalla preparada a la página', async () => {
+    const { ctx, execution, handoffs } = context();
+    execution.evidenceHandoff.and.resolveTo({
+      label: 'Abrir',
+      url: '/viewer/execute-plan',
+      state: { evidencePlanId: '77' },
+    });
+    const result = await executeTool(openEvidenceUpload, { run_id: 'tr-abc', azure_test_plan_id: 77 }, ctx);
+    expect(execution.evidenceHandoff).toHaveBeenCalledWith('tr-abc', 77);
+    expect(handoffs.length).toBe(1);
+    expect(result.ok).toBeTrue();
+  });
+
+  it('generate_serenity_report es peligrosa y delega en la ejecución', async () => {
+    const { ctx, execution } = context();
+    execution.generateSerenity.and.resolveTo('Reporte lanzado');
+    expect(generateSerenityReport.kind).toBe('danger');
+    const result = await executeTool(generateSerenityReport, { run_id: 'tr-abc' }, ctx);
+    expect(result.ok && result.data).toBe('Reporte lanzado');
+  });
+});
+
+describe('Agente de QA · adjuntar un archivo del chat', () => {
+  it('la tarjeta muestra el tamaño y al aprobar se sube el contenido', async () => {
+    const { ctx, azureWrite } = context();
+    azureWrite.attachFile.and.resolveTo({ workItemId: 5, url: 'u' });
+    const preview = await attachFileToWorkItem.preview!({ work_item_id: 5, file_name: 'evidencia.png' }, ctx);
+    expect(preview[0].value).toContain('2 KB');
+    const result = await executeTool(attachFileToWorkItem, { work_item_id: 5, file_name: 'EVIDENCIA.png' }, ctx);
+    expect(azureWrite.attachFile).toHaveBeenCalledWith(
+      jasmine.objectContaining({ workItemId: 5, fileName: 'evidencia.png', base64: 'AAAA' }),
+    );
+    expect(result.ok).toBeTrue();
+  });
+
+  it('sin el archivo en el chat falla con un mensaje claro', async () => {
+    const { ctx, azureWrite } = context([]);
+    const result = await executeTool(attachFileToWorkItem, { work_item_id: 5, file_name: 'x.png' }, ctx);
+    expect(result.ok).toBeFalse();
+    expect(!result.ok && result.error).toContain('📎');
+    expect(azureWrite.attachFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('Agente de QA · azure_api_get con listas grandes', () => {
+  it('shapeList filtra elementos y deja solo los campos pedidos', async () => {
+    const { shapeList } = await import('./azure-explore.tools');
+    const data = {
+      count: 3,
+      value: [
+        { name: 'NU1_SAF_front', isDisabled: false, project: { name: 'P' }, remoteUrl: 'x' },
+        { name: 'otro', isDisabled: false },
+        { name: 'NU2_SAF_LFS', isDisabled: true, project: { name: 'P' } },
+      ],
+    };
+    expect(shapeList(data, ['name', 'isDisabled', 'project.name'], 'saf')).toEqual({
+      count: 2,
+      total: 3,
+      value: [
+        { name: 'NU1_SAF_front', isDisabled: false, 'project.name': 'P' },
+        { name: 'NU2_SAF_LFS', isDisabled: true, 'project.name': 'P' },
+      ],
+    });
+    expect(shapeList(data)).toBe(data);
+    expect(shapeList({ id: 1 }, ['id'])).toEqual({ id: 1 });
+  });
+});
+
+describe('Agente de QA · tarjeta de aprobación', () => {
+  it('oculta los argumentos internos y muestra la vista previa a todo el ancho', async () => {
+    const { pendingActionsFor } = await import('../qa-agent-calls');
+    const registry = createQaToolRegistry();
+    const scenarios = { draft: () => ({ huId: '81', cases: [{ title: 'Login', steps: [] }] }) };
+    const ctx = { ...context().ctx, scenarios } as unknown as QaToolContext;
+    const [action] = await pendingActionsFor(
+      registry,
+      [
+        {
+          id: 'c1',
+          type: 'function',
+          function: { name: 'save_test_plan', arguments: '{"draft_ids":["B2"],"title":"Plan X"}' },
+        },
+      ],
+      ['plan'],
+      ctx,
+    );
+    expect(action.details.map((d) => d.label)).toEqual(['Nombre del plan', 'HU 81 · 1 escenarios']);
+    expect(action.details[1].block).toBeTrue();
+    expect(action.args).toEqual(jasmine.objectContaining({ draft_ids: ['B2'] }));
+  });
+});

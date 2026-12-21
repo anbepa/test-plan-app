@@ -1,0 +1,141 @@
+:host {
+  display: contents;
+}
+
+.config-section {
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+}
+
+.section-label {
+  font-size: 15px;
+  font-weight: 600;
+  color: #374151;
+  display: flex;
+  align-items: center;
+}
+
+.section-toggle {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 54px;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 14px 18px;
+  cursor: pointer;
+  margin: 0;
+  text-align: left;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.section-toggle:hover {
+  background: var(--color-surface-subtle);
+  border-color: #d1d5db;
+}
+
+.section-toggle:focus-visible {
+  outline: 2px solid var(--color-primary-strong);
+  outline-offset: 2px;
+}
+
+.section-arrow {
+  color: var(--color-muted);
+  font-size: 14px;
+  margin-left: 12px;
+  transition: transform 0.2s ease;
+}
+
+.section-arrow.open {
+  transform: rotate(180deg);
+}
+
+.config-card {
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 24px;
+  margin-top: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+@media (max-width: 768px) {
+  .config-card {
+    padding: 20px;
+  }
+
+  .section-label {
+    font-size: 14px;
+  }
+}
+
+/* Resumen contextual dentro del encabezado de cada sección */
+
+.section-summary {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--color-primary-strong);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  vertical-align: middle;
+}
+
+/* Foco visible consistente */
+
+.section-toggle:focus-visible {
+  outline: 2px solid var(--color-primary-strong);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .section-summary {
+    display: block;
+    margin: 4px 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-arrow {
+    transition: none;
+  }
+}
+
+/* El panel abierto queda unido a su encabezado (una sola tarjeta) */
+
+.section-toggle[aria-expanded='true'] {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom-color: #f3f4f6;
+  background: #fafafa;
+}
+
+.section-toggle[aria-expanded='true'] + .config-card {
+  margin-top: 0;
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+@media (max-width: 640px) {
+  .section-toggle {
+    padding: 12px 14px;
+  }
+  .section-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+  }
+  .section-summary {
+    font-size: 0.72rem;
+  }
+}

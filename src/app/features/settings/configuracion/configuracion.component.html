@@ -1,0 +1,136 @@
+<section class="config-container">
+  <header class="config-header">
+    <h2>Configuración</h2>
+    <p class="header-subtitle">Administra parámetros globales y conexiones de tu cuenta</p>
+  </header>
+
+  <h3 class="config-group-title">Conexiones</h3>
+
+  <app-config-section
+    sectionKey="azure"
+    heading="Azure DevOps"
+    [summary]="sectionSummary('azure')"
+    [open]="accordionOpen.azure"
+    [busy]="isBusy"
+    (toggled)="toggleSection('azure')"
+  >
+    @if (accordionOpen.azure) {
+      <app-azure-panel [vm]="this" (disconnectRequest)="requestDisconnect('azure')" />
+    }
+  </app-config-section>
+
+  <app-config-section
+    sectionKey="githubCode"
+    heading="GitHub (código de la HU)"
+    [summary]="sectionSummary('githubCode')"
+    [open]="accordionOpen.githubCode"
+    [busy]="githubCodeBusy"
+    (toggled)="toggleSection('githubCode')"
+  >
+    @if (accordionOpen.githubCode) {
+      <app-github-code-panel [vm]="this" />
+    }
+  </app-config-section>
+
+  <app-config-section
+    sectionKey="github"
+    heading="GitHub Models (IA opcional)"
+    [summary]="sectionSummary('github')"
+    [open]="accordionOpen.github"
+    [busy]="isGithubBusy"
+    (toggled)="toggleSection('github')"
+  >
+    @if (accordionOpen.github) {
+      <app-github-models-panel [vm]="this" (disconnectRequest)="requestDisconnect('github')" />
+    }
+  </app-config-section>
+
+  <h3 class="config-group-title">Datos de los planes</h3>
+
+  <app-config-section
+    sectionKey="global"
+    heading="Parámetros globales"
+    [summary]="sectionSummary('global')"
+    [open]="accordionOpen.global"
+    (toggled)="toggleSection('global')"
+  >
+    @if (accordionOpen.global) {
+      <app-general-params-panel [vm]="this" />
+    }
+  </app-config-section>
+
+  <app-config-section
+    sectionKey="cells"
+    heading="Células"
+    [summary]="sectionSummary('cells')"
+    [open]="accordionOpen.cells"
+    [busy]="savingCells"
+    (toggled)="toggleSection('cells')"
+  >
+    @if (accordionOpen.cells) {
+      <app-cells-panel [vm]="this" />
+    }
+  </app-config-section>
+
+  <app-config-section
+    sectionKey="risk"
+    heading="Matriz de riesgos"
+    [summary]="sectionSummary('risk')"
+    [open]="accordionOpen.risk"
+    [busy]="savingRisk"
+    (toggled)="toggleSection('risk')"
+  >
+    @if (accordionOpen.risk) {
+      <app-risk-matrix-panel [vm]="this" />
+    }
+  </app-config-section>
+
+  <app-config-section
+    sectionKey="prompts"
+    heading="Prompts del agente de la HU"
+    [summary]="sectionSummary('prompts')"
+    [open]="accordionOpen.prompts"
+    [busy]="savingPrompts || loadingPrompts"
+    (toggled)="toggleSection('prompts')"
+  >
+    @if (accordionOpen.prompts) {
+      <app-hu-prompts-panel [vm]="this" />
+    }
+  </app-config-section>
+
+  <app-confirmation-modal
+    [isOpen]="isResetPromptsConfirmOpen"
+    title="Restaurar prompts predeterminados"
+    message="Se reemplazará tu lista de prompts del agente por los 4 predeterminados y se perderán los que agregaste o editaste. ¿Quieres continuar?"
+    confirmText="Restaurar"
+    cancelText="Cancelar"
+    type="warning"
+    (confirm)="confirmResetPrompts()"
+    (cancelled)="isResetPromptsConfirmOpen = false"
+  >
+  </app-confirmation-modal>
+
+  <app-confirmation-modal
+    [isOpen]="isResetCellsConfirmOpen"
+    title="Restaurar células por defecto"
+    message="Se reemplazará tu lista de células por la lista por defecto y se perderán las que agregaste. ¿Quieres continuar?"
+    confirmText="Restaurar"
+    cancelText="Cancelar"
+    type="warning"
+    (confirm)="confirmResetCells()"
+    (cancelled)="isResetCellsConfirmOpen = false"
+  >
+  </app-confirmation-modal>
+
+  <app-confirmation-modal
+    [isOpen]="isDisconnectConfirmOpen"
+    [title]="disconnectConfirmTitle"
+    [message]="disconnectConfirmMessage"
+    confirmText="Desconectar"
+    cancelText="Cancelar"
+    type="danger"
+    (confirm)="confirmDisconnect()"
+    (cancelled)="closeDisconnectConfirm()"
+  >
+  </app-confirmation-modal>
+</section>

@@ -1,0 +1,60 @@
+:host {
+  display: block;
+}
+.agent-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+  padding: 0.55rem 1.1rem 1rem;
+  background: #fff;
+}
+.agent-composer textarea {
+  flex: 1;
+  resize: none;
+  max-height: 160px;
+  border: 1px solid var(--border-color, #d1d1d6);
+  border-radius: 14px;
+  padding: 0.65rem 0.8rem;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--text-primary, var(--color-text));
+}
+.agent-composer textarea:focus {
+  outline: none;
+  border-color: var(--agent-blue, var(--primary-color, #0071e3));
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.15);
+}
+.agent-send {
+  border: none;
+  border-radius: 22px;
+  padding: 0.7rem 1.2rem;
+  background: var(--agent-blue, var(--primary-color, #0071e3));
+  color: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none;
+  min-height: 0;
+}
+.agent-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.agent-send.is-stop {
+  background: #fff;
+  color: #b42318;
+  border: 1px solid #f1b5b0;
+}
+
+@media (max-width: 640px) {
+  .agent-composer {
+    padding: 0.5rem 1rem calc(0.8rem + env(safe-area-inset-bottom));
+  }
+  /* iOS amplía la página al escribir en campos con letra menor a 16 px. */
+  .agent-composer textarea {
+    font-size: 16px;
+  }
+}

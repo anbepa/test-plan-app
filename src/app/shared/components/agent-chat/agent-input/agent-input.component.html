@@ -1,0 +1,16 @@
+<footer class="agent-composer">
+  <textarea
+    #box
+    [(ngModel)]="value"
+    (keydown)="onKeydown($event)"
+    rows="2"
+    [placeholder]="placeholder()"
+    [disabled]="disabled()"
+    [attr.aria-label]="label()"
+  ></textarea>
+  @if (running()) {
+    <button type="button" class="agent-send is-stop" (click)="stopped.emit()">Detener</button>
+  } @else {
+    <button type="button" class="agent-send" (click)="submitted.emit()" [disabled]="!canSend()">Enviar</button>
+  }
+</footer>

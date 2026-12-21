@@ -1,0 +1,175 @@
+// @ts-check
+const eslint = require('@eslint/js');
+const tseslint = require('typescript-eslint');
+const angular = require('angular-eslint');
+const prettier = require('eslint-config-prettier');
+
+module.exports = tseslint.config(
+  {
+    files: ['src/**/*.ts'],
+    extends: [eslint.configs.recommended, ...tseslint.configs.recommended, ...angular.configs.tsRecommended, prettier],
+    processor: angular.processInlineTemplates,
+    rules: {
+      '@angular-eslint/directive-selector': ['warn', { type: 'attribute', prefix: 'app', style: 'camelCase' }],
+      '@angular-eslint/component-selector': ['warn', { type: 'element', prefix: 'app', style: 'kebab-case' }],
+      '@angular-eslint/prefer-on-push-component-change-detection': 'warn',
+      '@angular-eslint/prefer-standalone': 'warn',
+      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+          ignoreRestSiblings: true,
+        },
+      ],
+      'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }],
+      'max-lines-per-function': ['warn', { max: 60 }],
+      complexity: ['warn', { max: 15 }],
+      'max-params': ['warn', { max: 4 }],
+      // Reglas que hoy fallan en código existente: en warn hasta limpiarlas.
+      'prefer-const': ['warn', { destructuring: 'all' }],
+      'no-useless-escape': 'warn',
+      'no-empty': 'warn',
+      'no-control-regex': 'warn',
+      'no-self-assign': 'warn',
+      '@typescript-eslint/no-wrapper-object-types': 'warn',
+      '@angular-eslint/no-output-on-prefix': 'warn',
+      '@angular-eslint/no-output-native': 'warn',
+      '@angular-eslint/no-empty-lifecycle-method': 'warn',
+    },
+  },
+  {
+    files: ['src/app/features/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@features/*'],
+              message:
+                'Una feature no importa de otra: mueve lo común a @shared o @core (dentro de la feature usa rutas relativas).',
+            },
+            {
+              group: ['@supabase/*', '@core/database/supabase-client.service'],
+              message:
+                'Las features no usan Supabase directo: usa un repositorio de @core/database/repositories o SessionService (preparación migración BFF).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/app/shared/**/*.ts', 'src/app/core/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['@features/*'], message: 'shared/core no dependen de features.' }] },
+      ],
+    },
+  },
+  {
+    // Agentes: la lógica (kit, grafo, herramientas) es TypeScript puro y no conoce pantallas.
+    files: ['src/app/core/ai/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['@features/*'], message: 'shared/core no dependen de features.' },
+            {
+              group: ['@shared/components/*', '@shared/components/**'],
+              message: 'core/ai no depende de componentes: los componentes usan core, no al revés.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Agente de QA: las pantallas hablan con el store/servicio, nunca con el grafo, LangChain ni Supabase.
+    files: ['src/app/features/qa-agent/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['@features/*'], message: 'Una feature no importa de otra.' },
+            {
+              group: ['@supabase/*', '@core/database/supabase-client.service'],
+              message: 'Las features no usan Supabase directo: usa un repositorio.',
+            },
+            {
+              group: [
+                '@langchain/*',
+                '@core/ai/qa-agent/tools/*',
+                '@core/ai/qa-agent/qa-agent-graph',
+                '@core/ai/agent-kit/*',
+              ],
+              message: 'La pantalla del Agente de QA usa QaAgentService/QaAgentStore, no el grafo ni las herramientas.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Migración BFF: solo los adaptadores hablan con Supabase (fase 0: warn; fase 2: error).
+    files: ['src/**/*.ts'],
+    ignores: [
+      'src/app/core/data/supabase/**',
+      'src/app/core/auth/supabase/**',
+      'src/app/core/database/supabase-client.service.ts',
+      'src/**/*.spec.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@supabase/supabase-js',
+              message: 'Supabase solo se usa en core/data/supabase o core/auth/supabase: inyecta un puerto.',
+            },
+          ],
+          patterns: [
+            {
+              group: ['**/supabase-client.service'],
+              message: 'SupabaseClientService solo se usa en los adaptadores: inyecta un puerto o AuthGateway.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // core y shared quedaron sin `any` (fase B): no se admite de nuevo.
+    files: ['src/app/core/**/*.ts', 'src/app/shared/**/*.ts'],
+    ignores: ['src/**/*.spec.ts', 'src/app/shared/components/image-editor/**'],
+    rules: { '@typescript-eslint/no-explicit-any': 'error' },
+  },
+  {
+    files: ['src/**/*.spec.ts'],
+    rules: {
+      'max-lines': 'off',
+      'max-lines-per-function': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
+  {
+    files: ['src/**/*.html'],
+    extends: [...angular.configs.templateRecommended, ...angular.configs.templateAccessibility],
+    rules: {
+      '@angular-eslint/template/prefer-control-flow': 'warn',
+      '@angular-eslint/template/click-events-have-key-events': 'warn',
+      '@angular-eslint/template/interactive-supports-focus': 'warn',
+      '@angular-eslint/template/label-has-associated-control': 'warn',
+      '@angular-eslint/template/elements-content': 'warn',
+      '@angular-eslint/template/alt-text': 'warn',
+      '@angular-eslint/template/no-autofocus': 'warn',
+    },
+  },
+);

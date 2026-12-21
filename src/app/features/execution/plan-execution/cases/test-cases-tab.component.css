@@ -1,0 +1,618 @@
+/* Test Cases Table */
+.tc-table-container {
+  background: var(--background-color, #fff);
+  border: 1px solid #e6ebf3;
+  border-radius: var(--radius-lg, 14px);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+}
+.tc-table-head {
+  display: grid;
+  grid-template-columns: 40px 40px 1fr 220px 44px;
+  align-items: center;
+  padding: 11px 16px;
+  border-bottom: 1px solid #e6ebf3;
+  background: linear-gradient(180deg, #f8fbff 0%, #f3f7fe 100%);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+}
+.tc-row {
+  border-bottom: 1px solid #eef2f8;
+}
+.tc-row:last-child {
+  border-bottom: none;
+}
+.tc-row-expanded {
+  background: #fafafa;
+}
+.tc-row-header {
+  display: grid;
+  grid-template-columns: 40px 40px 1fr 220px 44px;
+  align-items: center;
+  padding: 13px 16px;
+  min-height: 58px;
+  cursor: pointer;
+  transition:
+    background 150ms,
+    box-shadow 150ms;
+  user-select: none;
+}
+.tc-row-header:hover {
+  background: #f5f9ff;
+}
+.tc-row-expanded .tc-row-header {
+  background: #f5f5f7;
+  box-shadow: inset 3px 0 0 #cbd0d8;
+}
+.tc-col-expander {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tc-col-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tc-col-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-right: 12px;
+}
+.tc-title-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+}
+.step-action-wrapper {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.btn-edit-step-minimal {
+  background: none;
+  border: none;
+  color: #aeaeb2;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  opacity: 0;
+  margin-top: 4px;
+}
+.step-item:hover .btn-edit-step-minimal {
+  opacity: 1;
+}
+.btn-edit-step-minimal:hover {
+  background: rgba(0, 122, 255, 0.1);
+  color: var(--primary-color, #007aff);
+}
+.tc-col-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tc-col-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+/* La cabecera "Acciones" se reduce porque la columna ahora solo tiene el menú ⋮ */
+.tc-table-head .tc-col-actions {
+  font-size: 10px;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  overflow: visible;
+  display: block;
+  justify-content: flex-end;
+  text-align: right;
+  padding-right: 6px;
+}
+/* ── Menú contextual (⋮) de acciones por caso de prueba ────────────── */
+.act-kebab-btn {
+  min-height: 30px;
+  box-shadow: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 50%;
+  color: #8e8e93;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background 160ms,
+    color 160ms;
+  flex-shrink: 0;
+}
+.act-kebab-btn:hover {
+  background: #f2f2f7;
+  color: #1c1c1e;
+}
+.act-kebab-btn[aria-expanded='true'] {
+  background: #eff6ff;
+  color: var(--primary-color, #007aff);
+}
+.act-kebab-btn:focus-visible {
+  outline: 2px solid var(--primary-color, #007aff);
+  outline-offset: 2px;
+}
+.act-kebab-btn svg {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .act-kebab-btn {
+    transition: none;
+  }
+}
+.step-drag-handle {
+  color: #d1d1d6;
+  cursor: grab;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s;
+}
+.step-item:hover .step-drag-handle {
+  color: #8e8e93;
+}
+.step-drag-handle:active {
+  cursor: grabbing;
+}
+.step-item-actions {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.step-item:hover .step-item-actions {
+  opacity: 1;
+}
+.btn-delete-step-minimal {
+  background: none;
+  border: none;
+  color: #aeaeb2;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+.btn-delete-step-minimal:hover {
+  background: #ff3b3015;
+  color: #ff3b30;
+}
+[contenteditable='true'] {
+  outline: none;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+[contenteditable='true']:hover {
+  background: rgba(0, 122, 255, 0.05);
+}
+[contenteditable='true']:focus {
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.2);
+}
+.tc-chevron {
+  width: 22px !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 4px !important;
+  color: var(--text-secondary, #6e6e73);
+  cursor: pointer;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  transition: all 200ms;
+  flex-shrink: 0;
+}
+.tc-chevron:hover {
+  background: var(--border-color, #d1d1d6) !important;
+}
+.tc-chevron.tc-chevron-open {
+  transform: rotate(90deg);
+  color: var(--primary-color, #007aff);
+}
+.tc-title-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary, #1d1d1f);
+  line-height: 1.4;
+}
+/* Status badges */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.status-badge-pending {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+.status-badge-completed {
+  background: #f0fdf4;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+.status-badge-failed {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+.status-badge-in-progress {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+/* Accordion body */
+.tc-row-body {
+  padding: 0 16px 16px 80px;
+}
+.tc-detail-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* #5 preconditions block */
+.tc-steps-header {
+  padding: 8px 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tc-steps-header::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #eef2f8;
+}
+.steps-section-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+}
+/* Step items */
+/* ── Step row layout ── */
+.step-item {
+  border: 1px solid #e6ebf3;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 8px;
+  background: #fff;
+  transition:
+    border-color 200ms,
+    box-shadow 200ms;
+}
+.step-item:hover {
+  border-color: #cfd9e8;
+}
+.step-item-active {
+  border-color: #d7dbe0;
+  box-shadow: none;
+  background: #fafafa;
+}
+.step-item-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  min-height: 54px;
+  cursor: pointer;
+  transition: background 150ms;
+  width: 100%;
+  box-sizing: border-box;
+}
+.step-item-row:hover {
+  background: #f5f9ff;
+}
+.step-item-active .step-item-row {
+  background: #f5f5f7;
+}
+/* badge PASO N */
+.step-num-label {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--primary-color, #007aff);
+  background: rgba(0, 122, 255, 0.09);
+  border-radius: 7px;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+/* contenedor badge + texto en fila */
+.step-main-content {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+/* acción del paso */
+.step-action-wrapper {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.step-action-text {
+  flex: 1;
+  font-size: 13.5px;
+  color: #1c1c1e;
+  line-height: 1.45;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.step-item-active .step-action-text {
+  white-space: normal;
+}
+/* selector estado + botón eliminar a la derecha */
+.step-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.step-item:hover .step-item-actions,
+.step-item-active .step-item-actions {
+  opacity: 1;
+}
+/* #2 step status select — minimal outline only */
+/* Coherente con .status-badge (pastilla rellena): mismo lenguaje visual,
+   pero conserva su función de <select> interactivo para cambiar el estado. */
+/* #1 step content typography */
+.step-action-text {
+  font-size: 13.5px;
+  color: #1c1c1e;
+  line-height: 1.45;
+  font-weight: 500;
+}
+.tc-empty-state {
+  padding: 40px;
+  text-align: center;
+  color: var(--text-secondary, #6e6e73);
+  font-size: 14px;
+}
+@media (max-width: 900px) {
+  .tc-table-head,
+  .tc-row-header {
+    grid-template-columns: 36px 36px 1fr 180px 48px;
+  }
+}
+@media (max-width: 640px) {
+  /* Móvil: el estado baja bajo el título; el menú ⋮ no se recorta */
+  .tc-table-head,
+  .tc-row-header {
+    grid-template-columns: 24px 28px minmax(0, 1fr) 36px;
+    gap: 6px 4px;
+    padding: 10px 8px;
+  }
+  .tc-col-title {
+    min-width: 0;
+    padding-right: 4px;
+    overflow-wrap: anywhere;
+  }
+  .tc-col-status {
+    grid-area: 2/3;
+  }
+  .tc-col-actions {
+    grid-area: 1/4;
+  }
+  .tc-table-head .tc-col-status,
+  .tc-table-head .tc-col-actions {
+    display: none;
+  }
+  /* El menú (⋮) sí se mantiene en móvil: ocupa poco y agrupa todas las acciones */
+  .tc-col-actions {
+    display: flex;
+  }
+  .tc-row-body {
+    padding: 0 8px 12px 12px;
+  }
+}
+/* ── Pagination ── */
+.pagination-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.5rem;
+  background-color: #fff;
+  border-top: 1px solid #e5e7eb;
+}
+.pagination-info p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #6b7280;
+}
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.pagination-numbers {
+  display: flex;
+  gap: 0.15rem;
+}
+.pagination-button,
+.pagination-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.2rem;
+  height: 2.2rem;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid #e5e7eb;
+  background-color: #fff;
+  color: #374151;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.pagination-button:hover:not(:disabled),
+.pagination-number:hover:not(:disabled) {
+  background-color: #f3f4f6;
+  border-color: #d1d5db;
+  color: var(--primary-color, #007aff);
+}
+.pagination-number.active {
+  background-color: var(--primary-color, #007aff);
+  border-color: var(--primary-color, #007aff);
+  color: #fff;
+  font-weight: 700;
+}
+.pagination-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.pagination-ellipsis {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  color: #9ca3af;
+  font-weight: 700;
+}
+.pagination-button svg {
+  color: inherit;
+}
+/* Botones: Agregar paso / Agregar escenario */
+.add-step-row {
+  padding: 10px 0 6px 34px;
+}
+.btn-add-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  color: var(--primary-color, #007aff);
+  border: none;
+  border-radius: 6px;
+  padding: 6px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  letter-spacing: 0.2px;
+  transition:
+    color 160ms,
+    opacity 160ms;
+}
+.btn-add-step:hover {
+  color: #0069d9;
+  text-decoration: underline;
+}
+.btn-add-step:active {
+  opacity: 0.7;
+}
+.btn-add-step svg {
+  flex-shrink: 0;
+}
+/* 2) Badges de estado en pasos: pastilla rellena idéntica a la del
+      escenario. Los pasos ya usan <span class="status-badge ...">, por lo
+      que heredan .status-badge / .status-badge-*. Se refuerza aquí para
+      garantizar coherencia dentro de la fila del paso. */
+.step-main-content .status-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+/* ===== Ajustes de interfaz (paso, evidencias) ===== */
+/* Punto 2: badge de estado del paso identico al del escenario, con select transparente superpuesto */
+.step-status-badge-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.step-status-badge-wrap .status-badge {
+  pointer-events: none;
+}
+.step-status-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+}
+/* Móvil: flecha del caso con área táctil de 40 px (el icono no cambia de tamaño) */
+@media (max-width: 640px) {
+  .tc-chevron {
+    width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+  }
+  /* Móvil: PASO N y acciones arriba, el texto del paso debajo a todo el ancho */
+  .step-item-row {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    row-gap: 6px;
+  }
+  .step-main-content {
+    flex-wrap: wrap;
+    flex-basis: calc(100% - 140px);
+  }
+  .step-action-wrapper {
+    flex-basis: 100%;
+    order: 2;
+  }
+  .step-action-text {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+  }
+  .step-item-active .step-action-text {
+    display: block;
+  }
+  .step-item-actions {
+    opacity: 1;
+    margin-left: auto;
+  }
+}

@@ -1,27 +1,34 @@
-import { Component, Input, Output, EventEmitter, OnInit, ChangeDetectorRef, OnDestroy } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, OnDestroy, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TestRun, HUData, PlanExecution } from '../../../models/hu-data.model';
-import { ExportService } from '../../../services/export/export.service';
-import { ToastService } from '../../../services/core/toast.service';
-import { DatabaseService } from '../../../services/database/database.service';
-import { SerenityReportService } from '../../../services/export/serenity-report.service';
+import { TestRun, HUData, PlanExecution } from '../../models/hu-data.model';
+import { ExportService } from '@core/export/export.service';
+import { ToastService } from '@core/services/toast.service';
+import { DatabaseService } from '@core/database/database.service';
+import { SerenityReportService } from '@core/export/serenity-report.service';
+import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-evidence-download-modal',
   standalone: true,
   imports: [CommonModule],
   templateUrl: './evidence-download-modal.component.html',
-  styleUrl: './evidence-download-modal.component.css'
+  styleUrl: './evidence-download-modal.component.css',
 })
 export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
-  @Input() isOpen = false;
-  @Input() testRun: TestRun | null = null;
-  @Input() execution: PlanExecution | null = null;
-  @Input() huData: HUData | null = null;
+  private exportService = inject(ExportService);
+  private toastService = inject(ToastService);
+  private databaseService = inject(DatabaseService);
+  private serenityReportService = inject(SerenityReportService);
+  private cdr = inject(ChangeDetectorRef);
+
+  readonly isOpen = input(false);
+  readonly testRun = input<TestRun | null>(null);
+  readonly execution = input<PlanExecution | null>(null);
+  readonly huData = input<HUData | null>(null);
   /** Cuando es true, el componente renderiza solo el contenido (sin backdrop ni header propios), para ser embebido en un modal contenedor. */
-  @Input() embedded = false;
-  @Output() closeRequested = new EventEmitter<void>();
-  @Output() openSerenityHistoryRequested = new EventEmitter<void>();
+  readonly embedded = input(false);
+  readonly closeRequested = output<void>();
+  readonly openSerenityHistoryRequested = output<void>();
 
   isDownloading = false;
   downloadingFormat: 'word' | 'pdf' | 'excel' | 'serenity' | null = null;
@@ -30,18 +37,19 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   serenityHistoryCount = 0;
   serenityDispatched = false;
   serenityStatusMessage = '';
-  private serenityStatusTimer: any = null;
-
+  private serenityStatusTimer: ReturnType<typeof setInterval> | null = null;
 
   get effectiveTestRun(): TestRun | null {
-    if (this.testRun) return this.testRun;
-    if (!this.execution) return null;
+    const testRun = this.testRun();
+    if (testRun) return testRun;
+    const execution = this.execution();
+    if (!execution) return null;
     return {
-      id: this.execution.id,
-      executionId: this.execution.id,
-      name: this.execution.huTitle || 'Reporte',
-      huId: this.execution.huId || '',
-      huTitle: this.execution.huTitle || '',
+      id: execution.id,
+      executionId: execution.id,
+      name: execution.huTitle || 'Reporte',
+      huId: execution.huId || '',
+      huTitle: execution.huTitle || '',
       testPlanId: '',
       testPlanTitle: '',
       status: 'In Progress',
@@ -53,20 +61,16 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       totalTestCases: 0,
       completedTestCases: 0,
       createdAt: Date.now(),
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
     } as TestRun;
   }
 
-  constructor(
-    private exportService: ExportService,
-    private toastService: ToastService,
-    private databaseService: DatabaseService,
-    private serenityReportService: SerenityReportService,
-    private cdr: ChangeDetectorRef
-  ) {}
-
   async ngOnInit(): Promise<void> {
-    try { this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution?.id)).length; } catch { this.serenityHistoryCount = 0; }
+    try {
+      this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution()?.id)).length;
+    } catch {
+      this.serenityHistoryCount = 0;
+    }
     this.serenityDispatched = false;
   }
 
@@ -76,15 +80,18 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   }
 
   openSerenityHistory(): void {
+    // TODO: The 'emit' function requires a mandatory void argument
     this.openSerenityHistoryRequested.emit();
   }
 
   closeModal(): void {
+    // TODO: The 'emit' function requires a mandatory void argument
     this.closeRequested.emit();
   }
 
   async downloadWord(): Promise<void> {
-    if (!this.execution) {
+    const execution = this.execution();
+    if (!execution) {
       this.toastService.warning('No hay información disponible para descargar');
       return;
     }
@@ -96,18 +103,14 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
 
     try {
-      await this.exportService.exportExecutionToDOCX(
-        this.execution,
-        this.huData,
-        (current, total) => {
-          this.downloadProgressPercent = Math.round((current / total) * 100);
-          this.cdr.detectChanges();
-        }
-      );
+      await this.exportService.exportExecutionToDOCX(execution, this.huData(), (current, total) => {
+        this.downloadProgressPercent = Math.round((current / total) * 100);
+        this.cdr.detectChanges();
+      });
       this.toastService.success('Documento Word descargado exitosamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error downloading Word:', error);
-      this.toastService.error('Error al descargar documento Word: ' + (error.message || 'Error desconocido'));
+      this.toastService.error('Error al descargar documento Word: ' + (errorMessage(error) || 'Error desconocido'));
     } finally {
       this.isDownloading = false;
       this.downloadingFormat = null;
@@ -118,7 +121,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   }
 
   async downloadPDF(): Promise<void> {
-    if (!this.execution) {
+    const execution = this.execution();
+    if (!execution) {
       this.toastService.warning('No hay información disponible para descargar');
       return;
     }
@@ -130,18 +134,14 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
 
     try {
-      await this.exportService.exportExecutionToPDF(
-        this.execution,
-        this.huData,
-        (current, total) => {
-          this.downloadProgressPercent = Math.round((current / total) * 100);
-          this.cdr.detectChanges();
-        }
-      );
+      await this.exportService.exportExecutionToPDF(execution, this.huData(), (current, total) => {
+        this.downloadProgressPercent = Math.round((current / total) * 100);
+        this.cdr.detectChanges();
+      });
       this.toastService.success('Documento PDF descargado exitosamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error downloading PDF:', error);
-      this.toastService.error('Error al descargar documento PDF: ' + (error.message || 'Error desconocido'));
+      this.toastService.error('Error al descargar documento PDF: ' + (errorMessage(error) || 'Error desconocido'));
     } finally {
       this.isDownloading = false;
       this.downloadingFormat = null;
@@ -152,7 +152,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   }
 
   async downloadExcel(): Promise<void> {
-    if (!this.execution) {
+    const execution = this.execution();
+    if (!execution) {
       this.toastService.warning('No hay información disponible para descargar');
       return;
     }
@@ -164,18 +165,14 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
 
     try {
-      await this.exportService.exportExecutionToXLSX(
-        this.execution,
-        this.huData,
-        (current, total) => {
-          this.downloadProgressPercent = Math.round((current / total) * 100);
-          this.cdr.detectChanges();
-        }
-      );
+      await this.exportService.exportExecutionToXLSX(execution, this.huData(), (current, total) => {
+        this.downloadProgressPercent = Math.round((current / total) * 100);
+        this.cdr.detectChanges();
+      });
       this.toastService.success('Documento Excel descargado exitosamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error downloading Excel:', error);
-      this.toastService.error('Error al descargar documento Excel: ' + (error.message || 'Error desconocido'));
+      this.toastService.error('Error al descargar documento Excel: ' + (errorMessage(error) || 'Error desconocido'));
     } finally {
       this.isDownloading = false;
       this.downloadingFormat = null;
@@ -216,17 +213,17 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       this.serenityStatusMessage = '';
       this.serenityDispatched = true;
       this.toastService.success('Reporte Serenity enviado a Azure DevOps');
-      this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution?.id)).length;
+      this.serenityHistoryCount = (await this.serenityReportService.loadHistory(this.execution()?.id)).length;
       this.cdr.detectChanges();
       // Abrir automáticamente la trazabilidad del reporte recién generado
       this.openSerenityHistory();
-    } catch (error: any) {
+    } catch (error) {
       this.stopSerenityStatusPolling();
       this.isDownloading = false;
       this.downloadingFormat = null;
       this.serenityStatusMessage = '';
       console.error('Error starting Serenity report:', error);
-      this.toastService.error('Error al iniciar generación Serenity: ' + (error.message || 'Error desconocido'));
+      this.toastService.error('Error al iniciar generación Serenity: ' + (errorMessage(error) || 'Error desconocido'));
       this.cdr.detectChanges();
     }
   }

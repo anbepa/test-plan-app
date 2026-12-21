@@ -1,0 +1,428 @@
+.hu-counter-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  background-color: #fff7d1;
+  border: none;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #b88a0d;
+  margin-right: 8px;
+  margin-bottom: 8px;
+  cursor: help;
+}
+
+/* Shimmer para contenido en carga */
+
+@keyframes shimmer {
+  0% {
+    background-position: -600px 0;
+  }
+  100% {
+    background-position: 600px 0;
+  }
+}
+
+.loading-text {
+  background: linear-gradient(90deg, #f0f0f0 0%, #e0e8f0 40%, #f0f0f0 80%);
+  background-size: 600px 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+  border-radius: 6px;
+  color: transparent !important;
+  user-select: none;
+  min-height: 1.2em;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-text,
+  .btn-preview-action {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* === TABLA DE CASOS DE PRUEBA DETALLADOS === */
+
+.detailed-test-cases-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  table-layout: auto;
+}
+
+.detailed-test-cases-table th,
+.detailed-test-cases-table td {
+  padding: 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border-color, var(--color-border));
+  vertical-align: top;
+  color: var(--text-primary, #111827);
+}
+
+.detailed-test-cases-table th {
+  background-color: var(--color-surface-subtle);
+  font-weight: 600;
+  color: var(--text-secondary, #4b5563);
+  white-space: nowrap;
+  border-bottom-width: 2px;
+}
+
+.detailed-test-cases-table tr:last-child td {
+  border-bottom: none;
+}
+
+.detailed-test-cases-table tbody tr {
+  transition:
+    background-color 250ms ease,
+    box-shadow 250ms ease;
+}
+
+.detailed-test-cases-table tbody tr:hover {
+  background-color: rgba(59, 130, 246, 0.05);
+  box-shadow: inset 3px 0 0 0 #3b82f6;
+}
+
+.detailed-test-cases-table tbody tr:hover td {
+  background-color: transparent;
+}
+
+/* Fix for preformatted text looking like code */
+
+.table-pre {
+  white-space: pre-wrap;
+  font-family: inherit;
+  /* Use main font, not monospace */
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-primary, #111827);
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+/* Ajuste de ancho para columnas específicas */
+
+.detailed-test-cases-table th:nth-child(1),
+.detailed-test-cases-table td:nth-child(1) {
+  min-width: 100px;
+  width: 10%;
+}
+
+.detailed-test-cases-table th:nth-child(2),
+.detailed-test-cases-table td:nth-child(2) {
+  min-width: 180px;
+  width: 20%;
+}
+
+.detailed-test-cases-table th:nth-child(3),
+.detailed-test-cases-table td:nth-child(3) {
+  min-width: 150px;
+  width: 18%;
+}
+
+.detailed-test-cases-table th:nth-child(4),
+.detailed-test-cases-table td:nth-child(4) {
+  min-width: 160px;
+  width: 22%;
+}
+
+.detailed-test-cases-table th:nth-child(5),
+.detailed-test-cases-table td:nth-child(5) {
+  min-width: 160px;
+  width: 30%;
+}
+
+/* List styles in table */
+
+.detailed-test-cases-table ul,
+.detailed-test-cases-table ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.detailed-test-cases-table li {
+  margin-bottom: 0.5rem;
+  line-height: 1.5;
+}
+
+.detailed-test-cases-table li:last-child {
+  margin-bottom: 0;
+}
+
+/* Preview table specific styles */
+
+.preview-table-container {
+  margin-top: 1rem;
+}
+
+.preview-table-container h4 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #111827;
+  margin-bottom: 1rem;
+}
+
+/* Barra de acciones encima de la tabla — estilo consistente con hu-scenarios */
+
+.preview-top-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-bottom: 1rem;
+}
+
+.btn-preview-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.78rem 1.45rem;
+  border-radius: 24px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.15s ease;
+  border: 2px solid color-mix(in srgb, var(--primary-color, var(--color-primary)) 30%, var(--color-white));
+  gap: 0.5rem;
+  min-height: 50px;
+  white-space: nowrap;
+}
+
+.btn-preview-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-preview-secondary {
+  background: var(--background-color, #fff);
+  color: var(--primary-color, var(--color-primary));
+}
+
+.btn-preview-secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 9%, var(--color-white));
+  border-color: var(--primary-color, var(--color-primary));
+}
+
+.btn-preview-primary {
+  background: var(--primary-color, var(--color-primary));
+  color: #fff;
+  border-color: var(--primary-color, var(--color-primary));
+}
+
+.btn-preview-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
+  border-color: color-mix(in srgb, var(--primary-color, var(--color-primary)) 85%, #000000);
+}
+
+/* === ESTILOS FALTANTES PARA BOTONES Y ALCANCE === */
+
+/* Botón Guardar HU Individual */
+
+/* Sección de Alcance */
+
+.scope-display-section {
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.scope-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 0.75rem;
+  transition: color 0.2s ease;
+}
+
+.scope-header:hover {
+  color: var(--color-primary-strong);
+}
+
+.scope-header h4 {
+  margin: 0;
+  font-size: 1rem;
+  color: inherit;
+  font-weight: 600;
+}
+
+.collapse-icon {
+  width: 20px;
+  height: 20px;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  color: var(--color-muted);
+}
+
+.collapse-icon.collapsed {
+  transform: rotate(-180deg);
+}
+
+.scope-content {
+  font-family: var(--font-family-text);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: #1f2937;
+  white-space: pre-wrap;
+}
+
+.btn-action-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Badge contador de HUs guardadas */
+
+.hu-counter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+  padding: 8px 12px;
+  border-radius: 20px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.badge-icon {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 768px) {
+  .preview-top-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .btn-preview-action {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Criterios interpretados (CA-xx) */
+
+.criteria-coverage-gap {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 768px) {
+  .preview-only-table,
+  .preview-only-table tbody,
+  .preview-only-table tr,
+  .preview-only-table td {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box;
+  }
+
+  .preview-only-table thead {
+    display: none;
+  }
+
+  .preview-only-table tbody tr {
+    margin: 0 0 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    overflow: hidden;
+  }
+
+  .preview-only-table tbody tr:hover {
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  }
+
+  .preview-only-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .preview-only-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+
+  .preview-only-table td:first-child {
+    background: #f8fafc;
+    font-weight: 600;
+  }
+
+  .preview-only-table td:nth-child(2) {
+    font-weight: 600;
+  }
+
+  .preview-only-table td:last-child {
+    border-bottom: none;
+  }
+
+  .preview-only-table ol {
+    margin: 0;
+    padding-left: 1.2rem;
+  }
+}
+
+/* === Previsualización: acciones siempre a mano ===
+   Con muchos casos la página es muy larga y "Guardar HU" / "Confirmar y
+   Añadir al Plan" quedaban solo arriba. La barra se queda fija al hacer
+   scroll. */
+
+.preview-top-actions {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin-left: -8px;
+  margin-right: -8px;
+  padding: 10px 8px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-bottom: 1px solid #eef2f7;
+}
+
+@media (max-width: 767px) {
+  .preview-top-actions {
+    /* bajo el header fijo móvil (56px) */
+    top: calc(56px + env(safe-area-inset-top));
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .preview-top-actions .hu-counter-badge {
+    grid-column: 1 / -1;
+  }
+
+  .preview-top-actions .btn-preview-action {
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 10px;
+    font-size: 0.85rem;
+    white-space: normal;
+    line-height: 1.2;
+  }
+}

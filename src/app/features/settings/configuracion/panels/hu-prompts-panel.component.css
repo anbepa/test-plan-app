@@ -1,0 +1,116 @@
+/* ── Prompts del agente de la HU ── */
+.prompt-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+.prompt-item {
+  border: 1px solid var(--color-border-apple);
+  border-radius: 12px;
+  padding: 0.75rem;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.prompt-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.prompt-number {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: #f2f2f7;
+  color: #3a3a3c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.prompt-label {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.prompt-deep {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: #3a3a3c;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.prompt-actions {
+  display: inline-flex;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+.prompt-icon-btn {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  border: 1px solid #d2d2d7;
+  background: #fff;
+  color: #3a3a3c;
+  cursor: pointer;
+  box-shadow: none;
+  min-height: 0;
+  padding: 0;
+}
+.prompt-icon-btn:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.prompt-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.prompt-icon-btn.is-danger:hover:not(:disabled) {
+  border-color: #d70015;
+  color: #d70015;
+}
+.prompt-text {
+  min-height: 7rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+.prompt-count {
+  align-self: flex-end;
+  font-size: 0.75rem;
+  color: #8e8e93;
+}
+.prompts-empty {
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  margin: 0 0 1rem;
+}
+@media (max-width: 640px) {
+  .prompt-head {
+    gap: 0.45rem;
+  }
+  .prompt-label {
+    flex-basis: 100%;
+    order: 2;
+  }
+  .prompt-number {
+    order: 1;
+  }
+  .prompt-deep {
+    order: 3;
+  }
+  .prompt-actions {
+    order: 1;
+  }
+  .prompt-text {
+    font-size: 16px;
+  }
+}

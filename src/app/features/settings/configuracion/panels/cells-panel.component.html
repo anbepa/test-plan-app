@@ -1,0 +1,66 @@
+<h3 class="card-title">Células</h3>
+<p class="card-description">
+  Opciones del campo <strong>Nombre Célula</strong> al crear un plan. Se guardan en tu cuenta.
+</p>
+<div class="form-grid">
+  <div class="form-group full-width">
+    <label>Células disponibles</label>
+    @if (vm.hasCellRows) {
+      <table class="team-config-table">
+        <thead>
+          <tr>
+            <th scope="col">Célula</th>
+            <th class="col-actions"><span class="sr-only">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (cell of vm.cellRows; track cell; let i = $index) {
+            <tr>
+              <td>
+                <input
+                  class="form-control"
+                  type="text"
+                  [name]="'cellRow' + i"
+                  [attr.aria-label]="'Célula ' + (i + 1)"
+                  [(ngModel)]="vm.cellRows[i]"
+                  placeholder="Ej: BRAINSTORM"
+                />
+              </td>
+              <td class="col-actions">
+                <button
+                  type="button"
+                  class="btn-remove-row"
+                  title="Eliminar célula"
+                  [attr.aria-label]="'Eliminar célula ' + (i + 1)"
+                  (click)="vm.removeCellRow(i)"
+                >
+                  ✕
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+    @if (!vm.hasCellRows) {
+      <p class="empty-note">No hay células configuradas. Agrega una o restaura los valores por defecto.</p>
+    }
+    <button type="button" class="btn-add-row" (click)="vm.addCellRow()">+ Agregar célula</button>
+  </div>
+</div>
+
+<div class="actions-row">
+  <button class="btn-primary" type="button" (click)="vm.saveCellsConfig()" [disabled]="vm.savingCells">
+    {{ vm.savingCells ? 'Guardando...' : 'Guardar células' }}
+  </button>
+  <button class="btn-secondary" type="button" (click)="vm.openResetCellsConfirm()" [disabled]="vm.savingCells">
+    Restaurar valores por defecto
+  </button>
+</div>
+
+@if (vm.cellsInfoMessage) {
+  <p class="message success" role="status" aria-live="polite">{{ vm.cellsInfoMessage }}</p>
+}
+@if (vm.cellsErrorMessage) {
+  <p class="message error" role="alert">{{ vm.cellsErrorMessage }}</p>
+}

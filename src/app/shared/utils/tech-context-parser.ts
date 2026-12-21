@@ -3,13 +3,44 @@
  * separa en partes para mostrarlo de forma visual. Solo presentación: el texto
  * que se envía a la IA no cambia.
  */
-export interface TechFlowStep { label: string; text: string; icon: string; }
-export interface TechRule { id: string; change: 'CAMBIO HU' | 'EXISTENTE' | ''; text: string; code: string; source: string; }
-export interface TechRuleGroup { title: string; rules: TechRule[]; }
-export interface TechRecipeField { label: string; value: string; unverified: boolean; }
-export interface TechRecipeItem { title: string; fields: TechRecipeField[]; unverified: number; }
-export interface TechEquivalence { code: string; meaning: string; evidence: string; source: string; confirmed: boolean; }
-export interface TechList { title: string; items: string[]; files: boolean; }
+export interface TechFlowStep {
+  label: string;
+  text: string;
+  icon: string;
+}
+export interface TechRule {
+  id: string;
+  change: 'CAMBIO HU' | 'EXISTENTE' | '';
+  text: string;
+  code: string;
+  source: string;
+}
+export interface TechRuleGroup {
+  title: string;
+  rules: TechRule[];
+}
+export interface TechRecipeField {
+  label: string;
+  value: string;
+  unverified: boolean;
+}
+export interface TechRecipeItem {
+  title: string;
+  fields: TechRecipeField[];
+  unverified: number;
+}
+export interface TechEquivalence {
+  code: string;
+  meaning: string;
+  evidence: string;
+  source: string;
+  confirmed: boolean;
+}
+export interface TechList {
+  title: string;
+  items: string[];
+  files: boolean;
+}
 
 export interface TechContextModel {
   summary: string;
@@ -37,12 +68,17 @@ const FLOW_ICONS: [RegExp, string][] = [
   [/consulta de control/i, '✔'],
 ];
 
-interface Section { title: string; lines: string[]; }
+interface Section {
+  title: string;
+  lines: string[];
+}
 
 function splitSections(text: string): Section[] {
   const sections: Section[] = [];
   let current: Section = { title: '', lines: [] };
-  for (const line of String(text || '').replace(/\r\n?/g, '\n').split('\n')) {
+  for (const line of String(text || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')) {
     const heading = line.match(/^#{2,3}\s+(.+?)\s*$/);
     if (heading) {
       if (current.title || current.lines.some((item) => item.trim())) sections.push(current);
@@ -81,13 +117,19 @@ function parseRule(item: string): TechRule | null {
   let source = '';
   const sourceAt = rest.search(/\s*Fuente:\s*/);
   if (sourceAt >= 0) {
-    source = rest.slice(sourceAt).replace(/^\s*Fuente:\s*/, '').trim();
+    source = rest
+      .slice(sourceAt)
+      .replace(/^\s*Fuente:\s*/, '')
+      .trim();
     rest = rest.slice(0, sourceAt);
   }
   let code = '';
   const codeAt = rest.search(/\s*Código:\s*/);
   if (codeAt >= 0) {
-    code = rest.slice(codeAt).replace(/^\s*Código:\s*/, '').trim();
+    code = rest
+      .slice(codeAt)
+      .replace(/^\s*Código:\s*/, '')
+      .trim();
     rest = rest.slice(0, codeAt);
   }
   return { id: match[1], change: (match[2] as TechRule['change']) || '', text: rest.trim(), code, source };
@@ -100,13 +142,19 @@ function parseEquivalence(item: string): TechEquivalence | null {
   let source = '';
   const sourceAt = rest.search(/\s*Fuente:\s*/);
   if (sourceAt >= 0) {
-    source = rest.slice(sourceAt).replace(/^\s*Fuente:\s*/, '').trim();
+    source = rest
+      .slice(sourceAt)
+      .replace(/^\s*Fuente:\s*/, '')
+      .trim();
     rest = rest.slice(0, sourceAt);
   }
   let evidence = '';
   const evidenceAt = rest.search(/\s*Evidencia:\s*/);
   if (evidenceAt >= 0) {
-    evidence = rest.slice(evidenceAt).replace(/^\s*Evidencia:\s*/, '').trim();
+    evidence = rest
+      .slice(evidenceAt)
+      .replace(/^\s*Evidencia:\s*/, '')
+      .trim();
     rest = rest.slice(0, evidenceAt);
   }
   return {
@@ -127,11 +175,23 @@ function parseRecipe(item: string): TechRecipeItem {
   });
   const titleField = fields.find((field) => /^dato$/i.test(field.label)) || fields[0];
   const rest = fields.filter((field) => field !== titleField);
-  return { title: titleField?.value || item, fields: rest, unverified: rest.filter((field) => field.unverified).length };
+  return {
+    title: titleField?.value || item,
+    fields: rest,
+    unverified: rest.filter((field) => field.unverified).length,
+  };
 }
 
 export function parseTechContext(text: string): TechContextModel {
-  const model: TechContextModel = { summary: '', flow: [], ruleGroups: [], recipe: [], equivalences: [], lists: [], structured: false };
+  const model: TechContextModel = {
+    summary: '',
+    flow: [],
+    ruleGroups: [],
+    recipe: [],
+    equivalences: [],
+    lists: [],
+    structured: false,
+  };
   for (const section of splitSections(text)) {
     const title = section.title;
     if (!title) {

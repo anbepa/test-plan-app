@@ -1,152 +1,164 @@
 @if (model.structured) {
-<div class="tcv">
-  @if (model.summary) {
-<div class="tcv-summary">
-    <span class="tcv-summary-icon" aria-hidden="true">💡</span>
-    <div class="tcv-summary-body">
-      <div #clampEl data-key="summary" class="tcv-summary-text tcv-clamp-4" [class.is-clamped]="!isOpen('summary')"
-        [innerHTML]="model.summary | markdownLite"></div>
-      @if (overflowing.has('summary')) {
-<button type="button" class="tcv-more" (click)="toggle('summary')" [attr.aria-expanded]="isOpen('summary')">
-        {{ isOpen('summary') ? 'Ver menos' : 'Ver más' }}
-      </button>
-}
-    </div>
-  </div>
-}
-
-  <!-- Flujo de ejecución como diagrama -->
-  @if (model.flow.length) {
-<section class="tcv-block" aria-label="Flujo de ejecución real">
-    <h4 class="tcv-title">Flujo de ejecución</h4>
-    <ol class="tcv-flow">
-      @for (step of model.flow; track $index; let i = $index) {
-<li class="tcv-step">
-        <span class="tcv-step-icon" aria-hidden="true">{{ step.icon }}</span>
-        <div class="tcv-step-body">
-          <span class="tcv-step-label">{{ step.label }}</span>
-          <div #clampEl [attr.data-key]="'step-' + i" class="tcv-step-text tcv-clamp-3" [class.is-clamped]="!isOpen('step-' + i)" [innerHTML]="html(step.text)"></div>
-          @if (overflowing.has('step-' + i)) {
-<button type="button" class="tcv-more" (click)="toggle('step-' + i)" [attr.aria-expanded]="isOpen('step-' + i)">
-            {{ isOpen('step-' + i) ? 'Ver menos' : 'Ver más' }}
-          </button>
-}
+  <div class="tcv">
+    @if (model.summary) {
+      <div class="tcv-summary">
+        <span class="tcv-summary-icon" aria-hidden="true">💡</span>
+        <div class="tcv-summary-body">
+          <div
+            #clampEl
+            data-key="summary"
+            class="tcv-summary-text tcv-clamp-4"
+            [class.is-clamped]="!isOpen('summary')"
+            [innerHTML]="model.summary | markdownLite"
+          ></div>
+          @if (overflowing.has('summary')) {
+            <button type="button" class="tcv-more" (click)="toggle('summary')" [attr.aria-expanded]="isOpen('summary')">
+              {{ isOpen('summary') ? 'Ver menos' : 'Ver más' }}
+            </button>
+          }
         </div>
-      </li>
-}
-    </ol>
-  </section>
-}
+      </div>
+    }
 
-  <!-- Reglas del código -->
-  @if (ruleCount) {
-<details class="tcv-section">
-    <summary>
-      <span class="tcv-section-title">Reglas del código</span>
-      <span class="tcv-badge">{{ ruleCount }}</span>
-      @if (changedRules) {
-<span class="tcv-badge is-change">{{ changedRules }} de la HU</span>
-}
-    </summary>
-    @for (group of model.ruleGroups; track $index) {
-<div class="tcv-group">
-      @if (model.ruleGroups.length > 1) {
-<p class="tcv-group-title">{{ group.title }}</p>
-}
-      @for (rule of group.rules; track $index) {
-<article class="tcv-rule">
-        <div class="tcv-rule-head">
-          <span class="tcv-id">{{ rule.id }}</span>
-          @if (rule.change) {
-<span class="tcv-tag" [class.is-change]="rule.change === 'CAMBIO HU'">{{ rule.change === 'CAMBIO HU' ? 'Cambio de la HU' : 'Existente' }}</span>
-}
-        </div>
-        <p class="tcv-rule-text" [innerHTML]="html(rule.text)"></p>
-        @if (rule.code) {
-<div class="tcv-code" [innerHTML]="html(rule.code)"></div>
-}
-        @if (rule.source) {
-<p class="tcv-source" [innerHTML]="source(rule.source)"></p>
-}
-      </article>
-}
-    </div>
-}
-  </details>
-}
+    <!-- Flujo de ejecución como diagrama -->
+    @if (model.flow.length) {
+      <section class="tcv-block" aria-label="Flujo de ejecución real">
+        <h4 class="tcv-title">Flujo de ejecución</h4>
+        <ol class="tcv-flow">
+          @for (step of model.flow; track $index; let i = $index) {
+            <li class="tcv-step">
+              <span class="tcv-step-icon" aria-hidden="true">{{ step.icon }}</span>
+              <div class="tcv-step-body">
+                <span class="tcv-step-label">{{ step.label }}</span>
+                <div
+                  #clampEl
+                  [attr.data-key]="'step-' + i"
+                  class="tcv-step-text tcv-clamp-3"
+                  [class.is-clamped]="!isOpen('step-' + i)"
+                  [innerHTML]="html(step.text)"
+                ></div>
+                @if (overflowing.has('step-' + i)) {
+                  <button
+                    type="button"
+                    class="tcv-more"
+                    (click)="toggle('step-' + i)"
+                    [attr.aria-expanded]="isOpen('step-' + i)"
+                  >
+                    {{ isOpen('step-' + i) ? 'Ver menos' : 'Ver más' }}
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ol>
+      </section>
+    }
 
-  <!-- Receta de datos -->
-  @if (model.recipe.length) {
-<details class="tcv-section">
-    <summary>
-      <span class="tcv-section-title">Receta de datos</span>
-      <span class="tcv-badge">{{ model.recipe.length }}</span>
-      @if (unverifiedRecipe) {
-<span class="tcv-badge is-warn">{{ unverifiedRecipe }} con pasos no verificables</span>
-}
-    </summary>
-    @for (item of model.recipe; track $index) {
-<article class="tcv-recipe">
-      <p class="tcv-recipe-title" [innerHTML]="html(item.title)"></p>
-      <dl class="tcv-fields">
-        @for (field of item.fields; track $index) {
-
-          <div class="tcv-field" [class.is-unverified]="field.unverified">
-            <dt>{{ field.label || 'Detalle' }}</dt>
-            <dd [innerHTML]="field.label === 'Fuente' ? source(field.value) : html(field.value)"></dd>
+    <!-- Reglas del código -->
+    @if (ruleCount) {
+      <details class="tcv-section">
+        <summary>
+          <span class="tcv-section-title">Reglas del código</span>
+          <span class="tcv-badge">{{ ruleCount }}</span>
+          @if (changedRules) {
+            <span class="tcv-badge is-change">{{ changedRules }} de la HU</span>
+          }
+        </summary>
+        @for (group of model.ruleGroups; track $index) {
+          <div class="tcv-group">
+            @if (model.ruleGroups.length > 1) {
+              <p class="tcv-group-title">{{ group.title }}</p>
+            }
+            @for (rule of group.rules; track $index) {
+              <article class="tcv-rule">
+                <div class="tcv-rule-head">
+                  <span class="tcv-id">{{ rule.id }}</span>
+                  @if (rule.change) {
+                    <span class="tcv-tag" [class.is-change]="rule.change === 'CAMBIO HU'">{{
+                      rule.change === 'CAMBIO HU' ? 'Cambio de la HU' : 'Existente'
+                    }}</span>
+                  }
+                </div>
+                <p class="tcv-rule-text" [innerHTML]="html(rule.text)"></p>
+                @if (rule.code) {
+                  <div class="tcv-code" [innerHTML]="html(rule.code)"></div>
+                }
+                @if (rule.source) {
+                  <p class="tcv-source" [innerHTML]="source(rule.source)"></p>
+                }
+              </article>
+            }
           </div>
-        
-}
-      </dl>
-    </article>
-}
-  </details>
-}
+        }
+      </details>
+    }
 
-  <!-- Equivalencias de códigos -->
-  @if (model.equivalences.length) {
-<details class="tcv-section">
-    <summary>
-      <span class="tcv-section-title">Equivalencias de códigos</span>
-      <span class="tcv-badge">{{ model.equivalences.length }}</span>
-      @if (unconfirmed) {
-<span class="tcv-badge is-warn">{{ unconfirmed }} sin confirmar</span>
-}
-    </summary>
-    <ul class="tcv-equivalences">
-      @for (item of model.equivalences; track $index) {
-<li [class.is-unconfirmed]="!item.confirmed">
-        <span class="tcv-eq-code" [innerHTML]="html(item.code)"></span>
-        <span class="tcv-eq-arrow" aria-hidden="true">→</span>
-        <span class="tcv-eq-meaning" [innerHTML]="html(item.meaning)"></span>
-        @if (item.source) {
-<span class="tcv-source" [innerHTML]="source(item.source)"></span>
-}
-      </li>
-}
-    </ul>
-  </details>
-}
+    <!-- Receta de datos -->
+    @if (model.recipe.length) {
+      <details class="tcv-section">
+        <summary>
+          <span class="tcv-section-title">Receta de datos</span>
+          <span class="tcv-badge">{{ model.recipe.length }}</span>
+          @if (unverifiedRecipe) {
+            <span class="tcv-badge is-warn">{{ unverifiedRecipe }} con pasos no verificables</span>
+          }
+        </summary>
+        @for (item of model.recipe; track $index) {
+          <article class="tcv-recipe">
+            <p class="tcv-recipe-title" [innerHTML]="html(item.title)"></p>
+            <dl class="tcv-fields">
+              @for (field of item.fields; track $index) {
+                <div class="tcv-field" [class.is-unverified]="field.unverified">
+                  <dt>{{ field.label || 'Detalle' }}</dt>
+                  <dd [innerHTML]="field.label === 'Fuente' ? source(field.value) : html(field.value)"></dd>
+                </div>
+              }
+            </dl>
+          </article>
+        }
+      </details>
+    }
 
-  <!-- Resto de secciones -->
-  @for (list of model.lists; track $index) {
-<details class="tcv-section">
-    <summary>
-      <span class="tcv-section-title">{{ list.title }}</span>
-      <span class="tcv-badge">{{ list.items.length }}</span>
-    </summary>
-    <ul class="tcv-list" [class.is-files]="list.files">
-      @for (item of list.items; track $index) {
-<li [innerHTML]="list.files ? source(item) : html(item)"></li>
-}
-    </ul>
-  </details>
-}
-</div>
+    <!-- Equivalencias de códigos -->
+    @if (model.equivalences.length) {
+      <details class="tcv-section">
+        <summary>
+          <span class="tcv-section-title">Equivalencias de códigos</span>
+          <span class="tcv-badge">{{ model.equivalences.length }}</span>
+          @if (unconfirmed) {
+            <span class="tcv-badge is-warn">{{ unconfirmed }} sin confirmar</span>
+          }
+        </summary>
+        <ul class="tcv-equivalences">
+          @for (item of model.equivalences; track $index) {
+            <li [class.is-unconfirmed]="!item.confirmed">
+              <span class="tcv-eq-code" [innerHTML]="html(item.code)"></span>
+              <span class="tcv-eq-arrow" aria-hidden="true">→</span>
+              <span class="tcv-eq-meaning" [innerHTML]="html(item.meaning)"></span>
+              @if (item.source) {
+                <span class="tcv-source" [innerHTML]="source(item.source)"></span>
+              }
+            </li>
+          }
+        </ul>
+      </details>
+    }
+
+    <!-- Resto de secciones -->
+    @for (list of model.lists; track $index) {
+      <details class="tcv-section">
+        <summary>
+          <span class="tcv-section-title">{{ list.title }}</span>
+          <span class="tcv-badge">{{ list.items.length }}</span>
+        </summary>
+        <ul class="tcv-list" [class.is-files]="list.files">
+          @for (item of list.items; track $index) {
+            <li [innerHTML]="list.files ? source(item) : html(item)"></li>
+          }
+        </ul>
+      </details>
+    }
+  </div>
 } @else {
-
-  <div class="tcv-plain" [innerHTML]="raw | markdownLite:'no-coverage'"></div>
-
+  <div class="tcv-plain" [innerHTML]="raw | markdownLite: 'no-coverage'"></div>
 }
-
-

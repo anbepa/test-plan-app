@@ -1,47 +1,64 @@
-import { Component, Input, Output, EventEmitter, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { PlanExecution } from '../../../models/hu-data.model';
-import { HUData, TestRun } from '../../../models/hu-data.model';
-import { 
-  EvidenceUploadProgress, 
-  ValidatedPlanInfo, 
+import { PlanExecution } from '../../models/hu-data.model';
+import { HUData, TestRun } from '../../models/hu-data.model';
+import {
+  EvidenceUploadProgress,
+  ValidatedPlanInfo,
   EvidenceUploadState,
   PlanValidationError,
-  RetryableStep 
-} from '../../../models/azure-devops-evidence.model';
-import { EvidenceUploadOrchestrator } from '../../../services/export/evidence-upload-orchestrator.service';
-import { AzureDevOpsEvidenceService } from '../../../services/integrations/azure-devops-evidence.service';
-import { SerenityReportService } from '../../../services/export/serenity-report.service';
-import { ToastService } from '../../../services/core/toast.service';
-import { ExportService } from '../../../services/export/export.service';
+  RetryableStep,
+} from '../../models/azure-devops-evidence.model';
+import { EvidenceUploadOrchestrator } from '@core/export/evidence-upload-orchestrator.service';
+import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
+import { SerenityReportService } from '@core/export/serenity-report.service';
+import { ToastService } from '@core/services/toast.service';
+import { ExportService } from '@core/export/export.service';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
+import { errorMessage } from '@shared/utils/error-message';
 
 /** Formatos ofimáticos que se generan en el cliente. */
-export interface OfficeFormats { docx: boolean; pdf: boolean; excel: boolean; }
+export interface OfficeFormats {
+  docx: boolean;
+  pdf: boolean;
+  excel: boolean;
+}
 
 @Component({
   selector: 'app-evidence-upload-modal',
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './evidence-upload-modal.component.html',
-  styleUrls: ['./evidence-upload-modal.component.css']
+  styleUrls: ['./evidence-upload-modal.component.css'],
 })
 export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
-  @Input() execution: PlanExecution | null = null;
-  @Input() testRun: TestRun | null = null;
-  @Input() huData: HUData | null = null;
-  /** Cuando es true, el componente renderiza solo el contenido (sin overlay ni header propios), para ser embebido en un modal contenedor. */
-  @Input() embedded = false;
-  /** ID de plan ya validado previamente (misma sesión), para no volver a pedirlo. */
-  @Input() prefillPlanId = '';
+  private orchestrator = inject(EvidenceUploadOrchestrator);
+  private evidenceService = inject(AzureDevOpsEvidenceService);
+  private serenityReportService = inject(SerenityReportService);
+  private toastService = inject(ToastService);
+  private exportService = inject(ExportService);
 
-  @Output() onClose = new EventEmitter<void>();
-  @Output() onProcessing = new EventEmitter<{ isProcessing: boolean; message: string }>();
-  @Output() openSerenityHistoryRequested = new EventEmitter<void>();
+  readonly execution = input<PlanExecution | null>(null);
+  readonly testRun = input<TestRun | null>(null);
+  readonly huData = input<HUData | null>(null);
+  /** Cuando es true, el componente renderiza solo el contenido (sin overlay ni header propios), para ser embebido en un modal contenedor. */
+  readonly embedded = input(false);
+  /** ID de plan ya validado previamente (misma sesión), para no volver a pedirlo. */
+  readonly prefillPlanId = input('');
+
+  readonly closed = output<void>();
+  readonly processing = output<{
+    isProcessing: boolean;
+    message: string;
+  }>();
+  readonly openSerenityHistoryRequested = output<void>();
   /** Emitido cuando un plan es validado exitosamente, para que el padre lo recuerde. */
-  @Output() planValidatedEvent = new EventEmitter<{ planId: string; planTitle: string }>();
+  readonly planValidatedEvent = output<{
+    planId: string;
+    planTitle: string;
+  }>();
 
   // Estado del modal
   inputPlanId = '';
@@ -70,24 +87,15 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
   EvidenceUploadState = EvidenceUploadState;
 
-  constructor(
-    private orchestrator: EvidenceUploadOrchestrator,
-    private evidenceService: AzureDevOpsEvidenceService,
-    private serenityReportService: SerenityReportService,
-    private toastService: ToastService,
-    private exportService: ExportService
-  ) {}
-
   ngOnInit(): void {
     this.serenityDispatched = false;
-    if (this.prefillPlanId) {
-      this.inputPlanId = this.prefillPlanId;
+    const prefillPlanId = this.prefillPlanId();
+    if (prefillPlanId) {
+      this.inputPlanId = prefillPlanId;
     }
-    this.progress$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(progress => {
-        this.updateProgress(progress);
-      });
+    this.progress$.pipe(takeUntil(this.destroy$)).subscribe((progress) => {
+      this.updateProgress(progress);
+    });
   }
 
   ngOnDestroy(): void {
@@ -103,11 +111,13 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
   close(): void {
     if (!this.isValidating && !this.isUploading) {
-      this.onClose.emit();
+      // TODO: The 'emit' function requires a mandatory void argument
+      this.closed.emit();
     }
   }
 
   openSerenityHistory(): void {
+    // TODO: The 'emit' function requires a mandatory void argument
     this.openSerenityHistoryRequested.emit();
   }
 
@@ -138,10 +148,10 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       this.serenityDispatching = false;
       this.serenityDispatched = true;
       this.toastService.success('Reporte Serenity enviado a Azure DevOps');
-    } catch (error: any) {
+    } catch (error) {
       this.serenityDispatching = false;
       console.error('Error starting Serenity report:', error);
-      this.toastService.error('Error al iniciar generación Serenity: ' + (error.message || 'Error desconocido'));
+      this.toastService.error('Error al iniciar generación Serenity: ' + (errorMessage(error) || 'Error desconocido'));
     }
   }
 
@@ -150,28 +160,26 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
     this.isValidating = true;
     this.validationError = null;
-    this.onProcessing.emit({ isProcessing: true, message: 'Validando plan...' });
+    this.processing.emit({ isProcessing: true, message: 'Validando plan...' });
 
     try {
-      
       const result = await this.evidenceService.validateTestPlan(this.inputPlanId);
-      
-      
+
       this.validatedPlan = result;
       this.planValidated = true;
       this.planValidatedEvent.emit({ planId: result.planId, planTitle: result.planTitle });
       this.toastService.success('Plan validado correctamente');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[validatePlan] Error:', error);
-      
-      this.validationError = error || {
+
+      this.validationError = (error as PlanValidationError | null) || {
         code: 'UNKNOWN',
-        message: 'Error desconocido al validar el plan'
+        message: 'Error desconocido al validar el plan',
       };
       this.toastService.error(this.getValidationErrorMessage());
     } finally {
       this.isValidating = false;
-      this.onProcessing.emit({ isProcessing: false, message: '' });
+      this.processing.emit({ isProcessing: false, message: '' });
     }
   }
 
@@ -180,7 +188,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
    * nombre del formulario; `override` permite cargar un formato suelto con su propio nombre.
    */
   async startUpload(override?: { formats: OfficeFormats; fileName: string }): Promise<void> {
-    if (!this.validatedPlan || !this.execution) {
+    if (!this.validatedPlan || !this.execution()) {
       this.toastService.error('Falta información necesaria para la carga');
       return;
     }
@@ -188,10 +196,9 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     this.isUploading = true;
     this.uploadError = '';
     this.uploadCompleted = false;
-    this.onProcessing.emit({ isProcessing: true, message: 'Generando evidencias...' });
+    this.processing.emit({ isProcessing: true, message: 'Generando evidencias...' });
 
     try {
-      
       const formats = override?.formats || this.selectedFormats;
       // Word, PDF y Excel se adjuntan en su formato (sin .zip): el nombre es la base y
       // cada archivo lleva su extensión (.docx, .pdf, .xlsx).
@@ -199,44 +206,38 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       const zipNameTemplate = `${baseName}.zip`;
 
       const extraFiles = await this.buildExtraFiles(formats, baseName);
-      
+
       this.orchestrator
         .watchProgress()
         .pipe(takeUntil(this.destroy$))
-        .subscribe(progress => {
+        .subscribe((progress) => {
           this.progress$.next(progress);
         });
 
       const effectiveTestRun = this.buildEffectiveTestRun();
 
-      await this.orchestrator.executeFlow(
-        this.validatedPlan!.planId,
-        effectiveTestRun,
-        zipNameTemplate,
-        {
-          formats: { serenity: false, ...formats },
-          extraFiles
-        }
-      );
+      await this.orchestrator.executeFlow(this.validatedPlan!.planId, effectiveTestRun, zipNameTemplate, {
+        formats: { serenity: false, ...formats },
+        extraFiles,
+      });
 
-      
       this.uploadCompleted = true;
       this.toastService.success('Evidencias subidas y vinculadas correctamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('[startUpload] Error:', error);
-      
-      this.uploadError = error?.message || 'Error desconocido al cargar las evidencias';
+
+      this.uploadError = errorMessage(error) || 'Error desconocido al cargar las evidencias';
       this.toastService.error(this.uploadError);
       this.canRetryStep = true;
     } finally {
       this.isUploading = false;
-      this.onProcessing.emit({ isProcessing: false, message: '' });
+      this.processing.emit({ isProcessing: false, message: '' });
     }
   }
 
   /** Publica el reporte Serenity: lo genera, empaqueta de forma independiente y lo vincula al plan validado. */
   async startSerenityUpload(): Promise<void> {
-    if (!this.validatedPlan || !this.execution) {
+    if (!this.validatedPlan || !this.execution()) {
       this.toastService.error('Falta información necesaria para publicar el reporte');
       return;
     }
@@ -244,61 +245,61 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     this.isUploading = true;
     this.uploadError = '';
     this.uploadCompleted = false;
-    this.onProcessing.emit({ isProcessing: true, message: 'Generando reporte Serenity...' });
+    this.processing.emit({ isProcessing: true, message: 'Generando reporte Serenity...' });
 
     try {
       const zipNameTemplate = this.sanitizeZipName(this.serenityFileName, 'Reporte_Serenity.zip');
       const effectiveTestRun = this.buildEffectiveTestRun();
 
-      await this.orchestrator.executeFlow(
-        this.validatedPlan.planId,
-        effectiveTestRun,
-        zipNameTemplate,
-        { formats: { serenity: true, docx: false, pdf: false, excel: false }, extraFiles: [] }
-      );
+      await this.orchestrator.executeFlow(this.validatedPlan.planId, effectiveTestRun, zipNameTemplate, {
+        formats: { serenity: true, docx: false, pdf: false, excel: false },
+        extraFiles: [],
+      });
 
       this.uploadCompleted = true;
       this.toastService.success('Reporte Serenity publicado correctamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('[startSerenityUpload] Error:', error);
-      this.uploadError = error?.message || 'Error al publicar el reporte Serenity';
+      this.uploadError = errorMessage(error) || 'Error al publicar el reporte Serenity';
       this.toastService.error(this.uploadError);
       this.canRetryStep = true;
     } finally {
       this.isUploading = false;
-      this.onProcessing.emit({ isProcessing: false, message: '' });
+      this.processing.emit({ isProcessing: false, message: '' });
     }
   }
 
   private buildEffectiveTestRun(): TestRun {
-    if (this.testRun?.executionId) {
-      return this.testRun;
+    const testRun = this.testRun();
+    if (testRun?.executionId) {
+      return testRun;
     }
 
-    const executionId = this.execution?.id;
+    const execution = this.execution();
+    const executionId = execution?.id;
     if (!executionId) {
       throw new Error('No se encontró executionId para generar el reporte Serenity.');
     }
 
     const now = Date.now();
     return {
-      id: this.testRun?.id || `adhoc-${executionId}`,
-      name: this.testRun?.name || `Ejecución ${this.execution?.huTitle || 'manual'}`,
-      huId: this.testRun?.huId || this.execution?.huId || '',
-      huTitle: this.testRun?.huTitle || this.execution?.huTitle || 'HU',
-      testPlanId: this.testRun?.testPlanId || this.validatedPlan?.planId || '',
-      testPlanTitle: this.testRun?.testPlanTitle || this.validatedPlan?.planTitle || 'Plan',
-      status: this.testRun?.status || 'In Progress',
-      notes: this.testRun?.notes || '',
-      tags: this.testRun?.tags || [],
-      milestone: this.testRun?.milestone || '',
-      selectedTestCaseIds: this.testRun?.selectedTestCaseIds || [],
-      includeAllTestCases: this.testRun?.includeAllTestCases ?? true,
-      totalTestCases: this.testRun?.totalTestCases || this.execution?.testCases?.length || 0,
-      completedTestCases: this.testRun?.completedTestCases || 0,
+      id: testRun?.id || `adhoc-${executionId}`,
+      name: testRun?.name || `Ejecución ${execution?.huTitle || 'manual'}`,
+      huId: testRun?.huId || execution?.huId || '',
+      huTitle: testRun?.huTitle || execution?.huTitle || 'HU',
+      testPlanId: testRun?.testPlanId || this.validatedPlan?.planId || '',
+      testPlanTitle: testRun?.testPlanTitle || this.validatedPlan?.planTitle || 'Plan',
+      status: testRun?.status || 'In Progress',
+      notes: testRun?.notes || '',
+      tags: testRun?.tags || [],
+      milestone: testRun?.milestone || '',
+      selectedTestCaseIds: testRun?.selectedTestCaseIds || [],
+      includeAllTestCases: testRun?.includeAllTestCases ?? true,
+      totalTestCases: testRun?.totalTestCases || execution?.testCases?.length || 0,
+      completedTestCases: testRun?.completedTestCases || 0,
       executionId,
-      createdAt: this.testRun?.createdAt || now,
-      updatedAt: this.testRun?.updatedAt || now
+      createdAt: testRun?.createdAt || now,
+      updatedAt: testRun?.updatedAt || now,
     };
   }
 
@@ -326,7 +327,11 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
    * caracteres inválidos y una extensión que el usuario haya escrito (.zip, .docx, .pdf, .xlsx).
    */
   officeBaseName(name: string, fallback: string): string {
-    let n = (name || '').trim().replace(/\.(zip|docx|pdf|xlsx)$/i, '').trim() || fallback;
+    const n =
+      (name || '')
+        .trim()
+        .replace(/\.(zip|docx|pdf|xlsx)$/i, '')
+        .trim() || fallback;
     return n.replace(/[\\/:*?"<>|]+/g, '_');
   }
 
@@ -361,23 +366,24 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
   private async buildExtraFiles(formats: OfficeFormats, baseName: string): Promise<{ name: string; base64: string }[]> {
     const files: { name: string; base64: string }[] = [];
-    if (!this.execution) return files;
+    const execution = this.execution();
+    if (!execution) return files;
 
     if (formats.docx) {
-      this.onProcessing.emit({ isProcessing: true, message: 'Generando documento Word...' });
-      const blob = await this.exportService.exportExecutionToDOCX(this.execution, this.huData, undefined, true) as Blob;
+      this.processing.emit({ isProcessing: true, message: 'Generando documento Word...' });
+      const blob = (await this.exportService.exportExecutionToDOCX(execution, this.huData(), undefined, true)) as Blob;
       files.push({ name: `${baseName}.docx`, base64: await this.blobToBase64(blob) });
     }
 
     if (formats.pdf) {
-      this.onProcessing.emit({ isProcessing: true, message: 'Generando documento PDF...' });
-      const blob = await this.exportService.exportExecutionToPDF(this.execution, this.huData, undefined, true) as Blob;
+      this.processing.emit({ isProcessing: true, message: 'Generando documento PDF...' });
+      const blob = (await this.exportService.exportExecutionToPDF(execution, this.huData(), undefined, true)) as Blob;
       files.push({ name: `${baseName}.pdf`, base64: await this.blobToBase64(blob) });
     }
 
     if (formats.excel) {
-      this.onProcessing.emit({ isProcessing: true, message: 'Generando documento Excel...' });
-      const blob = await this.exportService.exportExecutionToXLSX(this.execution, this.huData, undefined, true) as Blob;
+      this.processing.emit({ isProcessing: true, message: 'Generando documento Excel...' });
+      const blob = (await this.exportService.exportExecutionToXLSX(execution, this.huData(), undefined, true)) as Blob;
       files.push({ name: `${baseName}.xlsx`, base64: await this.blobToBase64(blob) });
     }
 
@@ -402,51 +408,54 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
 
     this.isUploading = true;
     this.uploadError = '';
-    this.onProcessing.emit({ isProcessing: true, message: 'Reintentando...' });
+    this.processing.emit({ isProcessing: true, message: 'Reintentando...' });
 
     try {
       await this.orchestrator.retryStep(this.lastFailedStep);
       this.uploadCompleted = true;
       this.toastService.success('Reintento exitoso');
-    } catch (error: any) {
-      this.uploadError = error?.message || 'Error al reintentar';
+    } catch (error) {
+      this.uploadError = errorMessage(error) || 'Error al reintentar';
       this.toastService.error(this.uploadError);
     } finally {
       this.isUploading = false;
-      this.onProcessing.emit({ isProcessing: false, message: '' });
+      this.processing.emit({ isProcessing: false, message: '' });
     }
   }
 
   getZipPreview(): string {
     if (!this.inputPlanId && !this.validatedPlan?.planId) return '';
     const planId = this.validatedPlan?.planId || this.inputPlanId;
-    const timestamp = new Date().toISOString().replace(/[-:\.Z]/g, '').slice(0, 14);
+    const timestamp = new Date()
+      .toISOString()
+      .replace(/[-:.Z]/g, '')
+      .slice(0, 14);
     return `Evidencia_${planId}_${timestamp}.zip`;
   }
 
   getValidationErrorMessage(): string {
     if (!this.validationError) return '';
-    
+
     const messages: { [key: string]: string } = {
-      'EMPTY_ID': 'El ID del plan no puede estar vacío',
-      'INVALID_FORMAT': 'El formato del ID no es válido. Debe ser numérico',
-      'NOT_FOUND': 'El plan no existe en Azure DevOps',
-      'UNAUTHORIZED': 'No tiene permisos para acceder a este plan',
-      'INVALID_RESPONSE': 'La respuesta de Azure DevOps no es válida',
-      'NO_AREA_PATH': 'El plan no tiene un área asignada',
-      'CANNOT_EXTRACT_PROJECT_ID': 'No se puede extraer el ID del proyecto',
-      'INVALID_WORK_ITEM_TYPE': 'El Work Item no es un plan de pruebas válido',
-      'NETWORK_ERROR': 'Error de conexión con Azure DevOps'
+      EMPTY_ID: 'El ID del plan no puede estar vacío',
+      INVALID_FORMAT: 'El formato del ID no es válido. Debe ser numérico',
+      NOT_FOUND: 'El plan no existe en Azure DevOps',
+      UNAUTHORIZED: 'No tiene permisos para acceder a este plan',
+      INVALID_RESPONSE: 'La respuesta de Azure DevOps no es válida',
+      NO_AREA_PATH: 'El plan no tiene un área asignada',
+      CANNOT_EXTRACT_PROJECT_ID: 'No se puede extraer el ID del proyecto',
+      INVALID_WORK_ITEM_TYPE: 'El Work Item no es un plan de pruebas válido',
+      NETWORK_ERROR: 'Error de conexión con Azure DevOps',
     };
 
     return messages[this.validationError.code] || this.validationError.message;
   }
 
-  isStepActive(state: string): boolean {
+  isStepActive(_state: string): boolean {
     return false;
   }
 
-  isStepCompleted(state: string): boolean {
+  isStepCompleted(_state: string): boolean {
     return false;
   }
 
@@ -455,7 +464,6 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   }
 
   private updateProgress(progress: EvidenceUploadProgress): void {
-    
     if (progress.serenityProgress?.phase) {
       this.currentPhaseMessage = `${progress.serenityProgress.phase}... ${progress.serenityProgress.percentage || 0}%`;
     } else if (progress.compressionProgress) {
@@ -465,7 +473,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     } else {
       this.currentPhaseMessage = progress.state;
     }
-    
+
     if (progress.state === EvidenceUploadState.FAILED) {
       this.uploadError = 'Error en la carga de evidencias';
       this.canRetryStep = true;

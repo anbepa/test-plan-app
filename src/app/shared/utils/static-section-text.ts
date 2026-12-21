@@ -20,13 +20,17 @@ export function getStaticSectionLimits(huCount: number): StaticSectionLimits {
   let maxLines: number;
   let maxChars: number;
   if (huCount <= 3) {
-    maxLines = 4; maxChars = 500;
+    maxLines = 4;
+    maxChars = 500;
   } else if (huCount <= 7) {
-    maxLines = 6; maxChars = 750;
+    maxLines = 6;
+    maxChars = 750;
   } else if (huCount <= 15) {
-    maxLines = 8; maxChars = 1000;
+    maxLines = 8;
+    maxChars = 1000;
   } else {
-    maxLines = 10; maxChars = 1400;
+    maxLines = 10;
+    maxChars = 1400;
   }
   return { maxLines, maxChars, targetChars: Math.round((maxChars * 0.8) / 10) * 10 };
 }
@@ -38,9 +42,9 @@ export function compactStaticSectionText(content: string, huCount: number): stri
 
   const lines = content
     .split(/\r?\n/)
-    .map(line => line.trim())
+    .map((line) => line.trim())
     .filter(Boolean)
-    .map(line => line.replace(/^[-•*\d.)\s]+/, '').trim())
+    .map((line) => line.replace(/^[-•*\d.)\s]+/, '').trim())
     .filter(Boolean)
     .slice(0, maxLines);
 
@@ -66,7 +70,10 @@ export function closeAtLastSentence(text: string): string {
     return trimmed.slice(0, lastPeriod + 1).trim();
   }
   // Sin punto útil: quitar la puntuación colgante y cerrar la frase.
-  const cleaned = trimmed.replace(/[\s,;:\-–—]+$/, '').replace(/\s+(y|o|e|u|de|del|con|para|por|en|la|el|los|las)$/i, '').trim();
+  const cleaned = trimmed
+    .replace(/[\s,;:\-–—]+$/, '')
+    .replace(/\s+(y|o|e|u|de|del|con|para|por|en|la|el|los|las)$/i, '')
+    .trim();
   return cleaned ? `${cleaned}.` : cleaned;
 }
 

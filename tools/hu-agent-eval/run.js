@@ -28,13 +28,15 @@ if (!base || !user || !password) {
 const suite = JSON.parse(fs.readFileSync(path.join(__dirname, 'questions.json'), 'utf8'));
 const questions = suite.questions.filter((q) => !only.length || only.includes(q.id));
 
-function score(q, text, proposal) {
+function score(q, text, proposal, elements = {}) {
   const lower = text.toLowerCase();
   const has = (term) => (/[\\^$*+?()[\]{}|]/.test(term) ? new RegExp(term, 'i').test(text) : lower.includes(term.toLowerCase()));
   const fails = [];
   if (q.expect?.all) q.expect.all.filter((t) => !has(t)).forEach((t) => fails.push(`falta "${t}"`));
   if (q.expect?.any && !q.expect.any.some(has)) fails.push(`ninguno de: ${q.expect.any.join(' | ')}`);
   if (q.expect?.none) q.expect.none.filter(has).forEach((t) => fails.push(`no debía decir "${t}"`));
+  // Elementos que deben verse dibujados en la respuesta (p. ej. "table", "svg" de un diagrama).
+  (q.expect?.elements || []).filter((sel) => !elements[sel]).forEach((sel) => fails.push(`no se dibujó ${sel}`));
   if (q.proposal) {
     if (!proposal) fails.push('no hubo propuesta');
     else {
@@ -81,6 +83,8 @@ function score(q, text, proposal) {
     const text = await agent.locator('.md').first().innerText().catch(() => '');
     const meta = await agent.locator('.msg-meta').innerText().catch(() => '');
     const error = await page.locator('.agent-error').last().innerText().catch(() => '');
+    const elements = {};
+    for (const sel of q.expect?.elements || []) elements[sel] = (await agent.locator(`.md ${sel}`).count()) > 0;
     let proposal = null;
     const card = agent.locator('.proposal');
     // La tarjeta se dibuja un instante después de la respuesta.
@@ -98,7 +102,7 @@ function score(q, text, proposal) {
       const discard = card.getByRole('button', { name: 'Descartar' });
       if (await discard.count()) { await discard.click(); await page.waitForTimeout(800); }
     }
-    const fails = error && !text ? [`error: ${error}`] : score(q, text, proposal);
+    const fails = error && !text ? [`error: ${error}`] : score(q, text, proposal, elements);
     const row = { id: q.id, type: q.type, ok: !fails.length, secs, meta, fails, question: q.question, answer: text, proposal: proposal?.text || null };
     results.push(row);
     console.log(`${row.ok ? 'OK  ' : 'FALLA'} ${q.id} [${q.type}] ${secs}s · ${meta}${fails.length ? `\n      ${fails.join('; ')}` : ''}`);

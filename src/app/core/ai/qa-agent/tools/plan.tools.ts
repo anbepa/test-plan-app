@@ -1,0 +1,81 @@
+import { z } from 'zod';
+import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
+import { QA_AGENT_BUDGET } from '../../../config/qa-agent-prompts.config';
+import type { QaAppPlanDetail, QaAppUserStory, QaToolContext } from '../qa-agent.models';
+
+/** Dominio `plan` (solo lectura en la Fase 2): planes de prueba guardados en la app. */
+
+export const searchPlans = defineTool({
+  name: 'search_plans',
+  description:
+    'Busca planes de prueba de la app por título del plan, id o título de la HU. Sin texto devuelve los más recientes. Devuelve el id del plan y sus HU.',
+  kind: 'read',
+  domain: 'plan',
+  schema: z.object({
+    text: z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .describe('Título del plan, id de la HU (ej. 8104789) o parte del título de la HU'),
+  }),
+  run: async (args, ctx: QaToolContext) => {
+    const plans = (await ctx.plans.searchPlans(args.text ?? '')).slice(0, QA_AGENT_BUDGET.maxListItems);
+    if (!plans.length) return { ok: true, data: 'No hay planes que coincidan.' };
+    const rows = plans.map((p) => {
+      const hus = p.userStories.map((h) => `${h.customId || '—'} ${h.title} (${h.testCases} CP)`).join('; ');
+      return `| ${p.id} | ${p.title} | ${(p.createdAt || '').slice(0, 10)} | ${hus} |`;
+    });
+    return {
+      ok: true,
+      data: ['| Id del plan | Título | Creado | HU (escenarios) |', '|---|---|---|---|', ...rows].join('\n'),
+    };
+  },
+});
+
+export const getPlan = defineTool({
+  name: 'get_plan',
+  description:
+    'Lee un plan de prueba de la app por id: sus HU con criterios y escenarios (CP) con precondiciones, pasos y resultado esperado. Usa "hu" para leer solo una HU.',
+  kind: 'read',
+  domain: 'plan',
+  schema: z.object({
+    id: z.string().trim().min(1).max(80).describe('Id del plan (lo devuelve search_plans)'),
+    hu: z.string().trim().max(40).optional().describe('Id visible de la HU para limitar el detalle a ella'),
+    with_steps: z.boolean().optional().describe('Incluir los pasos de cada escenario (por defecto sí)'),
+  }),
+  run: async (args, ctx: QaToolContext) => {
+    const plan = await ctx.plans.getPlan(args.id);
+    if (!plan) return { ok: false, error: `No existe el plan ${args.id} o no tienes acceso.` };
+    return { ok: true, data: describePlan(plan, args.hu, args.with_steps ?? true) };
+  },
+});
+
+export const PLAN_READ_TOOLS: ToolDefinition<z.ZodType, QaToolContext>[] = [searchPlans, getPlan] as ToolDefinition<
+  z.ZodType,
+  QaToolContext
+>[];
+
+export function describePlan(plan: QaAppPlanDetail, hu?: string, withSteps = true): string {
+  const stories = hu ? plan.userStories.filter((s) => s.customId === hu || s.id === hu) : plan.userStories;
+  const header = `# Plan ${plan.title} (id ${plan.id})${plan.cellName ? ` · Célula: ${plan.cellName}` : ''}`;
+  if (!stories.length) return `${header}\n\n${hu ? `La HU ${hu} no está en este plan.` : 'El plan no tiene HU.'}`;
+  return [header, ...stories.map((s) => describeStory(s, withSteps))].join('\n\n');
+}
+
+function describeStory(story: QaAppUserStory, withSteps: boolean): string {
+  const cases = story.testCases.map((c, i) => {
+    const lines = [`### CP${i + 1}: ${c.title}`];
+    if (c.preconditions) lines.push(`Precondiciones: ${c.preconditions}`);
+    if (withSteps && c.steps.length) lines.push(...c.steps.map((s, n) => `${n + 1}. ${s}`));
+    if (c.expectedResults) lines.push(`Resultado esperado: ${c.expectedResults}`);
+    return lines.join('\n');
+  });
+  return [
+    `## HU ${story.customId || story.id}: ${story.title}${story.sprint ? ` (${story.sprint})` : ''}`,
+    story.acceptanceCriteria ? `Criterios:\n${story.acceptanceCriteria}` : '',
+    cases.length ? cases.join('\n\n') : 'Sin escenarios.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}

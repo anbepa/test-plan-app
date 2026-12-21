@@ -1,0 +1,45 @@
+@if (role() === 'user') {
+  <div class="msg msg-user">
+    <div class="bubble">{{ content() }}</div>
+  </div>
+} @else {
+  <div class="msg msg-agent">
+    <div class="bubble" [class.bubble-run]="live()">
+      @if (plan()?.length) {
+        <details class="msg-plan">
+          <summary>Plan ({{ plan()!.length }} paso(s))</summary>
+          <ol>
+            @for (step of plan()!; track $index) {
+              <li>{{ step }}</li>
+            }
+          </ol>
+        </details>
+      }
+      <ng-content select="[agentMessageTop]" />
+      @if (rendered()) {
+        <div
+          class="md"
+          [class.run-draft]="live()"
+          [innerHTML]="rendered()"
+          [attr.aria-live]="live() ? 'polite' : null"
+        ></div>
+      }
+      @if (statsText()) {
+        <p class="msg-meta">{{ statsText() }}</p>
+      }
+      @if (sources()?.length) {
+        <details class="msg-sources">
+          <summary>Fuentes ({{ sources()!.length }})</summary>
+          <ul>
+            @for (source of sources()!; track source) {
+              <li>
+                <code>{{ source }}</code>
+              </li>
+            }
+          </ul>
+        </details>
+      }
+      <ng-content />
+    </div>
+  </div>
+}

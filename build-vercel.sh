@@ -28,6 +28,8 @@ cat > src/environments/environment.prod.ts << EOF
 export const environment = {
   production: true,
 
+  apiBaseUrl: '${API_BASE_URL:-/api}',
+
   useGeminiProxy: true,
   geminiApiUrl: '/api/gemini-proxy',
   geminiApiKey: '',

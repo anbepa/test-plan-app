@@ -1,0 +1,131 @@
+.team-config-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+}
+
+.team-config-table th,
+.team-config-table td {
+  border: 1px solid var(--color-border);
+  padding: 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.team-config-table th {
+  background: var(--color-surface-subtle);
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.team-config-table .col-actions {
+  width: 44px;
+  text-align: center;
+}
+
+.team-config-table .form-control {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.btn-remove-row {
+  background: transparent;
+  border: none;
+  color: #ef4444;
+  font-size: 15px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  line-height: 1;
+}
+
+.btn-remove-row:hover {
+  background: #fef2f2;
+}
+
+.btn-add-row {
+  background: transparent;
+  border: 1px dashed var(--color-muted-light);
+  color: #374151;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.btn-add-row:hover {
+  background: #f3f4f6;
+  border-color: var(--color-muted);
+}
+
+/* Estados vacíos de las tablas */
+
+.empty-note {
+  margin: 8px 0 12px;
+  padding: 14px 16px;
+  border: 1px dashed #d1d5db;
+  border-radius: 10px;
+  background: #fafafa;
+  color: var(--color-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Foco visible consistente */
+
+.btn-add-row:focus-visible,
+.btn-remove-row:focus-visible {
+  outline: 2px solid var(--color-primary-strong);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .team-config-table thead {
+    display: none;
+  }
+
+  .team-config-table,
+  .team-config-table tbody {
+    display: block;
+  }
+
+  .team-config-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+    padding: 10px 0;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .team-config-table td {
+    display: block;
+    padding: 0 !important;
+    border: 0 !important;
+    min-width: 0;
+  }
+
+  .team-config-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+
+  .team-config-table td[data-label] {
+    grid-column: 1;
+  }
+
+  .team-config-table td.col-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+}

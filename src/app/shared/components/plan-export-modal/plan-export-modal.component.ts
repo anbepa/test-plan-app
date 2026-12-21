@@ -1,31 +1,46 @@
-import { Component, Input, Output, EventEmitter, ViewChild, HostListener, ElementRef, OnInit, OnDestroy } from '@angular/core';
+import {
+  Component,
+  ViewChild,
+  HostListener,
+  ElementRef,
+  OnInit,
+  OnDestroy,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { HUData } from '../../../models/hu-data.model';
-import { ValidatedPlanInfo, PlanValidationError } from '../../../models/azure-devops-evidence.model';
-import { AzureDevOpsEvidenceService } from '../../../services/integrations/azure-devops-evidence.service';
-import { ToastService } from '../../../services/core/toast.service';
-import { WordExporterComponent } from '../../../word-exporter/word-exporter.component';
+import { HUData } from '../../models/hu-data.model';
+import { ValidatedPlanInfo, PlanValidationError } from '../../models/azure-devops-evidence.model';
+import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
+import { ToastService } from '@core/services/toast.service';
+import { WordExporterComponent } from '../word-exporter/word-exporter.component';
+import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-plan-export-modal',
   standalone: true,
   imports: [FormsModule, WordExporterComponent],
   templateUrl: './plan-export-modal.component.html',
-  styleUrls: ['./plan-export-modal.component.css']
+  styleUrls: ['./plan-export-modal.component.css'],
 })
 export class PlanExportModalComponent implements OnInit, OnDestroy {
-  @Input() testPlanTitle: string = '';
-  @Input() previewHtmlContent: string = '';
-  @Input() repositoryLink: string = '';
-  @Input() outOfScopeContent: string = '';
-  @Input() strategyContent: string = '';
-  @Input() limitationsContent: string = '';
-  @Input() assumptionsContent: string = '';
-  @Input() teamContent: string = '';
-  @Input() huList: HUData[] = [];
+  private evidenceService = inject(AzureDevOpsEvidenceService);
+  private toastService = inject(ToastService);
+  private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  @Output() onClose = new EventEmitter<void>();
+  readonly testPlanTitle = input<string>('');
+  readonly previewHtmlContent = input<string>('');
+  readonly repositoryLink = input<string>('');
+  readonly outOfScopeContent = input<string>('');
+  readonly strategyContent = input<string>('');
+  readonly limitationsContent = input<string>('');
+  readonly assumptionsContent = input<string>('');
+  readonly teamContent = input<string>('');
+  readonly huList = input<HUData[]>([]);
+
+  readonly closed = output<void>();
 
   @ViewChild('wordExporter') wordExporter!: WordExporterComponent;
 
@@ -46,12 +61,6 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   validationError: PlanValidationError | null = null;
   sendCompleted: boolean = false;
   sendError: string = '';
-
-  constructor(
-    private evidenceService: AzureDevOpsEvidenceService,
-    private toastService: ToastService,
-    private hostRef: ElementRef<HTMLElement>
-  ) {}
 
   private previousBodyOverflow: string | null = null;
   /** Elemento que tenía el foco antes de abrir el modal, para restaurarlo al cerrar (accesibilidad). */
@@ -87,12 +96,12 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
 
   /** Nº de historias de usuario incluidas en el plan (solo informativo). */
   get huCount(): number {
-    return this.huList?.length || 0;
+    return this.huList()?.length || 0;
   }
 
   /** Nº total de casos de prueba del plan (solo informativo). */
   get scenarioCount(): number {
-    return (this.huList || []).reduce((sum, hu) => sum + (hu.detailedTestCases?.length || 0), 0);
+    return (this.huList() || []).reduce((sum, hu) => sum + (hu.detailedTestCases?.length || 0), 0);
   }
 
   /** true si no hay escenarios que exportar: permite avisar antes de intentarlo. */
@@ -113,7 +122,8 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
 
   close(): void {
     if (!this.isValidating && !this.isSending) {
-      this.onClose.emit();
+      // TODO: The 'emit' function requires a mandatory void argument
+      this.closed.emit();
     }
   }
 
@@ -158,25 +168,27 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   // --- LÓGICA DE EXPORTACIÓN LOCAL ---
 
   private buildPlainTextFromPreviewHtml(): string {
-    return (this.previewHtmlContent || '')
-      .replace(/<h1[^>]*>(.*?)<\/h1>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
-      .replace(/<h2[^>]*>(.*?)<\/h2>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
-      .replace(/<h3[^>]*>(.*?)<\/h3>/gi, (match, title) => `\n\n${title}\n\n`)
-      .replace(/<li[^>]*>(.*?)<\/li>/gi, ' • $1\n')
-      // Tabla: cada celda separada por tab, cada fila con salto de línea.
-      .replace(/<\/tr>/gi, '\n')
-      .replace(/<t[hd][^>]*>(.*?)<\/t[hd]>/gi, '$1\t')
-      .replace(/<p[^>]*>(.*?)<\/p>/gi, '$1\n\n')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<[^>]+>/g, '')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/\t\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
+    return (
+      (this.previewHtmlContent() || '')
+        .replace(/<h1[^>]*>(.*?)<\/h1>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
+        .replace(/<h2[^>]*>(.*?)<\/h2>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
+        .replace(/<h3[^>]*>(.*?)<\/h3>/gi, (match, title) => `\n\n${title}\n\n`)
+        .replace(/<li[^>]*>(.*?)<\/li>/gi, ' • $1\n')
+        // Tabla: cada celda separada por tab, cada fila con salto de línea.
+        .replace(/<\/tr>/gi, '\n')
+        .replace(/<t[hd][^>]*>(.*?)<\/t[hd]>/gi, '$1\t')
+        .replace(/<p[^>]*>(.*?)<\/p>/gi, '$1\n\n')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/\t\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+    );
   }
 
   private buildApaClipboardHtml(): string {
-    const safeContent = this.previewHtmlContent || '';
+    const safeContent = this.previewHtmlContent() || '';
     return `<!doctype html>
 <html lang="es">
 <head>
@@ -202,17 +214,17 @@ ${safeContent}
   }
 
   async copyToClipboard(): Promise<void> {
-    if (!this.previewHtmlContent) return;
+    if (!this.previewHtmlContent()) return;
 
     const textContent = this.buildPlainTextFromPreviewHtml();
     const htmlContent = this.buildApaClipboardHtml();
 
     try {
-      const ClipboardItemCtor = (window as any).ClipboardItem;
+      const ClipboardItemCtor = (window as Window & { ClipboardItem?: typeof ClipboardItem }).ClipboardItem;
       if (navigator.clipboard?.write && ClipboardItemCtor) {
         const item = new ClipboardItemCtor({
           'text/html': new Blob([htmlContent], { type: 'text/html' }),
-          'text/plain': new Blob([textContent], { type: 'text/plain' })
+          'text/plain': new Blob([textContent], { type: 'text/plain' }),
         });
         await navigator.clipboard.write([item]);
         this.triggerCopied();
@@ -230,7 +242,9 @@ ${safeContent}
   private triggerCopied(): void {
     this.copiedToClipboard = true;
     this.toastService.success('Copiado al portapapeles');
-    setTimeout(() => { this.copiedToClipboard = false; }, 2500);
+    setTimeout(() => {
+      this.copiedToClipboard = false;
+    }, 2500);
   }
 
   downloadPdf(): void {
@@ -258,11 +272,11 @@ ${safeContent}
       this.validatedPlan = result;
       this.planValidated = true;
       this.toastService.success('Plan de Azure DevOps validado correctamente');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error al validar plan en Azure:', error);
-      this.validationError = error || {
+      this.validationError = (error as PlanValidationError | null) || {
         code: 'UNKNOWN',
-        message: 'Error desconocido al validar el plan en Azure DevOps'
+        message: 'Error desconocido al validar el plan en Azure DevOps',
       };
       this.toastService.error(this.getValidationErrorMessage());
     } finally {
@@ -295,19 +309,18 @@ ${safeContent}
 
     try {
       const planId = this.validatedPlan.planId;
-      const titleToUpdate = this.testPlanTitle || `Plan de Pruebas ${planId}`;
+      const titleToUpdate = this.testPlanTitle() || `Plan de Pruebas ${planId}`;
       // El work item ya tiene el título (System.Title): la descripción empieza
       // directamente en el repositorio, sin repetir "Plan de Pruebas: …".
-      const descriptionToUpdate = (this.previewHtmlContent || '')
-        .replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i, '');
+      const descriptionToUpdate = (this.previewHtmlContent() || '').replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i, '');
 
       await this.evidenceService.updateTestPlanFields(planId, titleToUpdate, descriptionToUpdate);
 
       this.sendCompleted = true;
       this.toastService.success(`Plan ${planId} actualizado en Azure DevOps exitosamente`);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error al enviar plan a Azure DevOps:', error);
-      this.sendError = error?.message || 'Error al actualizar el plan en Azure DevOps.';
+      this.sendError = errorMessage(error) || 'Error al actualizar el plan en Azure DevOps.';
       this.toastService.error(this.sendError);
     } finally {
       this.isSending = false;

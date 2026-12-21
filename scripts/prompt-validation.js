@@ -5,7 +5,7 @@ const ts = require('typescript');
 const fetch = require('node-fetch');
 
 const ROOT = path.resolve(__dirname, '..');
-const PROMPTS_PATH = path.join(ROOT, 'src/app/config/prompts.config.ts');
+const PROMPTS_PATH = path.join(ROOT, 'src/app/core/config/prompts.config.ts');
 
 function loadPrompts() {
   const tsCode = fs.readFileSync(PROMPTS_PATH, 'utf8');

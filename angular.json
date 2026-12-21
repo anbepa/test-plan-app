@@ -31,7 +31,16 @@
             ],
             "scripts": [],
             "allowedCommonJsDependencies": [
-              "file-saver"
+              "file-saver",
+              "exceljs",
+              "html2canvas",
+              "canvg",
+              "core-js",
+              "raf",
+              "rgbcolor",
+              "buffer",
+              "fastdom",
+              "dompurify"
             ]
           },
           "configurations": {

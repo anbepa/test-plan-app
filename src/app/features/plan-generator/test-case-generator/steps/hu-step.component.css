@@ -1,0 +1,180 @@
+/* === Campo único de ID (híbrido con botón Importar desde Azure) === */
+.id-hybrid-field {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+.id-hybrid-input {
+  flex: 1;
+}
+.id-hybrid-import-btn {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: #eef4ff;
+  border: 1px solid #c7dbff;
+  border-radius: 8px;
+  color: var(--color-primary-darker);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+.id-hybrid-import-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+/* Etiqueta oculta por defecto (botón sólo-icono); se muestra si hay espacio */
+.id-hybrid-import-label {
+  display: none;
+}
+.id-hybrid-import-btn:hover:not(:disabled) {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
+.id-hybrid-import-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+.id-hybrid-field.is-loading .id-hybrid-input {
+  background: #f8fafc;
+}
+/* Spinner oscuro para fondos claros */
+.spinner-dark {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(29, 78, 216, 0.25);
+  border-top-color: var(--color-primary-darker);
+  border-radius: 50%;
+  display: inline-block;
+  animation: spin 0.7s linear infinite;
+}
+/* En pantallas amplias el botón muestra el texto completo */
+@media (min-width: 1200px) {
+  .id-hybrid-import-btn {
+    width: auto;
+    padding: 0 12px;
+  }
+  .id-hybrid-import-label {
+    display: inline;
+  }
+}
+@media (max-width: 560px) {
+  .id-hybrid-field {
+    flex-direction: column;
+  }
+  .id-hybrid-import-btn {
+    position: static;
+    transform: none;
+    width: 100%;
+    height: 40px;
+    margin-top: 8px;
+    justify-content: center;
+  }
+  .id-hybrid-import-label {
+    display: inline;
+  }
+}
+.import-warning {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+.metadata-block {
+  background: #f8fafc;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.metadata-grid {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(280px, 2fr) minmax(180px, 1fr) minmax(140px, 1fr);
+  gap: 16px;
+  width: 100%;
+  align-items: start;
+}
+.metadata-grid .form-group {
+  min-width: 0;
+}
+.metadata-title-group {
+  grid-column: span 2;
+}
+@media (max-width: 768px) {
+  .metadata-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .metadata-title-group {
+    grid-column: span 1;
+  }
+}
+/* === PREVIEW DE IMÁGENES === */
+.metadata-title-group {
+  grid-column: span 1;
+}
+/* === ANIMACIONES === */
+.flow-step-body > .metadata-block {
+  margin: 0;
+}
+/* Dentro de un paso los metadatos no necesitan otra caja */
+.flow-step .metadata-block {
+  background: none;
+  border: none;
+  padding: 0;
+}
+@media (max-width: 560px) {
+  .metadata-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .metadata-grid > * {
+    grid-column: auto !important;
+    min-width: 0;
+  }
+}
+/* === Campo ID: el botón "Importar" muestra texto solo si el campo es ancho ===
+   Antes dependía del ancho de la ventana y, con el menú lateral abierto,
+   tapaba el texto escrito. */
+.id-hybrid-field {
+  container-type: inline-size;
+}
+@media (min-width: 1200px) {
+  .id-hybrid-input {
+    padding-right: 48px;
+  }
+  .id-hybrid-import-btn {
+    width: 34px;
+    padding: 0;
+  }
+  .id-hybrid-import-label {
+    display: none;
+  }
+}
+@container (min-width: 320px) {
+  .id-hybrid-input {
+    padding-right: 130px;
+  }
+  .id-hybrid-import-btn {
+    width: auto;
+    padding: 0 12px;
+  }
+  .id-hybrid-import-label {
+    display: inline;
+  }
+}
