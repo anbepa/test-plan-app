@@ -1,5 +1,5 @@
 import geminiProxy, { createGeminiProxy } from '../../../../api/gemini-proxy';
-import deepseekProxy from '../../../../api/deepseek-proxy';
+import deepseekProxy, { createDeepseekProxy } from '../../../../api/deepseek-proxy';
 import { SESSION_REQUIRED_BODY } from '../../../../api/_ai-session';
 import { fakeClock, fakeFetch, fakeVercelResponse, quietConsole, type FakeReply } from './api-fakes.spec';
 
@@ -40,7 +40,10 @@ describe('api/gemini-proxy', () => {
 
   it('solo acepta POST, también detrás de la sesión, sin llamar a Gemini', async () => {
     const { send, calls } = gemini(() => ({ body: {} }));
-    const expected = { error: 'Método no permitido. Solo se aceptan peticiones POST.', userMessage: 'Método no permitido' };
+    const expected = {
+      error: 'Método no permitido. Solo se aceptan peticiones POST.',
+      userMessage: 'Método no permitido',
+    };
     expect(await send({}, 'GET')).toEqual(jasmine.objectContaining({ status: 405, body: expected }));
 
     const { res, sent } = fakeVercelResponse();
@@ -198,6 +201,208 @@ describe('api/gemini-proxy', () => {
       { text: 'Mira' },
       { inline_data: { mime_type: 'image/png', data: btoa('PNG') } },
     ]);
+  });
+
+  it('imágenes: solo descarga de Supabase por https, sin seguir redirecciones y con tope de tamaño y tiempo', async () => {
+    const ok = `${SUPABASE}/storage/v1/object/public/evidencias/paso-1.png`;
+    const { send, calls } = gemini((url) =>
+      url === ok ? { body: 'PNG', headers: { 'content-type': 'image/png' } } : { body: { ok: true } },
+    );
+    const others = [
+      'http://proyecto-falso.supabase.co/a.png',
+      'https://otro.example.com/a.png',
+      'https://proyecto-falso.supabase.co.example.com/a.png',
+      'https://proyecto-falso.supabase.co@otro.example.com/a.png',
+      'https://proyecto-falso.supabase.co:8443/a.png',
+      'http://169.254.169.254/latest',
+      'file:///etc/hosts',
+      'no es una dirección',
+      { href: ok },
+    ];
+    const parts = [{ text: 'Mira' }, ...[...others, ok].map((image_url) => ({ image_url }))];
+    expect((await send(geminiBody({ contents: [{ role: 'user', parts }] }))).status).toBe(200);
+    expect(calls.map((call) => call.url)).toEqual([ok, GEMINI_URL]);
+    expect(calls[0].init['redirect']).toBe('error');
+    expect(calls[0].init['size']).toBeGreaterThan(0);
+    expect(calls[0].init.signal).toBeDefined();
+    expect(JSON.parse(calls[1].init.body!).contents[0].parts.length).toBe(2);
+  });
+
+  it('imágenes: descarta lo que no es una imagen, y todas si no hay SUPABASE_URL', async () => {
+    const url = `${SUPABASE}/storage/v1/object/public/evidencias/pagina.html`;
+    const body = () => geminiBody({ contents: [{ role: 'user', parts: [{ text: 'Mira' }, { image_url: url }] }] });
+    const html = gemini(() => ({ body: '{}', headers: { 'content-type': 'text/html' } }));
+    await html.send(body());
+    expect(JSON.parse(html.geminiCalls()[0].init.body!).contents[0].parts).toEqual([{ text: 'Mira' }]);
+
+    const noEnv = gemini(() => ({ body: {} }), { GEMINI_API_KEY: 'clave-falsa' });
+    await noEnv.send(body());
+    expect(noEnv.calls.length).toBe(1);
+  });
+
+  it('usa el código HTTP: un número dentro del texto no cambia la causa ni provoca reintentos', async () => {
+    for (const id of ['4290', '5001', '4017', '4033']) {
+      const { send, geminiCalls } = gemini(() => ({
+        status: 400,
+        body: geminiError(400, `Solicitud ${id} rechazada`, 'INVALID_ARGUMENT'),
+      }));
+      const { technicalDetails } = (await send(geminiBody())).body as { technicalDetails: string };
+      expect(technicalDetails).withContext(id).toContain(`Solicitud ${id} rechazada`);
+      expect(geminiCalls().length).withContext(id).toBe(1);
+    }
+  });
+
+  it('Gemini rechaza la clave con 400: se explica igual que un 401', async () => {
+    const { send } = gemini(() => ({
+      status: 400,
+      body: geminiError(400, 'API key not valid. Please pass a valid API key.', 'INVALID_ARGUMENT'),
+    }));
+    expect(((await send(geminiBody())).body as { technicalDetails: string }).technicalDetails).toContain('Error 401');
+  });
+
+  it('sin código HTTP (fallo de red) reconoce la causa por el texto', async () => {
+    const { send, geminiCalls } = gemini(() => new Error('429 Too Many Requests'));
+    expect(((await send(geminiBody())).body as { technicalDetails: string }).technicalDetails).toContain('Error 429');
+    expect(geminiCalls().length).toBe(3);
+  });
+});
+
+/** Proxy de DeepSeek con red, entorno y reloj simulados. */
+function deepseek(route: Route, env: Record<string, string> = { DEEPSEEK_API_KEY: 'clave-falsa' }) {
+  const { fetch, calls } = fakeFetch(route);
+  const clock = fakeClock();
+  const handler = createDeepseekProxy({ fetch, env: (name) => env[name], sleep: clock.sleep, now: clock.now });
+  const send = async (body: unknown) => {
+    const { res, sent } = fakeVercelResponse();
+    await handler({ method: 'POST', headers: {}, body } as never, res as never);
+    return sent;
+  };
+  return { send, calls, clock };
+}
+
+const deepseekError = (message: string) => ({ error: { message, type: 'error' } });
+
+describe('api/deepseek-proxy', () => {
+  quietConsole();
+  const chat = (extra: Record<string, unknown> = {}) => ({
+    model: 'modelo-falso',
+    messages: [{ role: 'user', content: 'Hola' }],
+    ...extra,
+  });
+
+  it('sin DEEPSEEK_API_KEY responde 500 y sin messages, 400', async () => {
+    const noKey = deepseek(() => ({ body: {} }), {});
+    expect(await noKey.send(chat())).toEqual(
+      jasmine.objectContaining({
+        status: 500,
+        body: {
+          error: 'DEEPSEEK_API_KEY not configured',
+          userMessage: 'La API key de DeepSeek no está configurada.',
+          technicalDetails: 'Variable de entorno DEEPSEEK_API_KEY no encontrada',
+        },
+      }),
+    );
+    const noMessages = deepseek(() => ({ body: {} }));
+    expect((await noMessages.send({ model: 'x' })).body).toEqual({
+      error: 'Bad Request',
+      userMessage: 'La solicitud no contiene "messages".',
+      technicalDetails: 'Missing required field: messages',
+    });
+    expect([...noKey.calls, ...noMessages.calls].length).toBe(0);
+  });
+
+  it('respuesta correcta: envía el payload con la clave y usa el modelo configurado si falta', async () => {
+    const { send, calls } = deepseek(() => ({ body: { ok: true } }), {
+      DEEPSEEK_API_KEY: 'clave-falsa',
+      DEEPSEEK_MODEL: 'modelo-configurado',
+    });
+    const sent = await send({ action: 'generar', payload: chat() });
+    expect([sent.status, sent.body]).toEqual([200, { ok: true }]);
+    expect(calls[0].url).toBe('https://api.deepseek.com/chat/completions');
+    expect(calls[0].init.headers).toEqual({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer clave-falsa',
+    });
+    expect(JSON.parse(calls[0].init.body!)).toEqual(chat());
+    await send({ messages: [] });
+    expect(JSON.parse(calls[1].init.body!).model).toBe('modelo-configurado');
+  });
+
+  it('401 y 402: explican la causa sin reintentar', async () => {
+    for (const [status, sentStatus, text] of [
+      [401, 500, 'Error de autenticación con DeepSeek. Verifica la API Key.'],
+      [402, 402, 'La cuenta de DeepSeek no tiene saldo. Recárgala para volver a usar la IA.'],
+    ] as const) {
+      const { send, calls, clock } = deepseek(() => ({ status, body: deepseekError('rechazado') }));
+      const sent = await send(chat());
+      expect(sent.status).toBe(sentStatus);
+      expect((sent.body as { userMessage: string }).userMessage).toBe(text);
+      expect([calls.length, clock.sleeps.length]).toEqual([1, 0]);
+    }
+  });
+
+  it('429: reintenta 3 veces esperando 4 s y 8 s', async () => {
+    const { send, calls, clock } = deepseek(() => ({ status: 429, body: deepseekError('429 Too Many Requests') }));
+    const sent = await send(chat());
+    expect([calls.length, clock.sleeps]).toEqual([3, [4000, 8000]]);
+    expect((sent.body as { technicalDetails: string }).technicalDetails).toBe('Error 429: Rate limit excedido');
+  });
+
+  it('500: reintenta 3 veces esperando 2 s y 4 s, y se recupera si una responde bien', async () => {
+    const failed = { status: 500, body: deepseekError('500 Internal Server Error') };
+    const down = deepseek(() => failed);
+    expect((await down.send(chat())).status).toBe(500);
+    expect([down.calls.length, down.clock.sleeps]).toEqual([3, [2000, 4000]]);
+
+    const back = deepseek(replies(failed, { body: { ok: true } }));
+    expect((await back.send(chat())).body).toEqual({ ok: true });
+  });
+
+  it('reconoce 429 y 500 por el código aunque el texto no los nombre, y no por un número del texto', async () => {
+    for (const status of [429, 500]) {
+      const { send, calls } = deepseek(() => ({ status, body: deepseekError('intenta luego') }));
+      await send(chat());
+      expect(calls.length).withContext(String(status)).toBe(3);
+    }
+    for (const id of ['4290', '5001']) {
+      const { send, calls } = deepseek(() => ({ status: 400, body: deepseekError(`id ${id}`) }));
+      await send(chat());
+      expect(calls.length).withContext(id).toBe(1);
+    }
+  });
+
+  it('deja 1 s entre peticiones seguidas', async () => {
+    const { send, clock } = deepseek(() => ({ body: {} }));
+    await send(chat());
+    clock.advance(300);
+    await send(chat());
+    expect(clock.sleeps).toEqual([700]);
+  });
+
+  it('streaming: reenvía los trozos y cierra con [DONE]', async () => {
+    const { send, calls } = deepseek(() => ({ chunks: ['data: uno\n\n', 'data: dos\n\n'] }));
+    const sent = await send(chat({ stream: true }));
+    expect(calls.length).toBe(1);
+    expect(sent.headers['Content-Type']).toBe('text/event-stream; charset=utf-8');
+    expect(sent.written).toEqual(['data: uno\n\n', 'data: dos\n\n', 'data: [DONE]\n\n']);
+    expect(sent.ended).toBeTrue();
+  });
+
+  it('streaming: si se corta avisa al cliente y también cierra', async () => {
+    const { send } = deepseek(() => ({ chunks: ['data: uno\n\n', new Error('corte')] }));
+    const sent = await send(chat({ stream: true }));
+    expect(sent.written[1]).toBe('data: {"error":true,"message":"corte"}\n\n');
+    expect(sent.written.at(-1)).toBe('data: [DONE]\n\n');
+    expect(sent.ended).toBeTrue();
+  });
+
+  it('streaming: un error conserva el código y el cuerpo de DeepSeek, con la causa si se conoce', async () => {
+    const reply = deepseekError('Insufficient Balance');
+    const known = await deepseek(() => ({ status: 402, body: reply })).send(chat({ stream: true }));
+    expect(known.status).toBe(402);
+    expect(known.body).toEqual({ ...reply, userMessage: jasmine.stringMatching('no tiene saldo') });
+    const other = await deepseek(() => ({ status: 400, body: deepseekError('raro') })).send(chat({ stream: true }));
+    expect([other.status, other.body]).toEqual([400, deepseekError('raro')]);
   });
 });
 
