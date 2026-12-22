@@ -2,7 +2,7 @@ import { ChangeDetectorRef, inject } from '@angular/core';
 import { PlanExecution, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
 import { ExecutionStorageService } from '@core/database/execution-storage.service';
 import { SessionService } from '@core/auth/session.service';
-import { TestRunPort, TestRunProgress, testRunProgressOf } from '@core/data/ports/test-run.port';
+import { TestRunPort, testRunProgressOf, withExecutionProgress } from '@core/data/ports/test-run.port';
 import { LOAD_ERROR } from './manual-execution.types';
 
 /** Lista de ejecuciones: carga, filtros, paginación y formatos. */
@@ -71,7 +71,7 @@ export abstract class RunsListState {
         const execMap = new Map(allExecutions.map((e) => [e.id, e]));
         for (const run of newRuns) {
           if (run.executionId && execMap.has(run.executionId)) {
-            Object.assign(run, this.withExecutionProgress(run, execMap.get(run.executionId)));
+            Object.assign(run, withExecutionProgress(run, this.caseStatuses(execMap.get(run.executionId))));
           }
         }
       }
@@ -89,19 +89,12 @@ export abstract class RunsListState {
     }
   }
 
-  private progressOf(exec: PlanExecution): TestRunProgress {
-    return testRunProgressOf((exec.testCases || []).map((tc) => tc.status));
-  }
-
-  /** Una corrida ya vinculada toma el estado y el avance de su ejecución. */
-  private withExecutionProgress(run: TestRun, exec: PlanExecution | undefined): TestRun {
-    if (!exec) return run;
-    const { status, completed, total } = this.progressOf(exec);
-    return { ...run, status, completedTestCases: completed, totalTestCases: total || run.totalTestCases };
+  private caseStatuses(exec: PlanExecution | undefined): string[] | undefined {
+    return exec && (exec.testCases || []).map((tc) => tc.status);
   }
 
   private executionToTestRun(exec: PlanExecution): TestRun {
-    const progress = this.progressOf(exec);
+    const progress = testRunProgressOf(this.caseStatuses(exec) ?? []);
 
     return {
       id: exec.id,

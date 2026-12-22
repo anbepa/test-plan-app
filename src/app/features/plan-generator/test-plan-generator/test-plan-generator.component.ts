@@ -26,8 +26,6 @@ export class TestPlanGeneratorComponent implements OnInit {
 
   currentGenerationMode: GenerationMode | null = null;
   showTestCaseGenerator: boolean = false;
-  isModeSelected: boolean = false;
-  formError: string | null = null;
 
   savedUserStoryIds: string[] = [];
   huList: HUData[] = [];
@@ -42,7 +40,6 @@ export class TestPlanGeneratorComponent implements OnInit {
 
   cellName: string = '';
 
-  showSuccessModal: boolean = false;
   existingTestPlanId: string | null = null;
   isAppendMode: boolean = false;
   generatorInitialSprint: string = '';
@@ -173,7 +170,6 @@ export class TestPlanGeneratorComponent implements OnInit {
       return;
     }
     this.currentGenerationMode = mode;
-    this.isModeSelected = true;
     this.showTestCaseGenerator = true;
     this.cdr.detectChanges();
   }
@@ -181,8 +177,6 @@ export class TestPlanGeneratorComponent implements OnInit {
   private resetActiveGeneratorsAndGoToSelection(): void {
     this.currentGenerationMode = null;
     this.showTestCaseGenerator = false;
-    this.isModeSelected = false;
-    this.formError = null;
     this.cdr.detectChanges();
   }
 

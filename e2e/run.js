@@ -112,7 +112,12 @@ async function login(page) {
     const item = page.locator('.conversations .item', { hasText: MARK }).first();
     check('F1', 'La conversación quedó guardada', (await item.count()) > 0);
 
-    // Borrar la conversación creada por la prueba.
+    // Borrar la conversación creada por la prueba. Si la IA falló puede estar guardada
+    // sin verse en la lista, así que se recarga antes de buscarla.
+    if (!(await item.count())) {
+      await page.reload();
+      await page.waitForTimeout(4000);
+    }
     if (await item.count()) {
       await item.hover();
       await item.locator('.delete').click();

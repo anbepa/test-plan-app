@@ -376,6 +376,32 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       close();
     }));
 
+    it('reiniciar con el formulario a la vista lo vacía sin fallar y conserva célula, sprint y contexto', fakeAsync(() => {
+      open();
+      component.generateInitialHuAndCases();
+      settle();
+      expect(component.showFieldError(component.huFormDirective, 'currentHuTitle')).toBeTrue();
+      importHu();
+      component.resetToInitialForm();
+      fixture.detectChanges();
+      settle();
+      expect(component.showFieldError(component.huFormDirective, 'currentHuTitle')).toBeFalse();
+      const field = (name: string) => host().querySelector<HTMLInputElement>(`[name="${name}"]`)?.value;
+      expect(['currentHuId', 'currentHuTitle', 'currentDescription', 'currentAcceptanceCriteria'].map(field)).toEqual([
+        '',
+        '',
+        '',
+        '',
+      ]);
+      expect([field('cellName'), field('currentSprint')]).toEqual(['BRAINSTORM', 'Sprint 249']);
+      expect([component.cellName, component.currentHuId, component.contextSource]).toEqual([
+        'BRAINSTORM',
+        '',
+        'criteria',
+      ]);
+      close();
+    }));
+
     it('la exportación avisa cuando no hay casos', fakeAsync(() => {
       open();
       component.exportExecutionMatrixLocal();

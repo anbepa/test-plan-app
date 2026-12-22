@@ -81,17 +81,7 @@ describe('TestPlanGeneratorComponent (caracterización)', () => {
     creation.create.and.resolveTo('plan-nuevo');
     creation.update.and.resolveTo('plan-1');
     creation.planTitle.and.callFake((hus) => (hus.length ? `Plan ${hus[hus.length - 1].id}` : ''));
-    local = jasmine.createSpyObj<LocalStorageService>('LocalStorageService', [
-      'hasStoredState',
-      'getStoredStateInfo',
-      'loadTestPlanState',
-      'autoSaveTestPlanState',
-      'clearTestPlanState',
-      'exportStateAsFile',
-      'importStateFromFile',
-      'getStorageSizeFormatted',
-    ]);
-    local.hasStoredState.and.returnValue(false);
+    local = jasmine.createSpyObj<LocalStorageService>('LocalStorageService', ['autoSaveTestPlanState']);
     toast = jasmine.createSpyObj<ToastService>('ToastService', [
       'success',
       'error',

@@ -155,7 +155,8 @@ export abstract class HuFormState {
   /** Muestra el error de un campo del formulario (el control puede no existir aún en el primer render). */
   showFieldError(form: NgForm, name: string): boolean {
     const ctrl = form.controls[name] as NgForm['controls'][string] | undefined;
-    return !!ctrl?.invalid && (!!ctrl.dirty || !!ctrl.touched || form.submitted);
+    // Al enviar con datos incompletos todos los campos quedan `touched`.
+    return !!ctrl?.invalid && (!!ctrl.dirty || !!ctrl.touched);
   }
 
   onCellNameChange(cellName: string): void {

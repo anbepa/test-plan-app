@@ -10,7 +10,12 @@ import { ExecutionStorageService } from '@core/database/execution-storage.servic
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { Subscription } from 'rxjs';
 import { SessionService } from '@core/auth/session.service';
-import { TestRunPort, TestRunProgress, testRunFromRecord, testRunProgressOf } from '@core/data/ports/test-run.port';
+import {
+  TestRunPort,
+  testRunFromRecord,
+  testRunProgressOf,
+  withExecutionProgress,
+} from '@core/data/ports/test-run.port';
 
 const LOAD_ERROR = 'No se pudieron cargar todas las ejecuciones. Revisa tu conexión e intenta de nuevo.';
 
@@ -176,7 +181,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
       try {
         const executions = await this.storageService.getExecutionsByHU(this.hu.id);
         const byId = new Map(executions.map((exec) => [exec.id, exec]));
-        newRuns = newRuns.map((run) => this.withExecutionProgress(run, byId.get(run.executionId || '')));
+        newRuns = newRuns.map((run) => withExecutionProgress(run, this.caseStatuses(byId.get(run.executionId || ''))));
         const newRunExecutionIds = new Set(newRuns.map((r) => r.executionId).filter(Boolean));
 
         legacyRuns = executions
@@ -200,19 +205,12 @@ export class TestRunsComponent implements OnInit, OnDestroy {
     }
   }
 
-  private progressOf(exec: PlanExecution): TestRunProgress {
-    return testRunProgressOf((exec.testCases || []).map((tc) => tc.status));
-  }
-
-  /** Una corrida ya vinculada toma el estado y el avance de su ejecución. */
-  private withExecutionProgress(run: TestRun, exec: PlanExecution | undefined): TestRun {
-    if (!exec) return run;
-    const { status, completed, total } = this.progressOf(exec);
-    return { ...run, status, completedTestCases: completed, totalTestCases: total || run.totalTestCases };
+  private caseStatuses(exec: PlanExecution | undefined): string[] | undefined {
+    return exec && (exec.testCases || []).map((tc) => tc.status);
   }
 
   private executionToTestRun(exec: PlanExecution): TestRun {
-    const progress = this.progressOf(exec);
+    const progress = testRunProgressOf(this.caseStatuses(exec) ?? []);
 
     return {
       id: exec.id,

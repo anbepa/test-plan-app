@@ -15,6 +15,11 @@ describe('errores del proxy de DeepSeek', () => {
     expect(knownAiError(401, '')?.userMessage).toContain('API Key');
   });
 
+  it('con código HTTP no se deja llevar por números del texto', () => {
+    expect(knownAiError(400, 'request 4014290 rechazado')).toBeNull();
+    expect(knownAiError(undefined, 'HTTP 429')?.userMessage).toContain('ocupado');
+  });
+
   it('lo desconocido usa el mensaje genérico y conserva el detalle', () => {
     expect(knownAiError(400, 'raro')).toBeNull();
     const described = describeAiError(new Error('raro'));

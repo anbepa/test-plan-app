@@ -43,7 +43,9 @@ export abstract class HuImportState extends AiProgressState {
     this.clearCodeContext();
     this.codeLinkedBranchHint = null;
 
-    this.huFormDirective?.resetForm();
+    // Sin resetForm(): dejaría los campos en null (y borraría la célula) hasta el setTimeout de abajo.
+    this.huFormDirective?.form.markAsPristine();
+    this.huFormDirective?.form.markAsUntouched();
     this.currentGenerationMode = keptMode;
     this.currentSprint = keptSprint;
     this.currentSelectedTechnique = keptTechnique;

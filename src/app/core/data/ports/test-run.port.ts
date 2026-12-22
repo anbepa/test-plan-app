@@ -66,6 +66,21 @@ export function testRunProgressOf(statuses: readonly string[]): TestRunProgress 
 }
 
 /**
+ * Una corrida vinculada toma el estado y el avance de su ejecución. "Bloqueada" la elige el usuario
+ * (ningún escenario la produce), así que se respeta mientras no haya resultados.
+ */
+export function withExecutionProgress(run: TestRun, statuses: readonly string[] | undefined): TestRun {
+  if (!statuses) return run;
+  const { status, completed, total } = testRunProgressOf(statuses);
+  return {
+    ...run,
+    status: run.status === 'Blocked' && status === 'Pending' ? run.status : status,
+    completedTestCases: completed,
+    totalTestCases: total || run.totalTestCases,
+  };
+}
+
+/**
  * Contrato de acceso a los "Test Runs" (ejecuciones manuales).
  * Hoy lo implementa `SupabaseTestRunAdapter`; en la migración, el BFF.
  * Todos los métodos lanzan `DataError` si la operación falla.

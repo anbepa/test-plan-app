@@ -7,11 +7,11 @@
 | Revisión | Antes | Ahora |
 |---|---|---|
 | `tsc` (app y pruebas) | 0 errores | 0 errores |
-| `ng test` | 487 pasan | 708 pasan, 0 fallas |
+| `ng test` | 487 pasan | 711 pasan, 0 fallas |
 | `ng build` (inicial) | 686 kB | 688 kB |
 | Lint | 0 errores, 565 avisos | 0 errores, 377 avisos |
 | `no-explicit-any` | 213 | 105, y es `error` en `core` y `shared` |
-| E2E (`e2e/run.js`) | 18/18, sin abrir ningún plan | 14/17, abriendo un plan real; las 3 fallas son por la cuenta de IA sin saldo |
+| E2E (`e2e/run.js`) | 18/18, sin abrir ningún plan | 15/18, abriendo un plan real; las 3 fallas son por la cuenta de IA sin saldo |
 
 Cobertura de líneas: 59,7 % en total; ejecución 70 %, generador 85 %, visor de planes 92 %, configuración 90 %.
 
@@ -46,7 +46,9 @@ Recargar la página después de crear una ejecución abría otra vacía y dejaba
 - Si la cuenta de IA no tiene saldo, el mensaje lo dice.
 - El menú de exportar de los escenarios se cierra con un clic afuera o con Escape.
 
-Queda uno sin cambiar: "Descartar y volver" en el generador puede dejar el formulario a medias durante un instante.
+- Reiniciar el formulario del generador ya no deja campos en `null` ni borra la célula y la fuente de contexto.
+- Una corrida marcada "Bloqueada" conserva ese estado mientras su ejecución no tenga resultados.
+- La prueba E2E borra su conversación aunque la IA falle.
 
 ## Fase E
 

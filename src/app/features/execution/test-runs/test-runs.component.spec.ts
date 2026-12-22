@@ -131,6 +131,21 @@ describe('TestRunsComponent (caracterización)', () => {
     });
   });
 
+  it('respeta "Bloqueada" mientras la ejecución vinculada no tenga resultados', async () => {
+    const pending = buildExecution({ id: 'exec_p', testCases: [buildTestCase('a', 'A')] });
+    const done = buildExecution({
+      id: 'exec_c',
+      testCases: [buildTestCase('b', 'B', ['completed'], { status: 'completed' })],
+    });
+    ports.testRuns.listByUser.and.resolveTo([
+      buildTestRunRecord({ id: 'tr-p', status: 'Blocked', execution_id: 'exec_p' }),
+      buildTestRunRecord({ id: 'tr-c', status: 'Blocked', execution_id: 'exec_c' }),
+    ]);
+    storage.getExecutionsByHU.and.resolveTo([pending, done]);
+    await open();
+    expect(component.testRuns.map((r) => r.status)).toEqual(['Blocked', 'Completed']);
+  });
+
   it('si la base de datos falla lo avisa y permite reintentar', async () => {
     ports.testRuns.listByUser.and.rejectWith(new Error('sin conexión'));
     await open();

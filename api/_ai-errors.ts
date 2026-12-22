@@ -12,6 +12,8 @@ export interface AiProviderError {
 
 /** Causa conocida del error, o `null` si no se reconoce. `details` es el cuerpo o mensaje del proveedor. */
 export function knownAiError(status: number | undefined, details: string): AiProviderError | null {
+  // El texto solo cuenta si no hay código: puede traer un "401" o "429" dentro de un id.
+  const is = (code: number): boolean => (status ? status === code : details.includes(String(code)));
   if (status === 402 || /insufficient[ _]balance/i.test(details)) {
     return {
       status: 402,
@@ -19,14 +21,14 @@ export function knownAiError(status: number | undefined, details: string): AiPro
       technicalDetails: 'Error 402: Insufficient Balance',
     };
   }
-  if (status === 429 || details.includes('429')) {
+  if (is(429)) {
     return {
       status: 500,
       userMessage: 'El servicio de DeepSeek está ocupado. Por favor, espera unos segundos.',
       technicalDetails: 'Error 429: Rate limit excedido',
     };
   }
-  if (status === 401 || details.includes('401')) {
+  if (is(401)) {
     return {
       status: 500,
       userMessage: 'Error de autenticación con DeepSeek. Verifica la API Key.',
