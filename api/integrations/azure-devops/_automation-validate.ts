@@ -301,7 +301,7 @@ export function validateAutomation(
       errors.push(`${f.path}: Gherkin no válido — ${String((error as Error).message).split('\n')[0]}`);
       continue;
     }
-    const feature = (doc as { feature?: GherkinFeature }).feature;
+    const feature = (doc as unknown as { feature?: GherkinFeature }).feature;
     if (!feature) {
       errors.push(`${f.path}: no tiene Feature.`);
       continue;

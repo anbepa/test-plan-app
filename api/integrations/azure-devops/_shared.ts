@@ -1,5 +1,14 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import fetch from 'node-fetch';
+import { ApiError, getSupabaseClients } from '../../_session';
+
+export {
+  ApiError,
+  type AuthenticatedUser,
+  getAuthenticatedUser,
+  getAuthTokenFromRequest,
+  getSupabaseClients,
+  toErrorResponse,
+} from '../../_session';
 
 interface AzureConnectionRecord {
   id: string;
@@ -22,80 +31,6 @@ export interface AzureImportedUserStory {
   sprint: string;
   description: string;
   acceptanceCriteria: string;
-}
-
-export interface AuthenticatedUser {
-  id: string;
-  email?: string;
-}
-
-function requiredEnv(name: string): string {
-  const value = process.env[name];
-  if (!value || !value.trim()) {
-    throw new Error(`Variable de entorno faltante: ${name}`);
-  }
-
-  return value;
-}
-
-export function getSupabaseClients(): { authClient: SupabaseClient; adminClient: SupabaseClient } {
-  const supabaseUrl = requiredEnv('SUPABASE_URL');
-  const anonKey = process.env['SUPABASE_ANON_KEY'] || process.env['SUPABASE_KEY'] || requiredEnv('SUPABASE_ANON_KEY');
-  const serviceRoleKey =
-    process.env['SUPABASE_SERVICE_ROLE_KEY'] ||
-    process.env['SUPABASE_SERVICE_KEY'] ||
-    requiredEnv('SUPABASE_SERVICE_ROLE_KEY');
-
-  const authClient = createClient(supabaseUrl, anonKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-      detectSessionInUrl: false,
-    },
-  });
-
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-      detectSessionInUrl: false,
-    },
-  });
-
-  return { authClient, adminClient };
-}
-
-export function getAuthTokenFromRequest(headers: Record<string, string | string[] | undefined>): string {
-  const authorization = headers['authorization'];
-  const rawValue = Array.isArray(authorization) ? authorization[0] : authorization;
-
-  if (!rawValue) {
-    throw new ApiError(401, 'No autorizado. Inicia sesión nuevamente.');
-  }
-
-  const [type, token] = rawValue.split(' ');
-  if (type?.toLowerCase() !== 'bearer' || !token) {
-    throw new ApiError(401, 'Token de autorización inválido.');
-  }
-
-  return token.trim();
-}
-
-export async function getAuthenticatedUser(
-  headers: Record<string, string | string[] | undefined>,
-): Promise<AuthenticatedUser> {
-  const token = getAuthTokenFromRequest(headers);
-  const { authClient } = getSupabaseClients();
-
-  const { data, error } = await authClient.auth.getUser(token);
-  if (error || !data.user) {
-    throw new ApiError(401, 'Sesión inválida o expirada. Inicia sesión nuevamente.');
-  }
-
-  return {
-    id: data.user.id,
-    email: data.user.email,
-  };
 }
 
 export function normalizeOrganization(input: string): string {
@@ -411,39 +346,6 @@ function decodeHtmlEntities(value: string): string {
     .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(Number(dec)))
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/&([a-zA-Z]+);/g, (match, name) => namedMap[name] ?? match);
-}
-
-export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-    public readonly debug: Record<string, unknown> | null = null,
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
-
-export function toErrorResponse(error: unknown): {
-  status: number;
-  body: { message: string; debug?: Record<string, unknown> };
-} {
-  if (error instanceof ApiError) {
-    const body: { message: string; debug?: Record<string, unknown> } = { message: error.message };
-    if (process.env['NODE_ENV'] !== 'production' && error.debug) {
-      body.debug = error.debug;
-    }
-
-    return {
-      status: error.status,
-      body,
-    };
-  }
-
-  return {
-    status: 500,
-    body: { message: 'Error interno del servidor.' },
-  };
 }
 
 export const AZURE_PAT_EXPIRED_MESSAGE =
