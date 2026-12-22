@@ -418,31 +418,33 @@ Tareas:
 |---|---|---|
 | `auth.uid()` | Id del usuario del JWT de Supabase | `userId` del token corporativo (claim `sub` o `oid`), resuelto en un filtro de Spring Security y puesto en un `CurrentUser`. |
 | `is_master_user()` | Usuario "maestro": ve y edita todo. Es verdadero si `perfiles.rol = 'master'` para el usuario actual (`SECURITY DEFINER`). | Rol `MASTER` (desde `perfiles.rol` o un grupo del proveedor de identidad). |
-| `legacy_owner_id()` | Dueño de los datos antiguos (antes de multiusuario): todos los usuarios los **leen**, nadie más los edita. Devuelve un UUID **fijo escrito en la función**. | Constante de configuración `app.legacy-owner-id`, usada solo en las lecturas. |
+| `legacy_owner_id()` | Dueño de los datos antiguos (antes de multiusuario): solo los ven esa cuenta y el maestro (desde el 2026-12-22). Devuelve un UUID **fijo escrito en la función**. | Constante de configuración `app.legacy-owner-id`, usada solo para dar el rol maestro al crear ese perfil. |
 | `handle_new_user_profile()` | Trigger `on_auth_user_created_profile` en `auth.users`: al registrarse, crea el perfil (`perfiles`) con nombre, `username` y rol tomados de los metadatos o del correo. | Caso de uso "primer ingreso": crear el perfil cuando llega un usuario nuevo del proveedor de identidad. |
 
 ---
 
 ### 3. Reglas de seguridad (RLS) en palabras: serán los filtros del backend
 
-Notación: **U** = usuario actual, **M** = usuario maestro, **L** = dueño heredado (*legacy*).
+Notación: **U** = usuario actual, **M** = usuario maestro.
 
 #### 3.1 Datos del plan: `test_plans`, `user_stories`, `test_cases`, `test_case_steps`, `test_plan_risk_strategies`
 
 | Operación | Regla | Rol |
 |---|---|---|
-| Leer | la fila es de **U**, o es de **L**, o **U** es **M** | `authenticated` |
+| Leer | la fila es de **U**, o **U** es **M** | `authenticated` |
 | Crear | la fila nueva queda a nombre de **U** (o **U** es **M**) | `authenticated` |
 | Editar | la fila es de **U** (o **U** es **M**) y sigue siendo de **U** | `authenticated` |
 | Borrar | la fila es de **U** (o **U** es **M**) | `authenticated` |
 
-> Consecuencia: los planes heredados se **ven** pero **no se editan**, salvo el maestro. El backend debe devolver 403 al editar un plan heredado (hoy Supabase simplemente no actualiza ninguna fila y no da error).
+> Los planes heredados son de la cuenta de `legacy_owner_id()`: solo los ven ella y el maestro. El backend debe devolver 403 al editar un plan de otro (hoy Supabase simplemente no actualiza ninguna fila y no da error).
 
 #### 3.2 `perfiles`
 
 | Operación | Regla |
 |---|---|
-| Leer / crear / editar | `id` = **U**, o **U** es **M** |
+| Leer | `id` = **U**, o **U** es **M** |
+| Editar | Igual que leer, y solo `nombre`, `avatar_url` y `username`. **El rol lo cambia solo el servidor** |
+| Crear | Solo el trigger `handle_new_user_profile()` |
 | Borrar | **No hay política: nadie puede borrar** desde el cliente |
 
 #### 3.3 Tablas solo del usuario (sin maestro ni heredado)
@@ -496,8 +498,8 @@ Notación: **U** = usuario actual, **M** = usuario maestro, **L** = dueño hered
 - La estructura se leyó del catálogo de PostgreSQL de producción con consultas de solo lectura. No se leyeron datos ni secretos, y no se cambió nada.
 - `db/flyway/sql/V1__baseline.sql` se aplicó sin errores en un PostgreSQL 16 vacío, con `db/compat/supabase_auth_stub.sql`.
 - Resultado: los mismos conteos que en producción, y la prueba `db/tests/rls_smoke.sql` confirma las reglas de la sección 3:
-  - el usuario ve lo suyo y lo heredado;
-  - no edita lo de otros ni lo heredado;
+  - el usuario ve y edita solo lo suyo;
+  - no puede cambiarse el rol;
   - el maestro ve todo;
   - el trigger crea los perfiles.
 
@@ -509,9 +511,9 @@ Notación: **U** = usuario actual, **M** = usuario maestro, **L** = dueño hered
 
 | Archivo | Qué es |
 |---|---|
-| `flyway/sql/V1__baseline.sql` | Esquema completo de producción (schemas `public` y `code_index`), sacado del catálogo el 2026-12-21: 19 tablas, 63 restricciones, 56 índices, 40 funciones, 1 vista, 15 triggers y 50 políticas RLS. Solo estructura, sin datos. |
+| `flyway/sql/V1__baseline.sql` | Esquema completo de producción (schemas `public` y `code_index`), sacado del catálogo el 2026-12-21, con los permisos del 2026-12-22: 19 tablas, 63 restricciones, 56 índices, 40 funciones, 1 vista, 15 triggers y 50 políticas RLS. Solo estructura, sin datos. |
 | `compat/supabase_auth_stub.sql` | Imitación mínima de Supabase (`auth.users`, `auth.uid()`, `vault.*`, roles `anon`, `authenticated` y `service_role`). **Solo para pruebas locales.** Desaparece cuando el backend reemplace RLS y Vault. |
-| `tests/rls_smoke.sql` | Prueba de humo: el usuario A ve lo suyo y lo heredado, no edita lo de otros ni lo heredado, y el maestro ve todo. |
+| `tests/rls_smoke.sql` | Prueba de humo: el usuario A ve y edita solo lo suyo, no puede cambiarse el rol, y el maestro ve todo. |
 | `docker-compose.db.yml` | Levanta PostgreSQL 16 y el stub, y aplica Flyway. |
 | `flyway/flyway.conf.example` | Configuración de ejemplo sin credenciales. |
 
@@ -526,9 +528,11 @@ docker compose -f db/docker-compose.db.yml down -v
 Sin Docker (PostgreSQL 16 instalado): crea una base vacía, aplica `compat/supabase_auth_stub.sql`, luego `flyway/sql/V1__baseline.sql`, y luego `tests/rls_smoke.sql`.
 
 **Resultado esperado de la prueba de humo:**
-- `A ve: de A,legacy`
+- `A ve: de A`
 - `A edita B -> filas: 0`
 - `A edita legacy -> 0`
+- Un error `permission denied for table perfiles` (es lo esperado) y `A es maestro: false`
+- `A cambia su nombre: Ana`
 - `Maestro ve: 3`
 - `perfiles creados por trigger: 4`
 
