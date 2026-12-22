@@ -62,7 +62,6 @@ export class AiProvidersService {
 
   // Estado reactivo de proveedores
   private providersSubject = new BehaviorSubject<AiProvider[]>(this.availableProviders);
-  public providers$ = this.providersSubject.asObservable();
 
   constructor() {
     // Cargar proveedor activo desde localStorage
@@ -78,13 +77,6 @@ export class AiProvidersService {
     if (savedProviderId) {
       this.setActiveProvider(savedProviderId);
     }
-  }
-
-  /**
-   * Obtener lista de proveedores disponibles
-   */
-  getProviders(): AiProvider[] {
-    return this.providersSubject.getValue();
   }
 
   /**
@@ -115,13 +107,6 @@ export class AiProvidersService {
     }
 
     return activeProvider;
-  }
-
-  /**
-   * Verificar si hay al menos un proveedor configurado
-   */
-  hasConfiguredProviders(): boolean {
-    return this.availableProviders.length > 0;
   }
 
   /**

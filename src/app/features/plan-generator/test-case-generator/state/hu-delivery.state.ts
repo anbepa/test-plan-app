@@ -1,6 +1,5 @@
 import { Directive } from '@angular/core';
 import { DetailedTestCase as OriginalDetailedTestCase, HUData as OriginalHUData } from '@shared/models/hu-data.model';
-import { saveAs } from 'file-saver';
 import { CaseEditingState } from './case-editing.state';
 
 /** Entrega de la HU generada: guardar temporalmente, confirmar en el plan y exportar. */
@@ -118,42 +117,5 @@ export abstract class HuDeliveryState extends CaseEditingState {
     }
 
     return dataToEmit;
-  }
-
-  exportExecutionMatrixLocal(): void {
-    if (
-      !this.generatedHUData ||
-      !this.generatedHUData.detailedTestCases ||
-      this.generatedHUData.detailedTestCases.length === 0 ||
-      this.generatedHUData.detailedTestCases.some(
-        (tc) =>
-          tc.title.startsWith('Error') ||
-          tc.title === 'Información Insuficiente' ||
-          tc.title === 'Imágenes no interpretables o técnica no aplicable' ||
-          tc.title === 'Refinamiento no posible con el contexto actual',
-      )
-    ) {
-      this.toastService.warning('No hay casos de prueba válidos para exportar o los casos generados indican un error');
-      return;
-    }
-    const hu = this.generatedHUData;
-    const csvHeader = ['ID Caso', 'Escenario de Prueba', 'Precondiciones', 'Paso a Paso', 'Resultado Esperado'];
-    const csvRows = hu.detailedTestCases.map((tc, index) => {
-      const stepsString = Array.isArray(tc.steps)
-        ? tc.steps.map((step) => `${step.numero_paso}. ${step.accion}`).join('\n')
-        : 'Pasos no disponibles.';
-      return [
-        `"${(hu.id + '_CP' + (index + 1)).replace(/"/g, '""')}"`,
-        `"${(tc.title || '').replace(/"/g, '""')}"`,
-        `"${(tc.preconditions || '').replace(/"/g, '""')}"`,
-        `"${stepsString.replace(/"/g, '""')}"`,
-        `"${(tc.expectedResults || '').replace(/"/g, '""')}"`,
-      ];
-    });
-    const csvFullContent = [csvHeader.join(','), ...csvRows.map((row) => row.join(','))].join('\r\n');
-    saveAs(
-      new Blob(['\uFEFF' + csvFullContent], { type: 'text/csv;charset=utf-8;' }),
-      `MatrizEjecucion_${hu.id}_${new Date().toISOString().split('T')[0]}.csv`,
-    );
   }
 }

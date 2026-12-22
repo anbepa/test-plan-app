@@ -79,5 +79,3 @@ export const COMMON_TOOLS: ToolDefinition<z.ZodType, QaToolContext>[] = [
   switchDomainsTool,
   rememberTool,
 ] as ToolDefinition<z.ZodType, QaToolContext>[];
-
-export const COMMON_TOOL_NAMES = new Set(COMMON_TOOLS.map((tool) => tool.name));

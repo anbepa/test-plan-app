@@ -11,6 +11,7 @@ import {
   buildHu,
   buildTestCase,
   createExecutionStorageSpy,
+  summariesOf,
 } from '../../../../testing/fixtures/execution.fixture';
 import { FAKE_USER_ID } from '../../../../testing/fixtures/session.fixture';
 import { buildTestRunRecord } from '../../../../testing/fixtures/test-run.fixture';
@@ -110,16 +111,18 @@ describe('TestRunsComponent (caracterización)', () => {
 
   it('suma las ejecuciones antiguas sin duplicar las ya vinculadas y deduce su estado', async () => {
     ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord({ execution_id: 'exec_1' })]);
-    storage.getExecutionsByHU.and.resolveTo([
-      buildExecution(),
-      buildExecution({ id: 'exec_ok', testCases: [buildTestCase('a', 'A', ['completed'], { status: 'completed' })] }),
-      buildExecution({ id: 'exec_nueva', testCases: [buildTestCase('b', 'B')] }),
-      buildExecution({
-        id: 'exec_curso',
-        testCases: [buildTestCase('c', 'C', ['pending'], { status: 'in-progress' })],
-      }),
-      buildExecution({ id: 'exec_falla', testCases: [buildTestCase('d', 'D', ['failed'], { status: 'failed' })] }),
-    ]);
+    storage.getExecutionSummaries.and.resolveTo(
+      summariesOf([
+        buildExecution(),
+        buildExecution({ id: 'exec_ok', testCases: [buildTestCase('a', 'A', ['completed'], { status: 'completed' })] }),
+        buildExecution({ id: 'exec_nueva', testCases: [buildTestCase('b', 'B')] }),
+        buildExecution({
+          id: 'exec_curso',
+          testCases: [buildTestCase('c', 'C', ['pending'], { status: 'in-progress' })],
+        }),
+        buildExecution({ id: 'exec_falla', testCases: [buildTestCase('d', 'D', ['failed'], { status: 'failed' })] }),
+      ]),
+    );
     await open();
     const status = Object.fromEntries(component.testRuns.map((r) => [r.id, r.status]));
     expect(status).toEqual({
@@ -141,7 +144,7 @@ describe('TestRunsComponent (caracterización)', () => {
       buildTestRunRecord({ id: 'tr-p', status: 'Blocked', execution_id: 'exec_p' }),
       buildTestRunRecord({ id: 'tr-c', status: 'Blocked', execution_id: 'exec_c' }),
     ]);
-    storage.getExecutionsByHU.and.resolveTo([pending, done]);
+    storage.getExecutionSummaries.and.resolveTo(summariesOf([pending, done]));
     await open();
     expect(component.testRuns.map((r) => r.status)).toEqual(['Blocked', 'Completed']);
   });
@@ -343,13 +346,12 @@ describe('TestRunsComponent (caracterización)', () => {
     );
   });
 
-  it('formatea tiempos relativos e identificadores largos', async () => {
+  it('formatea tiempos relativos', async () => {
     await open();
     const ago = (ms: number) => component.formatTimeAgo(Date.now() - ms);
     expect(ago(0)).toBe('just now');
     expect(ago(60_000)).toBe('1 minute ago');
     expect(ago(2 * 3_600_000)).toBe('about 2 hours ago');
     expect(ago(3 * 86_400_000)).toBe('3 days ago');
-    expect(component.truncateId('1234567890123')).toBe('123456789012...');
   });
 });

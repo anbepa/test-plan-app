@@ -1,5 +1,4 @@
-import { Injectable, inject } from '@angular/core';
-import { ExecutionStorageService } from '../database/execution-storage.service';
+import { Injectable } from '@angular/core';
 import { PlanExecution, TestRun, TestCaseExecution } from '@shared/models/hu-data.model';
 
 /** A single step inside a Gherkin scenario. */
@@ -70,42 +69,6 @@ export interface SerenityBundle {
  */
 @Injectable({ providedIn: 'root' })
 export class SerenityExportService {
-  private storage = inject(ExecutionStorageService);
-
-  /** Builds and triggers the browser download of the Serenity bundle JSON. */
-  async downloadBundle(run: TestRun): Promise<void> {
-    const bundle = await this.buildBundle(run);
-    const json = JSON.stringify(bundle, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = this.fileName(run);
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }
-
-  /** Fetches the execution + evidences and converts it to the bundle object. */
-  async buildBundle(run: TestRun): Promise<SerenityBundle> {
-    if (!run.executionId) {
-      throw new Error('Esta ejecucion no tiene datos ejecutados todavia.');
-    }
-    const execution = await this.storage.getExecution(run.executionId, { throwOnError: true });
-    if (!execution) {
-      throw new Error('No se encontro la ejecucion en la base de datos.');
-    }
-    // Populate base64Data on every step evidence.
-    await this.storage.hydrateAllEvidence(execution);
-    return this.convert(execution, run);
-  }
-
-  /** Converts an already-hydrated execution into the bundle object (public). */
-  buildBundleFromExecution(execution: PlanExecution, run: TestRun): SerenityBundle {
-    return this.convert(execution, run);
-  }
-
   /**
    * Builds a SIZE-OPTIMIZED bundle by re-compressing evidence images.
    * Los parámetros por defecto priorizan calidad, ya que el bundle se sube
@@ -186,69 +149,6 @@ export class SerenityExportService {
       img.onerror = () => resolve(dataUrl);
       img.src = dataUrl;
     });
-  }
-
-  /**
-   * Returns the evidence items that need to be uploaded separately
-   * (to avoid exceeding Vercel request body limits for large executions).
-   * Each item has { name, base64 } and is uploaded individually to the Gist.
-   */
-  getEvidenceUploads(execution: PlanExecution, _run: TestRun): { name: string; base64: string }[] {
-    const uploads: { name: string; base64: string }[] = [];
-    const usedNames = new Set<string>();
-
-    (execution.testCases || []).forEach((tc, sIdx) => {
-      (tc.steps || []).forEach((step, i) => {
-        (step.evidences || []).forEach((ev, evIdx) => {
-          const dataUrl = ev.base64Data || ev.originalBase64;
-          if (ev.type === 'image' && dataUrl) {
-            const ext = this.extFromDataUrl(dataUrl);
-            const name = `ev-${sIdx}-${i}-${evIdx}.${ext}`;
-            if (!usedNames.has(name)) {
-              usedNames.add(name);
-              uploads.push({ name, base64: dataUrl });
-            }
-          }
-        });
-      });
-    });
-
-    return uploads;
-  }
-
-  /**
-   * Builds a METADATA‑ONLY bundle (no base64) for sending through Vercel API.
-   * Evidence references are kept as { name } only and a separate evidenceMap
-   * maps each bundle evidence name → Supabase storage path so the workflow can
-   * download them directly from Supabase.
-   */
-  buildMetadataBundle(execution: PlanExecution, run: TestRun, userId: string): SerenityBundle {
-    const full = this.convert(execution, run);
-    if (full.evidences && Array.isArray(full.evidences)) {
-      full.evidences = full.evidences.map((ev) => ({ name: ev.name }));
-    }
-    full.evidenceMap = this.buildEvidenceMap(execution, userId);
-    return full;
-  }
-
-  /** Maps bundle evidence name (ev-0-0-0.png) → Supabase storage path (userId/execId/img_123.webp). */
-  private buildEvidenceMap(execution: PlanExecution, userId: string): Record<string, string> {
-    const map: Record<string, string> = {};
-    (execution.testCases || []).forEach((tc, sIdx) => {
-      (tc.steps || []).forEach((step, i) => {
-        (step.evidences || []).forEach((ev, evIdx) => {
-          if (ev.type === 'image' && ev.id) {
-            const dataUrl = ev.base64Data || ev.originalBase64;
-            if (dataUrl) {
-              const ext = this.extFromDataUrl(dataUrl);
-              const bundleName = `ev-${sIdx}-${i}-${evIdx}.${ext}`;
-              map[bundleName] = `${userId}/${execution.id}/${ev.id}.${ext}`;
-            }
-          }
-        });
-      });
-    });
-    return map;
   }
 
   // ── Conversion ──────────────────────────────────────────────

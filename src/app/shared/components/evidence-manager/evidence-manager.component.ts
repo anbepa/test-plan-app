@@ -300,12 +300,6 @@ export class EvidenceManagerComponent implements OnDestroy {
     }
   }
 
-  /** Refresco manual del estado del reporte Serenity. */
-  async refreshSerenityReport(): Promise<void> {
-    if (this.isLoadingSerenityReport) return;
-    await this.loadSerenityReport();
-  }
-
   private startSerenityPolling(): void {
     this.stopSerenityPolling();
     this.serenityPollTimer = setInterval(async () => {

@@ -76,9 +76,3 @@ export function closeAtLastSentence(text: string): string {
     .trim();
   return cleaned ? `${cleaned}.` : cleaned;
 }
-
-/** Secciones que no deben pasar por la IA: son datos del equipo, no se deducen de las HUs. */
-export function isAiEnhanceableSection(sectionName: string): boolean {
-  const n = (sectionName || '').toLowerCase();
-  return !(n.includes('repositorio') || n.includes('equipo'));
-}

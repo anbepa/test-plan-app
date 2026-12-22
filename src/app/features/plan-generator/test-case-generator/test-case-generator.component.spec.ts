@@ -1,3 +1,4 @@
+import { By } from '@angular/platform-browser';
 import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flush, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { BehaviorSubject, NEVER, Subject, of, throwError } from 'rxjs';
@@ -21,6 +22,7 @@ import {
   buildGeneratedScenarios,
 } from '../../../../testing/fixtures/ai-response.fixture';
 import { IMPORTED_HU, buildDetailedTestCases } from '../../../../testing/fixtures/hu.fixture';
+import { TestCaseEditorComponent } from '../test-case-editor/test-case-editor.component';
 import { TestCaseGeneratorComponent } from './test-case-generator.component';
 
 const GROUP: WorkItemChangeGroup = {
@@ -261,9 +263,6 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       );
       expect(component.isAiBusy).toBeTrue();
       expect(component.aiProgressTitle).toBe('Generando con DeepSeek');
-      expect(component.aiProgressStep).toBe('Analizando descripción y criterios de aceptación…');
-      tick(1800);
-      expect(component.aiProgressStep).toBe('Generando escenarios de prueba…');
       stream.next(AI_STREAM_PARTIAL);
       expect(component.streamingReasoning).toBe('Analizando criterios…');
       stream.next(AI_STREAM_DONE);
@@ -401,15 +400,6 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       ]);
       close();
     }));
-
-    it('la exportación avisa cuando no hay casos', fakeAsync(() => {
-      open();
-      component.exportExecutionMatrixLocal();
-      expect(toast.warning).toHaveBeenCalledWith(
-        'No hay casos de prueba válidos para exportar o los casos generados indican un error',
-      );
-      close();
-    }));
   });
 
   describe('refinamiento', () => {
@@ -455,15 +445,21 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
     it('los pasos se agregan, eliminan y reordenan con numeración continua', fakeAsync(() => {
       open();
       generate();
-      const testCase = component.generatedHUData!.detailedTestCases[0];
+      component.startRefinementMode();
+      settle();
+      const editor: TestCaseEditorComponent = fixture.debugElement.query(
+        By.directive(TestCaseEditorComponent),
+      ).componentInstance;
+      const testCase = editor.testCases()[0];
       const actions = () => testCase.steps.map((s) => `${s.numero_paso} ${s.accion}`);
-      component.addTestCaseStep(testCase);
+      editor.addStep(testCase);
       testCase.steps[2].accion = 'Confirmar';
       const drop = new DragEvent('drop');
-      component.onTestCaseStepDragStart(drop, testCase.steps[2], testCase);
-      component.onTestCaseStepDrop(drop, testCase.steps[0], testCase);
+      editor.onStepDragStart(drop, testCase.steps[2], testCase);
+      editor.onStepDrop(drop, testCase.steps[0], testCase);
       expect(actions()).toEqual(['1 Confirmar', '2 Ingresar a la consulta de saldo', '3 Seleccionar la cuenta']);
-      component.deleteTestCaseStep(testCase, 1);
+      editor.requestDeleteStep(testCase, 1);
+      editor.confirmDeletion();
       expect(actions()).toEqual(['1 Confirmar', '2 Seleccionar la cuenta']);
       close();
     }));

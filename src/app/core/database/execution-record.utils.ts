@@ -34,29 +34,6 @@ export function createPlanExecution(huId: string, huTitle: string, testCases: De
   };
 }
 
-/** Totales de pasos, avance y evidencias de una ejecución. */
-export function executionStats(execution: PlanExecution) {
-  let totalSteps = 0;
-  let executedSteps = 0; // Se cuentan tanto exitosos como fallidos
-  let totalImages = 0;
-
-  execution.testCases.forEach((tc) => {
-    tc.steps.forEach((step) => {
-      totalSteps++;
-      if (step.status === 'completed' || step.status === 'failed') executedSteps++;
-      totalImages += (step.evidences || []).length;
-    });
-  });
-
-  return {
-    totalTestCases: execution.testCases.length,
-    totalSteps,
-    completedSteps: executedSteps,
-    completionPercentage: totalSteps > 0 ? (executedSteps / totalSteps) * 100 : 0,
-    totalImages,
-  };
-}
-
 /**
  * Compacta la ejecución para almacenar en JSONB (sin base64 en evidencias)
  */

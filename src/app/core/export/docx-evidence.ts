@@ -12,7 +12,8 @@ import {
   ShadingType,
 } from 'docx';
 import type { AssetEvidence } from '@shared/models/hu-data.model';
-import { EVIDENCE_PLACEHOLDER, scaleImageDimensions } from './export-image.utils';
+import { emptyEvidence } from './docx-parts';
+import { scaleImageDimensions } from './export-image.utils';
 
 /**
  * Construye un grid anidado (tabla) para las evidencias si el usuario ha configurado cols > 1 o rows > 1
@@ -75,150 +76,80 @@ export function buildEvidenceGrid(
     }),
   );
 
-  if (notes?.trim()) {
-    paragraphs.push(
-      new Paragraph({
-        spacing: { before: 60, after: 60 },
-        children: [new TextRun({ text: 'Nota: ', bold: true }), new TextRun({ text: notes, italics: true })],
-      }),
-    );
-  }
-
-  return paragraphs;
+  return [...paragraphs, ...noteContent(notes)];
 }
 
-/**
- * Construye el contenido de la celda de evidencias.
- * Si hay imágenes, las incrusta; si no, muestra el placeholder.
- */
+/** Contenido de la celda: las evidencias o, si no hay, el texto que las reemplaza. */
 function buildEvidenceCellContent(
   evidences: AssetEvidence[],
   notes?: string,
   isNestedCell: boolean = false,
   cols: number = 1,
 ): (Paragraph | Table)[] {
-  const paragraphs: (Paragraph | Table)[] = [];
-
-  if (!evidences || evidences.length === 0) {
-    if (isNestedCell) {
-      // Dejar espacio vacío, pero con un size o spacing para que la celda mantenga forma visible
-      return [
-        new Paragraph({
-          text: ' ',
-          spacing: { before: 200, after: 200 },
-        }),
-      ];
-    } else {
-      paragraphs.push(
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          spacing: { before: 120, after: 120 },
-          children: [
-            new TextRun({
-              text: EVIDENCE_PLACEHOLDER,
-              bold: true,
-              underline: {},
-            }),
-          ],
-        }),
-      );
-      paragraphs.push(new Paragraph(''));
-    }
-  } else {
-    evidences.forEach((evidence) => {
-      try {
-        if (evidence.type === 'csv' && evidence.tabularData) {
-          paragraphs.push(...buildTabularDataParagraphs(evidence));
-          return;
-        }
-
-        const dataUrl = evidence.base64Data;
-        if (!dataUrl) return;
-
-        // Extraer mime type y datos base64 del data URL
-        const mimeMatch = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
-        if (!mimeMatch) throw new Error('Formato base64 inválido');
-
-        const mimeType = mimeMatch[1]; // ej: "image/png", "image/jpeg"
-        const base64Str = mimeMatch[2];
-
-        // Convertir base64 a Uint8Array (compatible con browser, sin Buffer)
-        const binaryStr = atob(base64Str);
-        const bytes = new Uint8Array(binaryStr.length);
-        for (let i = 0; i < binaryStr.length; i++) {
-          bytes[i] = binaryStr.charCodeAt(i);
-        }
-
-        // Tipo para docx: extraer "png", "jpg", etc.
-        const imgType = (mimeType.split('/')[1]?.replace('jpeg', 'jpg') as 'jpg' | 'png' | 'gif' | 'bmp') || 'png';
-
-        const dims = scaleImageDimensions(
-          evidence.naturalWidth || 1280,
-          evidence.naturalHeight || 720,
-          isNestedCell ? Math.max(100, 900 / cols) : 900,
-          isNestedCell ? 450 : 675,
-        );
-
-        // Descripción de la imagen (si existe) (ahora ARRIBA de la imagen)
-        if (evidence.description?.trim()) {
-          paragraphs.push(
-            new Paragraph({
-              alignment: AlignmentType.CENTER,
-              spacing: { before: 120, after: 60 },
-              children: [
-                new TextRun({
-                  text: evidence.description.trim(),
-                  italics: true,
-                  size: 18,
-                  color: '555555',
-                }),
-              ],
-            }),
-          );
-        }
-
-        paragraphs.push(
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { before: evidence.description?.trim() ? 0 : 120, after: 120 },
-            children: [
-              new ImageRun({
-                data: bytes,
-                transformation: { width: dims.width, height: dims.height },
-                type: imgType,
-              }),
-            ],
-          }),
-        );
-      } catch (err) {
-        console.error('Error al incrustar evidencia en DOCX:', err);
-        paragraphs.push(
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 120, after: 120 },
-            children: [
-              new TextRun({
-                text: `[Error al cargar ${evidence.type === 'csv' ? 'datos' : 'imagen'}]`,
-                bold: true,
-                color: 'FF0000',
-              }),
-            ],
-          }),
-        );
-      }
-    });
+  if (evidences?.length) {
+    return [...evidences.flatMap((evidence) => evidenceContent(evidence, isNestedCell, cols)), ...noteContent(notes)];
   }
+  // En la cuadrícula queda un espacio vacío con alto, para que la celda se vea.
+  if (isNestedCell) return [new Paragraph({ text: ' ', spacing: { before: 200, after: 200 } })];
+  return [...emptyEvidence(), ...noteContent(notes)];
+}
 
-  if (notes?.trim()) {
-    paragraphs.push(
+function noteContent(notes: string | undefined): Paragraph[] {
+  if (!notes?.trim()) return [];
+  return [
+    new Paragraph({
+      spacing: { before: 60, after: 60 },
+      children: [new TextRun({ text: 'Nota: ', bold: true }), new TextRun({ text: notes, italics: true })],
+    }),
+  ];
+}
+
+function evidenceContent(evidence: AssetEvidence, isNestedCell: boolean, cols: number): (Paragraph | Table)[] {
+  try {
+    if (evidence.type === 'csv' && evidence.tabularData) return buildTabularDataParagraphs(evidence);
+    if (!evidence.base64Data) return [];
+    return imageContent(evidence, evidence.base64Data, isNestedCell, cols);
+  } catch (err) {
+    console.error('Error al incrustar evidencia en DOCX:', err);
+    const text = `[Error al cargar ${evidence.type === 'csv' ? 'datos' : 'imagen'}]`;
+    return [
       new Paragraph({
-        spacing: { before: 60, after: 60 },
-        children: [new TextRun({ text: 'Nota: ', bold: true }), new TextRun({ text: notes, italics: true })],
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 120, after: 120 },
+        children: [new TextRun({ text, bold: true, color: 'FF0000' })],
       }),
-    );
+    ];
   }
+}
 
-  return paragraphs;
+/** Imagen centrada, con su descripción arriba si la tiene. */
+function imageContent(evidence: AssetEvidence, dataUrl: string, isNestedCell: boolean, cols: number): Paragraph[] {
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) throw new Error('Formato base64 inválido');
+  const type = (match[1].split('/')[1]?.replace('jpeg', 'jpg') as 'jpg' | 'png' | 'gif' | 'bmp') || 'png';
+  const data = Uint8Array.from(atob(match[2]), (char) => char.charCodeAt(0));
+  const transformation = scaleImageDimensions(
+    evidence.naturalWidth || 1280,
+    evidence.naturalHeight || 720,
+    isNestedCell ? Math.max(100, 900 / cols) : 900,
+    isNestedCell ? 450 : 675,
+  );
+
+  const description = evidence.description?.trim();
+  const image = new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { before: description ? 0 : 120, after: 120 },
+    children: [new ImageRun({ data, transformation, type })],
+  });
+  if (!description) return [image];
+  return [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 120, after: 60 },
+      children: [new TextRun({ text: description, italics: true, size: 18, color: '555555' })],
+    }),
+    image,
+  ];
 }
 
 /**

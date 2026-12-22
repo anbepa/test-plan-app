@@ -98,7 +98,6 @@ describe('ConfiguracionComponent (caracterización)', () => {
     azure = jasmine.createSpyObj<AzureDevOpsIntegrationService>('AzureDevOpsIntegrationService', [
       'getConnection',
       'saveConnection',
-      'validateConnection',
       'disconnectConnection',
     ]);
     azure.getConnection.and.returnValue(of(null));
@@ -247,12 +246,12 @@ describe('ConfiguracionComponent (caracterización)', () => {
 
     it('muestra el mensaje del servidor si falla', fakeAsync(() => {
       open();
-      azure.validateConnection.and.returnValue(apiError('PAT sin permisos'));
-      component.validateConnection();
-      expect(azure.validateConnection).toHaveBeenCalledOnceWith('GrupoBancolombia');
+      component.personalAccessToken = 'pat-falso';
+      azure.saveConnection.and.returnValue(apiError('PAT sin permisos'));
+      component.saveConnection();
       expect(toast.error).toHaveBeenCalledWith('PAT sin permisos');
-      azure.validateConnection.and.returnValue(throwError(() => null));
-      component.validateConnection();
+      azure.saveConnection.and.returnValue(throwError(() => null));
+      component.saveConnection();
       expect(component.errorMessage).toBe('No se pudo completar la operación con Azure DevOps.');
       expect(component.isBusy).toBeFalse();
     }));

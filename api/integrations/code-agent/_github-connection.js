@@ -12,6 +12,8 @@
  */
 const github = require('./_github-repos-core.js');
 const { CodeAgentError } = require('./_azure-repos-core.js');
+// Índice y copias de repos: usan zlib, por eso los conecta este módulo y no el núcleo de GitHub.
+const services = { codeIndex: require('./_code-index.js'), snapshots: require('./_repo-snapshot.js') };
 
 function toView(row, extra = {}) {
   if (!row) return null;
@@ -114,7 +116,7 @@ async function maybeHandleGithub({ adminClient, userId, route, method, query, bo
       ? await loadAzureLinks(query && query.workItemId).catch(() => null)
       : null;
     const result = await github.handleGithubRoute({
-      route, method, query, body, owner: connection.owner, repoFilter: connection.repo_filter, token: connection.token, db: adminClient, azureLinks,
+      route, method, query, body, owner: connection.owner, repoFilter: connection.repo_filter, token: connection.token, db: adminClient, azureLinks, services,
     });
     return { handled: true, result };
   } catch (error) {

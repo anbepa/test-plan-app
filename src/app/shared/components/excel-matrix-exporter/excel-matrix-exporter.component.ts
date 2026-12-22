@@ -230,14 +230,4 @@ export class ExcelMatrixExporterComponent {
     }
     return Math.max(MIN_HEIGHT, maxLines * LINE_HEIGHT + 10);
   }
-
-  /**
-   * Método legacy mantenido para compatibilidad
-   * @deprecated Usar generateMatrixExcel en su lugar
-   */
-  public generateMatrixHtml(hu: HUData): string {
-    console.warn('generateMatrixHtml está deprecado. Usa generateMatrixExcel en su lugar.');
-    void this.generateMatrixExcel(hu);
-    return '';
-  }
 }

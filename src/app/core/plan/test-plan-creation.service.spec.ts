@@ -77,9 +77,4 @@ describe('TestPlanCreationService', () => {
     expect(service.planTitle([hu])).toBe('T-HU1');
     expect(mapper.generateTestPlanTitle).toHaveBeenCalledWith([hu], 'T-{hu}');
   });
-
-  it('isReady refleja la base de datos', () => {
-    db.isReady.and.returnValue(true);
-    expect(service.isReady()).toBeTrue();
-  });
 });

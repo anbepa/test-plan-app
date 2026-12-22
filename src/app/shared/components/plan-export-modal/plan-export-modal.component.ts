@@ -47,8 +47,6 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
 
   /** Sub-modal "Enviar a Azure DevOps" (mismo patrón que Gestionar evidencias). */
   showAzureModal = false;
-  isDownloadingPdf: boolean = false;
-  isDownloadingDocx: boolean = false;
 
   // Copiar al portapapeles
   copiedToClipboard: boolean = false;

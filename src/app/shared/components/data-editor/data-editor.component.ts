@@ -189,32 +189,4 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
       return val === '' || !isNaN(Number(val.replace(/[,.]/g, '')));
     });
   }
-
-  addRow() {
-    const cols = (this.localData[0] || []).length || 2;
-    this.localData.push(new Array(cols).fill(''));
-    this.localRowColors.push('transparent');
-    this.updateVirtualRows();
-  }
-
-  removeRow(index: number) {
-    if (this.localData.length > 1) {
-      this.localData.splice(index, 1);
-      this.localRowColors.splice(index, 1);
-      this.updateVirtualRows();
-    }
-  }
-
-  addColumn() {
-    if (this.localData.length === 0) this.localData = [[]];
-    this.localData.forEach((row) => row.push(''));
-    this.updateVirtualRows();
-  }
-
-  removeColumn(index: number) {
-    if (this.localData[0] && this.localData[0].length > 1) {
-      this.localData.forEach((row) => row.splice(index, 1));
-      this.updateVirtualRows();
-    }
-  }
 }

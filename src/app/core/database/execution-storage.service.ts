@@ -1,16 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 import { EvidenceStoragePort } from '@core/data/ports/evidence-storage.port';
-import { ExecutionRecordsPort } from '@core/data/ports/execution-records.port';
+import { ExecutionRecordsPort, type ExecutionSummary } from '@core/data/ports/execution-records.port';
 import type { PlanExecution, AssetEvidence, DetailedTestCase } from '@shared/models/hu-data.model';
 import { SessionService } from '@core/auth/session.service';
 import { type ApiErrorLike, asApiError } from '@shared/utils/error-message';
 import { EvidenceImageStore } from './evidence-image-store';
-import {
-  compactExecutionForStorage,
-  createPlanExecution,
-  executionStats,
-  rowToExecution,
-} from './execution-record.utils';
+import { compactExecutionForStorage, createPlanExecution, rowToExecution } from './execution-record.utils';
 
 /**
  * Servicio que almacena las ejecuciones de plan en Supabase:
@@ -153,12 +148,13 @@ export class ExecutionStorageService {
   }
 
   /**
-   * Obtiene todas las ejecuciones del usuario autenticado
+   * Ejecuciones del usuario (o de una HU) solo con el estado de sus escenarios, para las listas.
+   * Lanza el error si la base de datos falla.
    */
-  async getAllExecutions(): Promise<PlanExecution[]> {
+  async getExecutionSummaries(huId?: string): Promise<ExecutionSummary[]> {
     const { data, error } = await this.withRetry(async () => {
       const userId = await this.getCurrentUserId();
-      return await this.records.listByUser(userId);
+      return await this.records.listSummaries(userId, huId);
     });
 
     if (error) {
@@ -166,7 +162,7 @@ export class ExecutionStorageService {
       throw error;
     }
 
-    return (data || []).map((row) => rowToExecution(row));
+    return data || [];
   }
 
   /**
@@ -339,10 +335,6 @@ export class ExecutionStorageService {
     return this.images.buildStorageIndex();
   }
 
-  invalidateStorageIndex(): void {
-    this.images.invalidateStorageIndex();
-  }
-
   /** Descarga solo las evidencias de un paso. */
   hydrateStepEvidence(stepEvidences: AssetEvidence[]): Promise<AssetEvidence[]> {
     return this.images.hydrateStepEvidence(stepEvidences);
@@ -379,72 +371,5 @@ export class ExecutionStorageService {
   /** Crea una nueva ejecución de plan. */
   createPlanExecution(huId: string, huTitle: string, testCases: DetailedTestCase[]): PlanExecution {
     return createPlanExecution(huId, huTitle, testCases);
-  }
-
-  /** Obtiene estadísticas de una ejecución. */
-  async getExecutionStats(executionId: string) {
-    const execution = await this.getExecution(executionId);
-    return execution ? executionStats(execution) : null;
-  }
-
-  /**
-   * Obtiene todas las imágenes del usuario (para exportación).
-   * Se basa en la caché local + descarga las que falten.
-   */
-  async getAllImages(): Promise<AssetEvidence[]> {
-    return this.images.cachedImages();
-  }
-
-  /**
-   * Obtiene imágenes de un paso específico desde la caché
-   */
-  async getStepImages(stepId: string): Promise<AssetEvidence[]> {
-    return this.images.cachedImages().filter((img) => img.stepId === stepId);
-  }
-
-  // ════════════════════════════════════════════════════════════
-  // ESTADO Y LIMPIEZA
-  // ════════════════════════════════════════════════════════════
-
-  /**
-   * Actualiza el estado de un paso
-   */
-  async updateStepStatus(
-    executionId: string,
-    testCaseId: string,
-    stepId: string,
-    status: 'pending' | 'in-progress' | 'completed' | 'failed',
-  ): Promise<void> {
-    const execution = await this.getExecution(executionId);
-    if (!execution) return;
-
-    const testCase = execution.testCases.find((tc) => tc.testCaseId === testCaseId);
-    if (!testCase) return;
-
-    const step = testCase.steps.find((s) => s.stepId === stepId);
-    if (step) {
-      step.status = status;
-      execution.updatedAt = Date.now();
-      await this.saveExecution(execution);
-    }
-  }
-
-  /**
-   * Limpia todas las ejecuciones del usuario
-   */
-  async clearAllExecutions(): Promise<void> {
-    const userId = await this.getCurrentUserId();
-
-    // Borrar todos los archivos del bucket del usuario
-    await this.images.deleteFolder(userId);
-
-    // Borrar todos los registros
-    const { error } = await this.records.deleteAll(userId);
-
-    if (error) {
-      console.error('Error limpiando ejecuciones:', error);
-    }
-
-    this.images.clearCache();
   }
 }

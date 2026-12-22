@@ -118,6 +118,7 @@ export function createFakePorts(): FakePorts {
     }),
     executions: fakePort<ExecutionRecordsPort>('ExecutionRecordsPort', {
       listByUser: { data: [], error: null },
+      listSummaries: { data: [], error: null },
       get: ok,
       upsert: ok,
       delete: ok,

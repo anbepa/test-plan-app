@@ -5,7 +5,7 @@
  * peticiones simultáneas del mismo repo comparten la misma descarga. Solo guarda archivos legibles
  * (sin secretos ni generados), igual que el resto del agente.
  */
-const fetch = require('node-fetch');
+const http = require('./_code-http.js');
 const zlib = require('zlib');
 const { CodeAgentError, isReadableFile } = require('./_azure-repos-core.js');
 const { tarEntries } = require('./_code-index.js');
@@ -37,7 +37,7 @@ async function download(token, owner, repo, ref) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Number(process.env.GITHUB_TARBALL_TIMEOUT_MS || 40000));
   try {
-    const response = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tarball/${encodeURIComponent(ref)}`, {
+    const response = await http.fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tarball/${encodeURIComponent(ref)}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'test-plan-app-code-agent' },
       signal: controller.signal,
     });

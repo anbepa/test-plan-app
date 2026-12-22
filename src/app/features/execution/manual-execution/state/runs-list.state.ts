@@ -1,8 +1,15 @@
 import { ChangeDetectorRef, inject } from '@angular/core';
-import { PlanExecution, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
+import { TestRun, TestRunStatus } from '@shared/models/hu-data.model';
 import { ExecutionStorageService } from '@core/database/execution-storage.service';
 import { SessionService } from '@core/auth/session.service';
-import { TestRunPort, testRunProgressOf, withExecutionProgress } from '@core/data/ports/test-run.port';
+import type { ExecutionSummary } from '@core/data/ports/execution-records.port';
+import {
+  TestRunPort,
+  testRunFromRecord,
+  TestRunRecord,
+  testRunProgressOf,
+  withExecutionProgress,
+} from '@core/data/ports/test-run.port';
 import { LOAD_ERROR } from './manual-execution.types';
 
 /** Lista de ejecuciones: carga, filtros, paginación y formatos. */
@@ -40,41 +47,21 @@ export abstract class RunsListState {
 
     try {
       const userId = await this.getCurrentUserId();
+      const [runs, executions] = await Promise.all([
+        this.orLoadError(this.testRunRepo.listByUser(userId)),
+        this.orLoadError(this.storageService.getExecutionSummaries()),
+      ]);
 
-      // 1. Load from test_runs table
-      let newRuns: TestRun[] = [];
-      try {
-        const rows = await this.testRunRepo.listByUser(userId);
-        newRuns = rows.map((row: any) => this.rowToTestRun(row));
-      } catch (error) {
-        console.error('Error loading test runs:', error);
-        this.loadError = LOAD_ERROR;
-      }
+      const byId = new Map(executions.map((exec) => [exec.id, exec]));
+      const newRuns = runs
+        .map((row) => this.rowToTestRun(row))
+        .map((run) => withExecutionProgress(run, byId.get(run.executionId || '')?.statuses));
 
-      // 2. Load legacy executions from plan_executions
-      let legacyRuns: TestRun[] = [];
-      let allExecutions: PlanExecution[] = [];
-      try {
-        allExecutions = await this.storageService.getAllExecutions();
-        const newRunExecutionIds = new Set(newRuns.map((r) => r.executionId).filter(Boolean));
-
-        legacyRuns = allExecutions
-          .filter((exec) => !newRunExecutionIds.has(exec.id))
-          .map((exec) => this.executionToTestRun(exec));
-      } catch (error) {
-        console.error('Error loading test runs:', error);
-        this.loadError = LOAD_ERROR;
-      }
-
-      // 3. Sync status of test_runs that have an associated execution
-      if (allExecutions.length > 0) {
-        const execMap = new Map(allExecutions.map((e) => [e.id, e]));
-        for (const run of newRuns) {
-          if (run.executionId && execMap.has(run.executionId)) {
-            Object.assign(run, withExecutionProgress(run, this.caseStatuses(execMap.get(run.executionId))));
-          }
-        }
-      }
+      // Ejecuciones antiguas, sin corrida asociada
+      const linkedIds = new Set(newRuns.map((run) => run.executionId).filter(Boolean));
+      const legacyRuns = executions
+        .filter((exec) => !linkedIds.has(exec.id))
+        .map((exec) => this.executionToTestRun(exec));
 
       this.testRuns = [...newRuns, ...legacyRuns];
       this.applyFilters();
@@ -89,12 +76,19 @@ export abstract class RunsListState {
     }
   }
 
-  private caseStatuses(exec: PlanExecution | undefined): string[] | undefined {
-    return exec && (exec.testCases || []).map((tc) => tc.status);
+  /** Si una de las dos consultas falla se avisa, pero se muestra lo que devolvió la otra. */
+  private async orLoadError<T>(rows: Promise<T[]>): Promise<T[]> {
+    try {
+      return await rows;
+    } catch (error) {
+      console.error('Error loading test runs:', error);
+      this.loadError = LOAD_ERROR;
+      return [];
+    }
   }
 
-  private executionToTestRun(exec: PlanExecution): TestRun {
-    const progress = testRunProgressOf(this.caseStatuses(exec) ?? []);
+  private executionToTestRun(exec: ExecutionSummary): TestRun {
+    const progress = testRunProgressOf(exec.statuses);
 
     return {
       id: exec.id,
@@ -117,26 +111,8 @@ export abstract class RunsListState {
     };
   }
 
-  private rowToTestRun(row: any): TestRun {
-    return {
-      id: row.id,
-      name: row.name || '',
-      huId: row.hu_id || '',
-      huTitle: row.hu_title || '',
-      testPlanId: row.test_plan_id || '',
-      testPlanTitle: row.test_plan_title || '',
-      status: row.status || 'Pending',
-      notes: row.notes || '',
-      tags: row.tags || [],
-      milestone: row.milestone || '',
-      selectedTestCaseIds: row.selected_test_case_ids || [],
-      includeAllTestCases: row.include_all_test_cases ?? true,
-      totalTestCases: row.total_test_cases || 0,
-      completedTestCases: row.completed_test_cases || 0,
-      executionId: row.execution_id || undefined,
-      createdAt: new Date(row.created_at).getTime(),
-      updatedAt: new Date(row.updated_at).getTime(),
-    };
+  private rowToTestRun(row: TestRunRecord): TestRun {
+    return testRunFromRecord(row);
   }
 
   protected async getCurrentUserId(): Promise<string> {

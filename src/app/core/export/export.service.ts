@@ -116,37 +116,4 @@ export class ExportService {
   ): Promise<void | Blob> {
     return (await this.engine()).exportExecutionToXLSX(execution, hu, onProgress, returnBlob);
   }
-
-  /**
-   * Escapa HTML para exportación
-   */
-  escapeHtml(text: string | undefined | null): string {
-    return text
-      ? text
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#039;')
-      : '';
-  }
-
-  /**
-   * Formatea títulos de escenarios simples
-   */
-  formatSimpleScenarioTitles(titles: string[]): string {
-    if (!titles || titles.length === 0) {
-      return 'No se generaron escenarios.';
-    }
-    return titles.map((title, index) => `${index + 1}. ${title}`).join('\n');
-  }
-
-  /**
-   * Exporta contenido HTML a un archivo
-   */
-  exportToHTML(htmlContent: string, filename: string): void {
-    const blob = new Blob(['﻿', htmlContent], { type: 'text/html;charset=utf-8' });
-    const safeFilename = `${escapeFilename(filename)}_Fallback.html`;
-    saveAs(blob, safeFilename);
-  }
 }

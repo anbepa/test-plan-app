@@ -10,6 +10,17 @@ export interface ExecutionRow {
   updated_at?: string;
 }
 
+/** Resumen de una ejecución para las listas: sin pasos ni evidencias. */
+export interface ExecutionSummary {
+  id: string;
+  huId: string;
+  huTitle: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Estado de cada escenario, en orden. */
+  statuses: string[];
+}
+
 export interface ExecutionUpsert {
   id: string;
   user_id: string;
@@ -25,8 +36,9 @@ export interface ExecutionUpsert {
  */
 export abstract class ExecutionRecordsPort {
   abstract listByUser(userId: string, huId?: string): Promise<DataResult<ExecutionRow[]>>;
+  /** Como `listByUser`, pero solo con lo que muestran las listas (mucho más liviano). */
+  abstract listSummaries(userId: string, huId?: string): Promise<DataResult<ExecutionSummary[]>>;
   abstract get(id: string, userId: string): Promise<DataResult<ExecutionRow>>;
   abstract upsert(row: ExecutionUpsert): Promise<DataResult<unknown>>;
   abstract delete(id: string, userId: string): Promise<DataResult<unknown>>;
-  abstract deleteAll(userId: string): Promise<DataResult<unknown>>;
 }

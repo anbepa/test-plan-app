@@ -13,13 +13,7 @@ import {
 import { DetailedTestCase } from '@shared/models/hu-data.model';
 import { SessionService } from '@core/auth/session.service';
 import { errorMessage } from '@shared/utils/error-message';
-import {
-  type Page,
-  type PickerPage,
-  TestPlanPort,
-  type TestPlanListRow,
-  type TestPlanPickerRow,
-} from '@core/data/ports/test-plan.port';
+import { type PickerPage, TestPlanPort, type TestPlanPickerRow } from '@core/data/ports/test-plan.port';
 import { UserStoryPort } from '@core/data/ports/user-story.port';
 import { sortPlanRelations, sortTestCasesByPosition } from './plan-sorting';
 
@@ -113,25 +107,6 @@ export class DatabaseService {
     }
   }
 
-  async saveIndividualUserStory(userStory: DbUserStoryWithRelations): Promise<string> {
-    this.invalidateTestPlanCache();
-    return this.logged('❌ Error al guardar HU individual:', () => this.stories.createIndividual(userStory));
-  }
-
-  async associateUserStoriesToTestPlan(testPlanId: string, userStoryIds: string[]): Promise<void> {
-    return this.logged('❌ Error al asociar HUs:', () => this.stories.assignToTestPlan(testPlanId, userStoryIds));
-  }
-
-  async getOrphanUserStories(): Promise<DbUserStoryWithRelations[]> {
-    return this.logged('❌ Error al obtener HUs huérfanas:', () => this.stories.listOrphans());
-  }
-
-  async getAllTestPlansWithRelations(page: number = 1, pageSize: number = 10): Promise<Page<TestPlanListRow>> {
-    return this.logged('❌ Error al obtener test plans:', async () =>
-      this.plans.listWithRelations(await this.getCurrentUserIdOrThrow(), page, pageSize),
-    );
-  }
-
   /**
    * Planes para el selector de "Nueva ejecución": liviano y paginado.
    * Busca en el servidor por título del plan, ID o título de la HU.
@@ -142,12 +117,6 @@ export class DatabaseService {
     pageSize: number = 25,
   ): Promise<PickerPage<TestPlanPickerRow>> {
     return this.plans.searchForPicker(await this.getCurrentUserIdOrThrow(), search, page, pageSize);
-  }
-
-  async getTestPlanSummariesPaginated(page: number = 1, pageSize: number = 10): Promise<Page<TestPlanSummary>> {
-    return this.logged('❌ Error en getTestPlanSummariesPaginated:', async () =>
-      this.plans.listSummaries(await this.getCurrentUserIdOrThrow(), page, pageSize),
-    );
   }
 
   async getTestPlanHeaders(): Promise<TestPlanSummary[]> {
@@ -237,32 +206,12 @@ export class DatabaseService {
     );
   }
 
-  async updateCompleteTestPlan(
-    testPlanId: string,
-    testPlanData: DbTestPlan,
-    userStories: DbUserStoryWithRelations[],
-  ): Promise<void> {
-    this.invalidateTestPlanCache();
-    return this.logged('❌ Error general en updateCompleteTestPlan:', async () => {
-      await this.plans.update(testPlanId, testPlanData);
-      await this.stories.replacePlanUserStories(testPlanId, userStories);
-    });
-  }
-
   async deleteTestPlan(id: string): Promise<boolean> {
     this.invalidateTestPlanCache();
     return this.orFallback('❌ Error:', false, async () => {
       await this.plans.delete(id, await this.getCurrentUserIdOrThrow());
       return true;
     });
-  }
-
-  async getStatistics(): Promise<{ testPlans: number; userStories: number; testCases: number }> {
-    return this.orFallback(
-      '❌ Error al obtener estadísticas:',
-      { testPlans: 0, userStories: 0, testCases: 0 },
-      async () => this.plans.statistics(await this.getCurrentUserIdOrThrow()),
-    );
   }
 
   /** Guarda el contexto y la técnica con que el analista refinó los escenarios de la HU. */

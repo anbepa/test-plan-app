@@ -38,7 +38,6 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
   readonly type = input<'danger' | 'warning' | 'info'>('info');
   readonly mode = input<'confirm' | 'progress'>('confirm');
   readonly progressHint = input('Este proceso puede tardar unos segundos.');
-  readonly progressStep = input('Procesando...');
   readonly showProgressBar = input(true);
   readonly allowBackdropClose = input(true);
   readonly allowCancelProgress = input(true);
@@ -524,12 +523,6 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
     return Math.round((this.acceptedScenarioIndices().length / total) * 100);
   }
 
-  /** Devuelve los últimos N caracteres del texto para mostrar en el modal */
-  getLastChars(text: string, n: number): string {
-    if (!text) return '';
-    return text.length > n ? '…' + text.slice(-n) : text;
-  }
-
   readonly confirm = output<void>();
   readonly cancelled = output<void>();
   readonly cancelProgress = output<void>();
@@ -566,10 +559,6 @@ export class ConfirmationModalComponent implements OnDestroy, OnChanges {
 
   close() {
     this.isOpen.set(false);
-  }
-
-  open() {
-    this.isOpen.set(true);
   }
 
   ngOnDestroy() {

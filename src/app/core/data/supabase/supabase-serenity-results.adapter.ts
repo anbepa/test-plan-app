@@ -1,12 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseClientService } from '@core/database/supabase-client.service';
 import { throwIfDataError } from '../data-error';
-import type {
-  SerenityResultRow,
-  SerenityResultUpsert,
-  SerenityResultsPort,
-  StoredFileInfo,
-} from '../ports/serenity-results.port';
+import type { SerenityResultRow, SerenityResultsPort, StoredFileInfo } from '../ports/serenity-results.port';
 
 const TABLE = 'serenity_report_results';
 const BUCKET = 'execution-evidence';
@@ -34,11 +29,6 @@ export class SupabaseSerenityResultsAdapter implements SerenityResultsPort {
     const { data, error } = await this.db.from(TABLE).select(COLUMNS).eq('id', id).limit(1);
     throwIfDataError(error);
     return ((data || [])[0] as SerenityResultRow | undefined) ?? null;
-  }
-
-  async upsert(row: SerenityResultUpsert): Promise<void> {
-    const { error } = await this.db.from(TABLE).upsert(row, { onConflict: 'id' });
-    throwIfDataError(error);
   }
 
   async remove(id: string, userId: string, executionId?: string): Promise<void> {

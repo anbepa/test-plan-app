@@ -3,7 +3,6 @@ import { Component, OnInit, OnDestroy, HostListener, inject } from '@angular/cor
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { HttpClient } from '@angular/common/http';
 import { ImageEditorComponent } from '@shared/components/image-editor/image-editor.component';
 import { DataEditorComponent } from '@shared/components/data-editor/data-editor.component';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
@@ -41,7 +40,6 @@ import { PlanSyncState } from './state/plan-sync.state';
 })
 export class PlanExecutionComponent extends PlanSyncState implements OnInit, OnDestroy {
   private router = inject(Router);
-  private http = inject(HttpClient);
 
   @HostListener('document:click')
   onDocumentClickCloseActions(): void {

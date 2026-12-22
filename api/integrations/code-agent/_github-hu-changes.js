@@ -1,0 +1,238 @@
+/** Cambios de código de una HU en GitHub: PR, ramas y commits que la mencionan. */
+const { CodeAgentError, mapLimit } = require('./_code-common.js');
+const {
+  branchTip,
+  compare,
+  enc,
+  fileChangesOf,
+  githubRequest,
+  githubSource,
+  listBranches,
+  listRepositories,
+  matchesFilter,
+  NO_SNAPSHOTS,
+  parseFilter,
+  repoPath,
+} = require('./_github-client.js');
+const {
+  BASE_BRANCH_CANDIDATES,
+  finalizeWorkItemChanges,
+  foreignPrReason,
+  isPromotionBranch,
+  segmentFromClosestBase,
+  workItemIdsInBranch,
+} = require('./_hu-change-rules.js');
+
+const MAX_HU_PRS = 30;
+const MAX_HU_REPOS = 40;
+
+// ---------------------------------------------------------------------------
+// Código de la HU (por el ID de la HU de Azure Boards)
+// ---------------------------------------------------------------------------
+
+/** El ID aparece como número suelto (no dentro de otro número): "HU7743787", "AB#7743787", "7743787". */
+function mentionsId(text, id) {
+  return new RegExp(`(^|\\D)${id}(?!\\d)`).test(String(text || ''));
+}
+
+/** PRs de la organización que mencionan la HU en título, descripción o rama. */
+async function findHuPullRequests(token, owner, id, prefixes, onError = () => undefined) {
+  const queries = [`${id} org:${owner} is:pr`, `AB#${id} org:${owner} is:pr`];
+  const found = new Map();
+  for (const query of queries) {
+    const data = await githubRequest(token, `/search/issues?per_page=50&q=${enc(query)}`).catch((error) => { onError(error); return { items: [] }; });
+    for (const item of data.items || []) {
+      const repo = String(item.repository_url || '').split('/').pop();
+      if (!repo || !matchesFilter(repo, prefixes)) continue;
+      if (!mentionsId(`${item.title} ${item.body || ''}`, id) && !item.pull_request) continue;
+      found.set(`${repo}#${item.number}`, { repo, number: item.number });
+    }
+  }
+  return Array.from(found.values()).slice(0, MAX_HU_PRS);
+}
+
+async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLinks = null, snapshots = NO_SNAPSHOTS) {
+  const id = Number(workItemId);
+  if (!Number.isInteger(id) || id <= 0) throw new CodeAgentError(400, 'ID de HU inválido.');
+  const prefixes = parseFilter(repoFilter);
+  const source = githubSource(token, snapshots);
+
+  const segments = [];
+  const omitted = [];
+  const emptyBranches = [];
+  // Un límite de GitHub no es "la HU no tiene código": se recuerda para avisarlo.
+  const limits = [];
+  let authFailed = false;
+  const noteLimit = (error) => {
+    if (error instanceof CodeAgentError && error.status === 429) limits.push(error.resetAt || 0);
+    if (error instanceof CodeAgentError && (error.status === 401 || error.status === 403)) authFailed = true;
+  };
+
+  // 1) PRs que mencionan la HU (búsqueda) y ramas con el ID de la HU en los repos del aplicativo.
+  const prRefs = new Map((await findHuPullRequests(token, owner, id, prefixes, noteLimit)).map((ref) => [`${ref.repo}#${ref.number}`, ref]));
+  const pulls = new Map();
+  const loadPull = async (ref) => {
+    const key = `${ref.repo}#${ref.number}`;
+    if (!pulls.has(key)) {
+      pulls.set(key, githubRequest(token, `${repoPath(owner, ref.repo)}/pulls/${ref.number}`).catch((error) => { noteLimit(error); return null; }));
+    }
+    return pulls.get(key);
+  };
+  await mapLimit(Array.from(prRefs.values()), 6, loadPull);
+
+  const repos = new Set(Array.from(prRefs.values()).map((ref) => ref.repo));
+  if (prefixes.length) {
+    (await listRepositories(token, owner, repoFilter).catch((error) => { noteLimit(error); return []; })).forEach((repo) => repos.add(repo.name));
+  }
+  const branches = [];
+  await mapLimit(Array.from(repos).slice(0, MAX_HU_REPOS), 6, async (repo) => {
+    const list = await listBranches(token, owner, repo).catch((error) => { noteLimit(error); return []; });
+    for (const branch of list) {
+      if (workItemIdsInBranch(branch.name).includes(id) && !isPromotionBranch(branch.name)) {
+        branches.push({ projectId: owner, repositoryId: repo, branch: branch.name, tip: branch.commitId });
+      }
+    }
+  });
+
+  // 2) Todos los PRs de las ramas de la HU (aunque no mencionen el ID ni la rama exista aún).
+  const huBranches = new Map();
+  branches.forEach((branch) => huBranches.set(`${branch.repositoryId}|${branch.branch}`, { repo: branch.repositoryId, branch: branch.branch }));
+  for (const pull of await Promise.all(Array.from(pulls.values()))) {
+    const ref = pull && pull.head && pull.head.ref;
+    const repo = pull && pull.base && pull.base.repo && pull.base.repo.name;
+    if (ref && repo && workItemIdsInBranch(ref).includes(id)) huBranches.set(`${repo}|${ref}`, { repo, branch: ref });
+  }
+  await mapLimit(Array.from(huBranches.values()), 6, async ({ repo, branch }) => {
+    const list = await githubRequest(token, `${repoPath(owner, repo)}/pulls?state=all&per_page=50&head=${enc(`${owner}:${branch}`)}`).catch((error) => { noteLimit(error); return []; });
+    for (const pull of Array.isArray(list) ? list : []) {
+      const key = `${repo}#${pull.number}`;
+      if (!prRefs.has(key) && prRefs.size < MAX_HU_PRS) {
+        prRefs.set(key, { repo, number: pull.number });
+        await loadPull({ repo, number: pull.number });
+      }
+    }
+  });
+
+  // 3) Cada PR: todo lo que aportó, desde el ancestro común con su rama destino.
+  await mapLimit(Array.from(prRefs.values()), 6, async (ref) => {
+    try {
+      const pr = await loadPull(ref);
+      if (!pr) return;
+      const info = {
+        id: pr.number,
+        title: String(pr.title || '').slice(0, 160),
+        status: pr.merged_at ? 'completed' : pr.state === 'open' ? 'active' : 'abandoned',
+        sourceBranch: pr.head && pr.head.ref,
+        targetBranch: pr.base && pr.base.ref,
+      };
+      const otherIds = (String(pr.title || '') + ' ' + String(pr.body || '')).match(/(?:^|\D)(\d{6,8})(?!\d)/g) || [];
+      const linkedWorkItems = Math.max(1, new Set(otherIds.map((item) => item.replace(/\D/g, ''))).size);
+      const reason = foreignPrReason(info, linkedWorkItems, id)
+        || (!mentionsId(`${pr.title} ${pr.body || ''} ${info.sourceBranch}`, id) ? 'el PR no menciona la HU' : null);
+      if (reason) {
+        omitted.push({ repositoryName: ref.repo, prId: info.id, title: info.title, reason });
+        return;
+      }
+      const head = pr.head && pr.head.sha;
+      const diff = await compare(token, owner, ref.repo, pr.base.sha, head);
+      segments.push({
+        projectId: owner, repositoryId: ref.repo, repositoryName: ref.repo, pr: info, kind: 'pr',
+        targetBranch: info.targetBranch, sourceTip: head, date: pr.merged_at || pr.closed_at || pr.created_at,
+        baseCommit: diff.commonCommit, targetCommit: head, files: fileChangesOf(diff.files),
+      });
+    } catch (error) {
+      noteLimit(error);
+      console.warn('[CODE_AGENT][GITHUB][WORK_ITEM_CHANGES] PR omitido:', ref.repo, ref.number, error && error.message);
+    }
+  });
+
+  // 3b) Commits enlazados a la HU en Azure Boards (el código se migró a GitHub y conserva los SHA):
+  //     se leen en el repo de GitHub con el mismo nombre. Es la evidencia más precisa cuando el PR
+  //     se hizo en Azure Repos y no existe en GitHub.
+  const linkedCommits = ((azureLinks && azureLinks.commits) || [])
+    .filter((c) => matchesFilter(c.repositoryName, prefixes) || !prefixes.length)
+    .filter((c) => !segments.some((sg) => sg.targetCommit === c.sha));
+  await mapLimit(linkedCommits.slice(0, MAX_HU_PRS * 2), 6, async (ref) => {
+    try {
+      const commit = await githubRequest(token, `${repoPath(owner, ref.repositoryName)}/commits/${ref.sha}`);
+      const parent = ((commit && commit.parents) || [])[0];
+      if (!commit || !parent) return;
+      segments.push({
+        projectId: owner, repositoryId: ref.repositoryName, repositoryName: ref.repositoryName, pr: null, kind: 'commits',
+        targetBranch: '(commits vinculados en Azure Boards)', date: commit.commit && commit.commit.committer && commit.commit.committer.date,
+        baseCommit: parent.sha, targetCommit: ref.sha, comment: String((commit.commit && commit.commit.message) || '').split('\n')[0].slice(0, 160),
+        files: fileChangesOf(commit.files),
+      });
+    } catch (error) {
+      noteLimit(error);
+      emptyBranches.push({ repositoryName: ref.repositoryName, branch: ref.sha.slice(0, 10), reason: `commit de Azure Boards no leído en GitHub (${owner}/${ref.repositoryName}): ${String((error && error.message) || 'error').slice(0, 120)}` });
+    }
+  });
+
+  // 4) Ramas de la HU con commits que no llegaron por un PR.
+  await mapLimit(branches, 6, async (branch) => {
+    try {
+      const segment = await branchSegment(token, owner, branch, segments);
+      if (segment.empty) {
+        emptyBranches.push({ repositoryName: branch.repositoryId, branch: branch.branch, reason: segment.empty });
+        return;
+      }
+      segments.push({ projectId: owner, repositoryId: branch.repositoryId, repositoryName: branch.repositoryId, ...segment });
+    } catch (error) {
+      noteLimit(error);
+      console.warn('[CODE_AGENT][GITHUB][WORK_ITEM_CHANGES] rama omitida:', branch.branch, error && error.message);
+    }
+  });
+
+  // Un token rechazado no es "la HU no tiene código": se informa para que lo actualicen.
+  if (authFailed && !segments.length) throw new CodeAgentError(401, 'Token de GitHub inválido, vencido o revocado.');
+  const result = await finalizeWorkItemChanges(source, id, segments, omitted, emptyBranches);
+  if (limits.length) {
+    const resetAt = Math.max(...limits) || null;
+    // Sin nada encontrado no se puede afirmar que la HU no tenga código: se informa el límite.
+    if (!result.groups.length) throw limitError(resetAt);
+    return { ...result, limitedUntil: resetAt ? new Date(resetAt).toISOString() : 'pronto' };
+  }
+  return result;
+}
+
+/** Error para la pantalla cuando GitHub limitó las consultas: hasta cuándo, en hora de Colombia. */
+function limitError(resetAt) {
+  const when = resetAt
+    ? `hacia las ${new Date(resetAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Bogota' })} (hora de Colombia)`
+    : 'en unos minutos';
+  const error = new CodeAgentError(429, `GitHub alcanzó el límite de consultas de tu token: no se pudo buscar el código de la HU. Se libera ${when}; vuelve a importar la HU entonces.`);
+  error.resetAt = resetAt;
+  return error;
+}
+
+/** Commits de una rama de la HU que no llegaron por un PR ya analizado. */
+async function branchSegment(token, owner, branch, segments) {
+  const tip = branch.tip || await branchTip(token, owner, branch.repositoryId, branch.branch);
+  if (!tip) return { empty: 'la rama ya no existe' };
+  const ownPrs = segments.filter((item) => item.pr && item.repositoryId === branch.repositoryId && item.pr.sourceBranch === branch.branch);
+  if (ownPrs.some((item) => item.sourceTip === tip)) return { empty: 'sin commits después del último PR' };
+
+  const candidates = (ownPrs.length ? [ownPrs[0].pr.targetBranch] : BASE_BRANCH_CANDIDATES).filter((name) => name && name !== branch.branch);
+  const diffs = (await Promise.all(candidates.map((candidate) => compare(token, owner, branch.repositoryId, candidate, tip)
+    .then((diff) => ({ candidate, diff }), () => null)))).filter(Boolean);
+  return segmentFromClosestBase(branch, tip, diffs, (diff) => fileChangesOf(diff.files));
+}
+
+/** Ramas de la HU (con el ID en el nombre) en los repos del aplicativo: equivalente a "ramas vinculadas". */
+async function getWorkItemLinkedBranches(token, owner, repoFilter, workItemId) {
+  const id = Number(workItemId);
+  if (!Number.isInteger(id) || id <= 0) throw new CodeAgentError(400, 'ID de HU inválido.');
+  const prefixes = parseFilter(repoFilter);
+  if (!prefixes.length) return [];
+  const repos = await listRepositories(token, owner, repoFilter);
+  const links = [];
+  await mapLimit(repos.slice(0, MAX_HU_REPOS), 6, async (repo) => {
+    const list = await listBranches(token, owner, repo.name).catch(() => []);
+    list.filter((branch) => workItemIdsInBranch(branch.name).includes(id))
+      .forEach((branch) => links.push({ projectId: owner, repositoryId: repo.name, branch: branch.name }));
+  });
+  return links;
+}
+
+module.exports = { getWorkItemChanges, getWorkItemLinkedBranches, mentionsId };

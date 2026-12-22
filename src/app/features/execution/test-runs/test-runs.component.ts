@@ -3,15 +3,16 @@ import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener, inject }
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { HUData, DetailedTestCase, PlanExecution, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
+import { HUData, DetailedTestCase, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
 import { ToastService } from '@core/services/toast.service';
-import { HuSyncService } from '@core/services/hu-sync.service';
 import { ExecutionStorageService } from '@core/database/execution-storage.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { Subscription } from 'rxjs';
 import { SessionService } from '@core/auth/session.service';
+import type { ExecutionSummary } from '@core/data/ports/execution-records.port';
 import {
   TestRunPort,
+  TestRunRecord,
   testRunFromRecord,
   testRunProgressOf,
   withExecutionProgress,
@@ -35,7 +36,6 @@ const LOAD_ERROR = 'No se pudieron cargar todas las ejecuciones. Revisa tu conex
 export class TestRunsComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private toastService = inject(ToastService);
-  private huSyncService = inject(HuSyncService);
   private storageService = inject(ExecutionStorageService);
   private readonly session = inject(SessionService);
   private readonly testRunRepo = inject(TestRunPort);
@@ -82,7 +82,6 @@ export class TestRunsComponent implements OnInit, OnDestroy {
 
   // Delete modal
   showDeleteModal = false;
-  runToDelete: TestRun | null = null;
   runsToDelete: TestRun[] = [];
   deleteModalMessage = '';
 
@@ -165,32 +164,21 @@ export class TestRunsComponent implements OnInit, OnDestroy {
 
     try {
       const userId = await this.getCurrentUserId();
+      const [runs, executions] = await Promise.all([
+        this.orLoadError(this.testRunRepo.listByUser(userId, this.hu.id)),
+        this.orLoadError(this.storageService.getExecutionSummaries(this.hu.id)),
+      ]);
 
-      // 1. Load test_runs from new table
-      let newRuns: TestRun[] = [];
-      try {
-        const rows = await this.testRunRepo.listByUser(userId, this.hu.id);
-        newRuns = rows.map((row: any) => this.rowToTestRun(row));
-      } catch (error) {
-        console.error('Error loading test runs:', error);
-        this.loadError = LOAD_ERROR;
-      }
+      const byId = new Map(executions.map((exec) => [exec.id, exec]));
+      const newRuns = runs
+        .map((row) => this.rowToTestRun(row))
+        .map((run) => withExecutionProgress(run, byId.get(run.executionId || '')?.statuses));
 
-      // 2. Load legacy executions from plan_executions
-      let legacyRuns: TestRun[] = [];
-      try {
-        const executions = await this.storageService.getExecutionsByHU(this.hu.id);
-        const byId = new Map(executions.map((exec) => [exec.id, exec]));
-        newRuns = newRuns.map((run) => withExecutionProgress(run, this.caseStatuses(byId.get(run.executionId || ''))));
-        const newRunExecutionIds = new Set(newRuns.map((r) => r.executionId).filter(Boolean));
-
-        legacyRuns = executions
-          .filter((exec) => !newRunExecutionIds.has(exec.id))
-          .map((exec) => this.executionToTestRun(exec));
-      } catch (error) {
-        console.error('Error loading executions:', error);
-        this.loadError = LOAD_ERROR;
-      }
+      // Ejecuciones antiguas, sin corrida asociada
+      const linkedIds = new Set(newRuns.map((run) => run.executionId).filter(Boolean));
+      const legacyRuns = executions
+        .filter((exec) => !linkedIds.has(exec.id))
+        .map((exec) => this.executionToTestRun(exec));
 
       this.testRuns = [...newRuns, ...legacyRuns];
       this.applyFilters();
@@ -205,12 +193,19 @@ export class TestRunsComponent implements OnInit, OnDestroy {
     }
   }
 
-  private caseStatuses(exec: PlanExecution | undefined): string[] | undefined {
-    return exec && (exec.testCases || []).map((tc) => tc.status);
+  /** Si una de las dos consultas falla se avisa, pero se muestra lo que devolvió la otra. */
+  private async orLoadError<T>(rows: Promise<T[]>): Promise<T[]> {
+    try {
+      return await rows;
+    } catch (error) {
+      console.error('Error loading test runs:', error);
+      this.loadError = LOAD_ERROR;
+      return [];
+    }
   }
 
-  private executionToTestRun(exec: PlanExecution): TestRun {
-    const progress = testRunProgressOf(this.caseStatuses(exec) ?? []);
+  private executionToTestRun(exec: ExecutionSummary): TestRun {
+    const progress = testRunProgressOf(exec.statuses);
 
     return {
       id: exec.id,
@@ -233,7 +228,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
     };
   }
 
-  private rowToTestRun(row: any): TestRun {
+  private rowToTestRun(row: TestRunRecord): TestRun {
     return testRunFromRecord(row);
   }
 
@@ -608,10 +603,6 @@ export class TestRunsComponent implements OnInit, OnDestroy {
     if (hours < 24) return `about ${hours} hour${hours !== 1 ? 's' : ''} ago`;
     const days = Math.floor(hours / 24);
     return `${days} day${days !== 1 ? 's' : ''} ago`;
-  }
-
-  truncateId(id: string): string {
-    return id.length > 12 ? id.substring(0, 12) + '...' : id;
   }
 
   // ── Navigation ──

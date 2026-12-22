@@ -23,8 +23,6 @@ export class AzureDevOpsEvidenceService {
   private readonly session = inject(SessionService);
 
   private readonly baseUrl = apiUrl(API.azureDevOps);
-  private readonly apiVersion = '7.1';
-  private readonly maxProjectIdExtractionRetries = 3;
 
   /**
    * Valida un ID de plan de pruebas y extrae información del Work Item
@@ -104,20 +102,6 @@ export class AzureDevOpsEvidenceService {
       console.error('Plan validation error:', caught);
       throw this.createError('UNKNOWN', error.error?.message || 'Error desconocido al validar el plan');
     }
-  }
-
-  /** Lee los campos actuales de un work item (para respaldo y verificación). */
-  async getWorkItemFields(workItemId: string): Promise<Record<string, unknown>> {
-    const validationError = this.validatePlanIdFormat(workItemId);
-    if (validationError) throw validationError;
-    const headers = await this.buildAuthHeaders();
-    const workItem = await firstValueFrom(
-      this.http.get<{ fields?: Record<string, unknown> } | null>(
-        `${this.baseUrl}/work-items?workItemId=${encodeURIComponent(workItemId)}`,
-        { headers },
-      ),
-    );
-    return workItem?.fields || {};
   }
 
   /**

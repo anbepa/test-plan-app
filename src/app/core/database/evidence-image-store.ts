@@ -39,14 +39,6 @@ export class EvidenceImageStore {
     this.storageIndexPromise = null;
   }
 
-  clearCache(): void {
-    this.imageCache.clear();
-  }
-
-  cachedImages(): AssetEvidence[] {
-    return Array.from(this.imageCache.values());
-  }
-
   /**
    * Guarda una imagen/CSV de evidencia en Supabase Storage.
    * Las imágenes se comprimen a WebP antes de subir.
@@ -124,15 +116,6 @@ export class EvidenceImageStore {
     })();
 
     return this.storageIndexPromise;
-  }
-
-  /**
-   * Invalida el índice (llamar después de subir/eliminar imágenes).
-   */
-  invalidateStorageIndex(): void {
-    this.storageIndex.clear();
-    this.storageIndexBuilt = false;
-    this.storageIndexBuiltAt = 0;
   }
 
   /**

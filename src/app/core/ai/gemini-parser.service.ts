@@ -10,12 +10,6 @@ export interface RawAiTestCase {
   [key: string]: unknown;
 }
 
-/** Paso de un caso de prueba tal como lo devuelve la IA. */
-export interface RawAiTestStep {
-  accion?: unknown;
-  [key: string]: unknown;
-}
-
 /**
  * JSON que devuelve la IA tras limpiarlo y parsearlo. No se valida: normalmente trae
  * `scope` y `testCases` (o los campos del riesgo), pero puede venir incompleto.

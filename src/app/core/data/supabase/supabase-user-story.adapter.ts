@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import type { DbTestCase, DbUserStoryWithRelations } from '@shared/models/database.model';
+import type { DbUserStoryWithRelations } from '@shared/models/database.model';
 import type { DetailedTestCase } from '@shared/models/hu-data.model';
 import { SupabaseClientService } from '@core/database/supabase-client.service';
 import { DatabaseHelperService } from '@core/database/database-helper.service';
@@ -96,72 +96,6 @@ export class SupabaseUserStoryAdapter implements UserStoryPort {
     return data;
   }
 
-  async createIndividual(userStory: DbUserStoryWithRelations): Promise<string> {
-    const { data: usData, error: usError } = await this.supabase
-      .from('user_stories')
-      .insert([{ test_plan_id: null, ...userStoryRow(userStory) }])
-      .select()
-      .single();
-    if (usError) console.error('❌ Error al guardar user story individual:', usError);
-    throwIfDataError(usError);
-
-    const userStoryId = usData.id;
-    for (const tc of userStory.test_cases || []) {
-      const testCaseData: DbTestCase = {
-        user_story_id: userStoryId,
-        title: tc.title,
-        preconditions: tc.preconditions,
-        expected_results: tc.expected_results,
-        position: tc.position,
-      };
-      const { data: tcData, error: tcError } = await this.supabase
-        .from('test_cases')
-        .insert([testCaseData])
-        .select()
-        .single();
-      if (tcError) console.error('❌ Error al guardar test case:', tcError);
-      throwIfDataError(tcError);
-
-      if (tc.test_case_steps && tc.test_case_steps.length > 0) {
-        const stepsData = tc.test_case_steps.map((step) => ({
-          test_case_id: tcData.id,
-          step_number: step.step_number,
-          action: step.action,
-        }));
-        const { error: stepsError } = await this.supabase.from('test_case_steps').insert(stepsData);
-        if (stepsError) console.error('❌ Error al guardar steps:', stepsError);
-        throwIfDataError(stepsError);
-      }
-    }
-    return userStoryId;
-  }
-
-  async assignToTestPlan(testPlanId: string, userStoryIds: string[]): Promise<void> {
-    const { error } = await this.supabase
-      .from('user_stories')
-      .update({ test_plan_id: testPlanId })
-      .in('id', userStoryIds);
-    throwIfDataError(error);
-  }
-
-  async listOrphans(): Promise<DbUserStoryWithRelations[]> {
-    const { data, error } = await this.supabase
-      .from('user_stories')
-      .select(
-        `
-          *,
-          test_cases (
-            *,
-            test_case_steps!test_case_steps_test_case_id_fkey (*)
-          )
-        `,
-      )
-      .is('test_plan_id', null)
-      .order('created_at', { ascending: false });
-    throwIfDataError(error);
-    return data || [];
-  }
-
   async customIds(userStoryIds: string[]): Promise<Record<string, string>> {
     const { data, error } = await this.supabase.from('user_stories').select('id, custom_id').in('id', userStoryIds);
     throwIfDataError(error);
@@ -256,11 +190,6 @@ export class SupabaseUserStoryAdapter implements UserStoryPort {
       const { error: updateError } = await this.supabase.from('user_stories').upsert(updatesPayload);
       throwIfDataError(updateError);
     }
-  }
-
-  async replacePlanUserStories(testPlanId: string, userStories: DbUserStoryWithRelations[]): Promise<void> {
-    await this.supabase.from('user_stories').delete().eq('test_plan_id', testPlanId);
-    await persistUserStoriesGraph(this.supabase, testPlanId, userStories);
   }
 
   syncTestCases(userStoryId: string, testCases: DetailedTestCase[]): Promise<void> {

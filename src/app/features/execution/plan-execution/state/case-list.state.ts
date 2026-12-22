@@ -115,11 +115,6 @@ export abstract class CaseListState extends ExecutionCoreState {
     return testCase.testCaseId;
   }
 
-  isTestCaseFullyCompleted(testCase: TestCaseExecution): boolean {
-    if (!testCase?.steps?.length) return false;
-    return testCase.steps.every((step) => step.status === 'completed');
-  }
-
   getTestCaseStatus(testCase: TestCaseExecution): 'pending' | 'in-progress' | 'completed' | 'failed' {
     if (!testCase?.steps?.length) return 'pending';
     const steps = testCase.steps;
@@ -127,109 +122,6 @@ export abstract class CaseListState extends ExecutionCoreState {
     if (steps.some((s) => s.status === 'failed')) return 'failed';
     if (steps.some((s) => s.status === 'in-progress' || s.status === 'completed')) return 'in-progress';
     return 'pending';
-  }
-
-  async updateStepStatus(status: 'pending' | 'in-progress' | 'completed' | 'failed'): Promise<void> {
-    if (!this.execution || !this.currentTestCase || !this.currentStep) return;
-
-    await this.storageService.updateStepStatus(
-      this.execution.id,
-      this.currentTestCase.testCaseId,
-      this.currentStep.stepId,
-      status,
-    );
-
-    this.currentStep.status = status;
-    this.hasUnsavedChanges = true;
-    await this.autoSaveExecutionState();
-    this.hasUnsavedChanges = false;
-
-    // Auto-mark test case as completed if all steps are completed
-    await this.updateTestCaseStatusIfAllStepsCompleted(this.currentTestCase);
-
-    await this.updateStats();
-
-    // Force change detection to update the completed class binding
-    this.cdr.markForCheck();
-  }
-
-  private async updateTestCaseStatusIfAllStepsCompleted(testCase: TestCaseExecution): Promise<void> {
-    if (!testCase || !testCase.steps || testCase.steps.length === 0) return;
-
-    const allStepsCompleted = testCase.steps.every((step) => step.status === 'completed');
-    if (allStepsCompleted && testCase.status !== 'completed') {
-      testCase.status = 'completed';
-      testCase.completedAt = Date.now();
-
-      // Guardar ejecución con el nuevo estado del test case
-      if (this.execution) {
-        this.execution.updatedAt = Date.now();
-        await this.storageService.saveExecutionNow(this.execution);
-      }
-
-      // Pequeño delay para asegurar que BD actualizó
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
-      // Forzar change detection en zona segura
-      this.cdr.markForCheck();
-      this.cdr.detectChanges();
-    }
-  }
-
-  async nextStep(): Promise<void> {
-    if (!this.currentTestCase) return;
-
-    // Auto-save before moving to next step
-    if (this.hasUnsavedChanges) {
-      await this.autoSaveExecutionState();
-      this.hasUnsavedChanges = false;
-    }
-
-    if (this.activeStepIndex < this.currentTestCase.steps.length - 1) {
-      this.selectStep(this.activeStepIndex + 1);
-    } else if (this.activeTestCaseIndex < (this.execution?.testCases.length || 0) - 1) {
-      this.selectTestCase(this.activeTestCaseIndex + 1);
-    } else {
-      this.toastService.success('¡Has completado todos los pasos!');
-    }
-  }
-
-  previousStep(): void {
-    if (this.activeStepIndex > 0) {
-      this.selectStep(this.activeStepIndex - 1);
-    } else if (this.activeTestCaseIndex > 0) {
-      this.selectTestCase(this.activeTestCaseIndex - 1);
-      const newTestCase = this.execution?.testCases[this.activeTestCaseIndex];
-      if (newTestCase) {
-        this.activeStepIndex = newTestCase.steps.length - 1;
-      }
-    }
-  }
-
-  getStatusClass(status: string): string {
-    switch (status) {
-      case 'completed':
-        return 'status-completed';
-      case 'in-progress':
-        return 'status-in-progress';
-      case 'failed':
-        return 'status-failed';
-      default:
-        return 'status-pending';
-    }
-  }
-
-  getStatusLabel(status: string): string {
-    switch (status) {
-      case 'completed':
-        return 'Completado';
-      case 'in-progress':
-        return 'En Progreso';
-      case 'failed':
-        return 'Falló';
-      default:
-        return 'Pendiente';
-    }
   }
 
   // ── Accordion helpers ──
@@ -286,14 +178,6 @@ export abstract class CaseListState extends ExecutionCoreState {
   getStatusPercent(status: string): number {
     if (!this.execution || !this.execution.testCases.length) return 0;
     return Math.round((this.getCountByStatus(status) / this.execution.testCases.length) * 100);
-  }
-
-  getManualPercent(): number {
-    return 100;
-  }
-
-  getAutomationCoverage(): number {
-    return 0;
   }
 
   getExecutionStatus(): string {

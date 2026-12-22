@@ -2,7 +2,7 @@ import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
-import { map } from 'rxjs';
+import { distinctUntilChanged, filter, map } from 'rxjs';
 import type { AuthUser as User } from '@core/auth/auth-gateway.port';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DestroyRef, inject, OnInit } from '@angular/core';
@@ -369,7 +369,6 @@ export class AppComponent implements OnInit {
   temporaryExpanded = false; // Para expansión temporal en hover
   showOnboardingTip = false;
   isLoggingOut = false;
-  recentPlans: any[] = [];
 
   readonly isAuthenticated$;
 
@@ -386,8 +385,6 @@ export class AppComponent implements OnInit {
         return;
       }
 
-      this.syncAiProvider();
-
       // Solo navegar a /welcome si el navegador está en la raíz. Se usa la URL real
       // (Location) y no router.url: al recargar, router.url aún vale '/' mientras
       // termina la primera navegación y mandaba a /welcome desde cualquier pantalla.
@@ -396,6 +393,17 @@ export class AppComponent implements OnInit {
         this.router.navigateByUrl('/welcome');
       }
     });
+
+    // `user$` emite varias veces al cargar (sesión leída, restaurada, token renovado): se consulta
+    // una sola vez por usuario.
+    this.authService.user$
+      .pipe(
+        map((user) => user?.id),
+        distinctUntilChanged(),
+        filter(Boolean),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => this.syncAiProvider());
   }
 
   /**
@@ -417,14 +425,6 @@ export class AppComponent implements OnInit {
         /* sin conexión: se mantiene el proveedor actual */
       },
     });
-  }
-
-  private async loadRecentPlans(userId: string): Promise<void> {
-    try {
-      this.recentPlans = await this.testPlans.recentByUser(userId, 4);
-    } catch {
-      this.recentPlans = [];
-    }
   }
 
   menuItems: MenuItem[] = [
@@ -465,20 +465,6 @@ export class AppComponent implements OnInit {
       return url === '/manual-execution' || url.startsWith('/viewer/execute-plan');
     }
     return url === route || url.startsWith(route + '/');
-  }
-
-  // Método para manejar hover en elementos del menú
-  onMenuItemHover(itemLabel: string | null): void {
-    if (!this.sidebarExpanded && !this.isMobile) {
-      this.hoveredMenuItem = itemLabel;
-      this.temporaryExpanded = true;
-    }
-  }
-
-  // Método para limpiar hover
-  clearMenuItemHover(): void {
-    this.hoveredMenuItem = null;
-    this.temporaryExpanded = false;
   }
 
   // Método para manejar hover en toda la sidebar
@@ -569,63 +555,5 @@ export class AppComponent implements OnInit {
       this.isLoggingOut = false;
       this.router.navigateByUrl('/auth');
     }
-  }
-
-  showOnboarding(): void {
-    this.showOnboardingTip = true;
-    this.closeSidebar();
-  }
-
-  dismissOnboardingTip(): void {
-    const currentUserId = this.authService.user?.id;
-    if (currentUserId) {
-      this.markOnboardingDismissed(currentUserId);
-    }
-
-    this.showOnboardingTip = false;
-  }
-
-  async goToGeneratorFromOnboarding(): Promise<void> {
-    this.dismissOnboardingTip();
-    await this.router.navigateByUrl('/generator');
-  }
-
-  async goToViewerFromOnboarding(): Promise<void> {
-    this.dismissOnboardingTip();
-    await this.router.navigateByUrl('/viewer');
-  }
-
-  private getOnboardingStorageKey(userId: string): string {
-    return `tp_onboarding_seen_${userId}`;
-  }
-
-  private isOnboardingDismissed(userId: string): boolean {
-    if (typeof window === 'undefined') {
-      return true;
-    }
-
-    return window.localStorage.getItem(this.getOnboardingStorageKey(userId)) === '1';
-  }
-
-  private markOnboardingDismissed(userId: string): void {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    window.localStorage.setItem(this.getOnboardingStorageKey(userId), '1');
-  }
-
-  private consumeMobileOnboardingPending(): boolean {
-    if (typeof window === 'undefined') {
-      return false;
-    }
-
-    const key = 'tp_mobile_onboarding_pending';
-    const pending = window.sessionStorage.getItem(key) === '1';
-    if (pending) {
-      window.sessionStorage.removeItem(key);
-    }
-
-    return pending;
   }
 }

@@ -29,8 +29,3 @@ export interface AzureDevOpsImportedUserStory {
   description: string;
   acceptanceCriteria: string;
 }
-
-export interface AzureDevOpsApiError {
-  message: string;
-  code?: string;
-}

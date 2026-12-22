@@ -13,8 +13,6 @@ export interface SerenityResultRow {
   created_at?: string;
 }
 
-export type SerenityResultUpsert = Omit<SerenityResultRow, 'created_at'> & { user_id: string };
-
 export type { StoredFileInfo };
 
 /**
@@ -26,7 +24,6 @@ export abstract class SerenityResultsPort {
   /** Último reporte del usuario (opcionalmente de una ejecución). */
   abstract latest(userId: string, executionId?: string): Promise<SerenityResultRow[]>;
   abstract findById(id: string): Promise<SerenityResultRow | null>;
-  abstract upsert(row: SerenityResultUpsert): Promise<void>;
   abstract remove(id: string, userId: string, executionId?: string): Promise<void>;
 
   /** Sube el bundle JSON (el primer segmento de `path` es el id del usuario). */

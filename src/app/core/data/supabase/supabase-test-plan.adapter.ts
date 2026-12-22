@@ -8,15 +8,7 @@ import type {
 } from '@shared/models/database.model';
 import { SupabaseClientService } from '@core/database/supabase-client.service';
 import { throwIfDataError } from '../data-error';
-import type {
-  Page,
-  PickerPage,
-  PlanStatistics,
-  RecentTestPlan,
-  TestPlanListRow,
-  TestPlanPickerRow,
-  TestPlanPort,
-} from '../ports/test-plan.port';
+import type { PickerPage, TestPlanPickerRow, TestPlanPort } from '../ports/test-plan.port';
 
 const PLAN_WITH_RELATIONS = `
           *,
@@ -42,17 +34,6 @@ export class SupabaseTestPlanAdapter implements TestPlanPort {
     return this.supabaseClient.supabase;
   }
 
-  async recentByUser(userId: string, limit: number): Promise<RecentTestPlan[]> {
-    const { data, error } = await this.supabase
-      .from('test_plans')
-      .select('id, hu_title, updated_at')
-      .eq('user_id', userId)
-      .order('updated_at', { ascending: false })
-      .limit(limit);
-    throwIfDataError(error);
-    return (data ?? []) as RecentTestPlan[];
-  }
-
   async getCellName(testPlanId: string): Promise<string | null> {
     const { data, error } = await this.supabase.from('test_plans').select('cell_name').eq('id', testPlanId).single();
     throwIfDataError(error);
@@ -72,29 +53,6 @@ export class SupabaseTestPlanAdapter implements TestPlanPort {
     if (error) console.error('❌ Error RPC save_complete_test_plan:', error);
     throwIfDataError(error);
     return data.id;
-  }
-
-  async listWithRelations(userId: string, page: number, pageSize: number): Promise<Page<TestPlanListRow>> {
-    const from = (page - 1) * pageSize;
-    const to = from + pageSize - 1;
-    const { data, error, count } = await this.supabase
-      .from('test_plans')
-      .select(
-        `
-          id, title, cell_name, team, created_at, updated_at, repository_link,
-          user_stories (
-            id, custom_id, title, sprint, description, acceptance_criteria, position, test_plan_id,
-            test_cases:test_cases(count)
-          )
-        `,
-        { count: 'exact' },
-      )
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .range(from, to);
-    if (error) console.error('❌ Error en query:', error);
-    throwIfDataError(error);
-    return { data: data || [], count: count || 0 };
   }
 
   async searchForPicker(
@@ -140,19 +98,6 @@ export class SupabaseTestPlanAdapter implements TestPlanPort {
     if (error) console.error('❌ Error al buscar planes para el selector:', error);
     throwIfDataError(error);
     return { data: data || [], count: count || 0, matchedHuIds };
-  }
-
-  async listSummaries(userId: string, page: number, pageSize: number): Promise<Page<TestPlanSummary>> {
-    const from = (page - 1) * pageSize;
-    const to = from + pageSize - 1;
-    const { data, error, count } = await this.supabase
-      .from('v_test_plan_summary')
-      .select('*', { count: 'exact' })
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .range(from, to);
-    throwIfDataError(error);
-    return { data: data || [], count: count || 0 };
   }
 
   async listHeaders(userId: string): Promise<TestPlanSummary[]> {
@@ -218,18 +163,5 @@ export class SupabaseTestPlanAdapter implements TestPlanPort {
       .upsert(payload, { onConflict: 'test_plan_id' });
     if (error) console.error('❌ Error al guardar riesgo del plan:', error);
     throwIfDataError(error);
-  }
-
-  async statistics(userId: string): Promise<PlanStatistics> {
-    const [plansResult, storiesResult, casesResult] = await Promise.all([
-      this.supabase.from('test_plans').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-      this.supabase.from('user_stories').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-      this.supabase.from('test_cases').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-    ]);
-    return {
-      testPlans: plansResult.count || 0,
-      userStories: storiesResult.count || 0,
-      testCases: casesResult.count || 0,
-    };
   }
 }

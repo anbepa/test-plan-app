@@ -17,11 +17,6 @@ declare const fabric: any;
 
 type ToolName = 'pen' | 'circle' | 'line' | 'rectangle' | 'arrow' | 'text' | 'eraser' | 'highlighter';
 
-interface DrawingTool {
-  name: ToolName;
-  label: string;
-}
-
 @Component({
   selector: 'app-image-editor',
   standalone: true,
@@ -54,17 +49,6 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   strokeWidth = 3;
 
   presetColors = ['#FF0000', '#FFBE00', '#22c55e', '#3b82f6', '#000000', '#FFFFFF'];
-
-  drawingTools: DrawingTool[] = [
-    { name: 'pen', label: 'Bolígrafo' },
-    { name: 'highlighter', label: 'Resaltador' },
-    { name: 'line', label: 'Línea' },
-    { name: 'arrow', label: 'Flecha' },
-    { name: 'circle', label: 'Círculo' },
-    { name: 'rectangle', label: 'Rectángulo' },
-    { name: 'text', label: 'Texto' },
-    { name: 'eraser', label: 'Editar/Borrar' },
-  ];
 
   setPresetColor(color: string): void {
     this.strokeColor = color;

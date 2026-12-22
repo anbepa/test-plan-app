@@ -1,17 +1,11 @@
 import type { ContextSource } from '@shared/models/code-agent.model';
 import { Injectable, inject } from '@angular/core';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
 import { PROMPTS } from '../config/prompts.config';
 import { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
 import { DeepSeekClientService, DeepSeekRequest, DeepSeekResponse, StreamEvent } from './deepseek-client.service';
-import {
-  AiJsonObject,
-  GeminiParserService,
-  PartialParseResult,
-  RawAiTestCase,
-  RawAiTestStep,
-} from './gemini-parser.service';
+import { AiJsonObject, GeminiParserService } from './gemini-parser.service';
 
 @Injectable({
   providedIn: 'root',
@@ -19,11 +13,6 @@ import {
 export class DeepSeekService {
   private deepSeekClient = inject(DeepSeekClientService);
   private parserService = inject(GeminiParserService);
-
-  // deepseek-chat y deepseek-reasoner fueron descontinuados (2026-07-24). El modelo
-  // vigente en la API de DeepSeek es 'deepseek-flash' (DeepSeek-V4.1-Flash), que soporta
-  // tanto modo thinking como non-thinking. Ver: https://api-docs.deepseek.com/quick_start/pricing
-  private readonly MODEL = 'deepseek-flash';
   /**
    * Modelo usado en generación/refinamiento por streaming.
    * Vercel Hobby limita cada función serverless a 60s. Usamos 'deepseek-flash' en modo
@@ -34,8 +23,7 @@ export class DeepSeekService {
   /** Tope de tokens para streaming: suficiente para la matriz y acorde a los 60s. */
   // 16000 (igual que las llamadas sin stream): con 8000 una HU de ~36 criterios
   // no cabía y el modelo omitía los últimos criterios para respetar el presupuesto.
-  private readonly STREAM_MAX_TOKENS = 16000;
-  private readonly MAX_CONTINUATIONS = 2; // Máximo de llamadas de continuación
+  private readonly STREAM_MAX_TOKENS = 16000; // Máximo de llamadas de continuación
   private readonly RISK_STRATEGY_MAX_RETRIES = 1;
 
   private getContentFromResponse(response: DeepSeekResponse | null | undefined): string {
@@ -99,25 +87,6 @@ export class DeepSeekService {
       .pipe(map((response) => this.parseRiskStrategyResponse(response)));
   }
 
-  public generateTestPlanSections(description: string, acceptanceCriteria: string): Observable<string> {
-    const promptText = PROMPTS.SCOPE(description, acceptanceCriteria);
-    const payload: DeepSeekRequest = {
-      model: this.MODEL,
-      messages: [{ role: 'user', content: promptText }],
-      temperature: 0.3,
-      max_tokens: 250,
-      thinking: { type: 'disabled' },
-    };
-
-    return this.deepSeekClient.callDeepSeek('generateScope', payload).pipe(
-      map((response) => {
-        const textContent = this.getContentFromResponse(response).trim();
-        const limitedText = textContent.split('\n').slice(0, 4).join('\n');
-        return limitedText;
-      }),
-    );
-  }
-
   public generateEnhancedStaticSectionContent(
     sectionName: string,
     existingContent: string,
@@ -169,241 +138,6 @@ export class DeepSeekService {
           console.warn('[DeepSeek RiskStrategy] Primera respuesta inválida, intentando una segunda vez...', error);
           return this.retryRiskStrategy(promptText, 1);
         }
-      }),
-    );
-  }
-
-  /**
-   * Generación DIRECTA (sin CoT) - 1 sola llamada, respuestas concisas
-   * Ideal para casos rápidos con 2-4 pasos máximo
-   */
-  public generateTestCasesDirect(
-    description: string,
-    acceptanceCriteria: string,
-    technique: string,
-  ): Observable<AiJsonObject> {
-    const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique);
-    const payload: DeepSeekRequest = {
-      model: this.MODEL,
-      messages: [{ role: 'user', content: promptText }],
-      temperature: 0.5,
-      max_tokens: 16000,
-      thinking: { type: 'disabled' },
-      response_format: { type: 'json_object' },
-    };
-
-    return this.deepSeekClient.callDeepSeek('generateTextCases', payload).pipe(
-      map((response) => {
-        const textContent = this.getContentFromResponse(response).trim();
-        const finishReason = response?.choices?.[0]?.finish_reason || 'unknown';
-        if (!textContent) {
-          console.error(`[DeepSeek Direct] Contenido vacío (finish_reason=${finishReason})`);
-          throw {
-            userMessage:
-              finishReason === 'length'
-                ? 'La IA agotó el presupuesto de tokens antes de generar los casos de prueba. Intenta con una HU más corta o vuelve a intentarlo.'
-                : 'La IA no devolvió contenido para los casos de prueba. Vuelve a intentarlo.',
-            technicalDetails: `content vacío (finish_reason=${finishReason})`,
-          };
-        }
-        const finalJSON = this.parserService.cleanAndParseJSON(textContent);
-
-        // Filtrar pasos nulos o vacíos en cada test case
-        if (finalJSON && Array.isArray(finalJSON.testCases)) {
-          finalJSON.testCases = finalJSON.testCases.map((tc: RawAiTestCase) => ({
-            ...tc,
-            steps: Array.isArray(tc.steps)
-              ? tc.steps.filter(
-                  (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
-                )
-              : [],
-          }));
-        }
-
-        return finalJSON;
-      }),
-    );
-  }
-
-  /**
-   * Generación INTELIGENTE con continuación automática en caso de truncamiento.
-   * Detecta si la respuesta fue truncada y hace una segunda llamada para completar.
-   */
-  public generateTestCasesSmart(
-    description: string,
-    acceptanceCriteria: string,
-    technique: string,
-  ): Observable<AiJsonObject> {
-    const promptText = PROMPTS.DIRECT_GENERATION_PROMPT(description, acceptanceCriteria, technique);
-    const payload: DeepSeekRequest = {
-      model: this.MODEL,
-      messages: [{ role: 'user', content: promptText }],
-      temperature: 0.5,
-      max_tokens: 16000,
-      thinking: { type: 'disabled' },
-      response_format: { type: 'json_object' },
-    };
-
-    return this.deepSeekClient.callDeepSeek('generateTextCases', payload).pipe(
-      switchMap((response) => {
-        const textContent = this.getContentFromResponse(response).trim();
-        const finishReason = response?.choices?.[0]?.finish_reason || 'unknown';
-        if (!textContent) {
-          console.error(`[DeepSeek Smart] Contenido vacío en primera llamada (finish_reason=${finishReason})`);
-          return throwError(() => ({
-            userMessage:
-              finishReason === 'length'
-                ? 'La IA agotó el presupuesto de tokens antes de generar los escenarios. Intenta con una HU más corta o vuelve a intentarlo.'
-                : 'La IA no devolvió contenido para los escenarios. Vuelve a intentarlo.',
-            technicalDetails: `content vacío (finish_reason=${finishReason})`,
-          }));
-        }
-        const result: PartialParseResult = this.parserService.cleanAndParseJSONWithMeta(textContent);
-
-        // Filtrar pasos nulos
-        if (result.parsed && Array.isArray(result.parsed.testCases)) {
-          result.parsed.testCases = result.parsed.testCases.map((tc: RawAiTestCase) => ({
-            ...tc,
-            steps: Array.isArray(tc.steps)
-              ? tc.steps.filter(
-                  (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
-                )
-              : [],
-          }));
-        }
-
-        // Si fue truncado y tenemos test cases parciales, hacer continuación
-        if (result.possiblyTruncated && result.completedTestCaseCount > 0) {
-          return this.continueGeneration(description, acceptanceCriteria, technique, result.parsed, 0);
-        }
-
-        return of(result.parsed);
-      }),
-    );
-  }
-
-  /**
-   * Llama a la IA para generar los test cases faltantes tras un truncamiento
-   */
-  private continueGeneration(
-    description: string,
-    acceptanceCriteria: string,
-    technique: string,
-    accumulatedResult: AiJsonObject,
-    continuationCount: number,
-  ): Observable<AiJsonObject> {
-    if (continuationCount >= this.MAX_CONTINUATIONS) {
-      console.warn(
-        `[DeepSeek Smart] ⚠️ Máximo de continuaciones alcanzado (${this.MAX_CONTINUATIONS}). Devolviendo resultado parcial.`,
-      );
-      return of(accumulatedResult);
-    }
-
-    const currentCasesJson = JSON.stringify(accumulatedResult.testCases || [], null, 2);
-    const userRequest = `Agrega los casos de prueba que faltan para completar la cobertura`;
-    const promptText = PROMPTS.DIRECT_REFINE_PROMPT(
-      `Descripción: ${description}\nCriterios: ${acceptanceCriteria}`,
-      currentCasesJson,
-      userRequest,
-      technique,
-    );
-
-    const payload: DeepSeekRequest = {
-      model: this.MODEL,
-      messages: [{ role: 'user', content: promptText }],
-      temperature: 0.3,
-      max_tokens: 16000,
-      thinking: { type: 'disabled' },
-      response_format: { type: 'json_object' },
-    };
-
-    return this.deepSeekClient.callDeepSeek('generateTextCases', payload).pipe(
-      switchMap((response) => {
-        const textContent = this.getContentFromResponse(response).trim();
-        const continuationResult = this.parserService.cleanAndParseJSONWithMeta(textContent);
-
-        const newTestCases = continuationResult.parsed?.testCases || [];
-
-        // Si no devolvió test cases nuevos, la cobertura está completa
-        if (newTestCases.length === 0) {
-          return of(accumulatedResult);
-        }
-
-        // Filtrar pasos nulos de los nuevos test cases
-        const cleanedNewCases = newTestCases.map((tc: RawAiTestCase) => ({
-          ...tc,
-          steps: Array.isArray(tc.steps)
-            ? tc.steps.filter(
-                (step: RawAiTestStep | null) => step && typeof step.accion === 'string' && step.accion.trim() !== '',
-              )
-            : [],
-        }));
-
-        // Fusionar con los resultados acumulados
-        accumulatedResult.testCases = [...accumulatedResult.testCases!, ...cleanedNewCases];
-
-        // Si esta continuación también fue truncada, intentar otra
-        if (continuationResult.possiblyTruncated && cleanedNewCases.length > 0) {
-          return this.continueGeneration(
-            description,
-            acceptanceCriteria,
-            technique,
-            accumulatedResult,
-            continuationCount + 1,
-          );
-        }
-
-        return of(accumulatedResult);
-      }),
-    );
-  }
-
-  /**
-   * Refinamiento DIRECTO (sin CoT) - 1 sola llamada, respuestas concisas
-   */
-  public refineTestCasesDirect(
-    originalHuInput: HUData['originalInput'],
-    editedTestCases: DetailedTestCase[],
-    newTechnique: string,
-    userReanalysisContext: string,
-  ): Observable<AiJsonObject> {
-    const currentCasesStr = JSON.stringify(editedTestCases, null, 2);
-    const originalReqStr = `HU: ${originalHuInput.description}\nCA: ${originalHuInput.acceptanceCriteria}`;
-
-    const promptText = PROMPTS.DIRECT_REFINE_PROMPT(
-      originalReqStr,
-      currentCasesStr,
-      userReanalysisContext,
-      newTechnique,
-      originalHuInput.codeContext,
-      originalHuInput.contextSource,
-    );
-    const payload: DeepSeekRequest = {
-      model: this.MODEL,
-      messages: [{ role: 'user', content: promptText }],
-      temperature: 0.3,
-      max_tokens: 16000,
-      thinking: { type: 'disabled' },
-      response_format: { type: 'json_object' },
-    };
-
-    return this.deepSeekClient.callDeepSeek('refineDetailedTestCases', payload).pipe(
-      map((response) => {
-        const textContent = this.getContentFromResponse(response).trim();
-        const finishReason = response?.choices?.[0]?.finish_reason || 'unknown';
-        if (!textContent) {
-          console.error(`[DeepSeek Direct Refine] Contenido vacío (finish_reason=${finishReason})`);
-          throw {
-            userMessage:
-              finishReason === 'length'
-                ? 'La IA agotó el presupuesto de tokens antes de completar el refinamiento. Intenta nuevamente.'
-                : 'La IA no devolvió contenido para el refinamiento. Vuelve a intentarlo.',
-            technicalDetails: `content vacío (finish_reason=${finishReason})`,
-          };
-        }
-        const finalJSON = this.parserService.cleanAndParseJSON(textContent);
-
-        return finalJSON;
       }),
     );
   }

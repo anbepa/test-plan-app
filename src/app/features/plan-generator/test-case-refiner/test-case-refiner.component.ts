@@ -110,10 +110,6 @@ export class TestCaseRefinerComponent implements OnInit {
     });
   }
 
-  goBack(): void {
-    this.goToPlanDetail();
-  }
-
   goToScenariosTable(): void {
     if (!this.hu) return;
 
@@ -131,10 +127,6 @@ export class TestCaseRefinerComponent implements OnInit {
 
   isEditingTestCase(index: number): boolean {
     return this.editingTestCaseIndex === index;
-  }
-
-  isActionsMenuOpen(index: number): boolean {
-    return this.openActionsMenuIndex === index;
   }
 
   isTestCaseSelected(index: number): boolean {
@@ -160,11 +152,6 @@ export class TestCaseRefinerComponent implements OnInit {
   onToggleSelectAllTestCases(checked: boolean): void {
     const total = this.hu?.detailedTestCases?.length || 0;
     this.selectedTestCaseIndexes = checked ? Array.from({ length: total }, (_, index) => index) : [];
-  }
-
-  toggleActionsMenu(index: number, event: MouseEvent): void {
-    event.stopPropagation();
-    this.openActionsMenuIndex = this.openActionsMenuIndex === index ? null : index;
   }
 
   handleMenuEdit(index: number, event: MouseEvent): void {

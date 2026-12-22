@@ -9,11 +9,9 @@ import {
   ValidatedPlanInfo,
   EvidenceUploadState,
   PlanValidationError,
-  RetryableStep,
 } from '../../models/azure-devops-evidence.model';
 import { EvidenceUploadOrchestrator } from '@core/export/evidence-upload-orchestrator.service';
 import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
-import { SerenityReportService } from '@core/export/serenity-report.service';
 import { ToastService } from '@core/services/toast.service';
 import { ExportService } from '@core/export/export.service';
 import { Subject } from 'rxjs';
@@ -37,7 +35,6 @@ export interface OfficeFormats {
 export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   private orchestrator = inject(EvidenceUploadOrchestrator);
   private evidenceService = inject(AzureDevOpsEvidenceService);
-  private serenityReportService = inject(SerenityReportService);
   private toastService = inject(ToastService);
   private exportService = inject(ExportService);
 
@@ -54,7 +51,6 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     isProcessing: boolean;
     message: string;
   }>();
-  readonly openSerenityHistoryRequested = output<void>();
   /** Emitido cuando un plan es validado exitosamente, para que el padre lo recuerde. */
   readonly planValidatedEvent = output<{
     planId: string;
@@ -64,8 +60,6 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   // Estado del modal
   inputPlanId = '';
   inputFileName = '';
-  /** Nombre del .zip del reporte Serenity (se empaqueta de forma independiente). */
-  serenityFileName = '';
   // Por defecto se marcan los tres formatos ofimáticos para agilizar la carga.
   selectedFormats: OfficeFormats = { docx: true, pdf: true, excel: true };
   isValidating = false;
@@ -77,16 +71,10 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   uploadError = '';
   currentPhaseMessage = '';
   canRetryStep = false;
-
-  // Serenity
-  serenityDispatching = false;
   serenityDispatched = false;
 
   private progress$ = new Subject<EvidenceUploadProgress>();
   private destroy$ = new Subject<void>();
-  private lastFailedStep: RetryableStep | null = null;
-
-  EvidenceUploadState = EvidenceUploadState;
 
   ngOnInit(): void {
     this.serenityDispatched = false;
@@ -111,42 +99,11 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     }
   }
 
-  openSerenityHistory(): void {
-    // TODO: The 'emit' function requires a mandatory void argument
-    this.openSerenityHistoryRequested.emit();
-  }
-
   /** Abre el plan recién vinculado en Azure DevOps (nueva pestaña). */
   openPlanInDevOps(): void {
     const url = this.validatedPlan?.sourceUrl;
     if (url) {
       window.open(url, '_blank', 'noopener');
-    }
-  }
-
-  async dispatchSerenity(): Promise<void> {
-    const run = this.buildEffectiveTestRun();
-    if (!run?.executionId) {
-      this.toastService.warning('No hay ejecución disponible para el reporte.');
-      return;
-    }
-
-    if (this.serenityDispatching) return;
-
-    this.serenityDispatching = true;
-    this.serenityDispatched = false;
-
-    try {
-      this.serenityReportService.backend = 'azure';
-      await this.serenityReportService.generateReport(run, { autoDetectBackend: false });
-
-      this.serenityDispatching = false;
-      this.serenityDispatched = true;
-      this.toastService.success('Reporte Serenity enviado a Azure DevOps');
-    } catch (error) {
-      this.serenityDispatching = false;
-      console.error('Error starting Serenity report:', error);
-      this.toastService.error('Error al iniciar generación Serenity: ' + (errorMessage(error) || 'Error desconocido'));
     }
   }
 
@@ -230,40 +187,6 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Publica el reporte Serenity: lo genera, empaqueta de forma independiente y lo vincula al plan validado. */
-  async startSerenityUpload(): Promise<void> {
-    if (!this.validatedPlan || !this.execution()) {
-      this.toastService.error('Falta información necesaria para publicar el reporte');
-      return;
-    }
-
-    this.isUploading = true;
-    this.uploadError = '';
-    this.uploadCompleted = false;
-    this.processing.emit({ isProcessing: true, message: 'Generando reporte Serenity...' });
-
-    try {
-      const zipNameTemplate = this.sanitizeZipName(this.serenityFileName, 'Reporte_Serenity.zip');
-      const effectiveTestRun = this.buildEffectiveTestRun();
-
-      await this.orchestrator.executeFlow(this.validatedPlan.planId, effectiveTestRun, zipNameTemplate, {
-        formats: { serenity: true, docx: false, pdf: false, excel: false },
-        extraFiles: [],
-      });
-
-      this.uploadCompleted = true;
-      this.toastService.success('Reporte Serenity publicado correctamente');
-    } catch (error) {
-      console.error('[startSerenityUpload] Error:', error);
-      this.uploadError = errorMessage(error) || 'Error al publicar el reporte Serenity';
-      this.toastService.error(this.uploadError);
-      this.canRetryStep = true;
-    } finally {
-      this.isUploading = false;
-      this.processing.emit({ isProcessing: false, message: '' });
-    }
-  }
-
   private buildEffectiveTestRun(): TestRun {
     const testRun = this.testRun();
     if (testRun?.executionId) {
@@ -330,31 +253,6 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     return n.replace(/[\\/:*?"<>|]+/g, '_');
   }
 
-  /** Identificador del plan disponible (validado o tecleado). */
-  private currentPlanRef(): string {
-    return (this.validatedPlan?.planId || this.inputPlanId || '').trim();
-  }
-
-  /**
-   * Inicializa el nombre (sin extensión) de las evidencias ofimáticas SOLO si el campo está vacío.
-   * Nunca pisa lo que el usuario ya escribió.
-   */
-  ensureOfficeFileName(): void {
-    if (this.inputFileName && this.inputFileName.trim()) return;
-    const ref = this.currentPlanRef();
-    this.inputFileName = ref ? `Evidencia_${ref}` : 'Evidencia';
-  }
-
-  /**
-   * Inicializa el nombre del .zip del reporte Serenity SOLO si el campo está vacío.
-   * Corrige el bug en el que el campo quedaba vacío o se sobrescribía con el ID del plan.
-   */
-  ensureSerenityFileName(): void {
-    if (this.serenityFileName && this.serenityFileName.trim()) return;
-    const ref = this.currentPlanRef();
-    this.serenityFileName = ref ? `Reporte_Serenity_${ref}.zip` : 'Reporte_Serenity.zip';
-  }
-
   hasSelectedFormat(): boolean {
     return this.selectedFormats.docx || this.selectedFormats.pdf || this.selectedFormats.excel;
   }
@@ -398,36 +296,6 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     });
   }
 
-  async retryLastStep(): Promise<void> {
-    if (!this.lastFailedStep) return;
-
-    this.isUploading = true;
-    this.uploadError = '';
-    this.processing.emit({ isProcessing: true, message: 'Reintentando...' });
-
-    try {
-      await this.orchestrator.retryStep(this.lastFailedStep);
-      this.uploadCompleted = true;
-      this.toastService.success('Reintento exitoso');
-    } catch (error) {
-      this.uploadError = errorMessage(error) || 'Error al reintentar';
-      this.toastService.error(this.uploadError);
-    } finally {
-      this.isUploading = false;
-      this.processing.emit({ isProcessing: false, message: '' });
-    }
-  }
-
-  getZipPreview(): string {
-    if (!this.inputPlanId && !this.validatedPlan?.planId) return '';
-    const planId = this.validatedPlan?.planId || this.inputPlanId;
-    const timestamp = new Date()
-      .toISOString()
-      .replace(/[-:.Z]/g, '')
-      .slice(0, 14);
-    return `Evidencia_${planId}_${timestamp}.zip`;
-  }
-
   getValidationErrorMessage(): string {
     if (!this.validationError) return '';
 
@@ -444,18 +312,6 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
     };
 
     return messages[this.validationError.code] || this.validationError.message;
-  }
-
-  isStepActive(_state: string): boolean {
-    return false;
-  }
-
-  isStepCompleted(_state: string): boolean {
-    return false;
-  }
-
-  getProgressPercentage(): number {
-    return 0;
   }
 
   private updateProgress(progress: EvidenceUploadProgress): void {
