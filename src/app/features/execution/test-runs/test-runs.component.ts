@@ -19,7 +19,13 @@ const LOAD_ERROR = 'No se pudieron cargar todas las ejecuciones. Revisa tu conex
   standalone: true,
   imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent],
   templateUrl: './test-runs.component.html',
-  styleUrls: ['./test-runs.component.css'],
+  styleUrls: [
+    './styles/header-table.css',
+    './styles/bulk-pagination-states.css',
+    './styles/create-modal.css',
+    './styles/case-selector.css',
+    './styles/responsive.css',
+  ],
 })
 export class TestRunsComponent implements OnInit, OnDestroy {
   private router = inject(Router);

@@ -1,0 +1,170 @@
+/* TEST CASE EDITOR - Refined Premium UX */
+
+.test-case-editor-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  /* Reducido de 1.5rem */
+  padding: 0;
+  background: transparent;
+}
+
+/* ========================================
+   1. STEPPER PROGRESS
+   ======================================== */
+
+/* ========================================
+   2. HEADER (NO STICKY)
+   ======================================== */
+.sticky-header {
+  position: relative;
+  z-index: 10;
+  background: transparent;
+  padding: 0.5rem 0;
+  margin: 0 0 1rem 0;
+}
+
+/* ========================================
+   3. GROUPED REFINEMENT CARD (MUY COMPACTO)
+   ======================================== */
+.refinement-card {
+  background: #fafafa;
+  border-radius: 8px;
+  padding: 0.625rem 0.875rem;
+  box-shadow: none;
+  border: 1px solid var(--color-border-apple);
+  margin-bottom: 0;
+}
+
+.refinement-card-header {
+  margin-bottom: 0.5rem;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.refinement-card-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #86868b;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.refinement-card-title .title-icon {
+  width: 14px;
+  height: 14px;
+  color: #86868b;
+  transition: color 0.2s ease;
+}
+
+.refinement-card-title:hover .title-icon {
+  color: var(--color-text);
+}
+
+.refinement-card-description {
+  font-size: 0.75rem;
+  color: #86868b;
+  margin: 0;
+  line-height: 1.4;
+  display: none;
+}
+
+.refinement-controls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.form-group label {
+  font-weight: 500;
+  font-size: 0.75rem;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.ai-icon {
+  font-size: 1rem;
+}
+
+/* ✔ 1. ISTQB Field Prominence */
+.form-group select {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  /* Aumentado */
+  font-weight: 500;
+  /* font-medium */
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color: var(--color-text);
+  background: white;
+  transition: all 0.2s ease;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.5rem center;
+  background-repeat: no-repeat;
+  background-size: 1.5em 1.5em;
+  padding-right: 2.5rem;
+  appearance: none;
+}
+
+.form-group textarea,
+.form-group input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color: var(--color-text);
+  background: white;
+  transition: all 0.2s ease;
+}
+
+.form-group select:focus,
+.form-group textarea:focus,
+.form-group input:focus {
+  outline: none;
+  border-color: #0071e3;
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.1);
+}
+
+.form-group select:hover,
+.form-group textarea:hover,
+.form-group input:hover {
+  border-color: rgba(0, 0, 0, 0.2);
+}
+
+/* ✔ 2. Enhanced Context Textarea */
+.context-textarea-wrapper {
+  position: relative;
+}
+
+.enhanced-context-textarea {
+  background: var(--color-surface-subtle) !important;
+  border: 1px solid var(--color-border) !important;
+  border-radius: 6px !important;
+  min-height: 60px !important;
+  resize: vertical;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.enhanced-context-textarea::placeholder {
+  color: var(--color-muted-light);
+  font-style: italic;
+}

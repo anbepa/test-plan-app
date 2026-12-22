@@ -344,7 +344,13 @@ interface MenuItem {
       }
     }
   `,
-  styleUrls: ['./app.component.css'],
+  styleUrls: [
+    './styles/sidebar.css',
+    './styles/navigation.css',
+    './styles/collapsed.css',
+    './styles/mobile.css',
+    './styles/extras.css',
+  ],
 })
 export class AppComponent implements OnInit {
   authService = inject(AuthService);

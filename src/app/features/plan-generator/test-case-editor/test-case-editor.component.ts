@@ -12,7 +12,14 @@ export interface UIDetailedTestCase extends DetailedTestCase {
 @Component({
   selector: 'app-test-case-editor',
   templateUrl: './test-case-editor.component.html',
-  styleUrls: ['./test-case-editor.component.css'],
+  styleUrls: [
+    './styles/fields.css',
+    './styles/ai-actions.css',
+    './styles/sections.css',
+    './styles/case-cards.css',
+    './styles/steps.css',
+    './styles/responsive-loading.css',
+  ],
   standalone: true,
   imports: [ClickBoundaryDirective, FormsModule, ConfirmationModalComponent],
 })

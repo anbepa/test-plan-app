@@ -1,0 +1,253 @@
+/* ========================================
+   HEADER (SOLO MÓVIL)
+   ======================================== */
+
+.header {
+  display: none;
+}
+
+/* ========================================
+   OVERLAY PARA MÓVIL
+   ======================================== */
+
+.sidebar-overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 999;
+  animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ========================================
+   RESPONSIVE - MÓVIL
+   ======================================== */
+
+@media (max-width: 767px) {
+  /* Header visible en móvil */
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: env(safe-area-inset-top) 16px 0 16px;
+    height: calc(56px + env(safe-area-inset-top));
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid #e5e5e7;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    /* Por debajo del sidebar (1000+) y de los modales (>=1000) */
+    z-index: 990;
+  }
+
+  .menu-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    cursor: pointer;
+    border-radius: 8px;
+    transition: background 0.2s ease;
+  }
+
+  .menu-toggle:hover {
+    background: rgba(0, 0, 0, 0.05);
+  }
+
+  .menu-toggle svg {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
+    color: var(--color-text);
+  }
+
+  .header-title {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--color-text);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Sidebar como overlay en móvil */
+  .sidebar {
+    transform: translateX(-100%);
+    width: min(86vw, 320px);
+    max-width: calc(100vw - 32px);
+    background: var(--color-white);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-right: 1px solid var(--color-border);
+    border-top-right-radius: 16px;
+    border-bottom-right-radius: 16px;
+    box-shadow: 2px 0 16px rgba(0, 0, 0, 0.1);
+    overflow: hidden;
+  }
+
+  .sidebar:not(.open) {
+    /* Evita que la sombra del sidebar cerrado asome por el borde izquierdo */
+    box-shadow: none;
+    visibility: hidden;
+    transition:
+      transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 0s linear 0.3s;
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+    visibility: visible;
+    z-index: 1002;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .logo-section {
+    padding: 14px 16px 10px 16px;
+    background: var(--color-white);
+  }
+
+  .menu-list {
+    padding: 10px 10px 16px 10px;
+  }
+
+  .menu-link {
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+
+  .menu-link.active {
+    background: rgba(0, 113, 227, 0.14);
+  }
+
+  /* Siempre expandido en móvil */
+  .sidebar.collapsed {
+    width: min(86vw, 320px);
+  }
+
+  .sidebar.collapsed .menu-label,
+  .sidebar.collapsed .menu-toggle-label,
+  .sidebar.collapsed .menu-toggle-arrow,
+  .sidebar.collapsed .submenu-arrow {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .sidebar.collapsed .submenu {
+    display: block;
+  }
+
+  /* Desactivar efectos de hover en móvil */
+  .sidebar.collapsed .menu-icon,
+  .sidebar.collapsed .menu-toggle-icon {
+    background: transparent;
+    padding: 0;
+    width: 20px;
+    height: 20px;
+  }
+
+  /* Ocultar tooltips en móvil */
+  .sidebar {
+    overflow: visible;
+  }
+
+  /* Desactivar hover expansion en móvil */
+  .sidebar.collapsed:hover {
+    width: min(86vw, 320px);
+    box-shadow: none;
+  }
+
+  .sidebar-nav {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    background: var(--color-white);
+  }
+
+  .sidebar-user {
+    position: sticky;
+    bottom: 0;
+    background: var(--color-white);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .logout-btn {
+    width: 100%;
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  /* Ocultar botón de toggle en móvil */
+  .menu-header {
+    display: none;
+  }
+
+  /* Main content ajustado */
+  .main-content {
+    margin-left: 0;
+    margin-top: calc(56px + env(safe-area-inset-top));
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: clip;
+  }
+
+  .sidebar.collapsed ~ .main-content {
+    margin-left: 0;
+  }
+
+  /* Mostrar overlay cuando sidebar está abierto */
+  .sidebar-overlay {
+    display: block;
+    z-index: 995;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+}
+
+@media (max-width: 480px) {
+  .sidebar {
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+  }
+
+  .sidebar.collapsed,
+  .sidebar.collapsed:hover {
+    width: calc(100vw - 20px);
+  }
+
+  .header {
+    gap: 12px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .header-title {
+    font-size: 16px;
+  }
+}

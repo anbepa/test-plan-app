@@ -52,7 +52,12 @@
             >
               ✦ Editar Matriz con IA y Contexto
             </button>
-            <div class="export-menu" [class.open]="exportMenuOpen">
+            <div
+              class="export-menu"
+              [class.open]="exportMenuOpen"
+              (document:click)="exportMenuOpen = false"
+              (document:keydown.escape)="exportMenuOpen = false"
+            >
               <button
                 type="button"
                 class="button-secondary export-menu-trigger"

@@ -50,25 +50,4 @@
       </div>
     </div>
   }
-
-  <!-- Modal de Confirmación -->
-  @if (showConfirmModal) {
-    <div class="confirm-modal-overlay" appBackdrop (dismiss)="closeConfirmModal()">
-      <div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-plan-title">
-        <div class="confirm-modal-header">
-          <h3 id="confirm-plan-title">{{ confirmModalTitle }}</h3>
-        </div>
-        <div class="confirm-modal-body">
-          <p>{{ confirmModalMessage }}</p>
-        </div>
-        <div class="confirm-modal-footer">
-          <button class="btn-modal-cancel" (click)="closeConfirmModal()">Cancelar</button>
-          <button class="btn-modal-confirm" (click)="confirmAction()">Confirmar</button>
-        </div>
-      </div>
-    </div>
-  }
-
-  <!-- Componente invisible para exportar matrices -->
-  <app-excel-matrix-exporter #matrixExporter style="display: none"></app-excel-matrix-exporter>
 </div>
