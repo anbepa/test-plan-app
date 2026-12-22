@@ -437,7 +437,7 @@ export function toConnectionView(row: GithubConnectionRecord | null, fallbackHin
 export function toErrorResponse(error: unknown): { status: number; body: { message: string; debug?: Record<string, unknown> } } {
   if (error instanceof ApiError) {
     const body: { message: string; debug?: Record<string, unknown> } = { message: error.message };
-    if (process.env['NODE_ENV'] !== 'production' && error.debug) {
+    if (optionalEnv('NODE_ENV') !== 'production' && error.debug) {
       body.debug = error.debug;
     }
     return { status: error.status, body };
