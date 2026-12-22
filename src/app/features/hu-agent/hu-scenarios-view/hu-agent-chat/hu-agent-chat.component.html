@@ -12,7 +12,7 @@
 }
 
 @if (open) {
-  <div class="agent-backdrop" (click)="toggle()"></div>
+  <div class="agent-backdrop" appBackdrop (dismiss)="toggle()"></div>
   <aside
     class="agent-panel"
     role="dialog"

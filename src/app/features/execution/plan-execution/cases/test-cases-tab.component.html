@@ -39,8 +39,7 @@
                 (click)="vm.editingTestCaseId === tc.testCaseId ? $event.stopPropagation() : null"
                 (keydown.enter)="vm.editingTestCaseId === tc.testCaseId ? $any($event).stopPropagation() : null"
                 (keydown.space)="
-                  $event.preventDefault();
-                  vm.editingTestCaseId === tc.testCaseId ? $any($event).stopPropagation() : null
+                  vm.editingTestCaseId === tc.testCaseId ? $any($event).stopPropagation() : $event.preventDefault()
                 "
                 tabindex="0"
                 role="button"
@@ -56,7 +55,7 @@
               {{ vm.getStatusDisplayLabel(vm.getTestCaseStatus(tc)) }}
             </span>
           </div>
-          <div class="tc-col-actions" (click)="$event.stopPropagation()">
+          <div class="tc-col-actions" appClickBoundary>
             <!-- Menú contextual (⋮): agrupa todas las acciones de la fila -->
             <button
               class="act-kebab-btn"
@@ -138,8 +137,7 @@
                           (click)="vm.editingStepId === step.stepId ? $event.stopPropagation() : null"
                           (keydown.enter)="vm.editingStepId === step.stepId ? $any($event).stopPropagation() : null"
                           (keydown.space)="
-                            $event.preventDefault();
-                            vm.editingStepId === step.stepId ? $any($event).stopPropagation() : null
+                            vm.editingStepId === step.stepId ? $any($event).stopPropagation() : $event.preventDefault()
                           "
                           tabindex="0"
                           role="button"
@@ -173,7 +171,7 @@
                     </div>
 
                     <!-- Estado + eliminar -->
-                    <div class="step-item-actions" (click)="$event.stopPropagation()">
+                    <div class="step-item-actions" appClickBoundary>
                       <!-- Badge de estado identico al del escenario; el select transparente encima permite cambiarlo -->
                       <div class="step-status-badge-wrap">
                         <span class="status-badge" [ngClass]="'status-badge-' + step.status">

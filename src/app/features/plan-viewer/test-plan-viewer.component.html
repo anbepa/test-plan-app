@@ -107,7 +107,7 @@
           </div>
 
           <div class="filter-group">
-            <label class="filter-label">
+            <label class="filter-label" for="filter-sprint">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   fill-rule="evenodd"
@@ -117,7 +117,12 @@
               </svg>
               Sprint
             </label>
-            <select class="filter-select" [(ngModel)]="selectedSprintFilter" (change)="onSprintFilterChange()">
+            <select
+              id="filter-sprint"
+              class="filter-select"
+              [(ngModel)]="selectedSprintFilter"
+              (change)="onSprintFilterChange()"
+            >
               <option value="all">Todos los Sprints</option>
               @for (sprint of getAvailableSprints(); track sprint) {
                 <option [value]="sprint">{{ sprint }}</option>
@@ -126,7 +131,7 @@
           </div>
 
           <div class="filter-group">
-            <label class="filter-label">
+            <label class="filter-label" for="filter-cell">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   d="M10 9a3 3 0 100-6 3 3 0 000 6zM6 8a2 2 0 11-4 0 2 2 0 014 0zM1.49 15.326a.78.78 0 01-.358-.442 3 3 0 014.308-3.516 6.484 6.484 0 00-1.905 3.959c-.023.222-.014.442.025.654a4.97 4.97 0 01-2.07-.655zm16.48 0a.77.77 0 00.357-.442 3 3 0 00-4.308-3.517 6.484 6.484 0 011.907 3.96 2.32 2.32 0 01-.026.654 4.97 4.97 0 002.07-.655z"
@@ -134,7 +139,12 @@
               </svg>
               Célula
             </label>
-            <select class="filter-select" [(ngModel)]="selectedCellFilter" (change)="onCellFilterChange()">
+            <select
+              id="filter-cell"
+              class="filter-select"
+              [(ngModel)]="selectedCellFilter"
+              (change)="onCellFilterChange()"
+            >
               <option value="all">Todas las Células</option>
               @for (cell of getAvailableCells(); track cell) {
                 <option [value]="cell">{{ cell }}</option>

@@ -1,3 +1,4 @@
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
 import { Component, OnDestroy, OnInit, ViewChild, ChangeDetectorRef, ElementRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -18,7 +19,13 @@ import { errorMessage } from '@shared/utils/error-message';
 @Component({
   selector: 'app-hu-scenarios-view',
   standalone: true,
-  imports: [FormsModule, ExcelMatrixExporterComponent, ConfirmationModalComponent, HuAgentChatComponent],
+  imports: [
+    ClickBoundaryDirective,
+    FormsModule,
+    ExcelMatrixExporterComponent,
+    ConfirmationModalComponent,
+    HuAgentChatComponent,
+  ],
   templateUrl: './hu-scenarios-view.component.html',
   styleUrls: ['./hu-scenarios-view.component.css'],
 })

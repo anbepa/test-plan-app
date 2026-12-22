@@ -1,6 +1,6 @@
 @if (isOpen()) {
-  <div class="modal-overlay" (click)="onOverlayClick()">
-    <div class="modal-container" (click)="$event.stopPropagation()">
+  <div class="modal-overlay" appBackdrop (dismiss)="onOverlayClick()">
+    <div class="modal-container" role="dialog" aria-modal="true" [attr.aria-label]="title()">
       <div class="modal-header">
         <div class="modal-title-block">
           <h3 class="modal-title">{{ title() }}</h3>

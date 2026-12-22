@@ -1,3 +1,4 @@
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
 import { Component, ChangeDetectorRef, OnInit, OnDestroy, inject, input, model, output } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
@@ -13,7 +14,7 @@ export interface UIDetailedTestCase extends DetailedTestCase {
   templateUrl: './test-case-editor.component.html',
   styleUrls: ['./test-case-editor.component.css'],
   standalone: true,
-  imports: [FormsModule, ConfirmationModalComponent],
+  imports: [ClickBoundaryDirective, FormsModule, ConfirmationModalComponent],
 })
 export class TestCaseEditorComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);

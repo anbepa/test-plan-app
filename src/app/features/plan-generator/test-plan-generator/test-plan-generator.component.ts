@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { PLAN_SECTION_DEFAULTS, TestPlanCreationService, TestPlanDraft } from '@core/plan/test-plan-creation.service';
 import { compactStaticSectionText, isAiEnhanceableSection } from '@shared/utils/static-section-text';
 import { Component, DestroyRef, PLATFORM_ID, ChangeDetectorRef, ViewChild, inject, OnInit } from '@angular/core';
@@ -24,7 +25,7 @@ type StaticSectionBaseName = 'repositoryLink' | 'outOfScope' | 'strategy' | 'lim
   templateUrl: './test-plan-generator.component.html',
   styleUrls: ['./test-plan-generator.component.css'],
   standalone: true,
-  imports: [FormsModule, TestCaseGeneratorComponent, ExcelMatrixExporterComponent],
+  imports: [BackdropDirective, FormsModule, TestCaseGeneratorComponent, ExcelMatrixExporterComponent],
 })
 export class TestPlanGeneratorComponent implements OnInit {
   private aiService = inject(AiUnifiedService);

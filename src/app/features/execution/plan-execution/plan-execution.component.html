@@ -255,8 +255,13 @@
 
   <!-- Image Editor Modal -->
   @if (showImageEditor) {
-    <div class="modal-backdrop" (click)="showImageEditor = false; pendingImageDescription = ''">
-      <div class="modal-box" (click)="$event.stopPropagation()">
+    <div
+      class="modal-backdrop"
+      appBackdrop
+      [closeOnEscape]="false"
+      (dismiss)="showImageEditor = false; pendingImageDescription = ''"
+    >
+      <div class="modal-box" role="dialog" aria-modal="true" aria-label="Editor de imagen">
         <div class="modal-top">
           <span>{{ editingImageId ? 'Editar imagen' : 'Nueva imagen' }}</span>
           <button class="modal-close" (click)="showImageEditor = false; pendingImageDescription = ''">&#x2715;</button>
@@ -295,8 +300,8 @@
 
   <!-- Image Viewer Modal -->
   @if (showImageViewer) {
-    <div class="modal-backdrop" (click)="showImageViewer = false">
-      <div class="modal-box viewer-modal" (click)="$event.stopPropagation()">
+    <div class="modal-backdrop" appBackdrop (dismiss)="showImageViewer = false">
+      <div class="modal-box viewer-modal" role="dialog" aria-modal="true" aria-label="Vista previa de evidencia">
         <div class="modal-top">
           <span>Vista Previa de Evidencia</span>
           <button class="modal-close" (click)="showImageViewer = false">✕</button>
@@ -312,8 +317,8 @@
 
   <!-- Data Editor Modal -->
   @if (showDataEditor) {
-    <div class="modal-backdrop" (click)="showDataEditor = false">
-      <div class="modal-box data-modal" (click)="$event.stopPropagation()">
+    <div class="modal-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="showDataEditor = false">
+      <div class="modal-box data-modal" role="dialog" aria-modal="true" aria-label="Editor de datos">
         <div class="modal-top">
           <span class="modal-title-strong">
             <svg

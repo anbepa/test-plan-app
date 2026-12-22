@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import {
   Component,
   OnDestroy,
@@ -38,7 +39,7 @@ const UPLOAD_TARGETS: Record<UploadTarget, { label: string; zipPrefix: string; e
 @Component({
   selector: 'app-evidence-manager',
   standalone: true,
-  imports: [CommonModule, FormsModule, EvidenceDownloadModalComponent, EvidenceUploadModalComponent],
+  imports: [BackdropDirective, CommonModule, FormsModule, EvidenceDownloadModalComponent, EvidenceUploadModalComponent],
   templateUrl: './evidence-manager.component.html',
   styleUrls: ['./evidence-manager.component.css'],
 })

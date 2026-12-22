@@ -1,4 +1,4 @@
-<div class="pe-backdrop" (click)="closeIfClickOutside($event)">
+<div class="pe-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="close()">
   <div class="pe-modal" role="dialog" aria-modal="true" aria-labelledby="plan-export-title" [attr.aria-busy]="isBusy">
     <!-- Cabecera -->
     <div class="pe-header">
@@ -244,14 +244,8 @@
 
 <!-- Sub-modal: Enviar a Azure DevOps -->
 @if (showAzureModal) {
-  <div class="upload-modal-backdrop" (click)="closeAzureModal()">
-    <div
-      class="upload-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="plan-azure-title"
-      (click)="$event.stopPropagation()"
-    >
+  <div class="upload-modal-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="closeAzureModal()">
+    <div class="upload-modal" role="dialog" aria-modal="true" aria-labelledby="plan-azure-title">
       <div class="upload-modal-header">
         <span class="format-icon azure" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">

@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import {
   ChangeDetectorRef,
   Component,
@@ -30,7 +31,7 @@ import { errorMessage } from '@shared/utils/error-message';
 @Component({
   selector: 'app-hu-agent-chat',
   standalone: true,
-  imports: [RouterLink, AgentChatComponent, AgentInputComponent],
+  imports: [BackdropDirective, RouterLink, AgentChatComponent, AgentInputComponent],
   templateUrl: './hu-agent-chat.component.html',
   styleUrls: ['./hu-agent-chat.component.css'],
 })

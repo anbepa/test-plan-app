@@ -53,10 +53,10 @@
 
   <!-- Modal de Confirmación -->
   @if (showConfirmModal) {
-    <div class="confirm-modal-overlay" (click)="closeConfirmModal()">
-      <div class="confirm-modal" (click)="$event.stopPropagation()">
+    <div class="confirm-modal-overlay" appBackdrop (dismiss)="closeConfirmModal()">
+      <div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-plan-title">
         <div class="confirm-modal-header">
-          <h3>{{ confirmModalTitle }}</h3>
+          <h3 id="confirm-plan-title">{{ confirmModalTitle }}</h3>
         </div>
         <div class="confirm-modal-body">
           <p>{{ confirmModalMessage }}</p>

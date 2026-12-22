@@ -67,7 +67,7 @@
                 </span>
               </button>
               @if (exportMenuOpen) {
-                <div class="export-menu-panel" role="menu" (click)="$event.stopPropagation()">
+                <div class="export-menu-panel" role="menu" appClickBoundary>
                   <button type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('pdf', $event)">
                     Descargar escenarios PDF
                   </button>

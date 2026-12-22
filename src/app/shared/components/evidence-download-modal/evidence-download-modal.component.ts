@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component, OnInit, ChangeDetectorRef, OnDestroy, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TestRun, HUData, PlanExecution } from '../../models/hu-data.model';
@@ -10,7 +11,7 @@ import { errorMessage } from '@shared/utils/error-message';
 @Component({
   selector: 'app-evidence-download-modal',
   standalone: true,
-  imports: [CommonModule],
+  imports: [BackdropDirective, CommonModule],
   templateUrl: './evidence-download-modal.component.html',
   styleUrl: './evidence-download-modal.component.css',
 })

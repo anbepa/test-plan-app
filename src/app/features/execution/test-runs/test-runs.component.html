@@ -216,10 +216,10 @@
 
 <!-- MODAL CREAR EJECUCIÓN -->
 @if (showCreateModal) {
-  <div class="modal-overlay" (click)="closeCreateModal()">
-    <div class="modal-container" (click)="$event.stopPropagation()">
+  <div class="modal-overlay" appBackdrop (dismiss)="closeCreateModal()">
+    <div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="create-run-title">
       <div class="modal-header">
-        <h3>Nueva Ejecución</h3>
+        <h3 id="create-run-title">Nueva Ejecución</h3>
         <button type="button" class="modal-close-btn" (click)="closeCreateModal()">✕</button>
       </div>
       <div class="modal-tabs">
@@ -245,11 +245,17 @@
           <div class="modal-form-grid">
             <div class="modal-form-left">
               <div class="form-group">
-                <label class="form-label">Nombre <span class="required">*</span></label>
-                <input type="text" class="form-input" placeholder="Nombre de la ejecución" [(ngModel)]="newRunName" />
+                <label class="form-label" for="run-name">Nombre <span class="required">*</span></label>
+                <input
+                  id="run-name"
+                  type="text"
+                  class="form-input"
+                  placeholder="Nombre de la ejecución"
+                  [(ngModel)]="newRunName"
+                />
               </div>
               <div class="form-group">
-                <label class="form-label">Etiquetas</label>
+                <span class="form-label">Etiquetas</span>
                 <div class="tags-input-wrapper">
                   @if (newRunTags.length > 0) {
                     <div class="tags-list">
@@ -299,8 +305,8 @@
                 }
               </div>
               <div class="form-group">
-                <label class="form-label">Estado</label>
-                <select class="form-input form-select" [(ngModel)]="newRunStatus">
+                <label class="form-label" for="run-status">Estado</label>
+                <select id="run-status" class="form-input form-select" [(ngModel)]="newRunStatus">
                   @for (s of statusOptions; track s) {
                     <option [value]="s">{{ getStatusLabel(s) }}</option>
                   }
@@ -313,8 +319,9 @@
       @if (createModalTab === 'notes') {
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label">Notas</label>
+            <label class="form-label" for="run-notes">Notas</label>
             <textarea
+              id="run-notes"
               class="form-textarea"
               rows="8"
               placeholder="Agregar notas para esta ejecución..."
@@ -340,10 +347,10 @@
 
 <!-- SELECTOR DE CASOS DE PRUEBA -->
 @if (showTestCaseSelector) {
-  <div class="modal-overlay" (click)="closeTestCaseSelector()">
-    <div class="modal-container tc-selector-modal" (click)="$event.stopPropagation()">
+  <div class="modal-overlay" appBackdrop (dismiss)="closeTestCaseSelector()">
+    <div class="modal-container tc-selector-modal" role="dialog" aria-modal="true" aria-labelledby="tc-selector-title">
       <div class="modal-header">
-        <h3>Seleccionar Casos de Prueba</h3>
+        <h3 id="tc-selector-title">Seleccionar Casos de Prueba</h3>
         <button type="button" class="modal-close-btn" (click)="closeTestCaseSelector()">✕</button>
       </div>
       <div class="tc-selector-body">

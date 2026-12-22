@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +17,7 @@ const LOAD_ERROR = 'No se pudieron cargar todas las ejecuciones. Revisa tu conex
 @Component({
   selector: 'app-test-runs',
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfirmationModalComponent],
+  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent],
   templateUrl: './test-runs.component.html',
   styleUrls: ['./test-runs.component.css'],
 })

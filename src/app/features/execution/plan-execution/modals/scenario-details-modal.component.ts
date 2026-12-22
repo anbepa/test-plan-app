@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CaseEditingState } from '../state/case-editing.state';
@@ -6,7 +7,7 @@ import { CaseEditingState } from '../state/case-editing.state';
 @Component({
   selector: 'app-scenario-details-modal',
   standalone: true,
-  imports: [FormsModule],
+  imports: [BackdropDirective, FormsModule],
   templateUrl: './scenario-details-modal.component.html',
   styleUrls: ['../styles/child-host.css', '../styles/shared.css'],
 })

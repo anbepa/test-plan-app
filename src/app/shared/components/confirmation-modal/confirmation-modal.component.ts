@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import {
   Component,
   OnDestroy,
@@ -23,7 +24,7 @@ interface ThoughtPhase {
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-confirmation-modal',
   standalone: true,
-  imports: [],
+  imports: [BackdropDirective],
   templateUrl: './confirmation-modal.component.html',
   styleUrls: ['./confirmation-modal.component.css'],
 })

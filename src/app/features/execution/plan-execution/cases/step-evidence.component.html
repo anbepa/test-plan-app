@@ -6,7 +6,7 @@
           + Subir Evidencia <span class="chevron">▾</span>
         </button>
         @if (vm.showUploadMenu) {
-          <div class="upload-menu-backdrop" (click)="vm.showUploadMenu = false"></div>
+          <div class="upload-menu-backdrop" appBackdrop (dismiss)="vm.showUploadMenu = false"></div>
         }
         @if (vm.showUploadMenu) {
           <div
@@ -34,7 +34,7 @@
           </svg>
         </button>
         @if (vm.showReportSettings) {
-          <div class="upload-menu-backdrop" (click)="vm.showReportSettings = false"></div>
+          <div class="upload-menu-backdrop" appBackdrop (dismiss)="vm.showReportSettings = false"></div>
         }
         @if (vm.showReportSettings) {
           <div
@@ -104,7 +104,7 @@
                 (keydown.enter)="vm.saveImageDescription(ev, descInput.value)"
                 (keydown.escape)="vm.editingDescriptionId = null"
                 (click)="$event.stopPropagation()"
-                autofocus
+                appFocusOnOpen
               />
             } @else {
               <button

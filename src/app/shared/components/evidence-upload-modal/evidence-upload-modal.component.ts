@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component, OnInit, OnDestroy, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -29,7 +30,7 @@ export interface OfficeFormats {
 @Component({
   selector: 'app-evidence-upload-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [BackdropDirective, CommonModule, FormsModule],
   templateUrl: './evidence-upload-modal.component.html',
   styleUrls: ['./evidence-upload-modal.component.css'],
 })
@@ -101,12 +102,6 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
-  }
-
-  closeIfClickOutside(event: MouseEvent): void {
-    if (event.target === event.currentTarget) {
-      this.close();
-    }
   }
 
   close(): void {

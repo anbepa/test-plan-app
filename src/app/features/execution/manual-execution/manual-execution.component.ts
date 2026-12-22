@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { sprintNumber } from '@shared/utils/plan-title';
 import { Component, OnInit, ChangeDetectorRef, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -41,7 +42,7 @@ const LOAD_ERROR = 'No se pudieron cargar todas las ejecuciones. Revisa tu conex
 @Component({
   selector: 'app-manual-execution',
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfirmationModalComponent],
+  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent],
   templateUrl: './manual-execution.component.html',
   styleUrls: ['./manual-execution.component.css'],
 })

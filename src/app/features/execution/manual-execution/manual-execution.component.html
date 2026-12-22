@@ -223,11 +223,11 @@
 
 <!-- MODAL CREAR EJECUCIÓN -->
 @if (showCreateModal) {
-  <div class="modal-overlay" (click)="closeCreateModal()">
-    <div class="modal-container modal-wide" (click)="$event.stopPropagation()">
+  <div class="modal-overlay" appBackdrop (dismiss)="closeCreateModal()">
+    <div class="modal-container modal-wide" role="dialog" aria-modal="true" aria-labelledby="create-run-title">
       <div class="modal-header">
         <div class="modal-header-text">
-          <h3>Nueva Ejecución</h3>
+          <h3 id="create-run-title">Nueva Ejecución</h3>
           <p class="modal-subtitle">Define el nombre, las etiquetas y elige los casos de prueba a ejecutar.</p>
         </div>
         <button type="button" class="modal-close-btn" aria-label="Cerrar" title="Cerrar" (click)="closeCreateModal()">
@@ -238,8 +238,9 @@
         <div class="modal-form-grid">
           <div class="modal-form-left">
             <div class="form-group">
-              <label class="form-label">Nombre <span class="required">*</span></label>
+              <label class="form-label" for="run-name">Nombre <span class="required">*</span></label>
               <input
+                id="run-name"
                 type="text"
                 class="form-input"
                 placeholder="Ej: Ejecución de Regresión - Módulo Login"
@@ -248,7 +249,7 @@
               <p class="form-hint">Usa un nombre descriptivo para identificarla luego.</p>
             </div>
             <div class="form-group">
-              <label class="form-label">Etiquetas <span class="form-label-optional">Opcional</span></label>
+              <span class="form-label">Etiquetas <span class="form-label-optional">Opcional</span></span>
               <div class="tags-input-wrapper">
                 <div class="predefined-tags">
                   @for (pt of predefinedTags; track pt) {
@@ -294,8 +295,8 @@
               </div>
             </div>
             <div class="form-group">
-              <label class="form-label">Estado</label>
-              <select class="form-input form-select" [(ngModel)]="newRunStatus">
+              <label class="form-label" for="run-status">Estado</label>
+              <select id="run-status" class="form-input form-select" [(ngModel)]="newRunStatus">
                 @for (s of statusOptions; track s) {
                   <option [value]="s">{{ getStatusLabel(s) }}</option>
                 }
@@ -304,11 +305,11 @@
           </div>
           <div class="modal-form-right">
             <div class="form-group">
-              <label class="form-label" id="picker-label"
-                >Plan, HU y casos de prueba <span class="required">*</span></label
+              <span class="form-label" id="picker-label"
+                >Plan, HU y casos de prueba <span class="required">*</span></span
               >
 
-              <div class="plan-hu-selector" aria-labelledby="picker-label">
+              <div class="plan-hu-selector" role="group" aria-labelledby="picker-label">
                 <div class="plan-hu-selector-inner">
                   <!-- Columna 1: planes y HUs -->
                   <div class="plan-tree-sidebar">

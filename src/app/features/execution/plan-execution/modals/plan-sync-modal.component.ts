@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component, Input } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -7,7 +8,7 @@ import { PlanSyncState } from '../state/plan-sync.state';
 @Component({
   selector: 'app-plan-sync-modal',
   standalone: true,
-  imports: [NgClass, FormsModule],
+  imports: [BackdropDirective, NgClass, FormsModule],
   templateUrl: './plan-sync-modal.component.html',
   styleUrls: ['../styles/child-host.css', '../styles/shared.css'],
 })

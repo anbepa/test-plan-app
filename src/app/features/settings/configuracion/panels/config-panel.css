@@ -111,7 +111,8 @@
   grid-column: 1 / -1;
 }
 
-.form-group label {
+.form-group label,
+.form-group .group-label {
   margin-bottom: 6px;
   font-weight: 600;
   font-size: 13px;

@@ -1,3 +1,5 @@
+import { FocusOnOpenDirective } from '@shared/directives/focus-on-open.directive';
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component, ElementRef, Input, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ExecutionStep } from '@shared/models/hu-data.model';
@@ -7,7 +9,7 @@ import { EvidenceState } from '../state/evidence.state';
 @Component({
   selector: 'app-step-evidence',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FocusOnOpenDirective, BackdropDirective, FormsModule],
   templateUrl: './step-evidence.component.html',
   styleUrls: ['../styles/child-host.css', '../styles/shared.css', './step-evidence.component.css'],
 })

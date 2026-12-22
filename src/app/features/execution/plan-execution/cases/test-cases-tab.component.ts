@@ -1,3 +1,4 @@
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
 import { Component, Input } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -9,7 +10,7 @@ import { EvidenceState } from '../state/evidence.state';
 @Component({
   selector: 'app-test-cases-tab',
   standalone: true,
-  imports: [NgClass, FormsModule, CaseActionsMenuComponent, StepEvidenceComponent],
+  imports: [ClickBoundaryDirective, NgClass, FormsModule, CaseActionsMenuComponent, StepEvidenceComponent],
   templateUrl: './test-cases-tab.component.html',
   styleUrls: ['../styles/child-host.css', '../styles/shared.css', './test-cases-tab.component.css'],
 })
