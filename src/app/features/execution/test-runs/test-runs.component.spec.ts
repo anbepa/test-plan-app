@@ -123,20 +123,23 @@ describe('TestRunsComponent (caracterización)', () => {
     await open();
     const status = Object.fromEntries(component.testRuns.map((r) => [r.id, r.status]));
     expect(status).toEqual({
-      'tr-1': 'Pending',
+      'tr-1': 'Failed',
       exec_ok: 'Completed',
       exec_nueva: 'Pending',
       exec_curso: 'In Progress',
-      // COMPORTAMIENTO ACTUAL: 'Failed' exige todos los casos completados, así que nunca se alcanza.
-      exec_falla: 'Pending',
+      exec_falla: 'Failed',
     });
   });
 
-  it('COMPORTAMIENTO ACTUAL: si el puerto falla no avisa; muestra el estado vacío', async () => {
+  it('si la base de datos falla lo avisa y permite reintentar', async () => {
     ports.testRuns.listByUser.and.rejectWith(new Error('sin conexión'));
     await open();
+    expect(text()).toContain('No se pudieron cargar todas las ejecuciones.');
+    expect(text()).not.toContain('No hay ejecuciones');
+    ports.testRuns.listByUser.and.resolveTo([]);
+    await component.loadTestRuns();
     expect(text()).toContain('No hay ejecuciones');
-    expect(toast.error).not.toHaveBeenCalled();
+    expect(text()).not.toContain('No se pudieron cargar');
   });
 
   it('busca por nombre, id o etiqueta, filtra por estado y ordena por fecha', async () => {
@@ -290,7 +293,7 @@ describe('TestRunsComponent (caracterización)', () => {
     expect(component.areAllVisibleSelected()).toBeTrue();
     fixture.detectChanges();
     button('Eliminar seleccionadas').click();
-    expect(component.deleteModalMessage).toContain('eliminar 2 ejecuciónes'); // COMPORTAMIENTO ACTUAL: tilde sobrante
+    expect(component.deleteModalMessage).toContain('eliminar 2 ejecuciones');
     expect(ports.testRuns.delete).not.toHaveBeenCalled();
     await component.deleteRun();
     expect(storage.deleteExecution).toHaveBeenCalledOnceWith('exec_1');
@@ -298,7 +301,7 @@ describe('TestRunsComponent (caracterización)', () => {
       ['tr-1', FAKE_USER_ID],
       ['tr-2', FAKE_USER_ID],
     ]);
-    expect(toast.success).toHaveBeenCalledWith('2 ejecuciónes eliminadas'); // COMPORTAMIENTO ACTUAL: tilde sobrante
+    expect(toast.success).toHaveBeenCalledWith('2 ejecuciones eliminadas');
     expect(component.selectedRunIds).toEqual([]);
   });
 

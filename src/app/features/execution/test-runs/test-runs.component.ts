@@ -2,14 +2,16 @@ import { Component, OnInit, OnDestroy, ChangeDetectorRef, HostListener, inject }
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { HUData, DetailedTestCase, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
+import { HUData, DetailedTestCase, PlanExecution, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
 import { ToastService } from '@core/services/toast.service';
 import { HuSyncService } from '@core/services/hu-sync.service';
 import { ExecutionStorageService } from '@core/database/execution-storage.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { Subscription } from 'rxjs';
 import { SessionService } from '@core/auth/session.service';
-import { TestRunPort, testRunFromRecord } from '@core/data/ports/test-run.port';
+import { TestRunPort, TestRunProgress, testRunFromRecord, testRunProgressOf } from '@core/data/ports/test-run.port';
+
+const LOAD_ERROR = 'No se pudieron cargar todas las ejecuciones. Revisa tu conexión e intenta de nuevo.';
 
 @Component({
   selector: 'app-test-runs',
@@ -36,6 +38,8 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   filteredRuns: TestRun[] = [];
   paginatedRuns: TestRun[] = [];
   isLoading = true;
+  /** Aviso cuando la base de datos falla: la lista puede estar vacía o incompleta. */
+  loadError = '';
 
   // Search & filters
   searchQuery = '';
@@ -144,6 +148,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   async loadTestRuns(): Promise<void> {
     if (!this.hu) return;
     this.isLoading = true;
+    this.loadError = '';
     this.cdr.detectChanges();
 
     try {
@@ -154,27 +159,32 @@ export class TestRunsComponent implements OnInit, OnDestroy {
       try {
         const rows = await this.testRunRepo.listByUser(userId, this.hu.id);
         newRuns = rows.map((row: any) => this.rowToTestRun(row));
-      } catch {
-        /* table might not exist yet */
+      } catch (error) {
+        console.error('Error loading test runs:', error);
+        this.loadError = LOAD_ERROR;
       }
 
       // 2. Load legacy executions from plan_executions
       let legacyRuns: TestRun[] = [];
       try {
         const executions = await this.storageService.getExecutionsByHU(this.hu.id);
+        const byId = new Map(executions.map((exec) => [exec.id, exec]));
+        newRuns = newRuns.map((run) => this.withExecutionProgress(run, byId.get(run.executionId || '')));
         const newRunExecutionIds = new Set(newRuns.map((r) => r.executionId).filter(Boolean));
 
         legacyRuns = executions
           .filter((exec) => !newRunExecutionIds.has(exec.id))
           .map((exec) => this.executionToTestRun(exec));
-      } catch {
-        /* ignore */
+      } catch (error) {
+        console.error('Error loading executions:', error);
+        this.loadError = LOAD_ERROR;
       }
 
       this.testRuns = [...newRuns, ...legacyRuns];
       this.applyFilters();
     } catch (err) {
       console.error('Error loading test runs:', err);
+      this.loadError = LOAD_ERROR;
       this.testRuns = [];
       this.applyFilters();
     } finally {
@@ -183,16 +193,19 @@ export class TestRunsComponent implements OnInit, OnDestroy {
     }
   }
 
-  private executionToTestRun(exec: any): TestRun {
-    const totalCases = exec.testCases?.length || 0;
-    const completedCases = exec.testCases?.filter((tc: any) => tc.status === 'completed').length || 0;
-    const hasFailed = exec.testCases?.some((tc: any) => tc.status === 'failed');
-    const allCompleted = totalCases > 0 && completedCases === totalCases;
-    const hasInProgress = exec.testCases?.some((tc: any) => tc.status === 'in-progress');
+  private progressOf(exec: PlanExecution): TestRunProgress {
+    return testRunProgressOf((exec.testCases || []).map((tc) => tc.status));
+  }
 
-    let status: TestRunStatus = 'Pending';
-    if (allCompleted) status = hasFailed ? 'Failed' : 'Completed';
-    else if (hasInProgress || completedCases > 0) status = 'In Progress';
+  /** Una corrida ya vinculada toma el estado y el avance de su ejecución. */
+  private withExecutionProgress(run: TestRun, exec: PlanExecution | undefined): TestRun {
+    if (!exec) return run;
+    const { status, completed, total } = this.progressOf(exec);
+    return { ...run, status, completedTestCases: completed, totalTestCases: total || run.totalTestCases };
+  }
+
+  private executionToTestRun(exec: PlanExecution): TestRun {
+    const progress = this.progressOf(exec);
 
     return {
       id: exec.id,
@@ -201,14 +214,14 @@ export class TestRunsComponent implements OnInit, OnDestroy {
       huTitle: exec.huTitle || '',
       testPlanId: this.testPlanId,
       testPlanTitle: this.testPlanTitle,
-      status,
+      status: progress.status,
       notes: '',
       tags: [],
       milestone: '',
       selectedTestCaseIds: [],
       includeAllTestCases: true,
-      totalTestCases: totalCases,
-      completedTestCases: completedCases,
+      totalTestCases: progress.total,
+      completedTestCases: progress.completed,
       executionId: exec.id,
       createdAt: exec.createdAt || Date.now(),
       updatedAt: exec.updatedAt || Date.now(),
@@ -500,7 +513,7 @@ export class TestRunsComponent implements OnInit, OnDestroy {
   deleteSelectedRuns(): void {
     this.runsToDelete = this.testRuns.filter((r) => this.selectedRunIds.includes(r.id));
     const count = this.runsToDelete.length;
-    this.deleteModalMessage = `¿Estás seguro de que deseas eliminar ${count} ejecución${count !== 1 ? 'es' : ''}? Esta acción no se puede deshacer.`;
+    this.deleteModalMessage = `¿Estás seguro de que deseas eliminar ${count} ${count !== 1 ? 'ejecuciones' : 'ejecución'}? Esta acción no se puede deshacer.`;
     this.showDeleteModal = true;
   }
 
@@ -534,7 +547,9 @@ export class TestRunsComponent implements OnInit, OnDestroy {
       }
 
       const count = this.runsToDelete.length;
-      this.toastService.success(`${count} ejecución${count !== 1 ? 'es' : ''} eliminada${count !== 1 ? 's' : ''}`);
+      this.toastService.success(
+        `${count} ${count !== 1 ? 'ejecuciones' : 'ejecución'} eliminada${count !== 1 ? 's' : ''}`,
+      );
       this.showDeleteModal = false;
       this.runsToDelete = [];
       this.selectedRunIds = [];

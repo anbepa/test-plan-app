@@ -1,6 +1,7 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
 import fetch from 'node-fetch';
 import { withSession } from './_ai-session';
+import { describeAiError, knownAiError } from './_ai-errors';
 import { getAuthenticatedUser } from './integrations/azure-devops/_shared';
 
 let lastRequestTime = 0;
@@ -45,7 +46,7 @@ async function callDeepSeekWithRetry(
             const responseData = await response.json();
 
             if (!response.ok) {
-                throw new Error(JSON.stringify(responseData));
+                throw Object.assign(new Error(JSON.stringify(responseData)), { status: response.status });
             }
 
             console.log(`[SUCCESS] Respuesta de DeepSeek exitosa en intento ${attempt}`);
@@ -77,36 +78,6 @@ async function callDeepSeekWithRetry(
     }
 
     throw lastError;
-}
-
-function getErrorMessage(error: any): { userMessage: string; technicalDetails: string } {
-    const errorMessage = error?.message || String(error);
-
-    if (errorMessage.includes('429')) {
-        return {
-            userMessage: 'El servicio de DeepSeek está ocupado. Por favor, espera unos segundos.',
-            technicalDetails: 'Error 429: Rate limit excedido'
-        };
-    }
-
-    if (errorMessage.includes('401')) {
-        return {
-            userMessage: 'Error de autenticación con DeepSeek. Verifica la API Key.',
-            technicalDetails: 'Error 401: Unauthorized'
-        };
-    }
-
-    if (errorMessage.includes('insufficient_balance')) { // Común en DeepSeek
-        return {
-            userMessage: 'Saldo insuficiente en la cuenta de DeepSeek.',
-            technicalDetails: 'Error: Insufficient Balance'
-        };
-    }
-
-    return {
-        userMessage: 'Ocurrió un error al procesar tu solicitud con DeepSeek.',
-        technicalDetails: errorMessage.substring(0, 200)
-    };
 }
 
 async function handler(
@@ -171,9 +142,10 @@ async function handler(
             });
 
             if (!dsResponse.ok) {
-                const errData = await dsResponse.json();
+                const errData: any = await dsResponse.json().catch(() => ({}));
                 console.error('[ERROR] DeepSeek Stream Error:', JSON.stringify(errData));
-                return response.status(dsResponse.status).json(errData);
+                const known = knownAiError(dsResponse.status, JSON.stringify(errData));
+                return response.status(dsResponse.status).json(known ? { ...errData, userMessage: known.userMessage } : errData);
             }
 
             response.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -211,8 +183,8 @@ async function handler(
 
     } catch (error: any) {
         console.error('[ERROR] DeepSeek API error:', error);
-        const { userMessage, technicalDetails } = getErrorMessage(error);
-        return response.status(500).json({
+        const { status, userMessage, technicalDetails } = describeAiError(error);
+        return response.status(status).json({
             error: userMessage,
             userMessage: userMessage,
             technicalDetails: technicalDetails,

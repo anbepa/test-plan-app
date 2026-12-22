@@ -115,14 +115,12 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       expect(component.currentPage).toBe(1);
     });
 
-    it('COMPORTAMIENTO ACTUAL: una lista vacía se informa como errorMessage', async () => {
+    it('una lista vacía muestra el estado vacío, no un error', async () => {
       ports.testPlans.listHeaders.and.resolveTo([]);
 
       await component.ngOnInit();
 
-      // COMPORTAMIENTO ACTUAL: la lista vacía no es un error, pero se guarda en errorMessage
-      // y por eso el estado vacío de la plantilla (que exige !errorMessage) nunca se muestra.
-      expect(component.errorMessage).toBe('No hay test plans guardados en la base de datos.');
+      expect(component.errorMessage).toBe('');
       expect(component.totalPages).toBe(0);
       expect(component.getPageNumbers()).toEqual([]);
     });
@@ -132,7 +130,9 @@ describe('TestPlanViewerComponent (caracterización)', () => {
 
       await component.loadTestPlans();
 
-      expect(component.errorMessage).toBe('Error al cargar los test plans. Verifica la consola para más detalles.');
+      expect(component.errorMessage).toBe(
+        'No se pudieron cargar los planes de prueba. Revisa tu conexión e intenta de nuevo.',
+      );
       expect(component.isLoading).toBeFalse();
       expect(component.testPlans).toEqual([]);
     });

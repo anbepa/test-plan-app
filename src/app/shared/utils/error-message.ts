@@ -9,6 +9,15 @@ export interface ApiErrorLike {
   error?: { message?: string; error?: string } | null;
 }
 
+/**
+ * Causa que el servidor de IA explica para el usuario (p. ej. "no tiene saldo").
+ * `undefined` si el error no la trae.
+ */
+export function aiUserMessage(error: unknown): string | undefined {
+  const source = (error ?? {}) as { userMessage?: string; error?: { userMessage?: string } | null };
+  return source.userMessage || source.error?.userMessage || undefined;
+}
+
 /** Error capturado (`catch`) visto con sus campos habituales; nunca es `null`. */
 export function asApiError(error: unknown): ApiErrorLike {
   return (error ?? {}) as ApiErrorLike;

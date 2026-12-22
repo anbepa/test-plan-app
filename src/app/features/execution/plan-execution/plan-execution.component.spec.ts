@@ -369,8 +369,9 @@ describe('PlanExecutionComponent (caracterización)', () => {
       flush();
     }));
 
-    it('marcar todo un escenario actualiza pasos, avance y guarda', fakeAsync(() => {
-      openExecution();
+    it('marcar todo un escenario actualiza pasos, avance, guarda y sincroniza la corrida', fakeAsync(() => {
+      openExecution({ testRunId: 'run-1' });
+      ports.testRuns.updateProgress.calls.reset();
       storage.saveExecutionNow.calls.reset();
       caseAction('Cierre de sesión', 'Marcar como Completado');
       expect(cases()[3].status).toBe('completed');
@@ -378,9 +379,9 @@ describe('PlanExecutionComponent (caracterización)', () => {
       expect(storage.saveExecutionNow).toHaveBeenCalledTimes(1);
       expect(toast.success).toHaveBeenCalledWith('Estado actualizado');
       expect(text()).toContain('86%');
-      // COMPORTAMIENTO ACTUAL: cambiar el estado desde la lista no sincroniza el avance en test_runs.
-      expect(ports.testRuns.updateProgress).not.toHaveBeenCalled();
       flush();
+      expect(ports.testRuns.updateProgress).toHaveBeenCalledTimes(1);
+      expect(ports.testRuns.updateProgress.calls.mostRecent().args[0]).toBe('run-1');
     }));
 
     it('eliminar pide confirmación, limpia evidencias y recuerda el caso eliminado', fakeAsync(() => {

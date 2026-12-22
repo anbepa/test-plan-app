@@ -299,16 +299,14 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       close();
     }));
 
-    it('si el stream falla, detiene el avance sin salir del formulario', fakeAsync(() => {
+    it('si el stream falla, explica la causa en el formulario', fakeAsync(() => {
       open();
       importHu();
       click('Generar casos de prueba');
-      stream.error(new Error('red'));
+      stream.error({ userMessage: 'La cuenta de DeepSeek no tiene saldo.' });
       settle();
-      // COMPORTAMIENTO ACTUAL: el error queda guardado pero la pantalla sigue en el formulario y no lo muestra.
-      expect(component.errorScenarios).toBe('Error durante la generación.');
       expect(component.componentState).toBe('initialForm');
-      expect(text()).not.toContain('Error durante la generación.');
+      expect(text()).toContain('No se pudieron generar los casos. La cuenta de DeepSeek no tiene saldo.');
       expect(component.isAiBusy).toBeFalse();
       close();
     }));
@@ -422,8 +420,8 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       generate();
       stream = new Subject<StreamEvent>();
       component.refineHuCasesWithAI();
-      stream.error(new Error('red'));
-      expect(component.formError).toBe('Error durante el refinamiento.');
+      stream.error({ userMessage: 'La cuenta de DeepSeek no tiene saldo.' });
+      expect(component.formError).toContain('No se pudieron refinar los casos.');
       expect(component.generatedHUData!.detailedTestCases.length).toBe(2);
       close();
     }));

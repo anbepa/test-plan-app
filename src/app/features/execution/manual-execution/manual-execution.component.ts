@@ -3,7 +3,7 @@ import { Component, OnInit, ChangeDetectorRef, HostListener, inject } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { HUData, DetailedTestCase, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
+import { HUData, DetailedTestCase, PlanExecution, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
 
 import { ToastService } from '@core/services/toast.service';
 import { DatabaseService } from '@core/database/database.service';
@@ -13,7 +13,7 @@ import { ConfirmationModalComponent } from '@shared/components/confirmation-moda
 import { SerenityExportService } from '@core/export/serenity-export.service';
 import { SerenityReportService, SerenityReportState } from '@core/export/serenity-report.service';
 import { SessionService } from '@core/auth/session.service';
-import { TestRunPort } from '@core/data/ports/test-run.port';
+import { TestRunPort, TestRunProgress, testRunProgressOf } from '@core/data/ports/test-run.port';
 import { errorMessage } from '@shared/utils/error-message';
 
 interface PlanNode {
@@ -35,6 +35,8 @@ interface HuNode {
   testPlanTitle: string;
   testCasesCount: number;
 }
+
+const LOAD_ERROR = 'No se pudieron cargar todas las ejecuciones. Revisa tu conexión e intenta de nuevo.';
 
 @Component({
   selector: 'app-manual-execution',
@@ -60,6 +62,8 @@ export class ManualExecutionComponent implements OnInit {
   filteredRuns: TestRun[] = [];
   paginatedRuns: TestRun[] = [];
   isLoading = true;
+  /** Aviso cuando la base de datos falla: la lista puede estar vacía o incompleta. */
+  loadError = '';
 
   // Search & filters
   searchQuery = '';
@@ -142,6 +146,7 @@ export class ManualExecutionComponent implements OnInit {
 
   async loadTestRuns(): Promise<void> {
     this.isLoading = true;
+    this.loadError = '';
     this.testRuns = [];
     this.filteredRuns = [];
     this.paginatedRuns = [];
@@ -155,13 +160,14 @@ export class ManualExecutionComponent implements OnInit {
       try {
         const rows = await this.testRunRepo.listByUser(userId);
         newRuns = rows.map((row: any) => this.rowToTestRun(row));
-      } catch {
-        // Se ignora: el fallo no es crítico para el flujo.
+      } catch (error) {
+        console.error('Error loading test runs:', error);
+        this.loadError = LOAD_ERROR;
       }
 
       // 2. Load legacy executions from plan_executions
       let legacyRuns: TestRun[] = [];
-      let allExecutions: any[] = [];
+      let allExecutions: PlanExecution[] = [];
       try {
         allExecutions = await this.storageService.getAllExecutions();
         const newRunExecutionIds = new Set(newRuns.map((r) => r.executionId).filter(Boolean));
@@ -169,8 +175,9 @@ export class ManualExecutionComponent implements OnInit {
         legacyRuns = allExecutions
           .filter((exec) => !newRunExecutionIds.has(exec.id))
           .map((exec) => this.executionToTestRun(exec));
-      } catch {
-        // Se ignora: el fallo no es crítico para el flujo.
+      } catch (error) {
+        console.error('Error loading test runs:', error);
+        this.loadError = LOAD_ERROR;
       }
 
       // 3. Sync status of test_runs that have an associated execution
@@ -178,20 +185,7 @@ export class ManualExecutionComponent implements OnInit {
         const execMap = new Map(allExecutions.map((e) => [e.id, e]));
         for (const run of newRuns) {
           if (run.executionId && execMap.has(run.executionId)) {
-            const exec = execMap.get(run.executionId);
-            const totalCases = exec.testCases?.length || 0;
-            const completedCases = exec.testCases?.filter((tc: any) => tc.status === 'completed').length || 0;
-            const hasFailed = exec.testCases?.some((tc: any) => tc.status === 'failed');
-            const allCompleted = totalCases > 0 && completedCases === totalCases;
-            const hasInProgress = exec.testCases?.some((tc: any) => tc.status === 'in-progress');
-
-            let derivedStatus: TestRunStatus = 'Pending';
-            if (allCompleted) derivedStatus = hasFailed ? 'Failed' : 'Completed';
-            else if (hasInProgress || completedCases > 0) derivedStatus = 'In Progress';
-
-            run.status = derivedStatus;
-            run.completedTestCases = completedCases;
-            run.totalTestCases = totalCases > 0 ? totalCases : run.totalTestCases;
+            Object.assign(run, this.withExecutionProgress(run, execMap.get(run.executionId)));
           }
         }
       }
@@ -200,6 +194,7 @@ export class ManualExecutionComponent implements OnInit {
       this.applyFilters();
     } catch (err) {
       console.error('Error loading test runs:', err);
+      this.loadError = LOAD_ERROR;
       this.testRuns = [];
       this.applyFilters();
     } finally {
@@ -208,16 +203,19 @@ export class ManualExecutionComponent implements OnInit {
     }
   }
 
-  private executionToTestRun(exec: any): TestRun {
-    const totalCases = exec.testCases?.length || 0;
-    const completedCases = exec.testCases?.filter((tc: any) => tc.status === 'completed').length || 0;
-    const hasFailed = exec.testCases?.some((tc: any) => tc.status === 'failed');
-    const allCompleted = totalCases > 0 && completedCases === totalCases;
-    const hasInProgress = exec.testCases?.some((tc: any) => tc.status === 'in-progress');
+  private progressOf(exec: PlanExecution): TestRunProgress {
+    return testRunProgressOf((exec.testCases || []).map((tc) => tc.status));
+  }
 
-    let status: TestRunStatus = 'Pending';
-    if (allCompleted) status = hasFailed ? 'Failed' : 'Completed';
-    else if (hasInProgress || completedCases > 0) status = 'In Progress';
+  /** Una corrida ya vinculada toma el estado y el avance de su ejecución. */
+  private withExecutionProgress(run: TestRun, exec: PlanExecution | undefined): TestRun {
+    if (!exec) return run;
+    const { status, completed, total } = this.progressOf(exec);
+    return { ...run, status, completedTestCases: completed, totalTestCases: total || run.totalTestCases };
+  }
+
+  private executionToTestRun(exec: PlanExecution): TestRun {
+    const progress = this.progressOf(exec);
 
     return {
       id: exec.id,
@@ -226,14 +224,14 @@ export class ManualExecutionComponent implements OnInit {
       huTitle: exec.huTitle || '',
       testPlanId: '',
       testPlanTitle: '',
-      status,
+      status: progress.status,
       notes: '',
       tags: [],
       milestone: '',
       selectedTestCaseIds: [],
       includeAllTestCases: true,
-      totalTestCases: totalCases,
-      completedTestCases: completedCases,
+      totalTestCases: progress.total,
+      completedTestCases: progress.completed,
       executionId: exec.id,
       createdAt: exec.createdAt || Date.now(),
       updatedAt: exec.updatedAt || Date.now(),
@@ -853,7 +851,7 @@ export class ManualExecutionComponent implements OnInit {
   deleteSelectedRuns(): void {
     this.runsToDelete = this.testRuns.filter((r) => this.selectedRunIds.includes(r.id));
     const count = this.runsToDelete.length;
-    this.deleteModalMessage = `¿Estás seguro de que deseas eliminar ${count} ejecución${count !== 1 ? 'es' : ''}? Esta acción no se puede deshacer.`;
+    this.deleteModalMessage = `¿Estás seguro de que deseas eliminar ${count} ${count !== 1 ? 'ejecuciones' : 'ejecución'}? Esta acción no se puede deshacer.`;
     this.showDeleteModal = true;
   }
 
@@ -885,7 +883,9 @@ export class ManualExecutionComponent implements OnInit {
       }
 
       const count = this.runsToDelete.length;
-      this.toastService.success(`${count} ejecución${count !== 1 ? 'es' : ''} eliminada${count !== 1 ? 's' : ''}`);
+      this.toastService.success(
+        `${count} ${count !== 1 ? 'ejecuciones' : 'ejecución'} eliminada${count !== 1 ? 's' : ''}`,
+      );
       this.showDeleteModal = false;
       this.runsToDelete = [];
       this.selectedRunIds = [];
