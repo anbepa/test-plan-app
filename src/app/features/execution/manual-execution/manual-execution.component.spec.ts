@@ -8,7 +8,7 @@ import { ToastService } from '@core/services/toast.service';
 import { PlanExecution } from '@shared/models/hu-data.model';
 import { ManualExecutionComponent } from './manual-execution.component';
 import { FakePorts, createFakePorts, provideFakePorts } from '../../../../testing/fake-ports';
-import { buildExecution, buildTestCase } from '../../../../testing/fixtures/execution.fixture';
+import { buildExecution, buildTestCase, summariesOf } from '../../../../testing/fixtures/execution.fixture';
 import { FAKE_USER_ID } from '../../../../testing/fixtures/session.fixture';
 import { buildDbUserStory, buildFullTestPlan } from '../../../../testing/fixtures/test-plan.fixture';
 import { buildTestRunRecord } from '../../../../testing/fixtures/test-run.fixture';
@@ -45,7 +45,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
   }
 
   async function open(executions: PlanExecution[] = []): Promise<void> {
-    storage.getAllExecutions.and.resolveTo(executions);
+    storage.getExecutionSummaries.and.resolveTo(summariesOf(executions));
     fixture = TestBed.createComponent(ManualExecutionComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -64,7 +64,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
     db.getPlansForPicker.and.resolveTo(picker());
     db.getUserStoryWithTestCases.and.resolveTo(buildDbUserStory());
     storage = jasmine.createSpyObj<ExecutionStorageService>('ExecutionStorageService', [
-      'getAllExecutions',
+      'getExecutionSummaries',
       'deleteExecution',
     ]);
     storage.deleteExecution.and.resolveTo();
@@ -203,7 +203,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
   });
 
   it('la búsqueda de planes espera 300 ms y abre los que coinciden', fakeAsync(() => {
-    storage.getAllExecutions.and.resolveTo([]);
+    storage.getExecutionSummaries.and.resolveTo([]);
     fixture = TestBed.createComponent(ManualExecutionComponent);
     component = fixture.componentInstance;
     component.planSearch = 'pag';
@@ -336,7 +336,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
   });
 
   it('el reporte Serenity exige ejecución y avisa al terminar o fallar', fakeAsync(() => {
-    storage.getAllExecutions.and.resolveTo([]);
+    storage.getExecutionSummaries.and.resolveTo([]);
     fixture = TestBed.createComponent(ManualExecutionComponent);
     component = fixture.componentInstance;
     ports.testRuns.listByUser.and.resolveTo([

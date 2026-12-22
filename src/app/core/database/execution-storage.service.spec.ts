@@ -49,6 +49,7 @@ describe('ExecutionStorageService', () => {
     });
     records = jasmine.createSpyObj<ExecutionRecordsPort>('ExecutionRecordsPort', [
       'listByUser',
+      'listSummaries',
       'get',
       'upsert',
       'delete',

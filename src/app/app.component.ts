@@ -2,7 +2,7 @@ import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
-import { map } from 'rxjs';
+import { distinctUntilChanged, filter, map } from 'rxjs';
 import type { AuthUser as User } from '@core/auth/auth-gateway.port';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DestroyRef, inject, OnInit } from '@angular/core';
@@ -386,8 +386,6 @@ export class AppComponent implements OnInit {
         return;
       }
 
-      this.syncAiProvider();
-
       // Solo navegar a /welcome si el navegador está en la raíz. Se usa la URL real
       // (Location) y no router.url: al recargar, router.url aún vale '/' mientras
       // termina la primera navegación y mandaba a /welcome desde cualquier pantalla.
@@ -396,6 +394,17 @@ export class AppComponent implements OnInit {
         this.router.navigateByUrl('/welcome');
       }
     });
+
+    // `user$` emite varias veces al cargar (sesión leída, restaurada, token renovado): se consulta
+    // una sola vez por usuario.
+    this.authService.user$
+      .pipe(
+        map((user) => user?.id),
+        distinctUntilChanged(),
+        filter(Boolean),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => this.syncAiProvider());
   }
 
   /**

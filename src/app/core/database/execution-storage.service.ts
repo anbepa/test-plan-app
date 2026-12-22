@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { EvidenceStoragePort } from '@core/data/ports/evidence-storage.port';
-import { ExecutionRecordsPort } from '@core/data/ports/execution-records.port';
+import { ExecutionRecordsPort, type ExecutionSummary } from '@core/data/ports/execution-records.port';
 import type { PlanExecution, AssetEvidence, DetailedTestCase } from '@shared/models/hu-data.model';
 import { SessionService } from '@core/auth/session.service';
 import { type ApiErrorLike, asApiError } from '@shared/utils/error-message';
@@ -153,12 +153,13 @@ export class ExecutionStorageService {
   }
 
   /**
-   * Obtiene todas las ejecuciones del usuario autenticado
+   * Ejecuciones del usuario (o de una HU) solo con el estado de sus escenarios, para las listas.
+   * Lanza el error si la base de datos falla.
    */
-  async getAllExecutions(): Promise<PlanExecution[]> {
+  async getExecutionSummaries(huId?: string): Promise<ExecutionSummary[]> {
     const { data, error } = await this.withRetry(async () => {
       const userId = await this.getCurrentUserId();
-      return await this.records.listByUser(userId);
+      return await this.records.listSummaries(userId, huId);
     });
 
     if (error) {
@@ -166,7 +167,7 @@ export class ExecutionStorageService {
       throw error;
     }
 
-    return (data || []).map((row) => rowToExecution(row));
+    return data || [];
   }
 
   /**

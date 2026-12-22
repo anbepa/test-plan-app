@@ -55,7 +55,10 @@ describe('Adaptadores Supabase de datos', () => {
     setup({ data: null, error: { code: '42501', message: 'denegado', details: 'rls' } });
     const err = await TestBed.inject(SupabaseTestPlanAdapter)
       .getCellName('p1')
-      .then(() => null, (e: unknown) => e);
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
     expect(err instanceof DataError).toBeTrue();
     expect((err as DataError).code).toBe('42501');
     expect((err as DataError).details).toBe('rls');
@@ -80,7 +83,10 @@ describe('Adaptadores Supabase de datos', () => {
     setup({ data: null, error: { code: 'PGRST301', message: 'jwt' } });
     const err = await TestBed.inject(SupabaseUserStoryAdapter)
       .assignToTestPlan('p1', ['a'])
-      .then(() => null, (e: unknown) => e);
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
     expect((err as DataError).code).toBe('PGRST301');
   });
 
@@ -102,5 +108,47 @@ describe('Adaptadores Supabase de datos', () => {
     expect(res.error?.name).toBe('TypeError');
     expect(fake.calls).toContain(['from', 'plan_executions']);
     expect(fake.calls).toContain(['eq', 'hu_id', 'hu1']);
+  });
+
+  it('ExecutionRecords.listSummaries pide solo los estados, sin descargar execution_data completo', async () => {
+    const fake = setup({
+      data: [
+        {
+          id: 'e1',
+          hu_id: 'hu1',
+          hu_title: 'Saldo',
+          created_at: '2026-01-01T00:00:00Z',
+          updated_ms: 7,
+          s0: 'completed',
+          s1: 'failed',
+          s2: null,
+        },
+      ],
+      error: null,
+    });
+    const { data } = await TestBed.inject(SupabaseExecutionRecordsAdapter).listSummaries('u1', 'hu1');
+    expect(data).toEqual([
+      {
+        id: 'e1',
+        huId: 'hu1',
+        huTitle: 'Saldo',
+        createdAt: Date.parse('2026-01-01T00:00:00Z'),
+        updatedAt: 7,
+        statuses: ['completed', 'failed'],
+      },
+    ]);
+    const columns = fake.calls.filter(([name]) => name === 'select').map(([, cols]) => String(cols));
+    expect(columns.length).toBe(1);
+    expect(columns[0].split(', ')).not.toContain('execution_data');
+    expect(fake.calls).toContain(['eq', 'user_id', 'u1']);
+    expect(fake.calls).toContain(['eq', 'hu_id', 'hu1']);
+  });
+
+  it('ExecutionRecords.listSummaries lee completas las ejecuciones que no caben en la consulta liviana', async () => {
+    const cases = Array.from({ length: 55 }, () => ({ status: 'pending' }));
+    const fake = setup({ data: [{ id: 'grande', s0: 'pending', s40: 'pending', cases }], error: null });
+    const { data } = await TestBed.inject(SupabaseExecutionRecordsAdapter).listSummaries('u1');
+    expect(data?.[0].statuses.length).toBe(55);
+    expect(fake.calls).toContain(['in', 'id', ['grande']]);
   });
 });

@@ -1,3 +1,4 @@
+import type { ExecutionSummary } from '@core/data/ports/execution-records.port';
 import type { ExecutionStorageService } from '@core/database/execution-storage.service';
 import type {
   AssetEvidence,
@@ -23,7 +24,11 @@ export function buildEvidence(id: string, overrides: Partial<AssetEvidence> = {}
   };
 }
 
-export function buildStep(index: number, status: StepStatus = 'pending', overrides: Partial<ExecutionStep> = {}): ExecutionStep {
+export function buildStep(
+  index: number,
+  status: StepStatus = 'pending',
+  overrides: Partial<ExecutionStep> = {},
+): ExecutionStep {
   return {
     stepId: `step-${index}`,
     numero_paso: index,
@@ -135,6 +140,18 @@ export function executionFromCases(huId: string, huTitle: string, cases: Detaile
   };
 }
 
+/** Resumen que reciben las listas para esas ejecuciones. */
+export function summariesOf(executions: PlanExecution[]): ExecutionSummary[] {
+  return executions.map(({ id, huId, huTitle, createdAt, updatedAt, testCases }) => ({
+    id,
+    huId,
+    huTitle,
+    createdAt,
+    updatedAt,
+    statuses: testCases.map((tc) => tc.status),
+  }));
+}
+
 export type ExecutionStorageSpy = jasmine.SpyObj<ExecutionStorageService>;
 
 /** `ExecutionStorageService` simulado: no toca Supabase ni Storage. */
@@ -142,6 +159,7 @@ export function createExecutionStorageSpy(executions: PlanExecution[] = []): Exe
   const storage = jasmine.createSpyObj<ExecutionStorageService>('ExecutionStorageService', [
     'getExecution',
     'getExecutionsByHU',
+    'getExecutionSummaries',
     'saveExecution',
     'saveExecutionNow',
     'deleteExecution',
@@ -159,6 +177,9 @@ export function createExecutionStorageSpy(executions: PlanExecution[] = []): Exe
   ]);
   storage.getExecution.and.callFake(async (id: string) => executions.find((e) => e.id === id) ?? null);
   storage.getExecutionsByHU.and.callFake(async (huId: string) => executions.filter((e) => e.huId === huId));
+  storage.getExecutionSummaries.and.callFake(async (huId?: string) =>
+    summariesOf(executions.filter((e) => !huId || e.huId === huId)),
+  );
   storage.saveExecution.and.resolveTo();
   storage.saveExecutionNow.and.resolveTo();
   storage.deleteExecution.and.resolveTo();
