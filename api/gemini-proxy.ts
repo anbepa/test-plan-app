@@ -1,26 +1,45 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
-import fetch from 'node-fetch';
+import nodeFetch from 'node-fetch';
 import { withSession } from './_ai-session';
 import { getAuthenticatedUser } from './integrations/azure-devops/_shared';
 
-let lastRequestTime = 0;
 const MIN_REQUEST_INTERVAL = 5000; // 5 segundos entre peticiones
 const MODEL_VERSION = 'gemini-2.5-flash-lite';
 
-async function waitForRateLimit(): Promise<void> {
-  const now = Date.now();
-  const timeSinceLastRequest = now - lastRequestTime;
+/** Red, entorno y reloj del proxy: se inyectan para probarlo sin red ni esperas reales. */
+export interface GeminiProxyDeps {
+  fetch: (url: string, init?: any) => Promise<any>;
+  env: (name: string) => string | undefined;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+}
+
+const nodeDeps: GeminiProxyDeps = {
+  fetch: (url, init) => nodeFetch(url, init),
+  env: (name) => process.env[name],
+  sleep: (ms) => new Promise(resolve => setTimeout(resolve, ms)),
+  now: () => Date.now(),
+};
+
+interface ProxyContext extends GeminiProxyDeps {
+  lastRequestTime: number;
+}
+
+async function waitForRateLimit(ctx: ProxyContext): Promise<void> {
+  const now = ctx.now();
+  const timeSinceLastRequest = now - ctx.lastRequestTime;
 
   if (timeSinceLastRequest < MIN_REQUEST_INTERVAL) {
     const waitTime = MIN_REQUEST_INTERVAL - timeSinceLastRequest;
     console.log(`[Rate Limiting] Esperando ${waitTime}ms antes de la siguiente petición`);
-    await new Promise(resolve => setTimeout(resolve, waitTime));
+    await ctx.sleep(waitTime);
   }
 
-  lastRequestTime = Date.now();
+  ctx.lastRequestTime = ctx.now();
 }
 
 async function callGeminiRestWithRetry(
+  ctx: ProxyContext,
   apiKey: string,
   apiBody: any,
   maxRetries = 3
@@ -30,11 +49,11 @@ async function callGeminiRestWithRetry(
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      await waitForRateLimit();
+      await waitForRateLimit(ctx);
 
       console.log(`[API] Calling Gemini ${MODEL_VERSION} (Attempt ${attempt}/${maxRetries})`);
 
-      const response = await fetch(url, {
+      const response = await ctx.fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -62,7 +81,7 @@ async function callGeminiRestWithRetry(
         if (attempt < maxRetries) {
           const backoffTime = Math.pow(2, attempt) * 2500;
           console.log(`[WARNING] Error 429 detectado. Reintentando en ${backoffTime}ms (intento ${attempt}/${maxRetries})`);
-          await new Promise(resolve => setTimeout(resolve, backoffTime));
+          await ctx.sleep(backoffTime);
           continue;
         }
       } else {
@@ -70,7 +89,7 @@ async function callGeminiRestWithRetry(
         if (attempt < maxRetries && (errorMessage.includes('500') || errorMessage.includes('Internal Server Error'))) {
           const backoffTime = Math.pow(2, attempt) * 1000;
           console.log(`[WARNING] Error 500 detectado. Reintentando en ${backoffTime}ms`);
-          await new Promise(resolve => setTimeout(resolve, backoffTime));
+          await ctx.sleep(backoffTime);
           continue;
         }
         break;
@@ -118,7 +137,7 @@ function getErrorMessage(error: any): { userMessage: string; technicalDetails: s
   };
 }
 
-async function resolveImageUrls(apiBody: any): Promise<void> {
+async function resolveImageUrls(ctx: ProxyContext, apiBody: any): Promise<void> {
   if (!apiBody || !apiBody.contents) return;
 
   for (const content of apiBody.contents) {
@@ -132,7 +151,7 @@ async function resolveImageUrls(apiBody: any): Promise<void> {
         const url = part.image_url;
         try {
           console.log(`[PROXY] Resolviendo imagen: ${url}`);
-          const res = await fetch(url);
+          const res = await ctx.fetch(url);
 
           if (!res.ok) {
             console.error(`[PROXY] Error descarga (${res.status}): ${url}`);
@@ -169,6 +188,7 @@ async function resolveImageUrls(apiBody: any): Promise<void> {
 }
 
 async function handler(
+  ctx: ProxyContext,
   request: VercelRequest,
   response: VercelResponse
 ) {
@@ -180,7 +200,7 @@ async function handler(
   }
 
   try {
-    const apiKey = process.env['GEMINI_API_KEY'];
+    const apiKey = ctx.env('GEMINI_API_KEY');
 
     if (!apiKey) {
       console.error('[ERROR] GEMINI_API_KEY no configurada');
@@ -213,9 +233,10 @@ async function handler(
     }
 
     // RESOLVER URLs ANTES DE LLAMAR A GEMINI
-    await resolveImageUrls(apiBody);
+    await resolveImageUrls(ctx, apiBody);
 
     const result = await callGeminiRestWithRetry(
+      ctx,
       apiKey,
       apiBody
     );
@@ -236,5 +257,11 @@ async function handler(
   }
 }
 
+/** Handler del proxy con sus dependencias (cada instancia lleva su propio turno entre peticiones). */
+export function createGeminiProxy(deps: GeminiProxyDeps = nodeDeps) {
+  const ctx: ProxyContext = { ...deps, lastRequestTime: 0 };
+  return (request: VercelRequest, response: VercelResponse) => handler(ctx, request, response);
+}
+
 // Solo usuarios con sesión de la app pueden gastar la API key del proveedor.
-export default withSession(handler, getAuthenticatedUser);
+export default withSession(createGeminiProxy(), getAuthenticatedUser);

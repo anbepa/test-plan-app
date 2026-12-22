@@ -12,7 +12,7 @@
  * enmascaran; los resultados se filtran por los repos que el token del usuario
  * puede ver. Construcción: un tarball por repo (zlib + lector tar mínimo).
  */
-const fetch = require('node-fetch');
+const http = require('./_code-http.js');
 const zlib = require('zlib');
 const { CodeAgentError, isReadableFile, redactSecrets } = require('./_azure-repos-core.js');
 
@@ -168,7 +168,7 @@ async function buildRepoRows(token, owner, repo, sha) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let buffer;
   try {
-    const response = await fetch(`https://api.github.com/repos/${enc(owner)}/${enc(repo)}/tarball/${enc(sha)}`, {
+    const response = await http.fetch(`https://api.github.com/repos/${enc(owner)}/${enc(repo)}/tarball/${enc(sha)}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'test-plan-app-code-index' },
       signal: controller.signal,
     });
@@ -222,7 +222,7 @@ async function rpc(db, name, params) {
 }
 
 async function fetchJson(token, path) {
-  const response = await fetch(`https://api.github.com${path}`, {
+  const response = await http.fetch(`https://api.github.com${path}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'test-plan-app-code-index' },
   });
   if (response.status === 404) return null;

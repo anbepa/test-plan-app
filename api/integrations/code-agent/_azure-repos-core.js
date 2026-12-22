@@ -12,7 +12,7 @@
  * TODAS las operaciones son de SOLO LECTURA sobre Azure DevOps. Nunca se
  * escribe en repositorios ni en work items.
  */
-const fetch = require('node-fetch');
+const http = require('./_code-http.js');
 
 const API_VERSION = '7.1';
 const DEFAULT_TIMEOUT_MS = 15000;
@@ -107,7 +107,7 @@ async function azureRepoRequest(url, pat, body) {
 
   try {
     const basicToken = Buffer.from(`:${pat}`).toString('base64');
-    const response = await fetch(url, {
+    const response = await http.fetch(url, {
       method: body ? 'POST' : 'GET',
       headers: {
         Authorization: `Basic ${basicToken}`,

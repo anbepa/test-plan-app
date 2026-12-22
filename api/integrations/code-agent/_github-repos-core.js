@@ -13,12 +13,16 @@
  *
  * TODAS las operaciones son de SOLO LECTURA.
  */
-const fetch = require('node-fetch');
+const http = require('./_code-http.js');
 const core = require('./_azure-repos-core.js');
-const codeIndex = require('./_code-index.js');
-const snapshots = require('./_repo-snapshot.js');
 
 const { CodeAgentError, LIMITS, isReadableFile, redactSecrets, requireString, normalizeBranch, resolveVersion, mapLimit } = core;
+
+/**
+ * Índice de código (_code-index.js) y copias de repos (_repo-snapshot.js) usan zlib (solo Node):
+ * los pasa _github-connection.js en `services`. Sin ellos se lee archivo por archivo.
+ */
+const NO_SNAPSHOTS = { peek: () => null, getSnapshot: () => Promise.reject(new CodeAgentError(500, 'La copia del repositorio no está disponible.')) };
 
 const API = 'https://api.github.com';
 const DEFAULT_TIMEOUT_MS = 15000;
@@ -34,7 +38,7 @@ async function githubRequest(token, path, { raw = false, allow404 = false } = {}
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(path.startsWith('http') ? path : `${API}${path}`, {
+    const response = await http.fetch(path.startsWith('http') ? path : `${API}${path}`, {
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json',
@@ -117,7 +121,7 @@ function changeTypeOf(status) {
 // Operaciones básicas
 // ---------------------------------------------------------------------------
 
-function githubSource(token) {
+function githubSource(token, snapshots = NO_SNAPSHOTS) {
   return {
     // Si el repo@versión ya se descargó completo (search_code), se lee de ahí sin consultar GitHub.
     content: (owner, repo, ref, path) => {
@@ -265,14 +269,14 @@ async function visibleRepos(token, owner, prefixes) {
   return repos;
 }
 
-async function searchApplication(token, owner, body, db) {
+async function searchApplication(token, owner, body, db, codeIndex) {
   const prefixes = (Array.isArray(body.repoPrefixes) ? body.repoPrefixes : []).map((item) => String(item).toLowerCase()).filter(Boolean).slice(0, 5);
   const terms = (Array.isArray(body.terms) ? body.terms : []).map((term) => String(term).trim()).filter((term) => term.length >= 3).slice(0, 4);
   if (!prefixes.length || !terms.length) throw new CodeAgentError(400, 'Indica prefijos de repositorio y términos (mín. 3 caracteres).');
 
   // 1) Índice de líneas de interés (sin límite ni lecturas a GitHub), solo de repos que el usuario puede ver.
   //    Si el índice no tiene repos de estos prefijos, se usa la búsqueda de GitHub.
-  if (db) {
+  if (db && codeIndex) {
     try {
       const visible = await visibleRepos(token, owner, prefixes);
       const fromIndex = await codeIndex.searchIndex(db, owner, prefixes, terms, visible);
@@ -357,11 +361,11 @@ async function findHuPullRequests(token, owner, id, prefixes, onError = () => un
   return Array.from(found.values()).slice(0, MAX_HU_PRS);
 }
 
-async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLinks = null) {
+async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLinks = null, snapshots = NO_SNAPSHOTS) {
   const id = Number(workItemId);
   if (!Number.isInteger(id) || id <= 0) throw new CodeAgentError(400, 'ID de HU inválido.');
   const prefixes = parseFilter(repoFilter);
-  const source = githubSource(token);
+  const source = githubSource(token, snapshots);
 
   const segments = [];
   const omitted = [];
@@ -507,7 +511,7 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLin
  * pedidas o, si no vienen, en todo el repo. Hasta LIMITS.maxSearchMatches coincidencias.
  */
 const MAX_SEARCH_PATHS = 5000;
-async function searchInRepo(token, owner, repo, ver, terms, paths) {
+async function searchInRepo(token, owner, repo, ver, terms, paths, snapshots = NO_SNAPSHOTS) {
   const cleanTerms = (Array.isArray(terms) ? terms : [terms]).map((term) => String(term || '').trim().toLowerCase())
     .filter((term) => term.length >= 2).slice(0, 8);
   if (!cleanTerms.length) throw new CodeAgentError(400, 'Debes indicar al menos un término de búsqueda.');
@@ -578,10 +582,17 @@ async function getWorkItemLinkedBranches(token, owner, repoFilter, workItemId) {
 // Router (mismas rutas que Azure)
 // ---------------------------------------------------------------------------
 
-async function handleGithubRoute({ route, method, query, body, owner, repoFilter, token, db, azureLinks }) {
+/**
+ * `services` = { codeIndex, snapshots } (ver NO_SNAPSHOTS). Sin `codeIndex` las rutas del índice
+ * responden "El índice no está disponible." como si no hubiera BD.
+ */
+async function handleGithubRoute({ route, method, query, body, owner, repoFilter, token, db, azureLinks, services = {} }) {
   const q = query || {};
   const b = body || {};
-  const source = githubSource(token);
+  const snapshots = services.snapshots || NO_SNAPSHOTS;
+  const codeIndex = services.codeIndex || null;
+  const indexDb = codeIndex ? db : null;
+  const source = githubSource(token, snapshots);
   const projectOf = (value) => String(value || '').trim() || owner;
 
   if (method === 'GET') {
@@ -597,7 +608,7 @@ async function handleGithubRoute({ route, method, query, body, owner, repoFilter
       case 'work-item-links':
         return getWorkItemLinkedBranches(token, owner, repoFilter, q.workItemId);
       case 'work-item-changes':
-        return getWorkItemChanges(token, owner, repoFilter, q.workItemId, azureLinks);
+        return getWorkItemChanges(token, owner, repoFilter, q.workItemId, azureLinks, snapshots);
       default:
         break;
     }
@@ -615,22 +626,22 @@ async function handleGithubRoute({ route, method, query, body, owner, repoFilter
       case 'file-diff':
         return core.getFileDiff(source, project, requireString(b.repositoryId, 'repositoryId'), b);
       case 'app-search':
-        return searchApplication(token, owner, b, db);
+        return searchApplication(token, owner, b, indexDb, codeIndex);
       case 'index/plan': {
         // Repos del aplicativo (prefijos) que faltan o cambiaron en el índice.
         const prefixes = (Array.isArray(b.prefixes) ? b.prefixes : []).map(String).filter(Boolean).slice(0, 5);
         if (!prefixes.length) throw new CodeAgentError(400, 'Indica el prefijo de los repos del aplicativo.');
-        if (!db) throw new CodeAgentError(500, 'El índice no está disponible.');
+        if (!indexDb) throw new CodeAgentError(500, 'El índice no está disponible.');
         const repos = await listRepositories(token, owner, prefixes.join(','));
-        return { ...(await codeIndex.indexPlan(db, token, owner, prefixes, repos.map((repo) => repo.name))), repos: repos.length };
+        return { ...(await codeIndex.indexPlan(indexDb, token, owner, prefixes, repos.map((repo) => repo.name))), repos: repos.length };
       }
       case 'index/refresh': {
         // Un repo por llamada (su rama principal) para no pasar los 60 s de Vercel.
-        if (!db) throw new CodeAgentError(500, 'El índice no está disponible.');
-        return codeIndex.indexRepo(db, token, owner, requireString(b.repo, 'repo'));
+        if (!indexDb) throw new CodeAgentError(500, 'El índice no está disponible.');
+        return codeIndex.indexRepo(indexDb, token, owner, requireString(b.repo, 'repo'));
       }
       case 'search':
-        return searchInRepo(token, project, requireString(b.repositoryId, 'repositoryId'), resolveVersion(b), b.terms, b.paths);
+        return searchInRepo(token, project, requireString(b.repositoryId, 'repositoryId'), resolveVersion(b), b.terms, b.paths, snapshots);
       default:
         break;
     }

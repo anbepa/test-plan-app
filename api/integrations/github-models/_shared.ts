@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import fetch from 'node-fetch';
+import { http } from '../../_http';
 
 // ============================================================================
 // GitHub Models (Copilot) — Shared helpers (Vercel serverless).
@@ -65,8 +65,13 @@ export class ApiError extends Error {
   }
 }
 
+/** Con nombre dinámico: webpack (bundle de pruebas) no sustituye la variable al compilar, como sí hace con NODE_ENV. */
+function optionalEnv(name: string): string | undefined {
+  return process.env[name];
+}
+
 function requiredEnv(name: string): string {
-  const value = process.env[name];
+  const value = optionalEnv(name);
   if (!value || !value.trim()) {
     throw new Error(`Variable de entorno faltante: ${name}`);
   }
@@ -210,7 +215,7 @@ async function ghFetchJson(url: string, options: any = {}): Promise<{ ok: boolea
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ghTimeoutMs());
   try {
-    const response = await fetch(url, {
+    const response = await http.fetch(url, {
       ...options,
       headers: { Accept: 'application/json', ...(options.headers || {}) },
       signal: controller.signal as any,
@@ -304,7 +309,7 @@ export async function validateGithubToken(token: string): Promise<void> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ghTimeoutMs());
   try {
-    const response = await fetch('https://api.github.com/user', {
+    const response = await http.fetch('https://api.github.com/user', {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -357,10 +362,10 @@ export async function listGithubModels(token: string): Promise<GithubModelsListi
     const { ok, status: modelsStatus, data } = await ghFetchJson(modelsUrl, {
       headers: {
         Authorization: `Bearer ${copilotToken}`,
-        'Copilot-Integration-Id': GH_INTEGRATION_ID,
-        'Editor-Version': GH_EDITOR_VERSION,
-        'Editor-Plugin-Version': GH_PLUGIN_VERSION,
-        'User-Agent': GH_USER_AGENT,
+        'Copilot-Integration-Id': ghIntegrationId(),
+        'Editor-Version': ghEditorVersion(),
+        'Editor-Plugin-Version': ghPluginVersion(),
+        'User-Agent': ghUserAgent(),
       },
     });
     const raw = data?.data || data?.models;
@@ -448,15 +453,26 @@ export function toErrorResponse(error: unknown): { status: number; body: { messa
 //   1) OAuth device flow  -> gho_ token (ya lo tenemos)
 //   2) Token exchange      -> GET api.github.com/copilot_internal/v2/token -> bearer efímero
 //   3) Inferencia          -> POST api.githubcopilot.com/chat/completions
-const GH_COPILOT_TOKEN_URL =
-  process.env['GITHUB_COPILOT_TOKEN_URL'] || 'https://api.github.com/copilot_internal/v2/token';
-const GH_COPILOT_CHAT_URL =
-  process.env['GITHUB_COPILOT_CHAT_URL'] || 'https://api.githubcopilot.com/chat/completions';
+// Se leen al usarse (no al cargar el módulo), como el resto de la configuración de este archivo.
+function ghCopilotTokenUrl(): string {
+  return process.env['GITHUB_COPILOT_TOKEN_URL'] || 'https://api.github.com/copilot_internal/v2/token';
+}
+function ghCopilotChatUrl(): string {
+  return process.env['GITHUB_COPILOT_CHAT_URL'] || 'https://api.githubcopilot.com/chat/completions';
+}
 // Metadatos de editor requeridos por los endpoints de Copilot.
-const GH_EDITOR_VERSION = process.env['GITHUB_COPILOT_EDITOR_VERSION'] || 'vscode/1.95.0';
-const GH_PLUGIN_VERSION = process.env['GITHUB_COPILOT_PLUGIN_VERSION'] || 'copilot-chat/0.22.0';
-const GH_INTEGRATION_ID = process.env['GITHUB_COPILOT_INTEGRATION_ID'] || 'vscode-chat';
-const GH_USER_AGENT = process.env['GITHUB_COPILOT_USER_AGENT'] || 'GithubCopilot/1.155.0';
+function ghEditorVersion(): string {
+  return process.env['GITHUB_COPILOT_EDITOR_VERSION'] || 'vscode/1.95.0';
+}
+function ghPluginVersion(): string {
+  return process.env['GITHUB_COPILOT_PLUGIN_VERSION'] || 'copilot-chat/0.22.0';
+}
+function ghIntegrationId(): string {
+  return process.env['GITHUB_COPILOT_INTEGRATION_ID'] || 'vscode-chat';
+}
+function ghUserAgent(): string {
+  return process.env['GITHUB_COPILOT_USER_AGENT'] || 'GithubCopilot/1.155.0';
+}
 
 /**
  * Nivel 2: intercambia el token OAuth de GitHub (gho_) por un bearer token
@@ -467,13 +483,13 @@ export async function exchangeCopilotToken(githubToken: string): Promise<string>
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ghTimeoutMs());
   try {
-    const response = await fetch(GH_COPILOT_TOKEN_URL, {
+    const response = await http.fetch(ghCopilotTokenUrl(), {
       method: 'GET',
       headers: {
         Authorization: `token ${githubToken}`,
-        'Editor-Version': GH_EDITOR_VERSION,
-        'Editor-Plugin-Version': GH_PLUGIN_VERSION,
-        'User-Agent': GH_USER_AGENT,
+        'Editor-Version': ghEditorVersion(),
+        'Editor-Plugin-Version': ghPluginVersion(),
+        'User-Agent': ghUserAgent(),
         Accept: 'application/json',
       },
       signal: controller.signal as any,
@@ -498,7 +514,7 @@ export async function exchangeCopilotToken(githubToken: string): Promise<string>
     }
     const err = error as any;
     console.error('[GITHUB_MODELS][COPILOT_TOKEN_EXCHANGE][FETCH_ERROR]', {
-      url: GH_COPILOT_TOKEN_URL, name: err?.name, message: err?.message, code: err?.code || err?.cause?.code,
+      url: ghCopilotTokenUrl(), name: err?.name, message: err?.message, code: err?.code || err?.cause?.code,
     });
     throw new ApiError(502, 'Error de conexion al obtener el token de Copilot.');
   } finally {
@@ -544,16 +560,16 @@ export async function githubModelsChatCompletion(
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ghInferenceTimeoutMs());
   try {
-    const response = await fetch(GH_COPILOT_CHAT_URL, {
+    const response = await http.fetch(ghCopilotChatUrl(), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${copilotToken}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        'Copilot-Integration-Id': GH_INTEGRATION_ID,
-        'Editor-Version': GH_EDITOR_VERSION,
-        'Editor-Plugin-Version': GH_PLUGIN_VERSION,
-        'User-Agent': GH_USER_AGENT,
+        'Copilot-Integration-Id': ghIntegrationId(),
+        'Editor-Version': ghEditorVersion(),
+        'Editor-Plugin-Version': ghPluginVersion(),
+        'User-Agent': ghUserAgent(),
       },
       body: JSON.stringify({
         model: request.model,
@@ -594,7 +610,7 @@ export async function githubModelsChatCompletion(
     const err = error as any;
     const cause = err?.cause || {};
     console.error('[GITHUB_MODELS][INFERENCE][FETCH_ERROR]', {
-      url: GH_COPILOT_CHAT_URL,
+      url: ghCopilotChatUrl(),
       model: request.model,
       name: err?.name,
       message: err?.message,
@@ -603,7 +619,7 @@ export async function githubModelsChatCompletion(
       causeMessage: cause?.message,
     });
     throw new ApiError(502, 'Error de conexión con GitHub Models.', {
-      url: GH_COPILOT_CHAT_URL,
+      url: ghCopilotChatUrl(),
       name: err?.name || null,
       message: err?.message || null,
       code: err?.code || cause?.code || null,
@@ -626,16 +642,16 @@ export async function githubModelsChatCompletionStream(
 ): Promise<any> {
   const copilotToken = await exchangeCopilotToken(token);
 
-  const response = await fetch(GH_COPILOT_CHAT_URL, {
+  const response = await http.fetch(ghCopilotChatUrl(), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${copilotToken}`,
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
-      'Copilot-Integration-Id': GH_INTEGRATION_ID,
-      'Editor-Version': GH_EDITOR_VERSION,
-      'Editor-Plugin-Version': GH_PLUGIN_VERSION,
-      'User-Agent': GH_USER_AGENT,
+      'Copilot-Integration-Id': ghIntegrationId(),
+      'Editor-Version': ghEditorVersion(),
+      'Editor-Plugin-Version': ghPluginVersion(),
+      'User-Agent': ghUserAgent(),
     },
     body: JSON.stringify({
       model: request.model,
