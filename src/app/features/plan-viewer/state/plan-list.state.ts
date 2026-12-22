@@ -42,14 +42,10 @@ export abstract class PlanListState {
     try {
       this.testPlans = await this.databaseService.getTestPlanHeaders();
 
-      if (this.testPlans.length === 0) {
-        this.errorMessage = 'No hay test plans guardados en la base de datos.';
-      }
-
       this.applyFilters();
     } catch (error) {
       console.error('❌ Error cargando test plans:', error);
-      this.errorMessage = 'Error al cargar los test plans. Verifica la consola para más detalles.';
+      this.errorMessage = 'No se pudieron cargar los planes de prueba. Revisa tu conexión e intenta de nuevo.';
     } finally {
       if (showLoading) {
         this.isLoading = false;

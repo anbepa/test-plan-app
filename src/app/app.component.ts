@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
@@ -23,7 +24,15 @@ interface MenuItem {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, ToastComponent, AuthUiComponent],
+  imports: [
+    BackdropDirective,
+    CommonModule,
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    ToastComponent,
+    AuthUiComponent,
+  ],
   template: `
     @if (authService.loading$ | async) {
       <div class="auth-loading">Cargando sesión...</div>
@@ -33,7 +42,7 @@ interface MenuItem {
           <app-toast></app-toast>
 
           @if (sidebarOpen && isMobile) {
-            <div class="sidebar-overlay" (click)="closeSidebar()"></div>
+            <div class="sidebar-overlay" appBackdrop (dismiss)="closeSidebar()"></div>
           }
 
           <aside
@@ -47,7 +56,7 @@ interface MenuItem {
             <nav class="sidebar-nav">
               <div class="logo-section">
                 @if (isSidebarExpandedView) {
-                  <a class="app-logo" (click)="goToWelcome()" style="cursor:pointer">
+                  <a class="app-logo" routerLink="/welcome" (click)="closeSidebar()" aria-label="Ir al inicio">
                     <div class="logo-svg-wrap">
                       <svg width="38" height="38" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <rect width="64" height="64" rx="14" fill="#0071e3" />
@@ -74,7 +83,7 @@ interface MenuItem {
                 }
 
                 @if (!isSidebarExpandedView) {
-                  <a class="logo-compact" (click)="goToWelcome()" style="cursor:pointer">
+                  <a class="logo-compact" routerLink="/welcome" (click)="closeSidebar()" aria-label="Ir al inicio">
                     <div class="logo-isotipo">
                       <svg width="32" height="32" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <rect width="64" height="64" rx="14" fill="#0071e3" />
@@ -335,7 +344,13 @@ interface MenuItem {
       }
     }
   `,
-  styleUrls: ['./app.component.css'],
+  styleUrls: [
+    './styles/sidebar.css',
+    './styles/navigation.css',
+    './styles/collapsed.css',
+    './styles/mobile.css',
+    './styles/extras.css',
+  ],
 })
 export class AppComponent implements OnInit {
   authService = inject(AuthService);
@@ -559,11 +574,6 @@ export class AppComponent implements OnInit {
   showOnboarding(): void {
     this.showOnboardingTip = true;
     this.closeSidebar();
-  }
-
-  goToWelcome(): void {
-    this.closeSidebar();
-    this.router.navigateByUrl('/welcome');
   }
 
   dismissOnboardingTip(): void {

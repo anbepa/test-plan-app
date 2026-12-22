@@ -1,13 +1,12 @@
 import { Component, input, output } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { DatabaseService } from '@core/database/database.service';
 import { ExportService } from '@core/export/export.service';
 import { PLAN_SECTION_DEFAULTS, TestPlanCreationService } from '@core/plan/test-plan-creation.service';
 import { GeneralSectionsConfig, GeneralSectionsConfigService } from '@core/services/general-sections-config.service';
-import { LocalStorageService, TestPlanState } from '@core/services/local-storage.service';
+import { LocalStorageService } from '@core/services/local-storage.service';
 import { ToastService } from '@core/services/toast.service';
 import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
 import { TestCaseGeneratorComponent } from '../test-case-generator/test-case-generator.component';
@@ -82,17 +81,7 @@ describe('TestPlanGeneratorComponent (caracterización)', () => {
     creation.create.and.resolveTo('plan-nuevo');
     creation.update.and.resolveTo('plan-1');
     creation.planTitle.and.callFake((hus) => (hus.length ? `Plan ${hus[hus.length - 1].id}` : ''));
-    local = jasmine.createSpyObj<LocalStorageService>('LocalStorageService', [
-      'hasStoredState',
-      'getStoredStateInfo',
-      'loadTestPlanState',
-      'autoSaveTestPlanState',
-      'clearTestPlanState',
-      'exportStateAsFile',
-      'importStateFromFile',
-      'getStorageSizeFormatted',
-    ]);
-    local.hasStoredState.and.returnValue(false);
+    local = jasmine.createSpyObj<LocalStorageService>('LocalStorageService', ['autoSaveTestPlanState']);
     toast = jasmine.createSpyObj<ToastService>('ToastService', [
       'success',
       'error',
@@ -174,7 +163,6 @@ describe('TestPlanGeneratorComponent (caracterización)', () => {
     });
     component.onGenerationCancelledFromChild();
     expect(navigate.calls.mostRecent().args).toEqual([['/viewer'], { queryParams: { id: 'plan-1' } }]);
-    expect(local.hasStoredState).not.toHaveBeenCalled();
   });
 
   it('la HU generada crea el plan, avisa y va a la lista a los 2 segundos', fakeAsync(() => {
@@ -197,7 +185,6 @@ describe('TestPlanGeneratorComponent (caracterización)', () => {
       jasmine.objectContaining({ type: 'success', message: '✅ "Plan 7632264" guardado con 1 HU(s)' }),
     );
     expect(local.autoSaveTestPlanState).toHaveBeenCalled();
-    expect(component.activeTab).toBe('scenarios');
     expect(component.showTestCaseGenerator).toBeFalse();
     expect(navigate).not.toHaveBeenCalled();
     tick(2000);
@@ -246,129 +233,5 @@ describe('TestPlanGeneratorComponent (caracterización)', () => {
     expect(component.savedUserStoryIds).toEqual(['7632264', '2']);
     expect(creation.create).not.toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith(jasmine.stringContaining('(2 HUs sin añadir al plan)'), 4000);
-  });
-
-  it('ofrece y recupera el borrador del navegador', () => {
-    local.hasStoredState.and.returnValue(true);
-    local.getStoredStateInfo.and.returnValue({ huCount: 1, lastUpdated: 'hoy' });
-    local.loadTestPlanState.and.returnValue({ testPlanTitle: 'Borrador', huList: [buildHuData()] } as TestPlanState);
-    open();
-    expect(component.showLoadDataPrompt).toBeTrue();
-    component.loadStoredData();
-    expect(component.testPlanTitle).toBe('Borrador');
-    expect(component.huList.length).toBe(1);
-    expect(component.showLoadDataPrompt).toBeFalse();
-    local.loadTestPlanState.and.returnValue(null);
-    component.loadStoredData();
-    expect(toast.error).toHaveBeenCalledWith('No se pudieron cargar los datos guardados');
-  });
-
-  it('borrar todo exige confirmar', () => {
-    append();
-    component.clearAllData();
-    fixture.detectChanges();
-    expect(text()).toContain('Confirmar eliminación');
-    component.closeConfirmModal();
-    component.confirmAction();
-    expect(component.huList.length).toBe(1);
-    component.clearAllData();
-    component.confirmAction();
-    expect(component.huList).toEqual([]);
-    expect(local.clearTestPlanState).toHaveBeenCalledTimes(1);
-  });
-
-  it('regenera el alcance y muestra el error de la IA', () => {
-    append();
-    const hu = component.huList[0];
-    ai.generateTestPlanSections.and.returnValue(of('Alcance nuevo'));
-    component.regenerateScope(hu);
-    expect(hu.generatedScope).toBe('Alcance nuevo');
-    expect(component.downloadPreviewHtmlContent).toContain('Alcance nuevo');
-    ai.generateTestPlanSections.and.returnValue(throwError(() => new Error('sin cupo')));
-    component.regenerateScope(hu);
-    expect(hu.errorScope).toBe('sin cupo');
-    expect(hu.loadingScope).toBeFalse();
-    hu.originalInput.description = '';
-    component.regenerateScope(hu);
-    expect(toast.warning).toHaveBeenCalledWith('Alcance solo se regenera para HUs con descripción/criterios');
-  });
-
-  it('refina los casos con la técnica y el contexto indicados', () => {
-    append();
-    const hu = component.huList[0];
-    ai.refineTestCasesDirect.and.returnValue(
-      of({ testCases: [] }) as ReturnType<AiUnifiedService['refineTestCasesDirect']>,
-    );
-    component.handleConfigRefineWithAI(hu, { technique: 'Límites', context: 'más negativos' });
-    expect(ai.refineTestCasesDirect).toHaveBeenCalledOnceWith(
-      hu.originalInput,
-      jasmine.any(Array),
-      'Límites',
-      'más negativos',
-    );
-    expect(toast.success).toHaveBeenCalledWith('Casos de prueba refinados exitosamente');
-    component.refineDetailedTestCases(hu);
-    expect(toast.warning).toHaveBeenCalledWith('No hay casos de prueba para refinar');
-  });
-
-  it('mejora con IA las secciones, pero nunca el repositorio ni el equipo', () => {
-    append();
-    ai.generateEnhancedStaticSectionContent.and.returnValue(of('Texto mejorado'));
-    component.regenerateStaticSectionWithAI('repositoryLink');
-    component.regenerateStaticSectionWithAI('team');
-    expect(ai.generateEnhancedStaticSectionContent).not.toHaveBeenCalled();
-    component.regenerateStaticSectionWithAI('strategy');
-    expect(component.strategyContent).toContain('Texto mejorado');
-    expect(component.loadingStrategyAI).toBeFalse();
-    ai.generateEnhancedStaticSectionContent.and.returnValue(of(' '));
-    component.regenerateStaticSectionWithAI('assumptions');
-    expect(component.errorAssumptionsAI).toContain('no generó contenido');
-    ai.generateEnhancedStaticSectionContent.and.returnValue(throwError(() => new Error('x')));
-    component.regenerateStaticSectionWithAI('limitations');
-    expect(component.errorLimitationsAI).toBe('x');
-  });
-
-  it('la vista previa escapa el contenido y arma la tabla del equipo', () => {
-    append({ teamContent: 'Analista: TCS: Ana\nSin nombre', huList: [buildHuData({ title: '<b>x' })] });
-    const html = component.generatePlanContentHtmlString();
-    expect(html).toContain('&lt;b>x');
-    expect(html).toContain('Analista: TCS</td>');
-    expect(html).toContain('>Ana</td>');
-    const plain = component.generatePlanContentString();
-    expect(plain).toContain('Título del Plan de Pruebas: Plan de pagos');
-    expect(plain).toContain('ID 7632264: <b>x (Técnica: Automática)');
-    component.huList = [];
-    component.testPlanTitle = '';
-    expect(component.generatePlanContentString()).toBe('Plan de pruebas aún no generado. Añade entradas.');
-  });
-
-  it('exporta CSV y HTML, y avisa si no hay contenido', () => {
-    append();
-    component.exportExecutionMatrix(component.huList[0]);
-    expect(exporter.exportToCSV).toHaveBeenCalledOnceWith(component.huList[0]);
-    component.exportExecutionMatrixToHtml(component.huList[0]);
-    expect(component.matrixExporter.generateMatrixExcel).toHaveBeenCalledOnceWith(component.huList[0]);
-    component.downloadWord();
-    expect(exporter.exportToHTML).toHaveBeenCalledOnceWith(jasmine.any(String), 'Plan de pagos');
-    component.exportExecutionMatrix(buildHuData({ detailedTestCases: [] }));
-    expect(toast.warning).toHaveBeenCalledWith('No hay casos de prueba válidos para exportar');
-    component.huList = [];
-    component.testPlanTitle = '';
-    component.downloadWord();
-    expect(toast.warning).toHaveBeenCalledWith('No hay contenido del plan para descargar');
-  });
-
-  it('la edición de secciones y de la HU abre el detalle y guarda el borrador al cerrar', () => {
-    append();
-    component.toggleStaticEdit('strategy');
-    expect([component.editingStrategy, component.isStrategyDetailsOpen]).toEqual([true, true]);
-    expect(local.autoSaveTestPlanState).not.toHaveBeenCalled();
-    component.toggleStaticEdit('strategy');
-    expect(local.autoSaveTestPlanState).toHaveBeenCalledTimes(1);
-    const hu = component.huList[0];
-    component.toggleEdit(hu, 'scope');
-    expect([hu.editingScope, hu.isScopeDetailsOpen]).toEqual([true, true]);
-    component.handleScenariosTestCasesChanged(hu, []);
-    expect(hu.detailedTestCases).toEqual([]);
   });
 });

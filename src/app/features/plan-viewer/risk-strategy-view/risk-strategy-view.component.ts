@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component, DestroyRef, OnInit, AfterViewChecked, AfterViewInit, ElementRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -28,7 +29,7 @@ import { errorMessage } from '@shared/utils/error-message';
 @Component({
   selector: 'app-risk-strategy-view',
   standalone: true,
-  imports: [FormsModule],
+  imports: [BackdropDirective, FormsModule],
   templateUrl: './risk-strategy-view.component.html',
   styleUrls: [
     './risk-strategy-view.component.css',

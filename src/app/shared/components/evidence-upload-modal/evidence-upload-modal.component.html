@@ -1,6 +1,11 @@
 @if (!embedded()) {
-  <div class="modal-overlay" (click)="closeIfClickOutside($event)">
-    <div class="modal-content evidence-upload-modal">
+  <div class="modal-overlay" appBackdrop (dismiss)="close()">
+    <div
+      class="modal-content evidence-upload-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Subir evidencias a Azure DevOps"
+    >
       <!-- Header -->
       <div class="modal-header">
         <h2>Subir evidencias a Azure DevOps</h2>
@@ -118,7 +123,7 @@
 
         <!-- Selección de evidencias a incluir -->
         <div class="evidence-formats">
-          <label class="formats-title">Formatos a incluir:</label>
+          <span class="formats-title">Formatos a incluir:</span>
 
           <div class="format-options">
             <label class="format-option" [class.selected]="selectedFormats.docx">
@@ -406,7 +411,7 @@
 
         <!-- Selección de evidencias a incluir -->
         <div class="evidence-formats">
-          <label class="formats-title">Formatos a incluir:</label>
+          <span class="formats-title">Formatos a incluir:</span>
 
           <div class="format-options">
             <label class="format-option" [class.selected]="selectedFormats.docx">

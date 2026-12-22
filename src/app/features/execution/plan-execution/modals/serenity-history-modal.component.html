@@ -1,7 +1,6 @@
-<div class="modal-backdrop" (click)="vm.closeSerenityHistory()">
+<div class="modal-backdrop" appBackdrop (dismiss)="vm.closeSerenityHistory()">
   <div
     class="modal-box serenity-history-modal"
-    (click)="$event.stopPropagation()"
     role="dialog"
     aria-modal="true"
     aria-labelledby="serenity-history-title"

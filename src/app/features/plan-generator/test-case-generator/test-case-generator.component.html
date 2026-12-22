@@ -184,6 +184,11 @@
       componentState === 'submitting')
   ) {
     <div>
+      @if (formError) {
+        <div class="error-message generated-data-error" role="alert">
+          <p>{{ formError }}</p>
+        </div>
+      }
       @if (errorScope || errorScenarios) {
         <div class="error-message generated-data-error" role="alert">
           @if (errorScope) {

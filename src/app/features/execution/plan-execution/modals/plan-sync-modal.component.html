@@ -1,11 +1,5 @@
-<div class="modal-backdrop" (click)="vm.closePlanSync()">
-  <div
-    class="modal-box plan-sync-modal"
-    (click)="$event.stopPropagation()"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="plan-sync-title"
-  >
+<div class="modal-backdrop" appBackdrop (dismiss)="vm.closePlanSync()">
+  <div class="modal-box plan-sync-modal" role="dialog" aria-modal="true" aria-labelledby="plan-sync-title">
     <div class="modal-top">
       <span class="modal-title-strong" id="plan-sync-title">Sincronizar escenarios con el plan de pruebas</span>
       <button

@@ -19,6 +19,7 @@ export abstract class ExecutionCoreState {
   testPlanTitle: string = '';
   origin: string = 'test-runs';
   protected testRunId: string = '';
+  private pendingSync: Promise<void> = Promise.resolve();
   execution: PlanExecution | null = null;
   activeTestCaseIndex = 0;
   activeStepIndex = 0;
@@ -57,7 +58,13 @@ export abstract class ExecutionCoreState {
   }
 
   /** Syncs derived status from execution testCases back to test_runs table */
-  protected async syncTestRunStatus(): Promise<void> {
+  protected syncTestRunStatus(): Promise<void> {
+    // En fila: con cambios seguidos, el último avance es el que queda guardado.
+    this.pendingSync = this.pendingSync.then(() => this.sendTestRunStatus());
+    return this.pendingSync;
+  }
+
+  private async sendTestRunStatus(): Promise<void> {
     if (!this.testRunId || !this.execution) return;
     try {
       const userId = await this.session.sessionUserId();
@@ -123,6 +130,7 @@ export abstract class ExecutionCoreState {
     this.execution.updatedAt = Date.now();
     await this.storageService.saveExecutionNow(this.execution);
     this.persistExecutionContext();
+    this.syncTestRunStatus();
   }
 
   private async hydrateExecutionEvidence(): Promise<void> {

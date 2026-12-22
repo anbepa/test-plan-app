@@ -35,10 +35,9 @@
 
   <!-- Modal unificado -->
   @if (showModal) {
-    <div class="evidence-modal-backdrop" (click)="closeModal()">
+    <div class="evidence-modal-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="closeModal()">
       <div
         class="evidence-modal"
-        (click)="$event.stopPropagation()"
         role="dialog"
         aria-modal="true"
         aria-labelledby="evidence-modal-title"
@@ -502,14 +501,8 @@
 
   <!-- Sub-modal "Cargar a Azure": un formulario por formato (o paquete), cada uno con su propio nombre -->
   @if (showUploadModal) {
-    <div class="upload-modal-backdrop" (click)="closeUploadModal()">
-      <div
-        class="upload-modal"
-        (click)="$event.stopPropagation()"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="upload-modal-title"
-      >
+    <div class="upload-modal-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="closeUploadModal()">
+      <div class="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
         <div class="upload-modal-header">
           <span class="format-icon" [ngClass]="uploadMode === 'bundle' ? 'bundle' : uploadMode" aria-hidden="true">
             @switch (uploadMode) {

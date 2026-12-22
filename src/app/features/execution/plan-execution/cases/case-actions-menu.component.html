@@ -4,7 +4,7 @@
   aria-label="Acciones del caso de prueba"
   [style.top.px]="vm.actionsMenuPos.top"
   [style.left.px]="vm.actionsMenuPos.left"
-  (click)="$event.stopPropagation()"
+  appClickBoundary
 >
   <div class="act-menu-label">Escenario</div>
 

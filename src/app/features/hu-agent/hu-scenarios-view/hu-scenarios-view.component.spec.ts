@@ -204,6 +204,19 @@ describe('HuScenariosViewComponent (caracterización)', () => {
     expect(navigate).toHaveBeenCalledWith(['/viewer'], { queryParams: { id: 'plan-1' } });
   });
 
+  it('el menú de exportar se cierra con un clic afuera o con Escape', async () => {
+    await open();
+    for (const close of [
+      () => document.body.click(),
+      () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+    ]) {
+      component.toggleExportMenu(event());
+      expect(component.exportMenuOpen).toBeTrue();
+      close();
+      expect(component.exportMenuOpen).toBeFalse();
+    }
+  });
+
   it('exporta solo la HU en Word, Excel y PDF', async () => {
     await open();
     component.toggleExportMenu(event());

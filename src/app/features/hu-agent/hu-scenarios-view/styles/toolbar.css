@@ -1,0 +1,311 @@
+/* ── Button hierarchy ── */
+
+.plan-section-content {
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  padding: 0.875rem;
+}
+
+.generated-text {
+  white-space: pre-wrap;
+  color: var(--text-primary);
+}
+
+.detailed-test-cases-table-container {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+}
+
+.detailed-test-cases-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 1024px;
+}
+
+.detailed-test-cases-table th,
+.detailed-test-cases-table td {
+  border-bottom: 1px solid var(--border-color);
+  padding: 0.875rem;
+  vertical-align: top;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.detailed-test-cases-table th {
+  background: #f3f4f6;
+  font-weight: 600;
+}
+
+.table-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+}
+
+.actions {
+  margin-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.actions.table-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+
+.button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.78rem 1.45rem;
+  border-radius: 24px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border: 2px solid color-mix(in srgb, var(--primary-color, var(--color-primary)) 30%, var(--color-white));
+  gap: 0.5rem;
+  min-height: 50px;
+  white-space: nowrap;
+  width: auto;
+}
+
+.button-secondary {
+  background: var(--background-color, #fff);
+  color: var(--primary-color, var(--color-primary));
+}
+
+.button-secondary:hover {
+  background: color-mix(in srgb, var(--primary-color, var(--color-primary)) 9%, var(--color-white));
+  border-color: var(--primary-color, var(--color-primary));
+}
+
+.export-menu {
+  position: relative;
+}
+
+/* El panel debe quedar por encima de la lista de casos que viene después */
+.actions.table-actions {
+  position: relative;
+  z-index: 30;
+  overflow: visible !important;
+}
+
+.export-menu-trigger {
+  min-width: 190px;
+  justify-content: space-between;
+}
+
+.export-menu-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s ease;
+}
+
+.export-menu-chevron.rotated {
+  transform: rotate(180deg);
+}
+
+.export-menu-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  min-width: 220px;
+  padding: 0.4rem;
+  border-radius: 0.9rem;
+  border: 1px solid #dbeafe;
+  background: var(--color-white);
+  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.14);
+  z-index: 20;
+}
+
+.export-menu-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: #1f2937;
+  text-align: left;
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.7rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease;
+}
+
+.export-menu-item:hover {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-darker);
+}
+
+.empty-state {
+  max-width: 900px;
+  margin: 3rem auto;
+  text-align: center;
+  padding: 2rem;
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+}
+
+@media (max-width: 768px) {
+  .scenarios-page {
+    padding: 1rem;
+  }
+
+  .scenarios-content {
+    padding: 1rem;
+    border-radius: 0.875rem;
+  }
+
+  .detailed-test-cases-table-container {
+    overflow: visible;
+    border: none;
+    background: transparent;
+  }
+
+  .detailed-test-cases-table {
+    min-width: 0;
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .detailed-test-cases-table thead {
+    display: none;
+  }
+
+  .detailed-test-cases-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .detailed-test-cases-table tbody tr {
+    display: block;
+    border: 1px solid #dbe2ef;
+    border-radius: 0.95rem;
+    background: linear-gradient(180deg, var(--color-white) 0%, #fcfdff 100%);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+    padding: 0.45rem 0.75rem;
+  }
+
+  .detailed-test-cases-table tbody td {
+    display: grid;
+    grid-template-columns: minmax(112px, 40%) minmax(0, 1fr);
+    align-items: flex-start;
+    gap: 0.65rem;
+    width: 100%;
+    padding: 0.7rem 0.2rem;
+    border-bottom: 1px solid #eef2f7;
+    text-align: left;
+    font-size: 0.84rem;
+    white-space: normal;
+  }
+
+  .detailed-test-cases-table tbody td:last-child {
+    border-bottom: none;
+  }
+
+  .detailed-test-cases-table tbody td::before {
+    content: attr(data-label);
+    font-weight: 700;
+    color: #475569;
+    text-align: left;
+    min-width: 0;
+  }
+
+  .detailed-test-cases-table tbody td > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    justify-self: start;
+    text-align: left;
+  }
+
+  .detailed-test-cases-table tbody td ul {
+    margin: 0;
+    padding-left: 1rem;
+    text-align: left;
+  }
+
+  .table-pre {
+    text-align: left;
+  }
+
+  .detailed-test-cases-table tbody td[data-label='ID Caso'] {
+    font-weight: 600;
+  }
+
+  .actions {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    align-items: center;
+    gap: 0.5rem;
+    padding-bottom: 0.15rem;
+  }
+
+  .button-secondary {
+    width: auto;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .export-menu {
+    flex: 0 0 auto;
+  }
+
+  .export-menu-panel {
+    left: 0;
+    right: auto;
+  }
+
+  .actions.table-actions {
+    display: flex;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .scenarios-page {
+    padding: 0.75rem;
+  }
+
+  .scenarios-content {
+    padding: 0.75rem;
+  }
+}
+
+/* Estado sin casos de prueba */
+.no-test-cases-state {
+  padding: 2rem 1.5rem;
+  text-align: center;
+  background: var(--color-surface-subtle);
+  border: 1.5px dashed #d1d5db;
+  border-radius: 10px;
+  margin-top: 1rem;
+}
+
+.no-tc-message {
+  color: var(--color-muted);
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.no-tc-message strong {
+  color: #374151;
+}

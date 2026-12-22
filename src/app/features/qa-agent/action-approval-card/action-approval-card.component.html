@@ -16,14 +16,17 @@
         @if (s?.editing) {
           <form class="details edit" [formGroup]="forms()[action.id]" (ngSubmit)="toggleEdit(action.id)">
             @for (d of action.details; track d.key) {
-              <label class="row" [class.row-block]="d.block">
-                <span class="label">{{ d.label }}</span>
-                @if (d.editable) {
+              @if (d.editable) {
+                <label class="row" [class.row-block]="d.block">
+                  <span class="label">{{ d.label }}</span>
                   <input class="value-input" type="text" [formControlName]="d.key" />
-                } @else {
+                </label>
+              } @else {
+                <div class="row" [class.row-block]="d.block">
+                  <span class="label">{{ d.label }}</span>
                   <span class="value">{{ d.value }}</span>
-                }
-              </label>
+                </div>
+              }
             }
           </form>
         } @else {

@@ -1,7 +1,7 @@
 @if (!embedded()) {
   @if (isOpen()) {
-    <div class="evidence-download-modal-backdrop" (click)="closeModal()">
-      <div class="evidence-download-modal" (click)="$event.stopPropagation()">
+    <div class="evidence-download-modal-backdrop" appBackdrop (dismiss)="closeModal()">
+      <div class="evidence-download-modal" role="dialog" aria-modal="true" aria-label="Descargar evidencias">
         <!-- Header -->
         <div class="modal-header">
           <h3>Descargar evidencias</h3>

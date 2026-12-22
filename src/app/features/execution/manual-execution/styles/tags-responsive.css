@@ -1,0 +1,288 @@
+/* ── Predefined Tags ── */
+.predefined-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0.4rem;
+}
+
+.predefined-tag-btn {
+  padding: 0.15rem 0.55rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  line-height: 1.1;
+  font-weight: 600;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  color: #4b5563;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.predefined-tag-btn {
+  padding: 0.28rem 0.7rem;
+  font-size: 0.72rem;
+  border-radius: 999px;
+}
+
+.predefined-tag-btn:hover {
+  border-color: var(--primary-color, var(--color-primary));
+  color: var(--primary-color, var(--color-primary));
+  background: var(--color-primary-soft);
+}
+
+.predefined-tag-btn.active {
+  border-color: var(--primary-color, var(--color-primary));
+  background: var(--primary-color, var(--color-primary));
+  color: #fff;
+}
+
+.add-tag-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px dashed #cbd5e1;
+  background: #fff;
+  color: var(--color-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  line-height: 1;
+  transition: all 0.15s ease;
+}
+
+.add-tag-btn:hover {
+  border-color: var(--primary-color, var(--color-primary));
+  color: var(--primary-color, var(--color-primary));
+  background: var(--color-primary-soft);
+}
+
+.predefined-tag-btn.active {
+  border-color: var(--primary-color, var(--color-primary));
+  background: var(--primary-color, var(--color-primary));
+  color: #fff;
+}
+
+.add-tag-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px dashed #cbd5e1;
+  background: #fff;
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+  line-height: 1;
+}
+
+.add-tag-btn:hover {
+  border-color: var(--primary-color, var(--color-primary));
+  color: var(--primary-color, var(--color-primary));
+  background: var(--color-primary-soft);
+}
+
+.custom-tag-input-group {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.custom-tag-input {
+  height: 28px;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+}
+
+.btn-confirm-tag {
+  height: 28px;
+  padding: 0 0.75rem;
+  border: none;
+  border-radius: 6px;
+  background: var(--primary-color, var(--color-primary));
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tags-chips-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  .manual-exec-page {
+    padding: 1rem;
+  }
+  .manual-exec-content {
+    padding: 1rem;
+  }
+  .title-bar {
+    flex-direction: column;
+  }
+  .filters-bar {
+    flex-direction: column;
+  }
+  .modal-form-grid {
+    grid-template-columns: 1fr;
+  }
+  /* La tabla se muestra como tarjetas (ver @media 860px); no forzar ancho */
+  .plans-table {
+    min-width: 0;
+  }
+  .plan-hu-selector-inner {
+    height: auto;
+  }
+  .filter-group {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  .filter-group .filter-select {
+    width: 100%;
+    min-width: 0;
+  }
+  .search-box {
+    width: 100%;
+  }
+  .title-bar-actions,
+  .title-bar-actions .button-primary {
+    width: 100%;
+  }
+
+  .plans-table tbody tr {
+    margin: 0.6rem;
+    width: auto;
+  }
+  .plan-title-link {
+    background: none;
+    box-shadow: none;
+    min-height: 0;
+  }
+  .plans-table tbody td {
+    min-width: 0;
+  }
+  .plans-table tbody td > * {
+    min-width: 0;
+  }
+  .plan-title-link,
+  .cell-meta {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .row-tags {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .pagination-container {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .pagination-controls {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .pagination-button {
+    min-height: 36px;
+    padding: 0.35rem 0.7rem;
+  }
+  .pagination-number {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+  }
+
+  .modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .modal-container,
+  .modal-container.modal-wide {
+    max-width: 100%;
+    max-height: 94dvh;
+    border-radius: 16px 16px 0 0;
+  }
+  .modal-header {
+    padding: 1rem;
+  }
+  .modal-body {
+    padding: 1rem;
+  }
+  .modal-footer {
+    flex-wrap: wrap;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  }
+  .modal-footer-hint {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .modal-footer > button {
+    flex: 1 1 0;
+  }
+
+  .bulk-delete-bar {
+    left: 1rem;
+    right: 1rem;
+    transform: none;
+    bottom: 1rem;
+    white-space: normal;
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 16px;
+  }
+}
+
+/* ── Serenity report export button ── */
+
+/* ═══ Serenity progress in table cell ═══ */
+
+/* ═══ Serenity Modal Overlay ═══ */
+
+/* Va al final para ganar a las reglas base del selector (antes el ancho fijo
+   de la columna de planes pisaba el diseño en una sola columna). */
+@media (max-width: 900px) {
+  .plan-hu-selector-inner {
+    flex-direction: column;
+    height: auto;
+  }
+  .plan-tree-sidebar {
+    width: 100%;
+    max-height: 300px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-color);
+  }
+  .plan-tree-main {
+    min-height: 260px;
+  }
+  .tc-list {
+    max-height: 50vh;
+  }
+}

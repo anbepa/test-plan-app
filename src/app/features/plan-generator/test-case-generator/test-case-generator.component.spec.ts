@@ -299,16 +299,14 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       close();
     }));
 
-    it('si el stream falla, detiene el avance sin salir del formulario', fakeAsync(() => {
+    it('si el stream falla, explica la causa en el formulario', fakeAsync(() => {
       open();
       importHu();
       click('Generar casos de prueba');
-      stream.error(new Error('red'));
+      stream.error({ userMessage: 'La cuenta de DeepSeek no tiene saldo.' });
       settle();
-      // COMPORTAMIENTO ACTUAL: el error queda guardado pero la pantalla sigue en el formulario y no lo muestra.
-      expect(component.errorScenarios).toBe('Error durante la generación.');
       expect(component.componentState).toBe('initialForm');
-      expect(text()).not.toContain('Error durante la generación.');
+      expect(text()).toContain('No se pudieron generar los casos. La cuenta de DeepSeek no tiene saldo.');
       expect(component.isAiBusy).toBeFalse();
       close();
     }));
@@ -378,6 +376,32 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       close();
     }));
 
+    it('reiniciar con el formulario a la vista lo vacía sin fallar y conserva célula, sprint y contexto', fakeAsync(() => {
+      open();
+      component.generateInitialHuAndCases();
+      settle();
+      expect(component.showFieldError(component.huFormDirective, 'currentHuTitle')).toBeTrue();
+      importHu();
+      component.resetToInitialForm();
+      fixture.detectChanges();
+      settle();
+      expect(component.showFieldError(component.huFormDirective, 'currentHuTitle')).toBeFalse();
+      const field = (name: string) => host().querySelector<HTMLInputElement>(`[name="${name}"]`)?.value;
+      expect(['currentHuId', 'currentHuTitle', 'currentDescription', 'currentAcceptanceCriteria'].map(field)).toEqual([
+        '',
+        '',
+        '',
+        '',
+      ]);
+      expect([field('cellName'), field('currentSprint')]).toEqual(['BRAINSTORM', 'Sprint 249']);
+      expect([component.cellName, component.currentHuId, component.contextSource]).toEqual([
+        'BRAINSTORM',
+        '',
+        'criteria',
+      ]);
+      close();
+    }));
+
     it('la exportación avisa cuando no hay casos', fakeAsync(() => {
       open();
       component.exportExecutionMatrixLocal();
@@ -422,8 +446,8 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       generate();
       stream = new Subject<StreamEvent>();
       component.refineHuCasesWithAI();
-      stream.error(new Error('red'));
-      expect(component.formError).toBe('Error durante el refinamiento.');
+      stream.error({ userMessage: 'La cuenta de DeepSeek no tiene saldo.' });
+      expect(component.formError).toContain('No se pudieron refinar los casos.');
       expect(component.generatedHUData!.detailedTestCases.length).toBe(2);
       close();
     }));

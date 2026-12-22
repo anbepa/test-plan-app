@@ -2,6 +2,7 @@ import { ScenarioGenerationInput, ScenarioGenerationService } from '@core/ai/sce
 import { formatScenarioTitles } from '@core/ai/scenario-steps';
 import { Directive, inject } from '@angular/core';
 import { DetailedTestCase as OriginalDetailedTestCase, GenerationMode } from '@shared/models/hu-data.model';
+import { aiUserMessage } from '@shared/utils/error-message';
 import { UIHUData } from './generator.types';
 import { HuImportState } from './hu-import.state';
 
@@ -143,8 +144,8 @@ export abstract class CaseGenerationState extends HuImportState {
             this.loadingScenarios = false;
             this.streamingReasoning = '';
             this.streamingContent = '';
-            this.errorScope = 'Error durante la generación.';
-            this.errorScenarios = 'Error durante la generación.';
+            // La pantalla sigue en el formulario: el aviso va junto al botón de generar.
+            this.formError = `No se pudieron generar los casos. ${aiUserMessage(e) || 'Intenta de nuevo.'}`;
             this.stopAiProgress();
             this.cdr.detectChanges();
           },
@@ -233,6 +234,7 @@ export abstract class CaseGenerationState extends HuImportState {
       }
     });
     // Refinamiento en modo STREAM
+    this.formError = null;
     this.loadingScenarios = true;
     this.cdr.detectChanges();
     this.errorScenarios = null;
@@ -281,7 +283,7 @@ export abstract class CaseGenerationState extends HuImportState {
           this.streamingReasoning = '';
           this.streamingContent = '';
           this.stopAiProgress();
-          this.formError = 'Error durante el refinamiento.';
+          this.formError = `No se pudieron refinar los casos. ${aiUserMessage(e) || 'Intenta de nuevo.'}`;
           this.cdr.detectChanges();
         },
         complete: () => {

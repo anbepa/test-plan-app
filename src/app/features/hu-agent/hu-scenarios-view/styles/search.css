@@ -1,0 +1,114 @@
+/* ── Search bar & header ── */
+.tc-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.tc-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.tc-search-icon {
+  position: absolute;
+  left: 0.6rem;
+  width: 16px;
+  height: 16px;
+  color: var(--color-muted-light);
+  pointer-events: none;
+}
+
+.tc-search-input {
+  padding: 0.4rem 0.6rem 0.4rem 2rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.85rem;
+  min-width: 180px;
+  transition: border-color 0.15s ease;
+}
+
+.tc-search-input:focus {
+  outline: none;
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+}
+
+.no-test-cases-state {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--color-muted);
+}
+
+.no-tc-message {
+  font-size: 0.95rem;
+}
+
+/* ── Context regenerator panel (from refiner) ── */
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Loading states */
+.loading-scenarios-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 2rem;
+  gap: 1rem;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  margin-top: 1rem;
+}
+
+.loading-scenarios-container p {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.scenarios-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3.5px solid #e2e8f0;
+  border-top-color: var(--color-primary-strong);
+  border-radius: 50%;
+  animation: scenarios-spin 0.8s linear infinite;
+}
+
+@keyframes scenarios-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Móvil: título de casos y buscador en filas separadas */
+@media (max-width: 600px) {
+  .tc-header-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .tc-search-wrap,
+  .tc-search-input {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+/* Móvil: el menú de exportación se abría hacia la izquierda, fuera de la pantalla */
+@media (max-width: 600px) {
+  .export-menu-panel {
+    left: 0;
+    right: auto;
+    max-width: calc(100vw - 2rem);
+  }
+}

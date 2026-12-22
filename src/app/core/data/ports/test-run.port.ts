@@ -1,4 +1,4 @@
-import type { TestRun } from '@shared/models/hu-data.model';
+import type { TestRun, TestRunStatus } from '@shared/models/hu-data.model';
 
 /** Fila de la tabla `test_runs` tal como la guarda la base de datos. */
 export interface TestRunRecord {
@@ -23,7 +23,7 @@ export interface TestRunRecord {
 }
 
 export interface TestRunProgress {
-  status: string;
+  status: TestRunStatus;
   completed: number;
   total: number;
 }
@@ -51,15 +51,33 @@ export function testRunFromRecord(row: TestRunRecord): TestRun {
   };
 }
 
-/** Estado del Test Run derivado de los escenarios ejecutados (mismo criterio que la pantalla de ejecución). */
+/**
+ * Estado del Test Run derivado de sus escenarios (mismo criterio que el resumen de la ejecución):
+ * con un escenario fallido la corrida queda fallida, aunque falten otros por ejecutar.
+ */
 export function testRunProgressOf(statuses: readonly string[]): TestRunProgress {
   const total = statuses.length;
   const completed = statuses.filter((s) => s === 'completed').length;
-  const hasFailed = statuses.includes('failed');
-  let status = 'Pending';
-  if (total > 0 && completed === total) status = hasFailed ? 'Failed' : 'Completed';
+  let status: TestRunStatus = 'Pending';
+  if (statuses.includes('failed')) status = 'Failed';
+  else if (total > 0 && completed === total) status = 'Completed';
   else if (statuses.includes('in-progress') || completed > 0) status = 'In Progress';
   return { status, completed, total };
+}
+
+/**
+ * Una corrida vinculada toma el estado y el avance de su ejecución. "Bloqueada" la elige el usuario
+ * (ningún escenario la produce), así que se respeta mientras no haya resultados.
+ */
+export function withExecutionProgress(run: TestRun, statuses: readonly string[] | undefined): TestRun {
+  if (!statuses) return run;
+  const { status, completed, total } = testRunProgressOf(statuses);
+  return {
+    ...run,
+    status: run.status === 'Blocked' && status === 'Pending' ? run.status : status,
+    completedTestCases: completed,
+    totalTestCases: total || run.totalTestCases,
+  };
 }
 
 /**

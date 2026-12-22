@@ -78,10 +78,11 @@
         <div class="risk-grid risk-grid-3">
           <div class="field-group">
             <div class="field-label-row">
-              <label>Probabilidad de: <span class="req">*</span></label>
+              <label for="risk-event">Probabilidad de: <span class="req">*</span></label>
             </div>
             <div class="input-with-copy">
               <textarea
+                id="risk-event"
                 [(ngModel)]="riskData.probabilidadDe"
                 placeholder="Evento"
                 class="field-input field-textarea"
@@ -137,10 +138,11 @@
 
           <div class="field-group">
             <div class="field-label-row">
-              <label>Puede ocurrir: <span class="req">*</span></label>
+              <label for="risk-cause">Puede ocurrir: <span class="req">*</span></label>
             </div>
             <div class="input-with-copy">
               <textarea
+                id="risk-cause"
                 [(ngModel)]="riskData.puedeOcurrir"
                 placeholder="Causa"
                 class="field-input field-textarea"
@@ -196,10 +198,11 @@
 
           <div class="field-group">
             <div class="field-label-row">
-              <label>Lo que podría ocasionar: <span class="req">*</span></label>
+              <label for="risk-consequence">Lo que podría ocasionar: <span class="req">*</span></label>
             </div>
             <div class="input-with-copy">
               <textarea
+                id="risk-consequence"
                 [(ngModel)]="riskData.loQuePodriaOcasionar"
                 placeholder="Consecuencia"
                 class="field-input field-textarea"
@@ -259,7 +262,7 @@
         <div class="risk-grid risk-grid-2">
           <div class="field-group">
             <div class="field-label-row">
-              <label>Impacto <span class="req">*</span></label>
+              <label for="risk-impact">Impacto <span class="req">*</span></label>
               <button
                 type="button"
                 class="copy-icon-btn copy-icon-btn--inline"
@@ -304,7 +307,7 @@
                 }
               </button>
             </div>
-            <select [(ngModel)]="riskData.impacto" class="field-input">
+            <select id="risk-impact" [(ngModel)]="riskData.impacto" class="field-input">
               <option value="">Seleccione una opción</option>
               @for (opt of impactOptions; track opt) {
                 <option [value]="opt">{{ opt }}</option>
@@ -314,7 +317,7 @@
 
           <div class="field-group">
             <div class="field-label-row">
-              <label>Probabilidad <span class="req">*</span></label>
+              <label for="risk-probability">Probabilidad <span class="req">*</span></label>
               <button
                 type="button"
                 class="copy-icon-btn copy-icon-btn--inline"
@@ -359,7 +362,7 @@
                 }
               </button>
             </div>
-            <select [(ngModel)]="riskData.probabilidad" class="field-input">
+            <select id="risk-probability" [(ngModel)]="riskData.probabilidad" class="field-input">
               <option value="">Seleccione una opción</option>
               @for (opt of probabilityOptions; track opt) {
                 <option [value]="opt">{{ opt }}</option>
@@ -376,7 +379,9 @@
           @for (sc of riskData.positiveScenarios; track sc; let i = $index) {
             <div class="field-group">
               <div class="field-label-row">
-                <label>Escenario positivo {{ i + 1 }} con el que cubres el riesgo:</label>
+                <label [attr.for]="'risk-positive-' + i"
+                  >Escenario positivo {{ i + 1 }} con el que cubres el riesgo:</label
+                >
                 <button
                   type="button"
                   class="copy-icon-btn copy-icon-btn--inline"
@@ -422,7 +427,7 @@
                 </button>
               </div>
               <div class="scenario-row">
-                <select [(ngModel)]="riskData.positiveScenarios[i]" class="field-input">
+                <select [id]="'risk-positive-' + i" [(ngModel)]="riskData.positiveScenarios[i]" class="field-input">
                   <option value="">Seleccione un escenario</option>
                   @for (opt of getScenarioOptions(riskData.positiveScenarios, i); track opt) {
                     <option [value]="opt">{{ opt }}</option>
@@ -444,7 +449,9 @@
           @for (sc of riskData.alternateScenarios; track sc; let i = $index) {
             <div class="field-group">
               <div class="field-label-row">
-                <label>Escenario alterno {{ i + 1 }} con el que cubres el riesgo:</label>
+                <label [attr.for]="'risk-alternate-' + i"
+                  >Escenario alterno {{ i + 1 }} con el que cubres el riesgo:</label
+                >
                 <button
                   type="button"
                   class="copy-icon-btn copy-icon-btn--inline"
@@ -490,7 +497,7 @@
                 </button>
               </div>
               <div class="scenario-row">
-                <select [(ngModel)]="riskData.alternateScenarios[i]" class="field-input">
+                <select [id]="'risk-alternate-' + i" [(ngModel)]="riskData.alternateScenarios[i]" class="field-input">
                   <option value="">Seleccione un escenario</option>
                   @for (opt of getScenarioOptions(riskData.alternateScenarios, i); track opt) {
                     <option [value]="opt">{{ opt }}</option>
@@ -513,15 +520,8 @@
 
 <!-- Modal: Enviar riesgo a Azure DevOps (mismo patrón que Enviar plan a Azure) -->
 @if (showAzureModal) {
-  <div class="upload-modal-backdrop" (click)="closeAzureModal()">
-    <div
-      class="upload-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="risk-azure-title"
-      (click)="$event.stopPropagation()"
-      (keydown.escape)="closeAzureModal()"
-    >
+  <div class="upload-modal-backdrop" appBackdrop (dismiss)="closeAzureModal()">
+    <div class="upload-modal" role="dialog" aria-modal="true" aria-labelledby="risk-azure-title">
       <div class="upload-modal-header">
         <span class="format-icon azure" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">

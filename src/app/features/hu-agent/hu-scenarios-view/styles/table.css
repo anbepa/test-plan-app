@@ -1,0 +1,220 @@
+:host {
+  display: block;
+}
+
+.scenarios-page {
+  min-height: 100vh;
+  background: var(--bg-color);
+  padding: 2rem;
+}
+
+.scenarios-header {
+  max-width: 1280px;
+  margin: 0 auto 1rem auto;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.breadcrumb-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #4b5563;
+  font-size: 0.95rem;
+  flex-wrap: wrap;
+}
+
+.breadcrumb-button {
+  border: none;
+  background: transparent;
+  color: #4b5563;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.breadcrumb-button:hover {
+  color: var(--text-primary);
+}
+
+.breadcrumb-separator {
+  color: var(--color-muted-light);
+}
+
+.breadcrumb-link {
+  color: #4b5563;
+}
+
+.breadcrumb-current {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.scenarios-content {
+  max-width: 1280px;
+  margin: 0 auto;
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.context-block {
+  margin-bottom: 1rem;
+}
+
+.context-block p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* ── Collapsible scope toggle ── */
+.scope-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  padding: 0.7rem 0.875rem;
+  cursor: pointer;
+  font: inherit;
+  margin-bottom: 0;
+  transition: background 0.15s ease;
+}
+
+.scope-toggle:hover {
+  background: #f1f5f9;
+}
+
+.scope-toggle-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.scope-toggle-chevron {
+  display: flex;
+  align-items: center;
+  transition: transform 0.2s ease;
+}
+
+.scope-toggle-chevron.rotated {
+  transform: rotate(180deg);
+}
+
+.icon-chevron {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background-color: var(--color-muted);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E");
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.plan-section-block {
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.plan-section-block .plan-section-content {
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* ── Step & result lists ── */
+.step-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  list-style: decimal;
+}
+
+.step-list li {
+  padding: 0.2rem 0;
+  line-height: 1.55;
+}
+
+.step-list li + li {
+  margin-top: 0.35rem;
+}
+
+.result-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+
+.result-list li {
+  padding: 0.2rem 0;
+  line-height: 1.55;
+}
+
+.result-list li + li {
+  margin-top: 0.3rem;
+}
+
+/* ── Zebra striping ── */
+.detailed-test-cases-table tbody tr.row-even td {
+  background: #f8fafc;
+}
+
+/* ── Sticky header ── */
+.detailed-test-cases-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f3f4f6;
+  box-shadow: 0 1px 0 var(--border-color);
+}
+
+/* ── ID column ── */
+.id-col {
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-primary-darker);
+  font-size: 0.82rem;
+}
+
+/* ── Per-row action column ── */
+.detailed-test-cases-table th.actions-col,
+.detailed-test-cases-table td.actions-col {
+  width: 96px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Acciones fija al borde derecho: en edición la tabla es más ancha que la
+   pantalla y los botones Guardar/Cancelar quedaban fuera de la vista. */
+@media (min-width: 769px) {
+  .detailed-test-cases-table th.actions-col,
+  .detailed-test-cases-table td.actions-col {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--color-white);
+    box-shadow:
+      -1px 0 0 var(--border-color),
+      -8px 0 12px -10px rgba(15, 23, 42, 0.25);
+  }
+  .detailed-test-cases-table thead th.actions-col {
+    z-index: 3;
+    background: #f3f4f6;
+  }
+  .detailed-test-cases-table tbody tr.row-even td.actions-col {
+    background: #f8fafc;
+  }
+  .detailed-test-cases-table tbody tr.row-editing td.actions-col {
+    background: #fafbff;
+  }
+}
+
+/* ── Sparkle icons ── */

@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import {
   Component,
   ViewChild,
@@ -21,7 +22,7 @@ import { errorMessage } from '@shared/utils/error-message';
 @Component({
   selector: 'app-plan-export-modal',
   standalone: true,
-  imports: [FormsModule, WordExporterComponent],
+  imports: [BackdropDirective, FormsModule, WordExporterComponent],
   templateUrl: './plan-export-modal.component.html',
   styleUrls: ['./plan-export-modal.component.css'],
 })
@@ -112,12 +113,6 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   /** Indica si alguna operación bloquea el cierre del modal. */
   get isBusy(): boolean {
     return this.isValidating || this.isSending;
-  }
-
-  closeIfClickOutside(event: MouseEvent): void {
-    if (event.target === event.currentTarget) {
-      this.close();
-    }
   }
 
   close(): void {

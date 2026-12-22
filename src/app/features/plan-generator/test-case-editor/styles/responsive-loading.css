@@ -1,0 +1,132 @@
+/* ========================================
+   RESPONSIVE DESIGN
+   ======================================== */
+@media (max-width: 768px) {
+  .refinement-controls-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .aligned-actions {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .aligned-actions .btn-refine-ai {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .test-cases-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .btn-add-test-case {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .test-cases-scroll-container {
+    max-height: none;
+  }
+
+  .mini-card-header {
+    padding: 0.625rem;
+  }
+
+  .case-title {
+    font-size: 0.875rem;
+  }
+
+  .step-item {
+    padding: 0.5rem;
+  }
+}
+
+/* ========================================
+   ACCESSIBILITY
+   ======================================== */
+
+/* ========================================
+   LOADING OVERLAY PREMIUM
+   ======================================== */
+.test-case-editor-container {
+  position: relative;
+}
+
+.test-case-editor-container.loading-active {
+  pointer-events: none;
+}
+
+.test-case-editor-container.loading-active .test-cases-section-wrapper.loading-cases {
+  filter: grayscale(0.6) blur(1.5px);
+  opacity: 0.7;
+  transition: all 0.3s ease;
+  pointer-events: none;
+  min-height: 200px;
+}
+
+.test-cases-section-wrapper {
+  position: relative;
+}
+
+.loading-overlay-premium {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  animation: fadeInOverlay 0.4s ease-out;
+}
+
+.spinner-ai-premium {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(0, 113, 227, 0.1);
+  border-radius: 50%;
+  border-top-color: #0071e3;
+  animation: spinPremium 1s linear infinite;
+  margin-bottom: 0.75rem;
+}
+
+.loading-text-premium {
+  color: var(--color-text);
+  font-weight: 500;
+  font-size: 0.9rem;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+
+@keyframes fadeInOverlay {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes spinPremium {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Focus visible for keyboard navigation */
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #0071e3;
+  outline-offset: 2px;
+}

@@ -100,12 +100,25 @@ describe('ManualExecutionComponent (caracterización)', () => {
     expect(text()).toContain('Mostrando 1 al 1 de 1 ejecución');
   });
 
-  it('estado vacío, también cuando los puertos fallan', async () => {
+  it('estado vacío; si la base de datos falla lo avisa y permite reintentar', async () => {
     ports.testRuns.listByUser.and.rejectWith(new Error('sin conexión'));
     await open();
+    expect(text()).toContain('No se pudieron cargar todas las ejecuciones.');
+    expect(text()).not.toContain('No hay ejecuciones');
+    ports.testRuns.listByUser.and.resolveTo([]);
+    await component.loadTestRuns();
     expect(text()).toContain('No hay ejecuciones');
-    // COMPORTAMIENTO ACTUAL: la falla del puerto no se avisa.
-    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('con un escenario fallido la corrida queda fallida aunque falten otros', async () => {
+    ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord({ execution_id: 'exec_1' })]);
+    await open([
+      buildExecution({
+        testCases: [buildTestCase('a', 'A', ['failed'], { status: 'failed' }), buildTestCase('b', 'B')],
+      }),
+    ]);
+    expect(component.testRuns[0].status).toBe('Failed');
+    expect(text()).toContain('Fallido');
   });
 
   it('el estado y avance de una corrida vinculada salen de su ejecución', async () => {
@@ -119,7 +132,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
       }),
     ]);
     const [linked, legacy] = component.testRuns;
-    expect([linked.status, linked.completedTestCases, linked.totalTestCases]).toEqual(['In Progress', 1, 4]);
+    expect([linked.status, linked.completedTestCases, linked.totalTestCases]).toEqual(['Failed', 1, 4]);
     expect([legacy.id, legacy.name, legacy.status]).toEqual(['exec_vieja', 'Ejecución', 'Completed']);
   });
 

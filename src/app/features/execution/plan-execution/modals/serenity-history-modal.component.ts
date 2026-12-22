@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ReportExportState } from '../state/report-export.state';
@@ -6,7 +7,7 @@ import { ReportExportState } from '../state/report-export.state';
 @Component({
   selector: 'app-serenity-history-modal',
   standalone: true,
-  imports: [FormsModule],
+  imports: [BackdropDirective, FormsModule],
   templateUrl: './serenity-history-modal.component.html',
   styleUrls: ['../styles/child-host.css', '../styles/shared.css', './serenity-history-modal.component.css'],
 })

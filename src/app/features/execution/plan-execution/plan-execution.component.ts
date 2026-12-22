@@ -1,3 +1,4 @@
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component, OnInit, OnDestroy, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -21,6 +22,7 @@ import { PlanSyncState } from './state/plan-sync.state';
   selector: 'app-plan-execution',
   standalone: true,
   imports: [
+    BackdropDirective,
     CommonModule,
     FormsModule,
     ImageEditorComponent,

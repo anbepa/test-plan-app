@@ -1,7 +1,6 @@
-<div class="modal-backdrop" (click)="vm.closeScenarioDetails()">
+<div class="modal-backdrop" appBackdrop (dismiss)="vm.closeScenarioDetails()">
   <div
     class="modal-box scenario-details-modal"
-    (click)="$event.stopPropagation()"
     role="dialog"
     aria-modal="true"
     aria-labelledby="scenario-details-title"
