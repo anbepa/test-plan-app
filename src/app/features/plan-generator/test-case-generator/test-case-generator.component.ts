@@ -37,9 +37,6 @@ export class TestCaseGeneratorComponent extends HuDeliveryState implements OnIni
   cancelModalMessage: string =
     '¿Deseas guardar esta HU antes de cancelar? Si no guardas, se perderán los casos de prueba generados.';
 
-  private readonly macTemplateId = '1FVRJav4D93FeWVq8GqcmYqaVSFBegamT';
-  private readonly windowsTemplateId = '1sJ_zIcabBfKmxEgaOWX6_5oq5xol6CkU';
-
   ngOnInit(): void {
     this.bindPointerTracking();
     this.loadCodeProvider();
@@ -98,22 +95,5 @@ export class TestCaseGeneratorComponent extends HuDeliveryState implements OnIni
     // TODO: The 'emit' function requires a mandatory void argument
     this.generationCancelled.emit();
     this.isCancelModalOpen = false;
-  }
-
-  downloadTemplate(os: 'mac' | 'windows'): void {
-    let fileId = '';
-    if (os === 'mac') {
-      fileId = this.macTemplateId;
-    } else if (os === 'windows') {
-      fileId = this.windowsTemplateId;
-    }
-    if (!fileId) return;
-    const url = `https://drive.google.com/uc?export=download&id=${fileId}`;
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = '';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
   }
 }

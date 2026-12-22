@@ -21,20 +21,6 @@ export enum EvidenceUploadState {
   CANCELLED = 'CANCELLED',
 }
 
-export const EVIDENCE_UPLOAD_STATE_LABELS: Record<EvidenceUploadState, string> = {
-  [EvidenceUploadState.IDLE]: 'Iniciando',
-  [EvidenceUploadState.VALIDATING_PLAN]: 'Validando plan',
-  [EvidenceUploadState.PLAN_VALIDATED]: 'Plan validado',
-  [EvidenceUploadState.GENERATING_SERENITY]: 'Generando evidencia Serenity',
-  [EvidenceUploadState.WAITING_FOR_SERENITY]: 'Esperando finalización de Serenity',
-  [EvidenceUploadState.COMPRESSING_EVIDENCE]: 'Comprimiendo evidencia',
-  [EvidenceUploadState.UPLOADING_ATTACHMENT]: 'Subiendo archivo',
-  [EvidenceUploadState.LINKING_ATTACHMENT]: 'Vinculando evidencia',
-  [EvidenceUploadState.COMPLETED]: 'Proceso completado',
-  [EvidenceUploadState.FAILED]: 'Error',
-  [EvidenceUploadState.CANCELLED]: 'Operación cancelada',
-};
-
 // ─────────────────────────────────────────
 // Validación de plan
 // ─────────────────────────────────────────
@@ -93,33 +79,10 @@ export interface CompressionProgress {
   currentFileName?: string;
 }
 
-export interface EvidenceCompressionResult {
-  zipBlob: Blob;
-  fileName: string;
-  fileSize: number;
-}
-
-// ─────────────────────────────────────────
-// Carga a Azure DevOps
-// ─────────────────────────────────────────
-
-export interface AttachmentUploadRequest {
-  projectId: string;
-  fileName: string;
-  areaPath: string;
-  fileBlob: Blob;
-}
-
 export interface AttachmentUploadResponse {
   id: string;
   url: string;
   size?: number;
-}
-
-export interface AttachmentLinkingRequest {
-  planId: string;
-  attachmentUrl: string;
-  planTitle: string;
 }
 
 // ─────────────────────────────────────────
@@ -144,15 +107,6 @@ export interface EvidenceUploadProgress {
   attachmentUrl?: string;
   attachmentId?: string;
   resultMessage?: string;
-}
-
-// ─────────────────────────────────────────
-// Configuración parametrizable
-// ─────────────────────────────────────────
-
-export interface SerenityZipNameConfig {
-  template: string; // ej: "Evidencia_{{planId}}_{{timestamp}}"
-  createdAt?: number;
 }
 
 export const DEFAULT_SERENITY_ZIP_NAME_TEMPLATE = 'Evidencia_{{planId}}_{{timestamp}}';

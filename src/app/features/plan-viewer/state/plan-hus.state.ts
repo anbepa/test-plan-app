@@ -4,10 +4,10 @@ import { DbTestPlanWithRelations } from '@core/database/database.service';
 import { HUData } from '@shared/models/hu-data.model';
 import { HuSyncService } from '@core/services/hu-sync.service';
 
-import { PlanRiskState } from './plan-risk.state';
+import { PlanSectionsState } from './plan-sections.state';
 
 /** Historias de usuario del plan abierto: paginación, selección, navegación a sus escenarios y eliminación. */
-export abstract class PlanHusState extends PlanRiskState {
+export abstract class PlanHusState extends PlanSectionsState {
   protected router = inject(Router);
   private huSyncService = inject(HuSyncService);
   isDeleteHuModalOpen: boolean = false;
@@ -26,13 +26,6 @@ export abstract class PlanHusState extends PlanRiskState {
     this.huCurrentPage = 1;
     this.updateHuPagination();
     this.selectedHuIds = [];
-    this.riskScenarioOptions = this.buildScenarioOptionsForRisk();
-  }
-
-  toggleHUExpansion(targetHu: HUData): void {
-    const shouldExpand = !targetHu.isExpanded;
-    this.huList.forEach((hu) => (hu.isExpanded = false));
-    targetHu.isExpanded = shouldExpand;
   }
 
   getHuTechnique(hu: HUData): string {
@@ -75,28 +68,6 @@ export abstract class PlanHusState extends PlanRiskState {
 
   getSelectedHus(): HUData[] {
     return this.huList.filter((hu) => this.selectedHuIds.includes(hu.id));
-  }
-
-  canDeleteSelectedHu(): boolean {
-    return this.selectedHuIds.length > 0;
-  }
-
-  canViewSelectedScenarios(): boolean {
-    return this.selectedHuIds.length === 1;
-  }
-
-  private getHuMenuKey(hu: HUData, index: number): string {
-    return hu.dbUuid || `${hu.id}-${index}`;
-  }
-
-  isHuActionsMenuOpen(hu: HUData, index: number): boolean {
-    return this.huActionsMenuOpenId === this.getHuMenuKey(hu, index);
-  }
-
-  toggleHuActionsMenu(hu: HUData, index: number, event: Event): void {
-    event.stopPropagation();
-    const menuKey = this.getHuMenuKey(hu, index);
-    this.huActionsMenuOpenId = this.huActionsMenuOpenId === menuKey ? null : menuKey;
   }
 
   async getHuWithTestCasesLoaded(hu: HUData): Promise<HUData> {
@@ -143,28 +114,6 @@ export abstract class PlanHusState extends PlanRiskState {
     });
   }
 
-  async showSelectedHUScenarios(): Promise<void> {
-    const selectedHus = this.getSelectedHus();
-    if (selectedHus.length !== 1) {
-      this.toastService.warning('Selecciona una HU para ver escenarios de prueba');
-      return;
-    }
-
-    const loadedHu = await this.getHuWithTestCasesLoaded(selectedHus[0]);
-
-    this.router.navigate(['/viewer/hu-scenarios'], {
-      queryParams: {
-        huId: loadedHu.dbUuid || loadedHu.id,
-        testPlanId: this.selectedTestPlan?.id || '',
-      },
-      state: {
-        hu: loadedHu,
-        testPlanId: this.selectedTestPlan?.id || '',
-        testPlanTitle: this.testPlanTitle || '',
-      },
-    });
-  }
-
   requestDeleteSelectedHU(): void {
     const selectedHus = this.getSelectedHus();
     if (selectedHus.length === 0) {
@@ -179,31 +128,6 @@ export abstract class PlanHusState extends PlanRiskState {
         ? `¿Deseas borrar la HU "${selectedHus[0].id}: ${selectedHus[0].title}"?\n\nEsta acción eliminará también sus casos y pasos.`
         : `¿Deseas borrar ${selectedHus.length} HUs seleccionadas?\n\nEsta acción eliminará también sus casos y pasos.`;
     this.isDeleteHuModalOpen = true;
-  }
-
-  // === EDICIÓN Y REFINAMIENTO CON IA ===
-
-  toggleEdit(hu: HUData, section: 'scope' | 'testCases'): void {
-    if (section === 'scope') {
-      hu.editingScope = !hu.editingScope;
-      if (hu.editingScope) hu.isScopeDetailsOpen = true;
-    } else if (section === 'testCases') {
-      // Abrir modal en lugar de editar inline
-      this.openEditModal(hu);
-    }
-    this.cdr.detectChanges();
-  }
-
-  async openEditModal(hu: HUData): Promise<void> {
-    const loadedHu = await this.getHuWithTestCasesLoaded(hu);
-
-    // Navegar al componente dedicado de refinamiento
-    this.router.navigate(['/refiner'], {
-      state: {
-        hu: loadedHu,
-        testPlanId: this.selectedTestPlan?.id || '',
-      },
-    });
   }
 
   addNewHU(): void {
@@ -229,20 +153,6 @@ export abstract class PlanHusState extends PlanRiskState {
     });
   }
 
-  async deleteHU(hu: HUData, event: Event): Promise<void> {
-    event.stopPropagation();
-
-    if (!this.selectedTestPlan?.id) {
-      this.toastService.warning('No hay un plan de pruebas seleccionado.');
-      return;
-    }
-
-    this.huToDelete = hu;
-    this.husToDelete = [hu];
-    this.deleteHuModalMessage = `¿Deseas borrar la HU "${hu.id}: ${hu.title}"?\n\nEsta acción eliminará también sus casos y pasos.`;
-    this.isDeleteHuModalOpen = true;
-  }
-
   async onConfirmDeleteHU(): Promise<void> {
     if (!this.selectedTestPlan?.id) {
       return;
@@ -266,15 +176,13 @@ export abstract class PlanHusState extends PlanRiskState {
     const planId = this.selectedTestPlan.id!;
 
     this.syncDetailViewAfterDelete(husToDelete);
-
-    this.structureChanged = true;
     this.cdr.detectChanges();
 
     const loadingToastId = this.toastService.loading(
       husToDelete.length === 1 ? 'Borrando HU y sincronizando cambios...' : 'Borrando HUs y sincronizando cambios...',
     );
     try {
-      await this.autoSaveToDatabase(true);
+      await this.savePlanToDatabase();
       // Recargar header desde BD para que sprint/contadores sean exactos
       await this.refreshPlanHeaderInList(planId);
       this.toastService.update(loadingToastId, {
@@ -294,7 +202,6 @@ export abstract class PlanHusState extends PlanRiskState {
       }
       // Recargar header para revertir también la vista de lista
       await this.refreshPlanHeaderInList(planId).catch(() => {});
-      this.structureChanged = true;
       this.cdr.detectChanges();
 
       this.toastService.update(loadingToastId, {

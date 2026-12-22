@@ -335,38 +335,6 @@ describe('ManualExecutionComponent (caracterización)', () => {
     expect(component.showDeleteModal).toBeFalse();
   });
 
-  it('el reporte Serenity exige ejecución y avisa al terminar o fallar', fakeAsync(() => {
-    storage.getExecutionSummaries.and.resolveTo([]);
-    fixture = TestBed.createComponent(ManualExecutionComponent);
-    component = fixture.componentInstance;
-    ports.testRuns.listByUser.and.resolveTo([
-      buildTestRunRecord({ id: 'sin' }),
-      buildTestRunRecord({ id: 'con', execution_id: 'exec_1', status: 'Completed' }),
-    ]);
-    fixture.detectChanges();
-    tick();
-    const [without, withExec] = component.testRuns;
-    expect([component.canDownloadReport(without), component.canDownloadReport(withExec)]).toEqual([false, true]);
-    void component.downloadSerenityReport(without);
-    expect(toast.warning).toHaveBeenCalledWith('Ejecuta esta prueba y carga evidencias antes de generar el reporte.');
-
-    void component.downloadSerenityReport(withExec);
-    tick(300);
-    expect(report.generateReport).toHaveBeenCalledOnceWith(withExec);
-    expect(component.showSerenityProgress).toBeTrue();
-    expect(component.serenityStatusMessage).toBe('Armando reporte');
-    report.state = { phase: 'done', statusMessage: '' } as SerenityReportState;
-    tick(500);
-    expect(toast.success).toHaveBeenCalledWith('Reporte Serenity descargado');
-    expect(component.isGeneratingReport('con')).toBeFalse();
-
-    report.generateReport.and.rejectWith(new Error('sin workflow'));
-    void component.downloadSerenityReport(withExec);
-    flushMicrotasks();
-    expect(toast.error).toHaveBeenCalledWith('sin workflow');
-    tick(600_000);
-  }));
-
   it('formatea tiempos en español y vuelve a la lista de planes', async () => {
     await open();
     const ago = (ms: number) => component.formatTimeAgo(Date.now() - ms);

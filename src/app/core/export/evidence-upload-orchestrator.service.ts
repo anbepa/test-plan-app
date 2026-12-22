@@ -86,11 +86,8 @@ export class EvidenceUploadOrchestrator {
   private currentAttachmentId: string | null = null;
   private currentArtifactUrl: string | null = null;
   private currentFileName: string | null = null;
-  private currentCompressionResult: { zipBlob: Blob; fileName: string; fileSize: number } | null = null;
   private retryAttempts: Map<RetryableStep, RetryAttempt> = new Map();
-  private MAX_RETRY_ATTEMPTS = 3;
-  private SERENITY_POLL_TIMEOUT = 600000; // 10 minutos
-  private SERENITY_POLL_INTERVAL = 2000; // 2 segundos
+  private SERENITY_POLL_TIMEOUT = 600000; // 2 segundos
 
   private readonly baseUrl = apiUrl(API.azureDevOps);
 
@@ -98,13 +95,6 @@ export class EvidenceUploadOrchestrator {
     this.cancelSubject.subscribe(() => {
       this.isCancelled = true;
     });
-  }
-
-  /**
-   * Obtiene el estado actual del progreso
-   */
-  getCurrentProgress(): EvidenceUploadProgress {
-    return this.progressSubject.value;
   }
 
   /**
@@ -178,57 +168,10 @@ export class EvidenceUploadOrchestrator {
   }
 
   /**
-   * Reintenta un paso específico
-   */
-  async retryStep(step: RetryableStep): Promise<void> {
-    if (!this.currentValidatedPlan) {
-      throw new Error('No hay plan validado para reintentar');
-    }
-
-    const attempt = this.getOrCreateRetryAttempt(step);
-    if (attempt.attempt > this.MAX_RETRY_ATTEMPTS) {
-      throw new Error(`Máximo de reintentos alcanzado para ${step}`);
-    }
-
-    attempt.attempt++;
-    attempt.timestamp = Date.now();
-
-    try {
-      switch (step) {
-        case RetryableStep.ATTACHMENT_LINKING:
-          if (!this.currentAttachmentUrl) {
-            throw new Error('No hay URL de adjunto para reintentar vinculación');
-          }
-          await this.step5LinkAttachment();
-          break;
-        default:
-          throw new Error(`No se puede reintentar el paso ${step}`);
-      }
-    } catch (error) {
-      const errorMsg = errorMessage(error) || 'Error durante el reintento';
-      this.setState(EvidenceUploadState.FAILED, errorMsg);
-      throw error;
-    }
-  }
-
-  /**
    * Cancela la operación
    */
   cancel(): void {
     this.cancelSubject.next();
-  }
-
-  /**
-   * Resetea el estado del orquestador
-   */
-  reset(): void {
-    this.progressSubject.next({ state: EvidenceUploadState.IDLE });
-    this.currentValidatedPlan = null;
-    this.currentAttachmentUrl = null;
-    this.currentAttachmentId = null;
-    this.currentCompressionResult = null;
-    this.retryAttempts.clear();
-    this.isCancelled = false;
   }
 
   // ─────────────────────────────────────────
@@ -491,131 +434,6 @@ export class EvidenceUploadOrchestrator {
   }
 
   // ─────────────────────────────────────────
-  // (Legacy) Paso 3: Comprimir evidencia — sin uso en el flujo actual
-  // ─────────────────────────────────────────
-
-  private async step3CompressEvidence(zipNameTemplate: string | undefined, testRun: TestRun): Promise<void> {
-    this.setState(EvidenceUploadState.COMPRESSING_EVIDENCE, 'Preparando evidencia para compresión...');
-
-    if (!this.currentValidatedPlan) {
-      throw new Error('No hay plan validado para comprimir evidencia');
-    }
-
-    try {
-      // Crear contexto de resolución de nombre
-      const context = this.compressionService.createResolutionContext(
-        this.currentValidatedPlan.planId,
-        this.currentValidatedPlan.planTitle,
-        testRun.executionId,
-      );
-
-      // Resolver nombre del ZIP
-      const zipName = this.compressionService.resolveZipName(context, zipNameTemplate);
-
-      // Crear estructura de archivos Serenity (placeholder)
-      // En una implementación real, esto vendría del output de Serenity
-      const files = new Map<string, Blob>();
-      files.set('index.html', new Blob(['<html><body>Serenity Report</body></html>'], { type: 'text/html' }));
-
-      // Comprimir
-      const result = await this.compressionService.compressFiles(files, zipName, (progress) => {
-        this.updateProgress((p) => ({
-          ...p,
-          state: EvidenceUploadState.COMPRESSING_EVIDENCE,
-          compressionProgress: progress,
-        }));
-      });
-
-      // Guardar en memoria para el paso de carga
-      this.currentCompressionResult = result;
-    } catch (error) {
-      throw new Error(`Error comprimiendo evidencia: ${errorMessage(error)}`);
-    }
-  }
-
-  // ─────────────────────────────────────────
-  // Paso 4: Cargar archivo
-  // ─────────────────────────────────────────
-
-  private async step4UploadAttachment(): Promise<void> {
-    this.setState(EvidenceUploadState.UPLOADING_ATTACHMENT, 'Subiendo archivo a Azure DevOps...');
-
-    if (!this.currentValidatedPlan) {
-      throw new Error('No hay plan validado para cargar');
-    }
-
-    const compressionResult = this.currentCompressionResult;
-    if (!compressionResult) {
-      throw new Error('No hay archivo comprimido disponible');
-    }
-
-    try {
-      const headers = await this.buildAuthHeaders();
-      const plan = this.currentValidatedPlan;
-      const fileName = compressionResult.fileName;
-
-      // ── Estrategia: Upload DIRECTO a Azure DevOps desde el cliente ──
-      // Esto evita el límite de 4.5MB de Vercel (el archivo no pasa por la función serverless).
-      // Paso 1: Pedimos a Vercel solo las credenciales (payload pequeño ~100 bytes)
-      const configParams = new URLSearchParams({
-        workItemId: plan.planId,
-        action: 'get-upload-config',
-        projectId: plan.projectId || '',
-        areaPath: plan.areaPath || '',
-        fileName,
-      });
-
-      const uploadConfig = await firstValueFrom(
-        this.http.get<{ uploadUrl: string; authHeader: string; organization: string }>(
-          `${this.baseUrl}/work-items?${configParams.toString()}`,
-          { headers },
-        ),
-      );
-
-      if (!uploadConfig?.uploadUrl || !uploadConfig?.authHeader) {
-        throw new Error('No se pudo obtener la configuración de carga de Azure DevOps');
-      }
-
-      // Paso 2: Subimos el archivo DIRECTAMENTE a Azure DevOps desde el browser
-      // El archivo binario va directo, sin base64, sin pasar por Vercel.
-      const uploadResponse = await fetch(uploadConfig.uploadUrl, {
-        method: 'POST',
-        headers: {
-          Authorization: uploadConfig.authHeader,
-          'Content-Type': 'application/octet-stream',
-          Accept: 'application/json',
-        },
-        body: compressionResult.zipBlob,
-      });
-
-      if (!uploadResponse.ok) {
-        const errText = await uploadResponse.text().catch(() => '');
-        if (uploadResponse.status === 401 || uploadResponse.status === 403) {
-          throw new Error('No autorizado para subir archivos a Azure DevOps. Verifica el PAT.');
-        }
-        throw new Error(`Azure DevOps rechazó la carga (${uploadResponse.status}): ${errText}`);
-      }
-
-      const attachment = await uploadResponse.json();
-
-      if (!attachment?.url) {
-        throw new Error('Azure DevOps no devolvió la URL del adjunto cargado');
-      }
-
-      this.currentAttachmentId = attachment.id;
-      this.currentAttachmentUrl = attachment.url;
-
-      this.updateProgress((p) => ({
-        ...p,
-        attachmentUrl: attachment.url,
-        attachmentId: attachment.id,
-      }));
-    } catch (error) {
-      throw new Error(`Error cargando archivo: ${errorMessage(error)}`);
-    }
-  }
-
-  // ─────────────────────────────────────────
   // Paso 5: Vincular evidencia
   // ─────────────────────────────────────────
 
@@ -675,17 +493,6 @@ export class EvidenceUploadOrchestrator {
     });
   }
 
-  private getOrCreateRetryAttempt(step: RetryableStep): RetryAttempt {
-    if (!this.retryAttempts.has(step)) {
-      this.retryAttempts.set(step, {
-        step,
-        attempt: 0,
-        timestamp: Date.now(),
-      });
-    }
-    return this.retryAttempts.get(step)!;
-  }
-
   private base64ToBlob(base64: string, contentType = 'application/octet-stream'): Blob {
     const normalized = (base64 || '').split(',').pop()?.trim() || '';
     const byteChars = atob(normalized);
@@ -694,19 +501,6 @@ export class EvidenceUploadOrchestrator {
       byteNumbers[i] = byteChars.charCodeAt(i);
     }
     return new Blob([new Uint8Array(byteNumbers)], { type: contentType });
-  }
-
-  private async blobToBase64(blob: Blob): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = String(reader.result || '');
-        const base64 = result.includes(',') ? result.split(',')[1] : result;
-        resolve(base64);
-      };
-      reader.onerror = () => reject(new Error('No fue posible convertir el archivo ZIP a base64'));
-      reader.readAsDataURL(blob);
-    });
   }
 
   private async buildAuthHeaders(): Promise<HttpHeaders> {

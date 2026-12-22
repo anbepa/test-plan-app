@@ -70,33 +70,6 @@ export abstract class AzureConnectionState {
       });
   }
 
-  validateConnection(): void {
-    this.infoMessage = null;
-    this.errorMessage = null;
-
-    const organization = this.organization.trim() || this.connection?.organization || '';
-    if (!organization) {
-      this.errorMessage = 'Indica la organización para validar la conexión.';
-      return;
-    }
-
-    this.validatingConnection = true;
-    this.azureService
-      .validateConnection(organization)
-      .pipe(finalize(() => (this.validatingConnection = false)))
-      .subscribe({
-        next: (connection) => {
-          this.applyConnection(connection);
-          this.infoMessage = 'Conexión validada correctamente.';
-          this.toastService.success('Conexión validada.');
-        },
-        error: (error: unknown) => {
-          this.errorMessage = this.getErrorMessage(error);
-          this.toastService.error(this.errorMessage);
-        },
-      });
-  }
-
   disconnect(): void {
     this.infoMessage = null;
     this.errorMessage = null;

@@ -91,13 +91,6 @@ export class ToastService {
   }
 
   /**
-   * Cierra todos los toasts
-   */
-  dismissAll(): void {
-    this.toastsSubject.next([]);
-  }
-
-  /**
    * Actualiza un toast existente (útil para cambiar un loading a success/error)
    */
   update(id: string, updates: Partial<Omit<Toast, 'id'>>): void {

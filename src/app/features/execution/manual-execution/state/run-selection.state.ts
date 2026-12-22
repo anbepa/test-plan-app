@@ -7,7 +7,6 @@ export abstract class RunSelectionState extends CreateRunState {
   selectedRunIds: string[] = [];
   // Delete modal
   showDeleteModal = false;
-  runToDelete: TestRun | null = null;
   runsToDelete: TestRun[] = [];
   deleteModalMessage = '';
   readonly statusOptions: TestRunStatus[] = ['Pending', 'In Progress', 'Completed', 'Failed', 'Blocked'];
@@ -54,12 +53,6 @@ export abstract class RunSelectionState extends CreateRunState {
 
   clearSelection(): void {
     this.selectedRunIds = [];
-  }
-
-  confirmDeleteRun(run: TestRun): void {
-    this.runsToDelete = [run];
-    this.deleteModalMessage = `¿Estás seguro de que deseas eliminar la ejecución "${run.name}"? Esta acción no se puede deshacer.`;
-    this.showDeleteModal = true;
   }
 
   deleteSelectedRuns(): void {

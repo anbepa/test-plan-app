@@ -3,7 +3,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { DatabaseService, DbTestPlanWithRelations } from '@core/database/database.service';
-import { ToastService } from '@core/services/toast.service';
 import { GeneralSectionsConfigService } from '@core/services/general-sections-config.service';
 import { HUData } from '@shared/models/hu-data.model';
 import { TestPlanMapperService } from '@core/database/test-plan-mapper.service';
@@ -22,7 +21,6 @@ export class TestPlanPreviewComponent implements OnInit {
   private router = inject(Router);
   private databaseService = inject(DatabaseService);
   private mapper = inject(TestPlanMapperService);
-  private toastService = inject(ToastService);
   private generalSectionsConfig = inject(GeneralSectionsConfigService);
 
   testPlanId: string | null = null;
@@ -31,7 +29,6 @@ export class TestPlanPreviewComponent implements OnInit {
   previewHtmlContent: string = '';
   isLoading: boolean = true;
   errorMessage: string = '';
-  copiedToClipboard: boolean = false;
   exportMenuOpen: boolean = false;
   showExportModal: boolean = false;
 
@@ -181,130 +178,12 @@ export class TestPlanPreviewComponent implements OnInit {
     return table;
   }
 
-  private buildPlainTextFromPreviewHtml(): string {
-    return (
-      this.previewHtmlContent
-        .replace(/<h1[^>]*>(.*?)<\/h1>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
-        .replace(/<h2[^>]*>(.*?)<\/h2>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
-        .replace(/<h3[^>]*>(.*?)<\/h3>/gi, (match, title) => `\n\n${title}\n\n`)
-        .replace(/<li[^>]*>(.*?)<\/li>/gi, ' • $1\n')
-        // Tabla: cada celda separada por tab, cada fila con salto de línea.
-        .replace(/<\/tr>/gi, '\n')
-        .replace(/<t[hd][^>]*>(.*?)<\/t[hd]>/gi, '$1\t')
-        .replace(/<p[^>]*>(.*?)<\/p>/gi, '$1\n\n')
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<[^>]+>/g, '')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/\t\n/g, '\n')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim()
-    );
-  }
-
-  private buildApaClipboardHtml(): string {
-    const safeContent = this.previewHtmlContent || '';
-
-    return `
-<!doctype html>
-<html lang="es">
-<head>
-    <meta charset="utf-8">
-    <style>
-        body {
-            font-family: "Times New Roman", Times, serif;
-            font-size: 12pt;
-            line-height: 2;
-            margin: 1in;
-            color: #000;
-        }
-        h1, h2, h3 {
-            font-weight: bold;
-            margin: 0 0 12pt 0;
-            page-break-after: avoid;
-        }
-        h1 { font-size: 16pt; }
-        h2 { font-size: 14pt; }
-        h3 { font-size: 12pt; }
-        p {
-            margin: 0 0 12pt 0;
-            text-align: left;
-        }
-        ul, ol {
-            margin: 0 0 12pt 24pt;
-            padding: 0;
-        }
-        li {
-            margin: 0 0 6pt 0;
-        }
-        table {
-            border-collapse: collapse;
-            width: 100%;
-            margin: 0 0 12pt 0;
-        }
-        th, td {
-            border: 1px solid #000;
-            padding: 6pt 10pt;
-            text-align: left;
-            vertical-align: top;
-        }
-        th { font-weight: bold; background: #f0f0f0; }
-    </style>
-</head>
-<body>
-${safeContent}
-</body>
-</html>`;
-  }
-
-  async copyToClipboard(): Promise<void> {
-    if (!this.previewHtmlContent) return;
-
-    const textContent = this.buildPlainTextFromPreviewHtml();
-    const htmlContent = this.buildApaClipboardHtml();
-
-    try {
-      const ClipboardItemCtor = (window as any).ClipboardItem;
-
-      if (navigator.clipboard?.write && ClipboardItemCtor) {
-        const item = new ClipboardItemCtor({
-          'text/html': new Blob([htmlContent], { type: 'text/html' }),
-          'text/plain': new Blob([textContent], { type: 'text/plain' }),
-        });
-
-        await navigator.clipboard.write([item]);
-        this.triggerCopied();
-        return;
-      }
-
-      await navigator.clipboard.writeText(textContent);
-      this.triggerCopied();
-    } catch (err) {
-      console.error('Error al copiar:', err);
-      this.toastService.error('Error al copiar al portapapeles.');
-    }
-  }
-
-  private triggerCopied(): void {
-    this.copiedToClipboard = true;
-    setTimeout(() => {
-      this.copiedToClipboard = false;
-    }, 2000);
-  }
-
   openExportModal(): void {
     this.showExportModal = true;
   }
 
   closeExportModal(): void {
     this.showExportModal = false;
-  }
-
-  toggleExportMenu(): void {
-    this.exportMenuOpen = !this.exportMenuOpen;
-  }
-
-  closeExportMenu(): void {
-    this.exportMenuOpen = false;
   }
 
   @HostListener('document:click', ['$event'])

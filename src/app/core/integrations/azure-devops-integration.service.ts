@@ -24,12 +24,6 @@ export class AzureDevOpsIntegrationService {
     return this.authorizedPost<AzureDevOpsConnectionResponse>(`${this.baseUrl}/connections`, payload);
   }
 
-  validateConnection(organization?: string): Observable<AzureDevOpsConnectionResponse> {
-    return this.authorizedPost<AzureDevOpsConnectionResponse>(`${this.baseUrl}/connections/validate`, {
-      organization: organization?.trim() || undefined,
-    });
-  }
-
   getConnection(organization?: string): Observable<AzureDevOpsConnectionView | null> {
     const query = organization?.trim() ? `?organization=${encodeURIComponent(organization.trim())}` : '';
     return this.authorizedGet<AzureDevOpsConnectionView | null>(`${this.baseUrl}/connections${query}`);

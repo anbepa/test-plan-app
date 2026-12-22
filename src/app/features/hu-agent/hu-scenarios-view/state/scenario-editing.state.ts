@@ -11,7 +11,6 @@ export abstract class ScenarioEditingState extends ScenariosCoreState {
   isLoading: boolean = false;
   // Edicion inline de caso
   editingTestCaseIndex: number | null = null;
-  openActionsMenuIndex: number | null = null;
   private editingBackup: DetailedTestCase | null = null;
   private isCreatingNewCase: boolean = false;
   // Seleccion / eliminacion masiva

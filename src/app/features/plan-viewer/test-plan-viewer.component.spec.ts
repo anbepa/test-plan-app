@@ -1,11 +1,10 @@
-import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ExportService } from '@core/export/export.service';
 import { HuSyncService } from '@core/services/hu-sync.service';
 import { ToastService } from '@core/services/toast.service';
-import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
 import { HUData } from '@shared/models/hu-data.model';
 import { TestPlanViewerComponent } from './test-plan-viewer.component';
 import { FakePorts, createFakePorts, provideFakePorts } from '../../../testing/fake-ports';
@@ -42,7 +41,7 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       'dismiss',
     ]);
     toast.loading.and.returnValue('toast-1');
-    exportService = jasmine.createSpyObj<ExportService>('ExportService', ['exportToDOCX', 'exportToHTML']);
+    exportService = jasmine.createSpyObj<ExportService>('ExportService', ['exportToDOCX']);
     exportService.exportToDOCX.and.resolveTo();
     ai = jasmine.createSpyObj<AiUnifiedService>('AiUnifiedService', [
       'generateRiskStrategy',
@@ -229,9 +228,6 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       expect(component.areAllVisiblePlansSelected()).toBeTrue();
       expect(ids(component.getSelectedPlans())).toEqual(['a', 'b']);
 
-      component.viewSelectedPlan();
-      expect(toast.warning).toHaveBeenCalledWith('Selecciona un solo registro para ver detalle');
-
       component.searchQuery = 'créditos';
       component.onSearchChange();
       expect(component.selectedPlanIds).toEqual(['b']);
@@ -257,21 +253,6 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       expect(component.getMainSprint({ user_stories: [{ sprint: 'S1' }, { sprint: 'S2' }] } as any)).toBe('S2');
       expect(component.getMainSprint({ user_stories: [] } as any)).toBe('Sin Sprint');
       expect(component.getMainSprint({})).toBe('Sin Sprint');
-    });
-
-    it('COMPORTAMIENTO ACTUAL: agrupa por sprint con orden alfabético descendente y "Sin Sprint" al final', () => {
-      component.paginatedTestPlans = [
-        { id: '1', main_sprint: 'Sprint 10' } as any,
-        { id: '2', user_stories: [] },
-        { id: '3', main_sprint: 'Sprint 9' } as any,
-        { id: '4', main_sprint: 'Sprint 10' } as any,
-      ];
-
-      const groups = component.getGroupedTestPlans();
-
-      // COMPORTAMIENTO ACTUAL: orden por texto (no numérico): 'Sprint 9' queda antes que 'Sprint 10'.
-      expect(groups.map((g) => g.sprint)).toEqual(['Sprint 9', 'Sprint 10', 'Sin Sprint']);
-      expect(ids(groups[1].plans)).toEqual(['1', '4']);
     });
 
     it('cuenta HUs, casos y pasos usando los agregados de la vista o las relaciones', () => {
@@ -305,21 +286,11 @@ describe('TestPlanViewerComponent (caracterización)', () => {
   });
 
   describe('abrir un plan', () => {
-    it('carga el detalle, mapea las HUs y normaliza el riesgo guardado', async () => {
-      ports.testPlans.getRiskStrategy.and.resolveTo({
-        test_plan_id: 'plan-1',
-        risk_data: {
-          probabilidadDe: ' Caída del servicio ',
-          impacto: '4 - Alto',
-          positiveScenarios: ['HU-1 - Pago exitoso', '  '],
-          alternateScenarios: 'no es lista',
-        },
-      });
-
+    it('carga el detalle, y mapea las HUs', async () => {
       await openPlan();
 
       expect(ports.testPlans.getById).toHaveBeenCalledWith('plan-1', FAKE_USER_ID);
-      expect(ports.testPlans.getRiskStrategy).toHaveBeenCalledWith('plan-1');
+      expect(ports.testPlans.getRiskStrategy).not.toHaveBeenCalled();
       expect(component.isLoading).toBeFalse();
       expect(component.testPlanTitle).toBe('Plan de pagos');
       expect(component.repositoryLink).toBe('https://dev.azure.com/org/proyecto/_testPlans');
@@ -333,16 +304,6 @@ describe('TestPlanViewerComponent (caracterización)', () => {
         'Ingresar al módulo de pagos',
         'Confirmar pago',
       ]);
-      expect(component.riskScenarioOptions).toEqual(['HU-1 - Pago exitoso']);
-      expect(component.riskStrategyData).toEqual({
-        probabilidadDe: 'Caída del servicio',
-        puedeOcurrir: '',
-        loQuePodriaOcasionar: '',
-        impacto: '4 - Alto',
-        probabilidad: '',
-        positiveScenarios: ['HU-1 - Pago exitoso', ''],
-        alternateScenarios: [''],
-      });
     });
 
     it('con ?id= abre el detalle directo, carga la lista por detrás y reacciona a cambios de id', async () => {
@@ -435,7 +396,6 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       expect(component.selectedTestPlan).toBeNull();
       expect(component.huList).toEqual([]);
       expect(component.paginatedHuList).toEqual([]);
-      expect(component.riskScenarioOptions).toEqual([]);
     });
 
     it('carga los casos de la HU desde BD antes de abrir sus escenarios cuando no vienen en memoria', async () => {
@@ -453,16 +413,8 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       expect(extras.state.testPlanTitle).toBe('Plan de pagos');
       expect(component.isLoading).toBeFalse();
 
-      await component.showSelectedHUScenarios();
-      expect(toast.warning).toHaveBeenCalledWith('Selecciona una HU para ver escenarios de prueba');
-      component.onHuSelectionChange(component.huList[0], true);
-      await component.showSelectedHUScenarios();
+      await component.openHUScenarios(component.huList[0], new MouseEvent('click'));
       expect(navigate.calls.mostRecent().args[1].queryParams).toEqual({ huId: 'us-uuid-1', testPlanId: 'plan-1' });
-
-      await component.openEditModal(component.huList[0]);
-      expect(navigate).toHaveBeenCalledWith(['/refiner'], {
-        state: { hu: component.huList[0], testPlanId: 'plan-1' },
-      });
     });
   });
 
@@ -473,31 +425,13 @@ describe('TestPlanViewerComponent (caracterización)', () => {
 
       component.onHuSelectionChange(hu1, true);
       expect(component.isHuSelected(hu1)).toBeTrue();
-      expect(component.canViewSelectedScenarios()).toBeTrue();
       expect(component.areAllVisibleHusSelected()).toBeFalse();
       component.onToggleSelectAllVisibleHus(true);
       expect(component.areAllVisibleHusSelected()).toBeTrue();
-      expect(component.canViewSelectedScenarios()).toBeFalse();
-      expect(component.canDeleteSelectedHu()).toBeTrue();
       component.onToggleSelectAllVisibleHus(false);
-      expect(component.canDeleteSelectedHu()).toBeFalse();
       component.onHuSelectionChange(hu2, true);
       component.onHuSelectionChange(hu2, false);
       expect(component.getSelectedHus()).toEqual([]);
-
-      component.toggleHUExpansion(hu1);
-      component.toggleHUExpansion(hu2);
-      expect([hu1.isExpanded, hu2.isExpanded]).toEqual([false, true]);
-
-      const click = new MouseEvent('click');
-      component.toggleHuActionsMenu(hu1, 0, click);
-      expect(component.isHuActionsMenuOpen(hu1, 0)).toBeTrue();
-      component.onDocumentClick();
-      expect(component.isHuActionsMenuOpen(hu1, 0)).toBeFalse();
-
-      component.toggleEdit(hu1, 'scope');
-      expect(hu1.editingScope).toBeTrue();
-      expect(hu1.isScopeDetailsOpen).toBeTrue();
 
       component.huList = Array.from({ length: 7 }, (_, i) => buildHuData({ id: `HU-${i + 1}` }));
       component.updateHuPagination();
@@ -515,6 +449,22 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       expect(component.paginatedHuList).toEqual([]);
     });
 
+    it('al borrar una HU guarda las demás con sus casos y pasos', async () => {
+      await component.ngOnInit();
+      await openPlan();
+      component.onHuSelectionChange(component.huList[1], true);
+      component.requestDeleteSelectedHU();
+      await component.onConfirmDeleteHU();
+
+      const [planId, , stories] = ports.userStories.syncPlanUserStories.calls.mostRecent().args;
+      expect(planId).toBe('plan-1');
+      expect(stories.map((us) => [us.id, us.custom_id, us.position])).toEqual([['us-uuid-1', 'HU-1', 0]]);
+      expect(stories[0].test_cases![0].test_case_steps!.map((step) => [step.step_number, step.action])).toEqual([
+        [1, 'Ingresar al módulo de pagos'],
+        [2, 'Confirmar pago'],
+      ]);
+    });
+
     it('borra una HU: la quita de la vista, sincroniza la BD y refresca la cabecera', async () => {
       const huSync = TestBed.inject(HuSyncService);
       spyOn(huSync, 'invalidateHu');
@@ -524,7 +474,8 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       component.requestDeleteSelectedHU();
       expect(toast.warning).toHaveBeenCalledWith('Selecciona al menos una HU para borrar');
 
-      await component.deleteHU(component.huList[0], new MouseEvent('click'));
+      component.onHuSelectionChange(component.huList[0], true);
+      component.requestDeleteSelectedHU();
       expect(component.isDeleteHuModalOpen).toBeTrue();
       expect(component.deleteHuModalMessage).toBe(
         '¿Deseas borrar la HU "HU-1: Pagar factura"?\n\nEsta acción eliminará también sus casos y pasos.',
@@ -570,229 +521,6 @@ describe('TestPlanViewerComponent (caracterización)', () => {
     });
   });
 
-  describe('edición y guardado', () => {
-    it('editar una sección guarda solo los metadatos tras 800 ms', fakeAsync(() => {
-      component.selectTestPlan({ id: 'plan-1' });
-      flushMicrotasks();
-
-      component.handleSectionChange({ section: 'strategy', content: 'Nueva estrategia' });
-      component.handleSectionChange({ section: 'limitations', content: 'Nuevas limitaciones' });
-      expect(component.strategyContent).toBe('Nueva estrategia');
-      tick(799);
-      expect(ports.testPlans.update).not.toHaveBeenCalled();
-      tick(1);
-      flushMicrotasks();
-
-      expect(ports.testPlans.update).toHaveBeenCalledOnceWith(
-        'plan-1',
-        jasmine.objectContaining({
-          title: 'Plan de pagos',
-          strategy: 'Nueva estrategia',
-          limitations: 'Nuevas limitaciones',
-        }),
-        FAKE_USER_ID,
-      );
-      expect(ports.userStories.syncPlanUserStories).not.toHaveBeenCalled();
-    }));
-
-    it('al destruir el componente se cancelan los auto-guardados pendientes', fakeAsync(() => {
-      component.selectTestPlan({ id: 'plan-1' });
-      flushMicrotasks();
-
-      component.handleSectionChange({ section: 'outOfScope', content: 'x' });
-      component.handleRiskDataChange(component.riskStrategyData);
-      component.ngOnDestroy();
-      tick(1000);
-      flushMicrotasks();
-
-      expect(ports.testPlans.update).not.toHaveBeenCalled();
-      expect(ports.testPlans.upsertRiskStrategy).not.toHaveBeenCalled();
-    }));
-
-    it('el cambio de riesgo se auto-guarda tras 800 ms con una copia de los datos', fakeAsync(() => {
-      component.selectTestPlan({ id: 'plan-1' });
-      flushMicrotasks();
-      const risk = {
-        probabilidadDe: 'Caída',
-        puedeOcurrir: 'Red',
-        loQuePodriaOcasionar: 'Pérdida',
-        impacto: '5 - Crítico',
-        probabilidad: '50% - Puede ocurrir',
-        positiveScenarios: ['a', 'b'],
-        alternateScenarios: ['c'],
-      };
-
-      component.handleRiskDataChange(risk);
-      expect(component.riskStrategyData.positiveScenarios).not.toBe(risk.positiveScenarios);
-      tick(800);
-      flushMicrotasks();
-
-      expect(ports.testPlans.upsertRiskStrategy).toHaveBeenCalledOnceWith('plan-1', risk);
-    }));
-
-    it('COMPORTAMIENTO ACTUAL: guardar sin cambios marcados hace el guardado completo de HUs, casos y pasos', async () => {
-      await openPlan();
-
-      await component.saveToDatabase();
-
-      expect(toast.loading).toHaveBeenCalledWith('Guardando cambios en la base de datos...');
-      expect(ports.testPlans.update).toHaveBeenCalledWith(
-        'plan-1',
-        jasmine.objectContaining({ title: 'Plan de pagos' }),
-        FAKE_USER_ID,
-      );
-      const [planId, , stories] = ports.userStories.syncPlanUserStories.calls.mostRecent().args;
-      expect(planId).toBe('plan-1');
-      expect(stories.map((us) => [us.id, us.custom_id, us.position])).toEqual([
-        ['us-uuid-1', 'HU-1', 0],
-        ['us-uuid-2', 'HU-2', 1],
-      ]);
-      expect(stories[0].test_cases![0].test_case_steps!.map((s) => [s.step_number, s.action])).toEqual([
-        [1, 'Ingresar al módulo de pagos'],
-        [2, 'Confirmar pago'],
-      ]);
-      expect(ports.testPlans.upsertRiskStrategy).toHaveBeenCalledWith('plan-1', component.riskStrategyData);
-      expect(toast.update).toHaveBeenCalledWith('toast-1', {
-        type: 'success',
-        message: '✅ "Plan de pagos" guardado exitosamente',
-        duration: 4500,
-      });
-      expect(component.savingToDatabase).toBeFalse();
-    });
-
-    it('COMPORTAMIENTO ACTUAL: si falla la actualización de metadatos el guardado se informa como exitoso', async () => {
-      await openPlan();
-      ports.testPlans.update.and.rejectWith(new Error('permiso denegado'));
-      component.handleSectionChange({ section: 'assumptions', content: 'Supuesto nuevo' });
-
-      await component.saveToDatabase();
-
-      // COMPORTAMIENTO ACTUAL: DatabaseService.updateTestPlan devuelve false y el componente lo ignora.
-      expect(ports.testPlans.update).toHaveBeenCalledTimes(1);
-      expect(ports.userStories.syncPlanUserStories).not.toHaveBeenCalled();
-      expect(toast.update).toHaveBeenCalledWith('toast-1', {
-        type: 'success',
-        message: '✅ "Plan de pagos" guardado exitosamente',
-        duration: 4500,
-      });
-    });
-
-    it('avisa si el riesgo no se pudo persistir o si falla el guardado del plan', async () => {
-      await component.saveToDatabase();
-      expect(toast.warning).toHaveBeenCalledWith('No hay test plan seleccionado');
-
-      await openPlan();
-      ports.testPlans.upsertRiskStrategy.and.rejectWith(new Error('riesgo'));
-      await component.saveToDatabase();
-      expect(toast.update).toHaveBeenCalledWith('toast-1', {
-        type: 'success',
-        message: '✅ "Plan de pagos" guardado. Riesgos pendientes de persistir en BD',
-        duration: 4500,
-      });
-
-      ports.userStories.syncPlanUserStories.and.rejectWith(new Error('sync'));
-      await component.saveToDatabase();
-      expect(toast.update).toHaveBeenCalledWith('toast-1', {
-        type: 'error',
-        message: 'Error al guardar en la base de datos. Verifica la consola para más detalles',
-        duration: 5000,
-      });
-      expect(component.savingToDatabase).toBeFalse();
-    });
-  });
-
-  describe('generación con IA', () => {
-    it('genera el riesgo con IA, normaliza niveles y escenarios y lo guarda', async () => {
-      await openPlan();
-      ai.generateRiskStrategy.and.returnValue(
-        of({
-          probabilidadDe: ' Caída ',
-          puedeOcurrir: 'Fallo de red',
-          loQuePodriaOcasionar: 'Pagos duplicados',
-          impactLevel: 4,
-          probabilityLevel: '75',
-          positiveScenarios: ['pago exitoso'],
-          alternateScenarios: ['escenario inventado', 'otro'],
-        }),
-      );
-
-      component.generateRiskStrategyWithAI();
-      await fixture.whenStable();
-
-      const args = ai.generateRiskStrategy.calls.mostRecent().args;
-      expect(args[1]).toEqual(['HU-1 - Pago exitoso']);
-      expect(args[2]).toBe(2);
-      expect(args[3]).toEqual([]);
-      expect(component.riskStrategyData).toEqual({
-        probabilidadDe: 'Caída',
-        puedeOcurrir: 'Fallo de red',
-        loQuePodriaOcasionar: 'Pagos duplicados',
-        impacto: '4 - Alto',
-        probabilidad: '75% - Gran posibilidad de ocurrir',
-        positiveScenarios: ['HU-1 - Pago exitoso', ''],
-        alternateScenarios: ['escenario inventado'],
-      });
-      expect(component.loadingRiskAI).toBeFalse();
-      expect(ports.testPlans.upsertRiskStrategy).toHaveBeenCalled();
-      expect(toast.success).toHaveBeenCalledWith('Riesgo para estrategia de pruebas generado con IA');
-
-      ai.generateRiskStrategy.and.returnValue(throwError(() => new Error('IA caída')));
-      component.generateRiskStrategyWithAI();
-      expect(ai.generateRiskStrategy.calls.mostRecent().args[3]).toEqual([
-        'Evento: Caída | Causa: Fallo de red | Consecuencia: Pagos duplicados',
-      ]);
-      expect(component.errorRiskAI).toBe('IA caída');
-      expect(toast.error).toHaveBeenCalledWith('No se pudo generar el riesgo: IA caída');
-
-      component.huList = [];
-      component.generateRiskStrategyWithAI();
-      expect(ai.generateRiskStrategy).toHaveBeenCalledTimes(2);
-      expect(component.riskStrategyData.probabilidadDe).toBe('');
-    });
-
-    it('mejora una sección estática con IA y compacta la respuesta', fakeAsync(() => {
-      component.regenerateStaticSectionWithAI('strategy');
-      expect(toast.warning).toHaveBeenCalledWith(
-        'No hay un test plan seleccionado o no hay HUs para proporcionar contexto',
-      );
-
-      component.selectTestPlan({ id: 'plan-1' });
-      flushMicrotasks();
-      ai.generateEnhancedStaticSectionContent.and.returnValue(of('- Probar pagos.\n- Probar reversos.'));
-
-      component.regenerateStaticSectionWithAI('strategy');
-
-      expect(ai.generateEnhancedStaticSectionContent.calls.mostRecent().args[0]).toBe('Estrategia');
-      expect(ai.generateEnhancedStaticSectionContent.calls.mostRecent().args[1]).toBe('Pruebas funcionales manuales');
-      expect(component.strategyContent).toBe('Probar pagos.\nProbar reversos.');
-      expect(component.loadingStrategyAI).toBeFalse();
-      expect(toast.success).toHaveBeenCalledWith('Sección "Estrategia" mejorada con IA exitosamente');
-      tick(800);
-      flushMicrotasks();
-      expect(ports.userStories.syncPlanUserStories).toHaveBeenCalled();
-
-      ai.generateEnhancedStaticSectionContent.and.returnValue(of('  '));
-      component.regenerateStaticSectionWithAI('limitations');
-      expect(toast.info).toHaveBeenCalledWith(
-        'La sección "Limitaciones" ya está completa. No se sugirieron mejoras adicionales',
-      );
-      expect(component.limitationsContent).toBe('Ambiente compartido');
-
-      ai.generateEnhancedStaticSectionContent.and.returnValue(throwError(() => new Error('cuota')));
-      component.regenerateStaticSectionWithAI('assumptions');
-      expect(component.errorAssumptionsAI).toBe('cuota');
-      expect(toast.error).toHaveBeenCalledWith('Error al mejorar "Supuestos": cuota');
-      expect(component.loadingAssumptionsAI).toBeFalse();
-
-      const callsBefore = ai.generateEnhancedStaticSectionContent.calls.count();
-      // COMPORTAMIENTO ACTUAL: Equipo y Repositorio se ignoran en silencio (sin aviso al usuario).
-      component.regenerateStaticSectionWithAI('team');
-      component.regenerateStaticSectionWithAI('repositoryLink');
-      expect(ai.generateEnhancedStaticSectionContent.calls.count()).toBe(callsBefore);
-      expect(component.loadingTeamAI).toBeFalse();
-    }));
-  });
-
   describe('eliminar planes', () => {
     beforeEach(async () => {
       ports.testPlans.listHeaders.and.resolveTo(buildPlanHeaders(3));
@@ -800,10 +528,8 @@ describe('TestPlanViewerComponent (caracterización)', () => {
     });
 
     it('pide confirmación, borra el plan y recarga la lista', async () => {
-      const stop = new MouseEvent('click');
-      spyOn(stop, 'stopPropagation');
-      component.deleteSinglePlan(component.testPlans[1], stop);
-      expect(stop.stopPropagation).toHaveBeenCalled();
+      component.onPlanSelectionChange(component.testPlans[1], true);
+      component.deleteSelectedPlans();
       expect(component.isDeleteModalOpen).toBeTrue();
       expect(component.deleteModalMessage).toBe(
         '¿Estás seguro de eliminar "Plan 2"?\n\nEsta acción no se puede deshacer.',
@@ -814,10 +540,7 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       await component.onConfirmDelete();
       expect(ports.testPlans.delete).not.toHaveBeenCalled();
 
-      const pointer = new PointerEvent('pointerdown');
-      spyOn(pointer, 'preventDefault');
-      component.onDeleteButtonPointerDown(pointer, component.testPlans[1]);
-      expect(pointer.preventDefault).toHaveBeenCalled();
+      component.deleteSelectedPlans();
       ports.testPlans.listHeaders.and.resolveTo([buildPlanHeader({ id: 'plan-1' }), buildPlanHeader({ id: 'plan-3' })]);
 
       await component.onConfirmDelete();
@@ -866,65 +589,6 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       await component.onConfirmDelete();
       expect(toast.error).toHaveBeenCalledWith('No se encontró un ID válido para eliminar');
       expect(ports.testPlans.delete).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('exportaciones', () => {
-    it('exporta a DOCX y Excel o avisa cuando no se puede', async () => {
-      await component.exportExecutionMatrixToDOCX(buildHuData({ detailedTestCases: [] }));
-      expect(toast.warning).toHaveBeenCalledWith('No hay casos de prueba válidos para exportar');
-
-      const hu = buildHuData();
-      await component.exportExecutionMatrixToDOCX(hu);
-      expect(exportService.exportToDOCX).toHaveBeenCalledWith(hu);
-      expect(toast.success).toHaveBeenCalledWith('Matriz (.docx) exportada exitosamente');
-
-      exportService.exportToDOCX.and.rejectWith(new Error('docx'));
-      await component.exportExecutionMatrixToDOCX(hu);
-      expect(toast.error).toHaveBeenCalledWith('Error al exportar la matriz (.docx)');
-
-      component.matrixExporter = undefined as unknown as ExcelMatrixExporterComponent;
-      component.exportExecutionMatrixToExcel(hu);
-      expect(toast.error).toHaveBeenCalledWith('El componente para exportar no se ha cargado correctamente');
-
-      const exporter = jasmine.createSpyObj<ExcelMatrixExporterComponent>('Exporter', ['generateMatrixExcel']);
-      component.matrixExporter = exporter;
-      component.exportExecutionMatrixToExcel(hu);
-      expect(exporter.generateMatrixExcel).toHaveBeenCalledWith(hu);
-    });
-
-    it('COMPORTAMIENTO ACTUAL: la exportación HTML inserta los textos sin escapar', () => {
-      component.exportExecutionMatrixToHtml(buildHuData({ detailedTestCases: [] }));
-      expect(toast.warning).toHaveBeenCalledWith('No hay casos de prueba para exportar');
-
-      const hu = buildHuData({
-        id: 'HU-1',
-        detailedTestCases: [
-          {
-            title: '<b>Pago</b>',
-            preconditions: 'Saldo',
-            expectedResults: 'OK',
-            steps: [
-              { numero_paso: 1, accion: 'Abrir' },
-              { numero_paso: 2, accion: 'Pagar' },
-            ],
-          },
-        ],
-      });
-      component.exportExecutionMatrixToHtml(hu);
-
-      const [html, fileName] = exportService.exportToHTML.calls.mostRecent().args;
-      expect(fileName).toBe('Matriz_HU-1');
-      expect(html).toContain('<h1>Matriz de Ejecución - HU-1</h1>');
-      expect(html).toContain('<td>HU-1_CP1</td>');
-      // COMPORTAMIENTO ACTUAL: el HTML del título se inserta tal cual (no se escapa).
-      expect(html).toContain('<td><b>Pago</b></td>');
-      expect(html).toContain('<td>1. Abrir<br>2. Pagar</td>');
-      expect(toast.success).toHaveBeenCalledWith('Matriz exportada a HTML exitosamente');
-
-      exportService.exportToHTML.and.throwError('disco lleno');
-      component.exportExecutionMatrixToHtml(hu);
-      expect(toast.error).toHaveBeenCalledWith('Error al exportar la matriz a HTML');
     });
   });
 });

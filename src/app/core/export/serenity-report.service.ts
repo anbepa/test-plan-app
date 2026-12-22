@@ -51,15 +51,6 @@ interface SerenityStartResponse {
   releaseId?: number;
 }
 
-/** Estado del release de Serenity. */
-interface SerenityPollResponse {
-  status?: string;
-  phase?: string;
-  message?: string;
-  artifactDownloadUrl?: string;
-  releaseUrl?: string;
-}
-
 @Injectable({ providedIn: 'root' })
 export class SerenityReportService {
   private http = inject(HttpClient);
@@ -279,93 +270,8 @@ export class SerenityReportService {
     };
   }
 
-  private startPolling(): void {
-    this.stopPolling();
-    this.pollTimer = setInterval(() => this.poll(), 5000);
-    this.poll();
-  }
-
-  private async poll(): Promise<void> {
-    return this.pollAzure();
-  }
-
-  private async pollAzure(): Promise<void> {
-    const { jobId, releaseId } = this.state;
-
-    try {
-      const params = new URLSearchParams();
-      if (releaseId) params.set('releaseId', String(releaseId));
-      if (jobId) params.set('jobId', jobId);
-
-      if (!releaseId) {
-        this.state = { ...this.state, phase: 'error', error: 'Falta releaseId.' };
-        this.stopPolling();
-        return;
-      }
-
-      const headers = await this.buildAuthHeaders();
-      const result = await firstValueFrom(
-        this.http.get<SerenityPollResponse>(`${this.azApiUrl}?${params.toString()}`, { headers }),
-      );
-
-      if (result.status === 'done') {
-        this.stopPolling();
-        if (result.artifactDownloadUrl) {
-          this.state = {
-            ...this.state,
-            phase: 'downloading',
-            statusMessage: 'Descargando reporte Serenity...',
-            artifactDownloadUrl: result.artifactDownloadUrl,
-          };
-          if (!this.suppressAutoDownload) {
-            this.downloadArtifact(result.artifactDownloadUrl);
-          }
-          this.state = { ...this.state, phase: 'done', statusMessage: 'Completado' };
-        } else if (result.releaseUrl) {
-          this.state = {
-            ...this.state,
-            phase: 'downloading',
-            statusMessage: 'Abriendo release de Azure DevOps...',
-            releaseUrl: result.releaseUrl,
-          };
-          if (!this.suppressAutoDownload) {
-            window.open(result.releaseUrl, '_blank');
-          }
-          this.state = { ...this.state, phase: 'done', statusMessage: 'Completado' };
-        } else {
-          this.state = { ...this.state, phase: 'error', error: result.message || 'Release sin URL' };
-        }
-      } else if (result.status === 'running') {
-        const phaseLabels: Record<string, string> = {
-          notStarted: 'Release en cola...',
-          inProgress: 'Release en ejecución...',
-        };
-        this.state = {
-          ...this.state,
-          phase: 'polling',
-          statusMessage: phaseLabels[result.phase ?? ''] || 'Release en progreso...',
-        };
-      } else {
-        this.stopPolling();
-        this.state = { ...this.state, phase: 'error', error: result.message || 'Estado desconocido' };
-      }
-    } catch (err) {
-      this.stopPolling();
-      this.state = { ...this.state, phase: 'error', error: errorMessage(err) || 'Error al consultar estado' };
-    }
-  }
-
   private async buildAuthHeaders(): Promise<HttpHeaders> {
     return this.session.authHeaders({}, { signOutOnFailure: true });
-  }
-
-  private downloadArtifact(url: string): void {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'serenity-report.zip';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
   }
 
   stopPolling(): void {
@@ -373,10 +279,6 @@ export class SerenityReportService {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
     }
-  }
-  reset(): void {
-    this.stopPolling();
-    this.state = { phase: 'idle' };
   }
 
   /**
@@ -432,27 +334,6 @@ export class SerenityReportService {
       return row ? toRecord(row) : null;
     } catch {
       return null;
-    }
-  }
-
-  async saveToHistory(record: SerenityReportRecord): Promise<void> {
-    try {
-      const userId = await this.session.verifiedUserId();
-      if (!userId) return;
-
-      await this.results.upsert({
-        id: record.id,
-        user_id: userId,
-        execution_id: record.executionId || null,
-        name: record.name,
-        backend: record.backend,
-        status: record.status,
-        progress: record.progress,
-        artifact_download_url: record.artifactDownloadUrl || null,
-        release_url: record.releaseUrl || null,
-      });
-    } catch {
-      /* no-op */
     }
   }
 

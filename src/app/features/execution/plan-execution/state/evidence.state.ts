@@ -1,5 +1,5 @@
 import { ElementRef } from '@angular/core';
-import { AssetEvidence, ExecutionStep } from '@shared/models/hu-data.model';
+import { AssetEvidence } from '@shared/models/hu-data.model';
 
 import { CaseEditingState } from './case-editing.state';
 
@@ -40,7 +40,6 @@ export abstract class EvidenceState extends CaseEditingState {
   pendingImageDescription: string = '';
   pendingTabularData: any[][] = [];
   pendingHasHeader: boolean = true;
-  pendingAssetType: 'image' | 'csv' = 'image';
   pendingImageNaturalWidth: number = 1280;
   pendingImageNaturalHeight: number = 720;
   isParsingFile = false;
@@ -51,13 +50,6 @@ export abstract class EvidenceState extends CaseEditingState {
     this.currentStep.evidenceColumns = Math.min(10, Math.max(1, Number(cols) || 1));
     this.currentStep.evidenceRows = Math.min(10, Math.max(1, Number(rows) || 1));
     await this.autoSaveExecutionState();
-  }
-
-  getGridCells(step: ExecutionStep): number[] {
-    const cols = Math.max(1, step.evidenceColumns ?? 1);
-    const rows = Math.max(1, step.evidenceRows ?? 1);
-    const total = cols * rows;
-    return Array.from({ length: total }, (_, i) => i);
   }
 
   triggerFileInput(): void {

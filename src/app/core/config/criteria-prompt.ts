@@ -1,16 +1,3 @@
-/**
- * Interpretación de criterios: pivote de criterios (qué es criterio y qué no).
- *
- * Prompt corto, pensado para un modelo básico: definiciones claras + pocas reglas + dos ejemplos
- * inventados (no de las HU reales, para no contaminar la medición del banco de pruebas).
- * Mismo formato de salida que el prompt largo de «Generar planes» (groups / criteria / options /
- * note / summaries / definitions), así que lo leen las mismas funciones de criteria-normalizer.ts.
- * Las guías «para probar / para la certificación» van en definitions con term «Guía de prueba».
- */
-
-/** Súbela al cambiar el prompt: invalida las interpretaciones reutilizadas. */
-export const AGENT_CRITERIA_PROMPT_VERSION = 'a1';
-
 export const AGENT_CRITERIA_SYSTEM = `Eres un analista QA. Ordenas los criterios de aceptación que escribió un funcional en una lista de criterios verificables. No inventas ni omites nada. Respondes solo JSON válido.
 
 QUÉ ES CADA COSA

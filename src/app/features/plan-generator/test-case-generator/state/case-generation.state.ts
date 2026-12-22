@@ -1,7 +1,7 @@
 import { ScenarioGenerationInput, ScenarioGenerationService } from '@core/ai/scenario-generation.service';
 import { formatScenarioTitles } from '@core/ai/scenario-steps';
 import { Directive, inject } from '@angular/core';
-import { DetailedTestCase as OriginalDetailedTestCase, GenerationMode } from '@shared/models/hu-data.model';
+import { DetailedTestCase as OriginalDetailedTestCase } from '@shared/models/hu-data.model';
 import { aiUserMessage } from '@shared/utils/error-message';
 import { UIHUData } from './generator.types';
 import { HuImportState } from './hu-import.state';
@@ -10,29 +10,6 @@ import { HuImportState } from './hu-import.state';
 @Directive()
 export abstract class CaseGenerationState extends HuImportState {
   private scenarioGeneration = inject(ScenarioGenerationService);
-
-  private parseFileNameForSorting(fileName: string): { main: number; sub: number } {
-    const nameWithoutExtension = fileName.substring(0, fileName.lastIndexOf('.')) || fileName;
-    const parts = nameWithoutExtension
-      .split(/[^0-9]+/g)
-      .filter(Boolean)
-      .map((p) => parseInt(p, 10));
-    return {
-      main: parts.length > 0 && !isNaN(parts[0]) ? parts[0] : Infinity,
-      sub: parts.length > 1 && !isNaN(parts[1]) ? parts[1] : parts.length > 0 && !isNaN(parts[0]) ? 0 : Infinity,
-    };
-  }
-
-  generateIdFromTitle(title: string, mode: GenerationMode): string {
-    if (!title || !mode) return '';
-    const prefix = 'HU_';
-    const sanitizedTitle = title
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, '_')
-      .replace(/[^\w-]+/g, '');
-    return `${prefix}${sanitizedTitle.substring(0, 20)}_${Date.now().toString().slice(-4)}`;
-  }
 
   generateInitialHuAndCases(): void {
     this.formError = null;
@@ -198,26 +175,6 @@ export abstract class CaseGenerationState extends HuImportState {
     }
   }
 
-  startRefinementMode(): void {
-    if (this.generatedHUData && this.generatedHUData.detailedTestCases) {
-      this.componentState = 'editingForRefinement';
-      this.refinementTechnique = this.generatedHUData.originalInput.selectedTechnique || this.AUTO_TECHNIQUE;
-      this.generatedHUData.detailedTestCases.forEach((tc, index) => {
-        tc.isExpanded = index === 0;
-      });
-      this.cdr.detectChanges();
-      setTimeout(() => {
-        if (
-          this.generatedHUData &&
-          this.generatedHUData.detailedTestCases.length > 0 &&
-          this.generatedHUData.detailedTestCases[0].isExpanded
-        ) {
-          this.autoGrowTextareasInCardByIndex(0);
-        }
-      }, 0);
-    }
-  }
-
   refineHuCasesWithAI(): void {
     if (!this.generatedHUData) {
       this.formError = 'No hay datos generados para refinar.';
@@ -304,6 +261,26 @@ export abstract class CaseGenerationState extends HuImportState {
           }, 0);
         },
       });
+  }
+
+  startRefinementMode(): void {
+    if (this.generatedHUData && this.generatedHUData.detailedTestCases) {
+      this.componentState = 'editingForRefinement';
+      this.refinementTechnique = this.generatedHUData.originalInput.selectedTechnique || this.AUTO_TECHNIQUE;
+      this.generatedHUData.detailedTestCases.forEach((tc, index) => {
+        tc.isExpanded = index === 0;
+      });
+      this.cdr.detectChanges();
+      setTimeout(() => {
+        if (
+          this.generatedHUData &&
+          this.generatedHUData.detailedTestCases.length > 0 &&
+          this.generatedHUData.detailedTestCases[0].isExpanded
+        ) {
+          this.autoGrowTextareasInCardByIndex(0);
+        }
+      }, 0);
+    }
   }
 
   cancelRefinementEditing(): void {

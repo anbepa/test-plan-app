@@ -5,7 +5,6 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { HUData, DetailedTestCase, TestRun, TestRunStatus } from '@shared/models/hu-data.model';
 import { ToastService } from '@core/services/toast.service';
-import { HuSyncService } from '@core/services/hu-sync.service';
 import { ExecutionStorageService } from '@core/database/execution-storage.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { Subscription } from 'rxjs';
@@ -37,7 +36,6 @@ const LOAD_ERROR = 'No se pudieron cargar todas las ejecuciones. Revisa tu conex
 export class TestRunsComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private toastService = inject(ToastService);
-  private huSyncService = inject(HuSyncService);
   private storageService = inject(ExecutionStorageService);
   private readonly session = inject(SessionService);
   private readonly testRunRepo = inject(TestRunPort);
@@ -84,7 +82,6 @@ export class TestRunsComponent implements OnInit, OnDestroy {
 
   // Delete modal
   showDeleteModal = false;
-  runToDelete: TestRun | null = null;
   runsToDelete: TestRun[] = [];
   deleteModalMessage = '';
 
@@ -606,10 +603,6 @@ export class TestRunsComponent implements OnInit, OnDestroy {
     if (hours < 24) return `about ${hours} hour${hours !== 1 ? 's' : ''} ago`;
     const days = Math.floor(hours / 24);
     return `${days} day${days !== 1 ? 's' : ''} ago`;
-  }
-
-  truncateId(id: string): string {
-    return id.length > 12 ? id.substring(0, 12) + '...' : id;
   }
 
   // ── Navigation ──

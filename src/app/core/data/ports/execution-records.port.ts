@@ -41,5 +41,4 @@ export abstract class ExecutionRecordsPort {
   abstract get(id: string, userId: string): Promise<DataResult<ExecutionRow>>;
   abstract upsert(row: ExecutionUpsert): Promise<DataResult<unknown>>;
   abstract delete(id: string, userId: string): Promise<DataResult<unknown>>;
-  abstract deleteAll(userId: string): Promise<DataResult<unknown>>;
 }

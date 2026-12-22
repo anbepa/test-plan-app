@@ -4,7 +4,6 @@ import { CommonModule } from '@angular/common';
 import { TestRun, HUData, PlanExecution } from '../../models/hu-data.model';
 import { ExportService } from '@core/export/export.service';
 import { ToastService } from '@core/services/toast.service';
-import { DatabaseService } from '@core/database/database.service';
 import { SerenityReportService } from '@core/export/serenity-report.service';
 import { errorMessage } from '@shared/utils/error-message';
 
@@ -18,7 +17,6 @@ import { errorMessage } from '@shared/utils/error-message';
 export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   private exportService = inject(ExportService);
   private toastService = inject(ToastService);
-  private databaseService = inject(DatabaseService);
   private serenityReportService = inject(SerenityReportService);
   private cdr = inject(ChangeDetectorRef);
 

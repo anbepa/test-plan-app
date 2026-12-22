@@ -66,9 +66,4 @@ export abstract class CriteriaState extends HuFormState {
     }
     this.cdr.markForCheck();
   }
-
-  editNormalizedCriteria(): void {
-    this.normalizedCriteriaEditing = true;
-    this.growAndFocus('tcNormalizedCriteria');
-  }
 }

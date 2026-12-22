@@ -1,11 +1,8 @@
-import { Component, OnInit, OnDestroy, ViewChild, HostListener, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink, NavigationEnd } from '@angular/router';
 import { DbTestPlanWithRelations } from '@core/database/database.service';
-import { HUData } from '@shared/models/hu-data.model';
-import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
-import { ExportService } from '@core/export/export.service';
 import { filter, Subscription } from 'rxjs';
 
 import { PlanHusState } from './state/plan-hus.state';
@@ -13,7 +10,7 @@ import { PlanHusState } from './state/plan-hus.state';
 @Component({
   selector: 'app-test-plan-viewer',
   standalone: true,
-  imports: [FormsModule, RouterLink, ExcelMatrixExporterComponent, ConfirmationModalComponent],
+  imports: [FormsModule, RouterLink, ConfirmationModalComponent],
   templateUrl: './test-plan-viewer.component.html',
   styleUrls: [
     './styles/header-filters.css',
@@ -27,12 +24,8 @@ import { PlanHusState } from './state/plan-hus.state';
 })
 export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
-  private exportService = inject(ExportService);
-
-  @ViewChild('matrixExporter') matrixExporter!: ExcelMatrixExporterComponent;
 
   Math = Math;
-  savingToDatabase: boolean = false;
   private queryParamsSub?: Subscription;
   private routerEventsSub?: Subscription;
 
@@ -71,14 +64,6 @@ export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnD
   }
 
   ngOnDestroy(): void {
-    if (this.autoSaveTimer) {
-      clearTimeout(this.autoSaveTimer);
-      this.autoSaveTimer = null;
-    }
-    if (this.riskSaveTimer) {
-      clearTimeout(this.riskSaveTimer);
-      this.riskSaveTimer = null;
-    }
     if (this.queryParamsSub) {
       this.queryParamsSub.unsubscribe();
     }
@@ -94,7 +79,7 @@ export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnD
     const id = testPlan.id!;
     this.loadingPlanId = id;
     // Se muestra al instante la última versión cargada del plan (si existe) y se
-    // actualiza por detrás; plan y riesgo se consultan en paralelo.
+    // actualiza por detrás.
     const cached = this.databaseService.getCachedTestPlan(id);
     if (cached) {
       this.applyFullTestPlan(cached);
@@ -104,19 +89,12 @@ export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnD
       this.isLoading = true;
     }
     try {
-      this.riskStrategyData = this.createDefaultRiskStrategyData();
-      this.errorRiskAI = null;
-      this.loadingRiskAI = false;
-
       // Siempre obtener la versión completa desde la base de datos para garantizar que
       // las secciones de detalle (alcance, estrategia, supuestos, etc.) estén presentes.
-      const [fullTestPlan] = await Promise.all([
-        this.databaseService.getTestPlanById(id).catch((error) => {
-          console.error('❌ No se pudo obtener el detalle desde la BD, usando header parcial:', error);
-          return cached || (testPlan as DbTestPlanWithRelations);
-        }),
-        this.loadRiskStrategyFromDatabase(id),
-      ]);
+      const fullTestPlan = await this.databaseService.getTestPlanById(id).catch((error) => {
+        console.error('❌ No se pudo obtener el detalle desde la BD, usando header parcial:', error);
+        return cached || (testPlan as DbTestPlanWithRelations);
+      });
 
       if (this.loadingPlanId !== id) return; // el usuario ya eligió otro plan
 
@@ -184,13 +162,6 @@ export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnD
     this.huCurrentPage = 1;
     this.huTotalPages = 1;
     this.selectedHuIds = [];
-    this.riskScenarioOptions = [];
-    this.riskStrategyData = this.createDefaultRiskStrategyData();
-
-    if (this.riskSaveTimer) {
-      clearTimeout(this.riskSaveTimer);
-      this.riskSaveTimer = null;
-    }
   }
 
   goToCurrentDetail(): void {
@@ -238,134 +209,5 @@ export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnD
       return;
     }
     this.router.navigate(['/preview', this.selectedTestPlan.id]);
-  }
-
-  // === EXPORTACIÓN ===
-
-  async exportExecutionMatrixToDOCX(hu: HUData): Promise<void> {
-    if (!hu.detailedTestCases || hu.detailedTestCases.length === 0) {
-      this.toastService.warning('No hay casos de prueba válidos para exportar');
-      return;
-    }
-
-    try {
-      await this.exportService.exportToDOCX(hu);
-      this.toastService.success('Matriz (.docx) exportada exitosamente');
-    } catch {
-      this.toastService.error('Error al exportar la matriz (.docx)');
-    }
-  }
-
-  exportExecutionMatrixToExcel(hu: HUData): void {
-    if (this.matrixExporter) {
-      this.matrixExporter.generateMatrixExcel(hu);
-    } else {
-      this.toastService.error('El componente para exportar no se ha cargado correctamente');
-    }
-  }
-
-  exportExecutionMatrixToHtml(hu: HUData): void {
-    if (!hu.detailedTestCases || hu.detailedTestCases.length === 0) {
-      this.toastService.warning('No hay casos de prueba para exportar');
-      return;
-    }
-
-    try {
-      // Generar contenido HTML básico para la matriz
-      let htmlContent = `
-        <html>
-        <head>
-          <style>
-            table { border-collapse: collapse; width: 100%; }
-            th, td { border: 1px solid black; padding: 8px; text-align: left; }
-            th { background-color: #f2f2f2; }
-          </style>
-        </head>
-        <body>
-          <h1>Matriz de Ejecución - ${hu.id}</h1>
-          <table>
-            <thead>
-              <tr>
-                <th>ID Caso</th>
-                <th>Escenario</th>
-                <th>Precondiciones</th>
-                <th>Pasos</th>
-                <th>Resultado Esperado</th>
-              </tr>
-            </thead>
-            <tbody>
-      `;
-
-      hu.detailedTestCases.forEach((tc, index) => {
-        const stepsHtml = tc.steps.map((s) => `${s.numero_paso}. ${s.accion}`).join('<br>');
-        htmlContent += `
-          <tr>
-            <td>${hu.id}_CP${index + 1}</td>
-            <td>${tc.title}</td>
-            <td>${tc.preconditions}</td>
-            <td>${stepsHtml}</td>
-            <td>${tc.expectedResults}</td>
-          </tr>
-        `;
-      });
-
-      htmlContent += `
-            </tbody>
-          </table>
-        </body>
-        </html>
-      `;
-
-      this.exportService.exportToHTML(htmlContent, `Matriz_${hu.id}`);
-      this.toastService.success('Matriz exportada a HTML exitosamente');
-    } catch (error) {
-      console.error('Error exportando a HTML:', error);
-      this.toastService.error('Error al exportar la matriz a HTML');
-    }
-  }
-
-  async saveToDatabase(): Promise<void> {
-    if (!this.selectedTestPlan?.id) {
-      this.toastService.warning('No hay test plan seleccionado');
-      return;
-    }
-
-    // Mostrar toast de carga
-    const loadingToastId = this.toastService.loading('Guardando cambios en la base de datos...');
-    this.savingToDatabase = true;
-    this.cdr.detectChanges();
-
-    try {
-      await this.autoSaveToDatabase(true);
-      let riskSaveWarning = false;
-      try {
-        await this.autoSaveRiskStrategy(true);
-      } catch (riskError) {
-        riskSaveWarning = true;
-        console.warn('⚠️ El plan se guardó, pero el riesgo no se pudo persistir:', riskError);
-      }
-
-      // Actualizar el toast de loading a success con el título del plan
-      const planTitle = this.testPlanTitle || 'Test Plan';
-      this.toastService.update(loadingToastId, {
-        type: 'success',
-        message: riskSaveWarning
-          ? `✅ "${planTitle}" guardado. Riesgos pendientes de persistir en BD`
-          : `✅ "${planTitle}" guardado exitosamente`,
-        duration: 4500,
-      });
-    } catch (error) {
-      console.error('❌ Error al guardar:', error);
-
-      // Actualizar el toast de loading a error
-      this.toastService.update(loadingToastId, {
-        type: 'error',
-        message: 'Error al guardar en la base de datos. Verifica la consola para más detalles',
-        duration: 5000,
-      });
-    } finally {
-      this.savingToDatabase = false;
-      this.cdr.detectChanges();
-    }
   }
 }

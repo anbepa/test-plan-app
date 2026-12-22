@@ -26,7 +26,6 @@ export abstract class ExecutionCoreState {
   showImageEditor = false;
   showDeleteModal = false;
   editingImageId: string | null = null;
-  hasUnsavedChanges = false;
   isLoading = true;
   isHydratingEvidence = false;
 
@@ -91,33 +90,10 @@ export abstract class ExecutionCoreState {
     return this.currentTestCase?.steps[this.activeStepIndex];
   }
 
-  selectTestCase(index: number): void {
-    if (index >= 0 && index < (this.execution?.testCases.length || 0)) {
-      this.activeTestCaseIndex = index;
-      this.activeStepIndex = 0;
-      this.editingImageId = null;
-      this.showImageEditor = false;
-      this.persistExecutionContext();
-      this.hydrateCurrentStep();
-    }
-  }
-
-  selectStep(index: number): void {
-    if (index >= 0 && index < (this.currentTestCase?.steps.length || 0)) {
-      this.activeStepIndex = index;
-      this.editingImageId = null;
-      this.showImageEditor = false;
-      this.persistExecutionContext();
-      this.hydrateCurrentStep();
-    }
-  }
-
   protected async autoSaveExecutionState(): Promise<void> {
     if (!this.execution) return;
 
-    // Deshabilitado para evitar subidas redundantes concurrentes que causan race conditions.
-    // Las evidencias ya se suben de manera individual e inmediata al crearse/modificarse.
-    // await this.syncExecutionImagesToStorage();
+    // Aquí no se suben evidencias: cada una se sube sola al crearse o modificarse.
     this.execution.updatedAt = Date.now();
     await this.storageService.saveExecutionNow(this.execution);
     this.persistExecutionContext();
@@ -131,12 +107,6 @@ export abstract class ExecutionCoreState {
     await this.storageService.saveExecutionNow(this.execution);
     this.persistExecutionContext();
     this.syncTestRunStatus();
-  }
-
-  private async hydrateExecutionEvidence(): Promise<void> {
-    if (!this.execution) return;
-    // Kept for export/compatibility — now delegates to full hydration
-    await this.storageService.hydrateAllEvidence(this.execution);
   }
 
   /**
@@ -174,18 +144,6 @@ export abstract class ExecutionCoreState {
       });
   }
 
-  private async syncExecutionImagesToStorage(): Promise<void> {
-    if (!this.execution) return;
-
-    for (const testCase of this.execution.testCases) {
-      for (const step of testCase.steps) {
-        for (const evidence of step.evidences || []) {
-          await this.storageService.saveImage(evidence);
-        }
-      }
-    }
-  }
-
   async startFreshExecution(): Promise<void> {
     if (!this.hu?.detailedTestCases) return;
 
@@ -198,24 +156,6 @@ export abstract class ExecutionCoreState {
     this.persistExecutionContext();
     await this.updateStats();
     this.toastService.success('Nueva ejecución iniciada');
-  }
-
-  async loadExecution(executionId: string): Promise<void> {
-    const loaded = await this.storageService.getExecution(executionId);
-    if (loaded) {
-      this.execution = loaded;
-      this.storageService.setActiveExecutionId(loaded.id);
-      this.activeTestCaseIndex = 0;
-      this.activeStepIndex = 0;
-      this.persistExecutionContext();
-      await this.updateStats();
-      this.toastService.success('Ejecución cargada');
-    }
-  }
-
-  deleteExecution(): void {
-    if (!this.execution) return;
-    this.showDeleteModal = true;
   }
 
   async confirmDeleteExecution(): Promise<void> {

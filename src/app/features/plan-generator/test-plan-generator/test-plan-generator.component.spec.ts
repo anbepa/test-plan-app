@@ -91,18 +91,8 @@ describe('TestPlanGeneratorComponent (caracterización)', () => {
       'update',
     ]);
     toast.loading.and.returnValue('toast-1');
-    exporter = jasmine.createSpyObj<ExportService>('ExportService', [
-      'escapeHtml',
-      'exportToCSV',
-      'exportToHTML',
-      'formatSimpleScenarioTitles',
-    ]);
-    exporter.escapeHtml.and.callFake((v) => String(v ?? '').replace(/</g, '&lt;'));
-    ai = jasmine.createSpyObj<AiUnifiedService>('AiUnifiedService', [
-      'generateTestPlanSections',
-      'refineTestCasesDirect',
-      'generateEnhancedStaticSectionContent',
-    ]);
+    exporter = jasmine.createSpyObj<ExportService>('ExportService', ['exportToCSV']);
+    ai = jasmine.createSpyObj<AiUnifiedService>('AiUnifiedService', ['generateEnhancedStaticSectionContent']);
     db = jasmine.createSpyObj<DatabaseService>('DatabaseService', ['isReady']);
     db.isReady.and.returnValue(true);
     config = jasmine.createSpyObj<GeneralSectionsConfigService>('GeneralSectionsConfigService', ['getConfig', 'ready']);

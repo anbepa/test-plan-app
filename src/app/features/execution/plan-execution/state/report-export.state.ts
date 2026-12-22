@@ -1,5 +1,4 @@
 import { inject } from '@angular/core';
-import { ExportService } from '@core/export/export.service';
 import { SerenityReportService } from '@core/export/serenity-report.service';
 import type { SerenityReportRecord } from '@core/export/serenity-report.service';
 import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
@@ -9,7 +8,6 @@ import { EvidenceState } from './evidence.state';
 
 /** Reportes: Word, PDF, Serenity, su historial y la publicación en Azure DevOps. */
 export abstract class ReportExportState extends EvidenceState {
-  private exportService = inject(ExportService);
   private serenityReportService = inject(SerenityReportService);
   private azureEvidenceService = inject(AzureDevOpsEvidenceService);
   /** Estado de progreso de exportación DOCX */
@@ -17,9 +15,6 @@ export abstract class ReportExportState extends EvidenceState {
   exportProgress = 0;
   // casos procesados
   exportTotal = 0;
-  // total de casos
-  /** Estado de exportación PDF */
-  isExportingPdf = false;
   /** Estado de generacion de reporte Serenity remoto */
   isExportingSerenity = false;
   serenityReportPhase: string = '';
@@ -41,142 +36,6 @@ export abstract class ReportExportState extends EvidenceState {
   lastAttachedReportId: string | null = null;
   /** Test Plan de Azure que trae el Agente de QA: abre la carga de evidencias ya llena. */
   evidencePlanId = '';
-
-  async exportToDOCX(): Promise<void> {
-    if (!this.execution || this.isExporting) return;
-
-    try {
-      this.isExporting = true;
-      this.exportProgress = 0;
-      this.exportTotal = this.execution.testCases.length;
-      this.cdr.markForCheck();
-
-      await this.exportService.exportExecutionToDOCX(this.execution, this.hu, (current, total) => {
-        this.exportProgress = current;
-        this.exportTotal = total;
-        this.cdr.markForCheck();
-      });
-
-      this.toastService.success('Ejecución exportada a DOCX exitosamente');
-    } catch {
-      this.toastService.error('Error al exportar la ejecución');
-    } finally {
-      this.isExporting = false;
-      this.exportProgress = 0;
-      this.exportTotal = 0;
-      this.cdr.markForCheck();
-    }
-  }
-
-  async exportToPDF(): Promise<void> {
-    if (!this.execution || this.isExportingPdf) return;
-
-    try {
-      this.isExportingPdf = true;
-      this.exportProgress = 0;
-      this.exportTotal = this.execution.testCases.length;
-      this.cdr.markForCheck();
-
-      await this.exportService.exportExecutionToPDF(this.execution, this.hu, (current, total) => {
-        this.exportProgress = current;
-        this.exportTotal = total;
-        this.cdr.markForCheck();
-      });
-
-      this.toastService.success('Ejecución exportada a PDF exitosamente');
-    } catch {
-      this.toastService.error('Error al exportar la ejecución a PDF');
-    } finally {
-      this.isExportingPdf = false;
-      this.exportProgress = 0;
-      this.exportTotal = 0;
-      this.cdr.markForCheck();
-    }
-  }
-
-  async downloadSerenityReport(): Promise<void> {
-    if (!this.execution || this.isExportingSerenity) return;
-
-    try {
-      this.isExportingSerenity = true;
-      this.serenityReportPhase = 'Iniciando...';
-      this.cdr.markForCheck();
-
-      // TEMP: forzado a azure
-      this.serenityReportService.backend = 'azure';
-
-      const run = {
-        id: this.testRunId || this.execution.id,
-        executionId: this.execution.id,
-        name: this.execution.huTitle || 'Reporte Serenity',
-        huTitle: this.execution.huTitle || '',
-        testPlanTitle: this.testPlanTitle || '',
-        status: '',
-        completedTestCases: 0,
-        totalTestCases: 0,
-        createdAt: new Date().toISOString(),
-      };
-
-      // Monitorear estado en paralelo mientras generateReport se ejecuta
-      const monitorInterval = setInterval(() => {
-        const state = this.serenityReportService.state;
-        const phaseLabels: Record<string, string> = {
-          hydrating: state.statusMessage || 'Descargando evidencias...',
-          building: state.statusMessage || 'Construyendo bundle...',
-          dispatching: 'Enviando a workflow...',
-          polling: 'Generando reporte...',
-          downloading: 'Descargando...',
-          done: 'Completado',
-          error: state.error || 'Error',
-        };
-        this.serenityReportPhase = phaseLabels[state.phase] || state.statusMessage || state.phase;
-        this.serenityProgressPct = state.hydrateProgress?.percentage ?? 0;
-        this.cdr.markForCheck();
-
-        if (state.phase === 'done' || state.phase === 'error') {
-          clearInterval(monitorInterval);
-        }
-      }, 500);
-
-      await this.serenityReportService.generateReport(run as any);
-
-      const checkInterval = setInterval(() => {
-        const state = this.serenityReportService.state;
-        if (state.phase === 'done') {
-          clearInterval(checkInterval);
-          this.isExportingSerenity = false;
-          this.serenityReportPhase = '';
-          this.serenityProgressPct = 0;
-          this.toastService.success('Reporte Serenity descargado');
-          this.cdr.markForCheck();
-        }
-        if (state.phase === 'error') {
-          clearInterval(checkInterval);
-          this.isExportingSerenity = false;
-          this.serenityReportPhase = '';
-          this.serenityProgressPct = 0;
-          this.toastService.error(state.error || 'Error al generar reporte Serenity');
-          this.cdr.markForCheck();
-        }
-      }, 1000);
-
-      setTimeout(() => {
-        clearInterval(checkInterval);
-        if (this.isExportingSerenity) {
-          this.isExportingSerenity = false;
-          this.serenityReportPhase = '';
-          this.serenityReportService.stopPolling();
-          this.toastService.warning('Timeout: el reporte esta tardando demasiado');
-          this.cdr.markForCheck();
-        }
-      }, 600000);
-    } catch (err) {
-      this.isExportingSerenity = false;
-      this.serenityReportPhase = '';
-      this.toastService.error(errorMessage(err) || 'Error al iniciar reporte Serenity');
-      this.cdr.markForCheck();
-    }
-  }
 
   formatSerenityDate(iso: string): string {
     if (!iso) return '—';
@@ -317,18 +176,6 @@ export abstract class ReportExportState extends EvidenceState {
     this.serenityHistory = this.serenityHistory.filter((r) => r.id !== id);
   }
 
-  startAttachToPlan(reportId: string): void {
-    if (this.attachingReportId === reportId) {
-      this.cancelAttachToPlan();
-      return;
-    }
-    this.attachingReportId = reportId;
-    this.attachPlanIdInput = this.lastValidatedPlanId || '';
-    const report = this.serenityHistory.find((r) => r.id === reportId);
-    this.attachFileNameInput = this.buildDefaultAttachFileName(report);
-    this.isAttaching = false;
-  }
-
   private buildDefaultAttachFileName(report: SerenityReportRecord | undefined): string {
     const baseName = (report?.name || 'Reporte_Serenity')
       .replace(/\.[^/.]+$/, '')
@@ -340,6 +187,18 @@ export abstract class ReportExportState extends EvidenceState {
   onEvidencePlanValidated(event: { planId: string; planTitle: string }): void {
     this.lastValidatedPlanId = event.planId;
     this.lastValidatedPlanTitle = event.planTitle;
+  }
+
+  startAttachToPlan(reportId: string): void {
+    if (this.attachingReportId === reportId) {
+      this.cancelAttachToPlan();
+      return;
+    }
+    this.attachingReportId = reportId;
+    this.attachPlanIdInput = this.lastValidatedPlanId || '';
+    const report = this.serenityHistory.find((r) => r.id === reportId);
+    this.attachFileNameInput = this.buildDefaultAttachFileName(report);
+    this.isAttaching = false;
   }
 
   cancelAttachToPlan(): void {

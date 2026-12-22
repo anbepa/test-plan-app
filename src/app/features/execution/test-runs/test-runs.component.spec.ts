@@ -346,13 +346,12 @@ describe('TestRunsComponent (caracterización)', () => {
     );
   });
 
-  it('formatea tiempos relativos e identificadores largos', async () => {
+  it('formatea tiempos relativos', async () => {
     await open();
     const ago = (ms: number) => component.formatTimeAgo(Date.now() - ms);
     expect(ago(0)).toBe('just now');
     expect(ago(60_000)).toBe('1 minute ago');
     expect(ago(2 * 3_600_000)).toBe('about 2 hours ago');
     expect(ago(3 * 86_400_000)).toBe('3 days ago');
-    expect(component.truncateId('1234567890123')).toBe('123456789012...');
   });
 });

@@ -41,16 +41,6 @@ function setup(result: { data: unknown; error: unknown }) {
 }
 
 describe('Adaptadores Supabase de datos', () => {
-  it('TestPlan.recentByUser consulta test_plans del usuario, ordenado y limitado', async () => {
-    const fake = setup({ data: [{ id: 'p1', hu_title: 'T', updated_at: 'x' }], error: null });
-    const rows = await TestBed.inject(SupabaseTestPlanAdapter).recentByUser('u1', 5);
-    expect(rows.length).toBe(1);
-    expect(fake.calls).toContain(['from', 'test_plans']);
-    expect(fake.calls).toContain(['eq', 'user_id', 'u1']);
-    expect(fake.calls).toContain(['order', 'updated_at', { ascending: false }]);
-    expect(fake.calls).toContain(['limit', 5]);
-  });
-
   it('TestPlan traduce el error del proveedor a DataError conservando code y details', async () => {
     setup({ data: null, error: { code: '42501', message: 'denegado', details: 'rls' } });
     const err = await TestBed.inject(SupabaseTestPlanAdapter)
@@ -77,17 +67,6 @@ describe('Adaptadores Supabase de datos', () => {
     expect(ids).toEqual({ a: 'HU-1', b: 'b' });
     expect(fake.calls).toContain(['from', 'user_stories']);
     expect(fake.calls).toContain(['in', 'id', ['a', 'b']]);
-  });
-
-  it('UserStory.assignToTestPlan propaga errores como DataError', async () => {
-    setup({ data: null, error: { code: 'PGRST301', message: 'jwt' } });
-    const err = await TestBed.inject(SupabaseUserStoryAdapter)
-      .assignToTestPlan('p1', ['a'])
-      .then(
-        () => null,
-        (e: unknown) => e,
-      );
-    expect((err as DataError).code).toBe('PGRST301');
   });
 
   it('HuAgentPrompts guarda con upsert por user_id y restaura borrando la fila del usuario', async () => {

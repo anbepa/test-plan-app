@@ -149,15 +149,6 @@ export abstract class CaseEditingState extends CaseListState {
     }
   }
 
-  async updateStepAction(step: ExecutionStep, event: any): Promise<void> {
-    const newAction = event.target.innerText.trim();
-    if (newAction && newAction !== step.accion) {
-      step.accion = newAction;
-      await this.autoSaveExecutionState();
-      this.toastService.success('Paso actualizado');
-    }
-  }
-
   async deleteStep(tcIndex: number, stepIndex: number, event: MouseEvent): Promise<void> {
     event.stopPropagation();
     if (!this.execution) return;

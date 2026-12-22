@@ -46,25 +46,6 @@ export abstract class AiProgressState extends FlowStepsState {
     return `${id}${title}`;
   }
 
-  get aiProgressStep(): string {
-    const shortTech = this.shortTechniqueName(this.currentSelectedTechnique);
-
-    const generationSteps = [
-      'Analizando descripción y criterios de aceptación…',
-      shortTech ? `Generando escenarios con técnica ${shortTech}…` : 'Generando escenarios de prueba…',
-      'Validando resultados…',
-    ];
-
-    const refinementSteps = [
-      'Leyendo casos de prueba actuales…',
-      shortTech ? `Refinando casos con técnica ${shortTech}…` : 'Aplicando ajustes solicitados…',
-      'Validando escenarios…',
-    ];
-
-    const steps = this.componentState === 'editingForRefinement' ? refinementSteps : generationSteps;
-    return steps[this.aiProgressIndex % steps.length];
-  }
-
   protected startAiProgress(): void {
     this.stopAiProgress();
     this.aiProgressIndex = 0;
@@ -109,15 +90,5 @@ export abstract class AiProgressState extends FlowStepsState {
       const textareas = document.querySelectorAll('.test-case-steps-table textarea.table-input');
       textareas.forEach((ta) => this.autoGrowTextarea(ta as HTMLTextAreaElement));
     }, 0);
-  }
-
-  private shortTechniqueName(technique: string): string {
-    const map: Record<string, string> = {
-      'Equivalent Partitioning': 'Partición Equiv.',
-      'Boundary Value Analysis': 'Val. Límite',
-      'Decision Table Testing': 'Tabla Decisión',
-      'State Transition Testing': 'Trans. Estado',
-    };
-    return map[technique] || '';
   }
 }

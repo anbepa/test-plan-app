@@ -68,10 +68,6 @@ export abstract class UserStoryPort {
 
   /** Guarda escenarios de la HU en una transacción (rpc `save_hu_scenarios_safe`). */
   abstract saveScenariosSafe(userStoryId: string, testCases: ScenarioPayload[]): Promise<unknown>;
-  /** HU sin plan con sus casos y pasos. Devuelve el id de la HU. */
-  abstract createIndividual(userStory: DbUserStoryWithRelations): Promise<string>;
-  abstract assignToTestPlan(testPlanId: string, userStoryIds: string[]): Promise<void>;
-  abstract listOrphans(): Promise<DbUserStoryWithRelations[]>;
   /** `custom_id` de cada HU por su id (o el id si no tiene). */
   abstract customIds(userStoryIds: string[]): Promise<Record<string, string>>;
   /** HU con casos y pasos (sin ordenar). */
@@ -84,8 +80,6 @@ export abstract class UserStoryPort {
     current: DbUserStoryWithRelations[],
     incoming: DbUserStoryWithRelations[],
   ): Promise<void>;
-  /** Reemplaza todas las HUs (con casos y pasos) del plan. */
-  abstract replacePlanUserStories(testPlanId: string, userStories: DbUserStoryWithRelations[]): Promise<void>;
 
   /** Ajusta los casos de la HU a la lista dada (inserta, actualiza y borra). */
   abstract syncTestCases(userStoryId: string, testCases: DetailedTestCase[]): Promise<void>;

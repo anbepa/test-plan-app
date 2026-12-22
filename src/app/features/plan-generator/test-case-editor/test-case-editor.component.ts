@@ -93,10 +93,6 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
     });
   }
 
-  onCancel(): void {
-    this.cancelled.emit();
-  }
-
   addTestCaseStep(testCase: UIDetailedTestCase): void {
     if (!testCase.steps) testCase.steps = [];
     const newStepIndex = testCase.steps.length;
@@ -126,28 +122,6 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
       if (stepInput) {
         stepInput.focus();
       }
-    }, 0);
-  }
-
-  deleteTestCaseStep(testCase: UIDetailedTestCase, stepIndex: number): void {
-    if (!testCase.steps) return;
-    testCase.steps.splice(stepIndex, 1);
-    testCase.steps.forEach((step, idx) => {
-      step.numero_paso = idx + 1;
-    });
-
-    const tcIndex = this.testCases().indexOf(testCase);
-    this.ensureSingleExpanded(tcIndex);
-
-    const scrollY = window.scrollY;
-    const scrollX = window.scrollX;
-
-    this.emitChanges();
-
-    this.cdr.markForCheck();
-
-    setTimeout(() => {
-      window.scrollTo(scrollX, scrollY);
     }, 0);
   }
 
@@ -293,8 +267,6 @@ export class TestCaseEditorComponent implements OnInit, OnDestroy {
       this.emitChanges();
     }
   }
-
-  onRefinementTechniqueChange(): void {}
 
   onUserRefinementContextChange(): void {}
 

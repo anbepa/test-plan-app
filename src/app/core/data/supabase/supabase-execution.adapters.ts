@@ -115,8 +115,4 @@ export class SupabaseExecutionRecordsAdapter implements ExecutionRecordsPort {
   async delete(id: string, userId: string): Promise<DataResult<unknown>> {
     return toDataResult(await this.table.delete().eq('id', id).eq('user_id', userId));
   }
-
-  async deleteAll(userId: string): Promise<DataResult<unknown>> {
-    return toDataResult(await this.table.delete().eq('user_id', userId));
-  }
 }

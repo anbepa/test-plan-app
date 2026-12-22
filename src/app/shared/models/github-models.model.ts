@@ -39,11 +39,6 @@ export interface GitHubModelsListResponse {
   selectedModel?: string | null;
 }
 
-export interface GitHubModelsApiError {
-  message: string;
-  code?: string;
-}
-
 // ── Device Flow OAuth de GitHub ─────────────────────────────────────────────
 
 /** Respuesta de /device/start: datos para que el usuario autorice en GitHub. */

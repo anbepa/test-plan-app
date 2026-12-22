@@ -84,15 +84,6 @@ export class HuSyncService {
     }
   }
 
-  clearCache(): void {
-    try {
-      localStorage.removeItem('hu_sync_cache');
-      this.latestHuCache.clear();
-    } catch {
-      // no-op
-    }
-  }
-
   /** Removes a single HU from the cache (use when a HU is deleted). */
   invalidateHu(huId: string): void {
     if (!huId) return;
@@ -103,13 +94,6 @@ export class HuSyncService {
   getLatestHu(huId: string): HUData | null {
     if (!huId) return null;
     return this.latestHuCache.get(huId) || null;
-  }
-
-  watchHu(huId: string): Observable<HUData> {
-    return this.huSync$.pipe(
-      filter((payload) => payload.huId === huId),
-      map((payload) => payload.hu),
-    );
   }
 
   watchHuWithTimestamp(huId: string): Observable<{ hu: HUData; updatedAt: number }> {

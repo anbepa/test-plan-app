@@ -74,16 +74,6 @@ export class AiUnifiedService {
   }
 
   /**
-   * Generar secciones del plan de pruebas
-   */
-  public generateTestPlanSections(description: string, acceptanceCriteria: string): Observable<string> {
-    const service = this.getActiveService();
-    return this.withDeepSeekFallback(service.generateTestPlanSections(description, acceptanceCriteria), () =>
-      this.deepSeekService.generateTestPlanSections(description, acceptanceCriteria),
-    );
-  }
-
-  /**
    * Mejorar contenido de sección estática
    */
   public generateEnhancedStaticSectionContent(
@@ -117,73 +107,6 @@ export class AiUnifiedService {
 
     return this.withDeepSeekFallback(primary, () =>
       this.deepSeekService.generateRiskStrategy(huSummary, availableScenarios, huCount, previousRisks),
-    );
-  }
-
-  /**
-   * Generar casos de prueba usando el flujo directo del proveedor activo
-   */
-  public generateTestCasesDirect(
-    description: string,
-    acceptanceCriteria: string,
-    technique: string,
-  ): Observable<AiJsonObject> {
-    const service = this.getActiveService();
-
-    const primary =
-      'generateTestCasesDirect' in service
-        ? service.generateTestCasesDirect(description, acceptanceCriteria, technique)
-        : this.deepSeekService.generateTestCasesDirect(description, acceptanceCriteria, technique);
-
-    return this.withDeepSeekFallback(primary, () =>
-      this.deepSeekService.generateTestCasesDirect(description, acceptanceCriteria, technique),
-    );
-  }
-
-  /**
-   * Generación inteligente con continuación automática si la respuesta es truncada.
-   * Usa este método para HUs complejas con muchos escenarios.
-   */
-  public generateTestCasesSmart(
-    description: string,
-    acceptanceCriteria: string,
-    technique: string,
-  ): Observable<AiJsonObject> {
-    const service = this.getActiveService();
-
-    const primary =
-      'generateTestCasesSmart' in service
-        ? service.generateTestCasesSmart(description, acceptanceCriteria, technique)
-        : this.deepSeekService.generateTestCasesSmart(description, acceptanceCriteria, technique);
-
-    return this.withDeepSeekFallback(primary, () =>
-      this.deepSeekService.generateTestCasesSmart(description, acceptanceCriteria, technique),
-    );
-  }
-
-  /**
-   * Refinar casos de prueba usando el flujo directo del proveedor activo
-   */
-  public refineTestCasesDirect(
-    originalHuInput: HUData['originalInput'],
-    editedTestCases: DetailedTestCase[],
-    newTechnique: string,
-    userReanalysisContext: string,
-  ): Observable<AiJsonObject> {
-    const service = this.getActiveService();
-
-    const primary =
-      'refineTestCasesDirect' in service
-        ? service.refineTestCasesDirect(originalHuInput, editedTestCases, newTechnique, userReanalysisContext)
-        : this.deepSeekService.refineTestCasesDirect(
-            originalHuInput,
-            editedTestCases,
-            newTechnique,
-            userReanalysisContext,
-          );
-
-    return this.withDeepSeekFallback(primary, () =>
-      this.deepSeekService.refineTestCasesDirect(originalHuInput, editedTestCases, newTechnique, userReanalysisContext),
     );
   }
 
@@ -255,18 +178,5 @@ export class AiUnifiedService {
       newTechnique,
       userReanalysisContext,
     );
-  }
-
-  /**
-   * Adapta un resultado ya parseado (JSON con testCases) al formato StreamEvent
-   * que esperan los componentes que consumen los métodos ...Stream.
-   * Emite el contenido como un único evento final (done=true).
-   */
-  private toStreamEvent(parsed: unknown): StreamEvent {
-    return {
-      reasoning: '',
-      content: JSON.stringify(parsed ?? {}),
-      done: true,
-    };
   }
 }

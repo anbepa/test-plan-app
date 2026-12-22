@@ -11,20 +11,10 @@ export type User = AuthUser;
 })
 export class AuthService {
   private readonly gateway = inject(AuthGateway);
-
-  private readonly disposableEmailDomains = new Set([
-    '10minutemail.com',
-    'guerrillamail.com',
-    'mailinator.com',
-    'tempmail.com',
-    'yopmail.com',
-  ]);
   private readonly sessionSubject = new BehaviorSubject<Session | null>(null);
   private readonly userSubject = new BehaviorSubject<User | null>(null);
   private readonly loadingSubject = new BehaviorSubject<boolean>(true);
   private sessionReadInFlight: Promise<Session | null> | null = null;
-
-  readonly session$ = this.sessionSubject.asObservable();
   readonly user$ = this.userSubject.asObservable();
   readonly loading$ = this.loadingSubject.asObservable();
 
@@ -40,16 +30,8 @@ export class AuthService {
     });
   }
 
-  get session(): Session | null {
-    return this.sessionSubject.value;
-  }
-
   get user(): User | null {
     return this.userSubject.value;
-  }
-
-  get isAuthenticated(): boolean {
-    return !!this.user;
   }
 
   async ensureSession(): Promise<boolean> {
@@ -92,58 +74,6 @@ export class AuthService {
       // Mensaje genérico para no revelar si el username existe o la clave es incorrecta
       throw new Error('Usuario o contraseña incorrectos.');
     }
-  }
-
-  /**
-   * Registra un nuevo usuario con username + email + contraseña.
-   * El username se guarda en user_metadata y el trigger lo persiste en perfiles.
-   */
-  async signUpWithUsername(
-    username: string,
-    email: string,
-    password: string,
-    fullName?: string,
-  ): Promise<{ requiresEmailConfirmation: boolean }> {
-    const usernameError = this.validateUsername(username);
-    if (usernameError) throw new Error(usernameError);
-
-    const normalizedEmail = this.normalizeEmail(email);
-    const emailError = this.validateEmail(normalizedEmail);
-    if (emailError) throw new Error(emailError);
-
-    // Verificar disponibilidad del username antes de registrar
-    const { data: available, error: availError } = await this.gateway.isUsernameAvailable(username.trim().toLowerCase());
-
-    if (availError) {
-      throw new Error('Error verificando disponibilidad del nombre de usuario.');
-    }
-
-    if (!available) {
-      throw new Error('El nombre de usuario ya está en uso. Elige otro.');
-    }
-
-    const { data, error } = await this.gateway.signUp({
-      email: normalizedEmail,
-      password,
-      metadata: {
-        username: username.trim().toLowerCase(),
-        full_name: fullName ?? username,
-        display_name: fullName ?? username,
-      },
-    });
-
-    if (error) {
-      throw error;
-    }
-
-    return { requiresEmailConfirmation: !data.session };
-  }
-
-  /** @internal Uso interno: login directo por email (no expuesto en UI) */
-  private async signInWithEmail(email: string, password: string): Promise<void> {
-    const normalizedEmail = this.normalizeEmail(email);
-    const { error } = await this.gateway.signInWithPassword(normalizedEmail, password);
-    if (error) throw error;
   }
 
   async signOut(): Promise<void> {
@@ -215,65 +145,6 @@ export class AuthService {
     }
 
     return null;
-  }
-
-  validateEmail(email: string): string | null {
-    const normalizedEmail = this.normalizeEmail(email);
-
-    if (!normalizedEmail) {
-      return 'Ingresa un correo electrónico.';
-    }
-
-    if (normalizedEmail.length > 254) {
-      return 'El correo electrónico es demasiado largo.';
-    }
-
-    const emailParts = normalizedEmail.split('@');
-    if (emailParts.length !== 2) {
-      return 'Ingresa un correo electrónico válido.';
-    }
-
-    const [localPart, domain] = emailParts;
-
-    if (!localPart || !domain) {
-      return 'Ingresa un correo electrónico válido.';
-    }
-
-    if (localPart.length > 64 || localPart.startsWith('.') || localPart.endsWith('.') || localPart.includes('..')) {
-      return 'Ingresa un correo electrónico válido.';
-    }
-
-    if (!/^[A-Z0-9.!#$%&''*+/=?^_`{|}~-]+$/i.test(localPart)) {
-      return 'Ingresa un correo electrónico válido.';
-    }
-
-    if (domain.includes('..') || !domain.includes('.')) {
-      return 'Ingresa un correo electrónico válido.';
-    }
-
-    const domainLabels = domain.split('.');
-    if (
-      domainLabels.some(
-        (label) => !label || label.startsWith('-') || label.endsWith('-') || !/^[a-z0-9-]+$/i.test(label),
-      )
-    ) {
-      return 'Ingresa un correo electrónico válido.';
-    }
-
-    const topLevelDomain = domainLabels[domainLabels.length - 1];
-    if (!topLevelDomain || topLevelDomain.length < 2) {
-      return 'Ingresa un correo electrónico válido.';
-    }
-
-    if (this.disposableEmailDomains.has(domain.toLowerCase())) {
-      return 'No se permiten correos temporales o desechables.';
-    }
-
-    return null;
-  }
-
-  private normalizeEmail(email: string): string {
-    return email.trim().toLowerCase();
   }
 
   private async initialize(): Promise<void> {

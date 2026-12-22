@@ -53,7 +53,6 @@ describe('ExecutionStorageService', () => {
       'get',
       'upsert',
       'delete',
-      'deleteAll',
     ]);
     records.upsert.and.resolveTo({ data: null, error: null });
     records.delete.and.resolveTo({ data: null, error: null });
@@ -192,14 +191,13 @@ describe('ExecutionStorageService', () => {
 
     it('completa las evidencias de un paso y de toda la ejecución informando el avance', async () => {
       files.set('u1/exec_1/ev-1.png', new Blob(['x'], { type: 'image/png' }));
+      files.set('u1/exec_1/ev-2.png', new Blob(['y'], { type: 'image/png' }));
       const [hydrated] = await service.hydrateStepEvidence([
         buildEvidence('ev-1', { base64Data: '', stepId: 'original' }),
       ]);
       expect(hydrated.base64Data).toMatch(/^data:image/);
       expect(hydrated.stepId).toBe('original');
 
-      files.set('u1/exec_1/ev-2.png', new Blob(['y'], { type: 'image/png' }));
-      service.invalidateStorageIndex();
       const execution = buildExecution();
       execution.testCases[1].steps[0].evidences = [buildEvidence('ev-2', { base64Data: '' })];
       const onProgress = jasmine.createSpy('onProgress');

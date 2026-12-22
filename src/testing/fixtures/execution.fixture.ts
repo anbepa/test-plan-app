@@ -171,7 +171,6 @@ export function createExecutionStorageSpy(executions: PlanExecution[] = []): Exe
     'deleteImage',
     'cleanupOrphanedImages',
     'createPlanExecution',
-    'updateStepStatus',
     'hydrateAllEvidence',
     'setActiveExecutionId',
   ]);
@@ -191,7 +190,6 @@ export function createExecutionStorageSpy(executions: PlanExecution[] = []): Exe
   storage.deleteImage.and.resolveTo();
   storage.cleanupOrphanedImages.and.resolveTo();
   storage.createPlanExecution.and.callFake(executionFromCases);
-  storage.updateStepStatus.and.resolveTo();
   storage.hydrateAllEvidence.and.resolveTo();
   return storage;
 }

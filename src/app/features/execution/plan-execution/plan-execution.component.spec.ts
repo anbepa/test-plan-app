@@ -279,8 +279,9 @@ describe('PlanExecutionComponent (caracterización)', () => {
 
     it('al recargar restaura la ejecución y el paso donde estaba', fakeAsync(() => {
       openExecution();
-      component.selectTestCase(1);
-      component.selectStep(1);
+      component.selectStepInAccordion(1, 1);
+      void component.updateStepStatusInAccordion(1, 1, 'completed');
+      settle();
       fixture.destroy();
       open(undefined);
       expect(component.execution?.id).toBe('exec_1');
@@ -477,37 +478,12 @@ describe('PlanExecutionComponent (caracterización)', () => {
       flush();
     }));
 
-    it('siguiente y anterior recorren pasos y escenarios', fakeAsync(() => {
-      component.selectTestCase(2);
-      const at = () => [component.activeTestCaseIndex, component.activeStepIndex];
-      void component.nextStep();
-      expect(at()).toEqual([2, 1]);
-      void component.nextStep();
-      expect(at()).toEqual([3, 0]);
-      void component.nextStep();
-      expect(toast.success).toHaveBeenCalledWith('¡Has completado todos los pasos!');
-      component.previousStep();
-      expect(at()).toEqual([2, 1]);
-      flush();
-    }));
-
-    it('completar el último paso activo completa el escenario y sincroniza el test run', fakeAsync(() => {
-      component.selectTestCase(3);
-      void component.updateStepStatus('completed');
-      settle();
-      expect(storage.updateStepStatus).toHaveBeenCalledOnceWith('exec_1', 'tc-4', 'tc-4-step-1', 'completed');
-      expect(cases()[3].status).toBe('completed');
-      expect(cases()[3].completedAt).toBeDefined();
-      flush();
-    }));
-
     it('la cuadrícula del reporte se limita entre 1 y 10', fakeAsync(() => {
-      component.selectTestCase(2);
+      component.selectStepInAccordion(2, 0);
       void component.updateGridConfig(25, 0);
       settle();
       const step = component.currentStep!;
       expect([step.evidenceColumns, step.evidenceRows]).toEqual([10, 1]);
-      expect(component.getGridCells(step).length).toBe(10);
       flush();
     }));
   });
@@ -627,19 +603,6 @@ describe('PlanExecutionComponent (caracterización)', () => {
     expect(text()).toContain('Tasa de Éxito25%');
     execution.testCases.forEach((tc) => tc.steps.forEach((s) => (s.status = 'completed')));
     expect(component.getExecutionStatusLabel()).toBe('Completado');
-    flush();
-  }));
-
-  it('exportar a Word y PDF informa el resultado', fakeAsync(() => {
-    openExecution();
-    exporter.exportExecutionToDOCX.and.resolveTo();
-    exporter.exportExecutionToPDF.and.rejectWith(new Error('x'));
-    void component.exportToDOCX();
-    void component.exportToPDF();
-    settle();
-    expect(toast.success).toHaveBeenCalledWith('Ejecución exportada a DOCX exitosamente');
-    expect(toast.error).toHaveBeenCalledWith('Error al exportar la ejecución a PDF');
-    expect([component.isExporting, component.isExportingPdf]).toEqual([false, false]);
     flush();
   }));
 

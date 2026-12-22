@@ -44,12 +44,4 @@ export class DatabaseHelperService {
 
     return JSON.stringify(simplifyExisting) !== JSON.stringify(simplifyIncoming);
   }
-
-  makeUserStoryKey(position: number | null | undefined, customId?: string | null): string {
-    return `${position ?? -1}::${customId ?? ''}`;
-  }
-
-  makeTestCaseKey(userStoryId: string, position: number | null | undefined): string {
-    return `${userStoryId}::${position ?? -1}`;
-  }
 }

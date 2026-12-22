@@ -58,10 +58,6 @@ export class TestPlanCreationService {
     };
   }
 
-  isReady(): boolean {
-    return this.database.isReady();
-  }
-
   /** Guarda un plan nuevo con sus HU. Devuelve el id del plan. */
   async create(draft: TestPlanDraft): Promise<string | null> {
     const plan = this.dbPlan(draft);

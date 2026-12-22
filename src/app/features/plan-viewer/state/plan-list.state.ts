@@ -266,27 +266,12 @@ export abstract class PlanListState {
     return this.filteredTestPlans.filter((tp) => !!tp.id && this.selectedPlanIds.includes(tp.id));
   }
 
-  viewSelectedPlan(): void {
-    const selectedPlans = this.getSelectedPlans();
-    if (selectedPlans.length !== 1) {
-      this.toastService.warning('Selecciona un solo registro para ver detalle');
-      return;
-    }
-
-    this.selectTestPlan(selectedPlans[0]);
-  }
-
   viewPlanDirectly(plan: Partial<DbTestPlanWithRelations>): void {
     this.selectTestPlan(plan);
   }
 
   clearSelection(): void {
     this.selectedPlanIds = [];
-  }
-
-  deleteSinglePlan(plan: Partial<DbTestPlanWithRelations>, event: MouseEvent): void {
-    event.stopPropagation();
-    this.deleteTestPlan(plan);
   }
 
   deleteSelectedPlans(): void {
@@ -306,28 +291,6 @@ export abstract class PlanListState {
     this.deleteModalMessage = `¿Estás seguro de eliminar ${selectedPlans.length} test plans?\n\nEsta acción no se puede deshacer.`;
     this.isDeleteModalOpen = true;
     this.cdr.detectChanges();
-  }
-
-  // Agrupar test plans por sprint
-  getGroupedTestPlans(): { sprint: string; plans: Partial<DbTestPlanWithRelations>[] }[] {
-    const grouped = new Map<string, Partial<DbTestPlanWithRelations>[]>();
-
-    this.paginatedTestPlans.forEach((tp) => {
-      const mainSprint = (tp as any).main_sprint || this.getMainSprint(tp);
-
-      if (!grouped.has(mainSprint)) {
-        grouped.set(mainSprint, []);
-      }
-      grouped.get(mainSprint)?.push(tp);
-    });
-
-    return Array.from(grouped.entries())
-      .map(([sprint, plans]) => ({ sprint, plans }))
-      .sort((a, b) => {
-        if (a.sprint === 'Sin Sprint') return 1;
-        if (b.sprint === 'Sin Sprint') return -1;
-        return b.sprint.localeCompare(a.sprint);
-      });
   }
 
   formatDate(dateString: string | undefined): string {
@@ -410,15 +373,6 @@ export abstract class PlanListState {
     }
     this.applyFilters();
     this.cdr.detectChanges();
-  }
-
-  // === ELIMINAR TEST PLAN ===
-
-  onDeleteButtonPointerDown(event: PointerEvent, testPlan: Partial<DbTestPlanWithRelations>): void {
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation?.();
-    this.deleteTestPlan(testPlan);
   }
 
   deleteTestPlan(testPlan: Partial<DbTestPlanWithRelations>) {
