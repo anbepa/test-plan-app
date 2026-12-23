@@ -93,6 +93,8 @@ async function step(client: Client, model: string, prompt: string, history: Conv
       definitions: [
         {
           name: 'contar_casos',
+          // Solo se declara: la ejecuta el navegador, que ya tiene sus propias aprobaciones.
+          skipPermission: true,
           description: 'Devuelve cuántos casos tiene un plan de pruebas.',
           parameters: { type: 'object', properties: { plan: { type: 'string' } }, required: ['plan'] },
         },
