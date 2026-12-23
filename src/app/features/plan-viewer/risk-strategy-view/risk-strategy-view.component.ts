@@ -1,5 +1,15 @@
 import { BackdropDirective } from '@shared/directives/backdrop.directive';
-import { Component, DestroyRef, OnInit, AfterViewChecked, AfterViewInit, ElementRef, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  OnInit,
+  AfterViewChecked,
+  AfterViewInit,
+  ElementRef,
+  inject,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { FormsModule } from '@angular/forms';
@@ -24,10 +34,17 @@ import {
   riskSentence,
   riskStrategyMissing,
 } from '@core/plan/risk-matrix';
+import {
+  createEmptyRisk,
+  riskFromAiResponse,
+  riskScenarioOptions,
+  riskSummaryForAi,
+} from '@core/plan/risk-ai-response';
 import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-risk-strategy-view',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [BackdropDirective, FormsModule],
   templateUrl: './risk-strategy-view.component.html',
@@ -37,6 +54,7 @@ import { errorMessage } from '@shared/utils/error-message';
   ],
 })
 export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, AfterViewInit {
+  private readonly cdr = inject(ChangeDetectorRef);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private databaseService = inject(DatabaseService);
@@ -59,7 +77,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   huList: HUData[] = [];
   riskScenarioOptions: string[] = [];
 
-  riskData: RiskStrategyData = this.createEmpty();
+  riskData: RiskStrategyData = createEmptyRisk();
 
   readonly impactOptions = ['1 - Ninguno', '2 - Bajo', '3 - Moderado', '4 - Alto', '5 - Crítico'];
 
@@ -143,13 +161,14 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
       if (savedRisk?.risk_data) {
         this.riskData = this.normalizeRisk(savedRisk.risk_data);
       } else {
-        this.riskData = this.createEmpty();
+        this.riskData = createEmptyRisk();
       }
     } catch (err) {
       console.error('❌ Error cargando riesgos:', err);
       this.toastService.error('Error al cargar los riesgos del plan');
     } finally {
       this.isLoading = false;
+      this.cdr.markForCheck();
       this.needsAutoResize = true;
       this.scheduleAutoResize();
     }
@@ -158,7 +177,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   private applyPlan(plan: any): void {
     this.testPlanTitle = this.testPlanTitle || plan.title || '';
     this.huList = this.mapper.mapDbTestPlanToHUList(plan);
-    this.riskScenarioOptions = this.buildScenarioOptions();
+    this.riskScenarioOptions = riskScenarioOptions(this.huList);
   }
 
   // ── Persistencia ────────────────────────────────────────────────────────────
@@ -179,6 +198,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
       this.toastService.error('Error al guardar los riesgos');
     } finally {
       this.isSaving = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -194,10 +214,10 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     // más HUs = más espacio para riesgos complejos, causas múltiples, integraciones, etc.
     // El riesgo ya registrado se envía para que la IA no lo repita y proponga el siguiente.
     this.aiService
-      .generateRiskStrategy(huSummary, this.riskScenarioOptions, this.huList.length, this.currentRiskForAI())
+      .generateRiskStrategy(huSummary, this.riskScenarioOptions, this.huList.length, riskSummaryForAi(this.riskData))
       .pipe(
         tap((response: any) => {
-          this.riskData = this.mapAIResponse(response);
+          this.riskData = riskFromAiResponse(response, this.riskScenarioOptions);
           this.needsAutoResize = true;
           this.scheduleAutoResize();
           this.toastService.success('Riesgo generado con IA');
@@ -210,6 +230,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
         }),
         finalize(() => {
           this.loadingAI = false;
+          this.cdr.markForCheck();
         }),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -292,6 +313,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
       this.azureError = errorMessage(error) || 'No se pudo validar el plan en Azure DevOps.';
     } finally {
       this.isValidating = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -318,6 +340,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
       this.toastService.error(this.azureError);
     } finally {
       this.isSending = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -364,8 +387,10 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     if (!navigator?.clipboard || !value.trim()) return;
     navigator.clipboard.writeText(value.trim()).then(() => {
       this.copiedFieldKey = key;
+      this.cdr.markForCheck();
       setTimeout(() => {
         if (this.copiedFieldKey === key) this.copiedFieldKey = '';
+        this.cdr.markForCheck();
       }, 1200);
     });
   }
@@ -408,161 +433,8 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
 
-  private createEmpty(): RiskStrategyData {
-    return {
-      probabilidadDe: '',
-      puedeOcurrir: '',
-      loQuePodriaOcasionar: '',
-      impacto: '',
-      probabilidad: '',
-      positiveScenarios: ['', ''],
-      alternateScenarios: [''],
-    };
-  }
-
   private normalizeRisk(raw: unknown): RiskStrategyData {
     return normalizeRiskStrategy(raw);
-  }
-
-  private mapAIResponse(r: any): RiskStrategyData {
-    const impactMap: Record<number, string> = {
-      1: '1 - Ninguno',
-      2: '2 - Bajo',
-      3: '3 - Moderado',
-      4: '4 - Alto',
-      5: '5 - Crítico',
-    };
-    const probMap: Record<number, string> = {
-      25: '25% - Poca posibilidad de ocurrir',
-      50: '50% - Puede ocurrir',
-      75: '75% - Gran posibilidad de ocurrir',
-      100: '100% - Ocurrido (Issue)',
-    };
-
-    // Los escenarios ya usados (en cualquiera de las dos listas) no se repiten.
-    const used = new Set<string>();
-    const normScenarios = (raw: any[], min: number) => {
-      const arr = (Array.isArray(raw) ? raw : []).map((s) => (s ?? '').toString().trim()).filter(Boolean);
-      const resolved: string[] = [];
-
-      for (const s of arr) {
-        const match = this.matchScenarioOption(s, used);
-        if (match) {
-          resolved.push(match);
-          used.add(match);
-        }
-        // Sin coincidencia: se descarta en lugar de poner un escenario sin relación.
-      }
-
-      // La pantalla exige un mínimo: se completa con escenarios disponibles no usados.
-      while (resolved.length < min) {
-        const next = this.riskScenarioOptions.find((o) => !used.has(o)) ?? '';
-        if (next) used.add(next);
-        resolved.push(next);
-      }
-
-      return resolved;
-    };
-
-    return {
-      probabilidadDe: this.pickAiField(r, ['probabilidadDe', 'evento', 'riesgo']),
-      puedeOcurrir: this.pickAiField(r, ['puedeOcurrir', 'causa']),
-      loQuePodriaOcasionar: this.pickAiField(r, ['loQuePodriaOcasionar', 'consecuencia', 'impacto']),
-      impacto: impactMap[Number(this.pickAiField(r, ['impactLevel', 'impacto_nivel']))] || '',
-      probabilidad: probMap[Number(this.pickAiField(r, ['probabilityLevel', 'probabilidad']))] || '',
-      positiveScenarios: normScenarios(r?.positiveScenarios ?? r?.escenariosPositivos, 2),
-      alternateScenarios: normScenarios(r?.alternateScenarios ?? r?.escenariosAlternos, 1),
-    };
-  }
-
-  /**
-   * Lee un campo del JSON de la IA tolerando variantes del nombre
-   * (tildes, mayúsculas, guiones bajos) o un sinónimo.
-   */
-  private pickAiField(r: any, names: string[]): string {
-    if (!r || typeof r !== 'object') return '';
-    const norm = (k: string) =>
-      k
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9]/g, '');
-    const byKey = new Map(Object.keys(r).map((k) => [norm(k), r[k]]));
-    for (const n of names) {
-      const v = byKey.get(norm(n));
-      if (v !== undefined && v !== null && typeof v !== 'object' && `${v}`.trim()) return `${v}`.trim();
-    }
-    return '';
-  }
-
-  /** Resumen del riesgo ya registrado, para que la IA no lo repita. */
-  private currentRiskForAI(): string[] {
-    const r = this.riskData;
-    if (!r?.probabilidadDe?.trim()) return [];
-    return [
-      `Evento: ${r.probabilidadDe.trim()} | Causa: ${(r.puedeOcurrir || '').trim()} | Consecuencia: ${(r.loQuePodriaOcasionar || '').trim()}`,
-    ];
-  }
-
-  /**
-   * Empareja el escenario devuelto por la IA con una opción de la lista:
-   * exacto → contenido → mayor coincidencia de palabras (≥ 60%).
-   */
-  private matchScenarioOption(aiText: string, used: Set<string>): string | null {
-    const norm = (t: string) =>
-      t
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/^\s*\d+\s*[.)-]\s*/, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-    const target = norm(aiText);
-    if (!target) return null;
-    const options = this.riskScenarioOptions.filter((o) => !used.has(o));
-
-    const exact = options.find((o) => norm(o) === target);
-    if (exact) return exact;
-
-    const contained = options.find((o) => {
-      const on = norm(o);
-      return on.includes(target) || target.includes(on) || on.endsWith(target);
-    });
-    if (contained) return contained;
-
-    const words = (t: string) => new Set(t.split(/[^a-z0-9ñ]+/).filter((w) => w.length > 2));
-    const tw = words(target);
-    let best: string | null = null;
-    let bestScore = 0;
-    for (const o of options) {
-      const ow = words(norm(o));
-      if (!ow.size || !tw.size) continue;
-      let common = 0;
-      tw.forEach((w) => {
-        if (ow.has(w)) common++;
-      });
-      const score = common / Math.min(tw.size, ow.size);
-      if (score > bestScore) {
-        bestScore = score;
-        best = o;
-      }
-    }
-    return bestScore >= 0.6 ? best : null;
-  }
-
-  private buildScenarioOptions(): string[] {
-    const all = this.huList.flatMap((hu) => {
-      const detailed = (hu.detailedTestCases || [])
-        .map((tc) => tc.title?.trim())
-        .filter((t): t is string => Boolean(t));
-      if (detailed.length) return detailed.map((t) => `${hu.id} - ${t}`);
-      return (hu.generatedTestCaseTitles || '')
-        .split(/\r?\n|\|/)
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .map((t) => `${hu.id} - ${t}`);
-    });
-    return Array.from(new Set(all)).slice(0, 40);
   }
 
   private nextAvailable(current: string[]): string {

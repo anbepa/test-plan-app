@@ -1,5 +1,6 @@
 import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import {
+  ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   OnChanges,
@@ -30,6 +31,7 @@ import { errorMessage } from '@shared/utils/error-message';
 /** Chat del agente de la HU: responde preguntas sobre la HU y el código que la implementó. */
 @Component({
   selector: 'app-hu-agent-chat',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [BackdropDirective, RouterLink, AgentChatComponent, AgentInputComponent],
   templateUrl: './hu-agent-chat.component.html',

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,6 +7,7 @@ import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-auth-ui',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [FormsModule],
   template: `
@@ -95,6 +96,7 @@ import { errorMessage } from '@shared/utils/error-message';
   styleUrls: ['./auth-ui.component.css'],
 })
 export class AuthUiComponent {
+  private readonly cdr = inject(ChangeDetectorRef);
   private authService = inject(AuthService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -140,6 +142,7 @@ export class AuthUiComponent {
       this.errorMessage = errorMessage(error) || 'No fue posible autenticarte.';
     } finally {
       this.loading = false;
+      this.cdr.markForCheck();
     }
   }
 

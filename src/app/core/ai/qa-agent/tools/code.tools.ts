@@ -21,7 +21,12 @@ export const OPEN_REPO_TOOL: ModelTool = {
       'Abre el código de un repositorio por su nombre (o URL de GitHub), sin HU. Úsalo cuando el usuario nombra un repo o pregunta por código que no es de una HU. Si el nombre no es exacto, devuelve los repos del aplicativo parecidos para elegir. Después usa search_code, list_files, read_files y search_app (busca en todos los repos del aplicativo con el índice de código).',
     parameters: {
       type: 'object',
-      properties: { repo: { type: 'string', description: 'Nombre del repo (p. ej. NU0139001_SAF_ms_maintenance), parte del nombre o URL.' } },
+      properties: {
+        repo: {
+          type: 'string',
+          description: 'Nombre del repo (p. ej. NU0139001_SAF_ms_maintenance), parte del nombre o URL.',
+        },
+      },
       required: ['repo'],
     },
   },

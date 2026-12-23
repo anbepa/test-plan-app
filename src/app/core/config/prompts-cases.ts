@@ -1,10 +1,10 @@
 /** Prompts de escenarios: generar y refinar la matriz de una HU. */
 import type { ContextSource } from '@shared/models/code-agent.model';
 import {
-buildCodeContextBlock,
-buildNumberedCriteriaBlock,
-CASE_FIELD_RULES,
-criteriaCodeBlock
+  buildCodeContextBlock,
+  buildNumberedCriteriaBlock,
+  CASE_FIELD_RULES,
+  criteriaCodeBlock,
 } from './prompts-code-context';
 
 /** Con criterios ya interpretados (CA-xx), cada uno tiene su escenario propio. */

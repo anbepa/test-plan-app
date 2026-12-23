@@ -1,6 +1,7 @@
 import { compactStaticSectionText } from '@shared/utils/static-section-text';
 
 import {
+  ChangeDetectionStrategy,
   AfterViewChecked,
   ChangeDetectorRef,
   Component,
@@ -34,6 +35,7 @@ interface SectionItem {
 
 @Component({
   selector: 'app-general-sections-view',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [FormsModule],
   templateUrl: './general-sections-view.component.html',
@@ -132,6 +134,7 @@ export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
       this.goBack();
     } finally {
       this.isLoading = false;
+      this.cdr.markForCheck();
     }
   }
 

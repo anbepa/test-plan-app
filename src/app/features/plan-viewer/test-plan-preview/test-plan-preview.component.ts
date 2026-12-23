@@ -1,4 +1,12 @@
-import { Component, DestroyRef, OnInit, HostListener, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  OnInit,
+  HostListener,
+  inject,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ActivatedRoute, Router } from '@angular/router';
@@ -10,12 +18,14 @@ import { PlanExportModalComponent } from '@shared/components/plan-export-modal/p
 
 @Component({
   selector: 'app-test-plan-preview',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [PlanExportModalComponent],
   templateUrl: './test-plan-preview.component.html',
   styleUrls: ['./test-plan-preview.component.css'],
 })
 export class TestPlanPreviewComponent implements OnInit {
+  private readonly cdr = inject(ChangeDetectorRef);
   private route = inject(ActivatedRoute);
   private destroyRef = inject(DestroyRef);
   private router = inject(Router);
@@ -44,6 +54,7 @@ export class TestPlanPreviewComponent implements OnInit {
       } else {
         this.errorMessage = 'ID de plan de pruebas no válido.';
         this.isLoading = false;
+        this.cdr.markForCheck();
       }
     });
   }
@@ -53,6 +64,7 @@ export class TestPlanPreviewComponent implements OnInit {
     const cached = this.databaseService.getCachedTestPlan(id);
     if (cached) await this.applyPlan(cached);
     this.isLoading = !cached;
+    this.cdr.markForCheck();
     try {
       const plan = await this.databaseService.getTestPlanById(id);
       if (plan) {
@@ -65,6 +77,7 @@ export class TestPlanPreviewComponent implements OnInit {
       this.errorMessage = 'Error al cargar el plan de pruebas.';
     } finally {
       this.isLoading = false;
+      this.cdr.markForCheck();
     }
   }
 

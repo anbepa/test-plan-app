@@ -1,5 +1,14 @@
 import { BackdropDirective } from '@shared/directives/backdrop.directive';
-import { Component, OnInit, ChangeDetectorRef, OnDestroy, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  ChangeDetectorRef,
+  OnDestroy,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TestRun, HUData, PlanExecution } from '../../models/hu-data.model';
 import { ExportService } from '@core/export/export.service';
@@ -9,6 +18,7 @@ import { errorMessage } from '@shared/utils/error-message';
 
 @Component({
   selector: 'app-evidence-download-modal',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [BackdropDirective, CommonModule],
   templateUrl: './evidence-download-modal.component.html',
@@ -71,6 +81,7 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       this.serenityHistoryCount = 0;
     }
     this.serenityDispatched = false;
+    this.cdr.markForCheck();
   }
 
   ngOnDestroy(): void {
