@@ -3,6 +3,18 @@
 Preparación para la migración al proyecto corporativo (Angular 20, carpetas por capas).
 Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente a la más antigua.
 
+## Fase 5 · Carpetas por capas
+
+### Cambiado
+- El código se organiza en `domain/models` (modelos y contratos), `domain/usecases` (plan, ejecución, datos y sincronización de configuración), `infrastructure/driven-adapters` (Supabase, autenticación e integraciones), `infrastructure/helpers/export` y `modules/*` (antes `features/*`). Alias nuevos `@domain/*`, `@infrastructure/*` y `@modules/*`.
+- Los contratos de datos pasan de `XxxPort` a `XxxGateway`.
+- Cada módulo declara sus rutas (`WELCOME_ROUTES`, `PLAN_GENERATOR_ROUTES`, `PLAN_VIEWER_ROUTES`, `HU_AGENT_ROUTES`, `EXECUTION_ROUTES`, `SETTINGS_ROUTES`) y `app.routes.ts` las une. Mismas direcciones, títulos y guardas.
+- ESLint: `domain` no puede importar infraestructura, pantallas, `@ui` ni Supabase (con 4 excepciones escritas), y `no-explicit-any` sigue en `error` en `core`, `shared`, `domain`, `infrastructure` y `ui`.
+
+### Corregido
+- `package-lock.json` regenerado con npm 10: `npm ci` vuelve a funcionar en GitHub.
+- Se quita `BackdropDirective` sin uso en test-runs (aviso `NG8113`).
+
 ## Fase 8 · Idioma `es-CO`
 
 ### Cambiado
