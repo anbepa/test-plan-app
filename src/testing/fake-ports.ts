@@ -1,15 +1,15 @@
 import { Provider } from '@angular/core';
-import { AuthGateway } from '@core/auth/auth-gateway.port';
-import { EvidenceStoragePort } from '@core/data/ports/evidence-storage.port';
-import { ExecutionRecordsPort } from '@core/data/ports/execution-records.port';
-import { HuAgentMemoryPort } from '@core/data/ports/hu-agent-memory.port';
-import { HuAgentPromptsPort } from '@core/data/ports/hu-agent-prompts.port';
-import { QaAgentConversationPort } from '@core/data/ports/qa-agent-conversation.port';
-import { SerenityResultsPort } from '@core/data/ports/serenity-results.port';
-import { TestPlanPort } from '@core/data/ports/test-plan.port';
-import { TestRunPort } from '@core/data/ports/test-run.port';
-import { UserSettingsPort } from '@core/data/ports/user-settings.port';
-import { UserStoryPort } from '@core/data/ports/user-story.port';
+import { AuthGateway } from '@domain/models/auth/gateway/auth.gateway';
+import { EvidenceStorageGateway } from '@domain/models/evidence-storage/gateway/evidence-storage.gateway';
+import { ExecutionRecordsGateway } from '@domain/models/execution-records/gateway/execution-records.gateway';
+import { HuAgentMemoryGateway } from '@domain/models/hu-agent-memory/gateway/hu-agent-memory.gateway';
+import { HuAgentPromptsGateway } from '@domain/models/hu-agent-prompts/gateway/hu-agent-prompts.gateway';
+import { QaAgentConversationGateway } from '@domain/models/qa-agent-conversation/gateway/qa-agent-conversation.gateway';
+import { SerenityResultsGateway } from '@domain/models/serenity-results/gateway/serenity-results.gateway';
+import { TestPlanGateway } from '@domain/models/test-plan/gateway/test-plan.gateway';
+import { TestRunGateway } from '@domain/models/test-run/gateway/test-run.gateway';
+import { UserSettingsGateway } from '@domain/models/user-settings/gateway/user-settings.gateway';
+import { UserStoryGateway } from '@domain/models/user-story/gateway/user-story.gateway';
 import { FAKE_SESSION } from './fixtures/session.fixture';
 
 type Spied<T> = jasmine.SpyObj<T>;
@@ -32,16 +32,16 @@ const ok = { data: null, error: null };
 
 export interface FakePorts {
   auth: Spied<AuthGateway>;
-  testPlans: Spied<TestPlanPort>;
-  userStories: Spied<UserStoryPort>;
-  testRuns: Spied<TestRunPort>;
-  settings: Spied<UserSettingsPort>;
-  evidence: Spied<EvidenceStoragePort>;
-  executions: Spied<ExecutionRecordsPort>;
-  serenity: Spied<SerenityResultsPort>;
-  conversations: Spied<QaAgentConversationPort>;
-  huMemory: Spied<HuAgentMemoryPort>;
-  huPrompts: Spied<HuAgentPromptsPort>;
+  testPlans: Spied<TestPlanGateway>;
+  userStories: Spied<UserStoryGateway>;
+  testRuns: Spied<TestRunGateway>;
+  settings: Spied<UserSettingsGateway>;
+  evidence: Spied<EvidenceStorageGateway>;
+  executions: Spied<ExecutionRecordsGateway>;
+  serenity: Spied<SerenityResultsGateway>;
+  conversations: Spied<QaAgentConversationGateway>;
+  huMemory: Spied<HuAgentMemoryGateway>;
+  huPrompts: Spied<HuAgentPromptsGateway>;
 }
 
 /** Puertos de datos y de identidad simulados: ninguna prueba llega a Supabase. */
@@ -58,7 +58,7 @@ export function createFakePorts(): FakePorts {
       emailByUsername: { data: null, error: null },
       isUsernameAvailable: { data: true, error: null },
     }),
-    testPlans: fakePort<TestPlanPort>('TestPlanPort', {
+    testPlans: fakePort<TestPlanGateway>('TestPlanGateway', {
       isReady: () => true,
       recentByUser: [],
       getCellName: null,
@@ -76,7 +76,7 @@ export function createFakePorts(): FakePorts {
       upsertRiskStrategy: undefined,
       statistics: { testPlans: 0, userStories: 0, testCases: 0 },
     }),
-    userStories: fakePort<UserStoryPort>('UserStoryPort', {
+    userStories: fakePort<UserStoryGateway>('UserStoryGateway', {
       findWithTestCases: null,
       create: 'hu-db-1',
       updateMetadata: undefined,
@@ -93,7 +93,7 @@ export function createFakePorts(): FakePorts {
       deleteTestCases: undefined,
       saveTestCase: 'tc-db-1',
     }),
-    testRuns: fakePort<TestRunPort>('TestRunPort', {
+    testRuns: fakePort<TestRunGateway>('TestRunGateway', {
       listByUser: [],
       create: undefined,
       delete: undefined,
@@ -101,7 +101,7 @@ export function createFakePorts(): FakePorts {
       linkExecution: undefined,
       updateProgress: undefined,
     }),
-    settings: fakePort<UserSettingsPort>('UserSettingsPort', {
+    settings: fakePort<UserSettingsGateway>('UserSettingsGateway', {
       getRiskMatrix: null,
       saveRiskMatrix: undefined,
       getGeneralSections: null,
@@ -110,13 +110,13 @@ export function createFakePorts(): FakePorts {
       saveCells: undefined,
       removeCells: undefined,
     }),
-    evidence: fakePort<EvidenceStoragePort>('EvidenceStoragePort', {
+    evidence: fakePort<EvidenceStorageGateway>('EvidenceStorageGateway', {
       upload: ok,
       remove: ok,
       download: ok,
       list: { data: [], error: null },
     }),
-    executions: fakePort<ExecutionRecordsPort>('ExecutionRecordsPort', {
+    executions: fakePort<ExecutionRecordsGateway>('ExecutionRecordsGateway', {
       listByUser: { data: [], error: null },
       listSummaries: { data: [], error: null },
       get: ok,
@@ -124,7 +124,7 @@ export function createFakePorts(): FakePorts {
       delete: ok,
       deleteAll: ok,
     }),
-    serenity: fakePort<SerenityResultsPort>('SerenityResultsPort', {
+    serenity: fakePort<SerenityResultsGateway>('SerenityResultsGateway', {
       latest: [],
       findById: null,
       upsert: undefined,
@@ -133,7 +133,7 @@ export function createFakePorts(): FakePorts {
       listBundles: [],
       removeBundles: undefined,
     }),
-    conversations: fakePort<QaAgentConversationPort>('QaAgentConversationPort', {
+    conversations: fakePort<QaAgentConversationGateway>('QaAgentConversationGateway', {
       list: [],
       get: null,
       create: { id: 'conv-1', title: '', messages: [], context: { facts: [], domains: [] } },
@@ -144,8 +144,8 @@ export function createFakePorts(): FakePorts {
       recordOutcome: undefined,
       expirePending: undefined,
     }),
-    huMemory: fakePort<HuAgentMemoryPort>('HuAgentMemoryPort', { findByKeys: [], upsert: undefined }),
-    huPrompts: fakePort<HuAgentPromptsPort>('HuAgentPromptsPort', {
+    huMemory: fakePort<HuAgentMemoryGateway>('HuAgentMemoryGateway', { findByKeys: [], upsert: undefined }),
+    huPrompts: fakePort<HuAgentPromptsGateway>('HuAgentPromptsGateway', {
       get: null,
       save: undefined,
       remove: undefined,
@@ -157,15 +157,15 @@ export function createFakePorts(): FakePorts {
 export function provideFakePorts(ports: FakePorts = createFakePorts()): Provider[] {
   return [
     { provide: AuthGateway, useValue: ports.auth },
-    { provide: TestPlanPort, useValue: ports.testPlans },
-    { provide: UserStoryPort, useValue: ports.userStories },
-    { provide: TestRunPort, useValue: ports.testRuns },
-    { provide: UserSettingsPort, useValue: ports.settings },
-    { provide: EvidenceStoragePort, useValue: ports.evidence },
-    { provide: ExecutionRecordsPort, useValue: ports.executions },
-    { provide: SerenityResultsPort, useValue: ports.serenity },
-    { provide: QaAgentConversationPort, useValue: ports.conversations },
-    { provide: HuAgentMemoryPort, useValue: ports.huMemory },
-    { provide: HuAgentPromptsPort, useValue: ports.huPrompts },
+    { provide: TestPlanGateway, useValue: ports.testPlans },
+    { provide: UserStoryGateway, useValue: ports.userStories },
+    { provide: TestRunGateway, useValue: ports.testRuns },
+    { provide: UserSettingsGateway, useValue: ports.settings },
+    { provide: EvidenceStorageGateway, useValue: ports.evidence },
+    { provide: ExecutionRecordsGateway, useValue: ports.executions },
+    { provide: SerenityResultsGateway, useValue: ports.serenity },
+    { provide: QaAgentConversationGateway, useValue: ports.conversations },
+    { provide: HuAgentMemoryGateway, useValue: ports.huMemory },
+    { provide: HuAgentPromptsGateway, useValue: ports.huPrompts },
   ];
 }

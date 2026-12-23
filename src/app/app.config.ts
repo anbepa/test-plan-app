@@ -3,8 +3,8 @@ import { provideHttpClient, withInterceptors, withInterceptorsFromDi, withFetch 
 import { provideRouter, withInMemoryScrolling, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
 import { authInterceptor } from '@core/http/auth.interceptor';
-import { provideSupabaseData } from '@core/data/supabase/data.providers';
-import { provideSupabaseAuth } from '@core/auth/supabase/supabase-auth.gateway';
+import { provideSupabaseData } from '@infrastructure/driven-adapters/supabase/data.providers';
+import { provideSupabaseAuth } from '@infrastructure/driven-adapters/supabase-auth/supabase-auth.gateway';
 
 export const appConfig: ApplicationConfig = {
   providers: [

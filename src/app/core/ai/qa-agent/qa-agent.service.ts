@@ -1,16 +1,16 @@
 import { describeChanges, type ChangesFilter } from '../code-agent-changes';
-import { QaScenarioWorkbenchService } from '@core/plan/qa-scenario-workbench.service';
+import { QaScenarioWorkbenchService } from '@domain/usecases/plan/qa-scenario-workbench.service';
 import { Injectable, inject, signal } from '@angular/core';
-import { QaExecutionDeskService } from '@core/execution/qa-execution-desk.service';
-import { QaPlanDeskService } from '@core/plan/qa-plan-desk.service';
+import { QaExecutionDeskService } from '@domain/usecases/execution/qa-execution-desk.service';
+import { QaPlanDeskService } from '@domain/usecases/plan/qa-plan-desk.service';
 import { CodeExplorerAgentService } from '../code-explorer-agent.service';
 import { CodeAgentRunner, type ChatMessage, type CodeSession } from '../code-agent-runner';
 import type { HuCodeAccess } from '../hu-agent-runner';
-import { QaAgentConversationPort, QA_MAX_STORED_TURNS } from '@core/data/ports/qa-agent-conversation.port';
-import { AzureTestPlansService } from '@core/integrations/azure-test-plans.service';
-import { QaPlanReaderService } from '@core/plan/qa-plan-reader.service';
-import type { AzureRepository, CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
-import { AzureReposService } from '@core/integrations/azure-repos.service';
+import { QaAgentConversationGateway, QA_MAX_STORED_TURNS } from '@domain/models/qa-agent-conversation/gateway/qa-agent-conversation.gateway';
+import { AzureTestPlansService } from '@infrastructure/driven-adapters/integrations/azure-test-plans.service';
+import { QaPlanReaderService } from '@domain/usecases/plan/qa-plan-reader.service';
+import type { AzureRepository, CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.model';
+import { AzureReposService } from '@infrastructure/driven-adapters/integrations/azure-repos.service';
 import { firstValueFrom } from 'rxjs';
 import { cleanRepoName, pickRepo } from './code-repo';
 import { errorMessage } from '@shared/utils/error-message';
@@ -36,7 +36,7 @@ import type {
  */
 @Injectable({ providedIn: 'root' })
 export class QaAgentService {
-  private readonly repository = inject(QaAgentConversationPort);
+  private readonly repository = inject(QaAgentConversationGateway);
   private readonly codeAgent = inject(CodeExplorerAgentService);
   private readonly codeRepos = inject(AzureReposService);
   private readonly azure = inject(AzureTestPlansService);

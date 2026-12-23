@@ -41,19 +41,19 @@ module.exports = tseslint.config(
     },
   },
   {
-    files: ['src/app/features/**/*.ts'],
+    files: ['src/app/modules/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             {
-              group: ['@features/*'],
+              group: ['@modules/*'],
               message:
                 'Una feature no importa de otra: mueve lo común a @shared o @core (dentro de la feature usa rutas relativas).',
             },
             {
-              group: ['@supabase/*', '@core/database/supabase-client.service'],
+              group: ['@supabase/*', '@infrastructure/driven-adapters/supabase/*'],
               message:
                 'Las features no usan Supabase directo: usa un repositorio de @core/database/repositories o SessionService (preparación migración BFF).',
             },
@@ -67,7 +67,7 @@ module.exports = tseslint.config(
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [{ group: ['@features/*'], message: 'shared/core no dependen de features.' }] },
+        { patterns: [{ group: ['@modules/*'], message: 'shared/core no dependen de features.' }] },
       ],
     },
   },
@@ -79,7 +79,7 @@ module.exports = tseslint.config(
         'error',
         {
           patterns: [
-            { group: ['@features/*'], message: 'shared/core no dependen de features.' },
+            { group: ['@modules/*'], message: 'shared/core no dependen de features.' },
             {
               group: ['@shared/components/*', '@shared/components/**'],
               message: 'core/ai no depende de componentes: los componentes usan core, no al revés.',
@@ -91,15 +91,15 @@ module.exports = tseslint.config(
   },
   {
     // Agente de QA: las pantallas hablan con el store/servicio, nunca con el grafo, LangChain ni Supabase.
-    files: ['src/app/features/qa-agent/**/*.ts'],
+    files: ['src/app/modules/qa-agent/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
-            { group: ['@features/*'], message: 'Una feature no importa de otra.' },
+            { group: ['@modules/*'], message: 'Una feature no importa de otra.' },
             {
-              group: ['@supabase/*', '@core/database/supabase-client.service'],
+              group: ['@supabase/*', '@infrastructure/driven-adapters/supabase/*'],
               message: 'Las features no usan Supabase directo: usa un repositorio.',
             },
             {
@@ -120,9 +120,8 @@ module.exports = tseslint.config(
     // Migración BFF: solo los adaptadores hablan con Supabase (fase 0: warn; fase 2: error).
     files: ['src/**/*.ts'],
     ignores: [
-      'src/app/core/data/supabase/**',
-      'src/app/core/auth/supabase/**',
-      'src/app/core/database/supabase-client.service.ts',
+      'src/app/infrastructure/driven-adapters/supabase/**',
+      'src/app/infrastructure/driven-adapters/supabase-auth/**',
       'src/**/*.spec.ts',
     ],
     rules: {

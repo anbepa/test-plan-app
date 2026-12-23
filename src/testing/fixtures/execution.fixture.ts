@@ -1,5 +1,5 @@
-import type { ExecutionSummary } from '@core/data/ports/execution-records.port';
-import type { ExecutionStorageService } from '@core/database/execution-storage.service';
+import type { ExecutionSummary } from '@domain/models/execution-records/gateway/execution-records.gateway';
+import type { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
 import type {
   AssetEvidence,
   DetailedTestCase,
@@ -7,7 +7,7 @@ import type {
   HUData,
   PlanExecution,
   TestCaseExecution,
-} from '@shared/models/hu-data.model';
+} from '@domain/models/hu-data.model';
 
 type StepStatus = ExecutionStep['status'];
 

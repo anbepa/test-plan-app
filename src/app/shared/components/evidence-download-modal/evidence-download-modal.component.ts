@@ -10,10 +10,10 @@ import {
   output,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TestRun, HUData, PlanExecution } from '../../models/hu-data.model';
-import { ExportService } from '@core/export/export.service';
+import { TestRun, HUData, PlanExecution } from '@domain/models/hu-data.model';
+import { ExportService } from '@infrastructure/helpers/export/export.service';
 import { ToastService } from '@core/services/toast.service';
-import { SerenityReportService } from '@core/export/serenity-report.service';
+import { SerenityReportService } from '@infrastructure/helpers/export/serenity-report.service';
 import { errorMessage } from '@shared/utils/error-message';
 
 @Component({

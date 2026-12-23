@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
-import { QA_AGENT_BUDGET } from '../../../config/qa-agent-prompts.config';
+import { QA_AGENT_BUDGET } from '@core/config/qa-agent-prompts.config';
 import type {
   QaHuPlanItem,
   QaHuTestPlans,

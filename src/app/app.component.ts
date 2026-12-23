@@ -3,13 +3,13 @@ import { Component } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { distinctUntilChanged, filter, map } from 'rxjs';
-import type { AuthUser as User } from '@core/auth/auth-gateway.port';
+import type { AuthUser as User } from '@domain/models/auth/gateway/auth.gateway';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DestroyRef, inject, OnInit } from '@angular/core';
 import { ToastComponent } from '@core/layout/toast/toast.component';
 import { AuthUiComponent } from '@core/auth/ui/auth-ui.component';
 import { AuthService } from '@core/auth/auth.service';
-import { GitHubModelsIntegrationService } from '@core/integrations/github-models-integration.service';
+import { GitHubModelsIntegrationService } from '@infrastructure/driven-adapters/integrations/github-models-integration.service';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
 
 interface MenuItem {

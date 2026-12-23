@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { AiUnifiedService } from './ai-unified.service';
 import { ScenarioGenerationInput, ScenarioGenerationService } from './scenario-generation.service';
-import type { DetailedTestCase } from '@shared/models/hu-data.model';
+import type { DetailedTestCase } from '@domain/models/hu-data.model';
 
 const done = (content: unknown) =>
   of(

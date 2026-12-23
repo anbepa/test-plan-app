@@ -1,6 +1,6 @@
 import type { GeneratedScenarios } from '@core/ai/scenario-generation.service';
 import type { StreamEvent } from '@core/ai/deepseek-client.service';
-import type { CodeAgentEvent } from '@shared/models/code-agent.model';
+import type { CodeAgentEvent } from '@domain/models/code-agent.model';
 import { buildDetailedTestCases } from './hu.fixture';
 
 /** Contenido JSON que la IA entrega al terminar el stream (lo interpreta ScenarioGenerationService). */

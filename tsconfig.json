@@ -24,7 +24,9 @@
       "@core/*": ["src/app/core/*"],
       "@shared/*": ["src/app/shared/*"],
       "@ui/*": ["src/app/ui/*"],
-      "@features/*": ["src/app/features/*"],
+      "@domain/*": ["src/app/domain/*"],
+      "@infrastructure/*": ["src/app/infrastructure/*"],
+      "@modules/*": ["src/app/modules/*"],
       "@env/*": ["src/environments/*"]
     }
   },

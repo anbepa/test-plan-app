@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { COMMON_DOMAIN, defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
-import { QA_AGENT_DOMAINS } from '../../../config/qa-agent-prompts.config';
+import { QA_AGENT_DOMAINS } from '@core/config/qa-agent-prompts.config';
 import type { QaToolContext } from '../qa-agent.models';
 
 /**

@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
 import { AuthService, User } from '@core/auth/auth.service';
-import { GitHubModelsIntegrationService } from '@core/integrations/github-models-integration.service';
+import { GitHubModelsIntegrationService } from '@infrastructure/driven-adapters/integrations/github-models-integration.service';
 import { provideFakePorts } from '../testing/fake-ports';
 import { AppComponent } from './app.component';
 

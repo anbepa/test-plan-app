@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import type { HUData } from '../../models/hu-data.model';
+import type { HUData } from '@domain/models/hu-data.model';
 import { buildPlanDocument, type PlanDocument } from './plan-word-document';
 
 const plan = (changes: Partial<PlanDocument> = {}): PlanDocument => ({

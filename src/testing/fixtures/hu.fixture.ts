@@ -1,5 +1,5 @@
-import type { AzureDevOpsImportedUserStory } from '@shared/models/azure-devops.model';
-import type { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
+import type { AzureDevOpsImportedUserStory } from '@domain/models/azure-devops.model';
+import type { DetailedTestCase, HUData } from '@domain/models/hu-data.model';
 
 /** HU tal como la devuelve la importación desde Azure DevOps. */
 export const IMPORTED_HU: AzureDevOpsImportedUserStory = {

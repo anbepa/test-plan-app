@@ -11,9 +11,9 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { HUData } from '../../models/hu-data.model';
-import { ValidatedPlanInfo, PlanValidationError } from '../../models/azure-devops-evidence.model';
-import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
+import { HUData } from '@domain/models/hu-data.model';
+import { ValidatedPlanInfo, PlanValidationError } from '@domain/models/azure-devops-evidence.model';
+import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/integrations/azure-devops-evidence.service';
 import { ToastService } from '@core/services/toast.service';
 import { WordExporterComponent } from '../word-exporter/word-exporter.component';
 import { errorMessage } from '@shared/utils/error-message';

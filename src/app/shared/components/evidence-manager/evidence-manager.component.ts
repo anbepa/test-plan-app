@@ -12,11 +12,11 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { PlanExecution, HUData, TestRun } from '../../models/hu-data.model';
+import { PlanExecution, HUData, TestRun } from '@domain/models/hu-data.model';
 import { EvidenceDownloadModalComponent } from '../evidence-download-modal/evidence-download-modal.component';
 import { EvidenceUploadModalComponent, OfficeFormats } from '../evidence-upload-modal/evidence-upload-modal.component';
-import { SerenityReportService, SerenityReportRecord } from '@core/export/serenity-report.service';
-import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
+import { SerenityReportService, SerenityReportRecord } from '@infrastructure/helpers/export/serenity-report.service';
+import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/integrations/azure-devops-evidence.service';
 import { ToastService } from '@core/services/toast.service';
 import { errorMessage } from '@shared/utils/error-message';
 

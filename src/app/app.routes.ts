@@ -17,14 +17,14 @@ export const routes: Routes = [
   },
   {
     path: 'welcome',
-    loadComponent: () => import('@features/welcome/welcome.component').then((m) => m.WelcomeComponent),
+    loadComponent: () => import('@modules/welcome/welcome.component').then((m) => m.WelcomeComponent),
     title: 'Bienvenido',
     canActivate: [authGuard],
   },
   {
     path: 'generator',
     loadComponent: () =>
-      import('@features/plan-generator/test-plan-generator/test-plan-generator.component').then(
+      import('@modules/plan-generator/test-plan-generator/test-plan-generator.component').then(
         (m) => m.TestPlanGeneratorComponent,
       ),
     title: 'Generador de planes de prueba',
@@ -33,14 +33,14 @@ export const routes: Routes = [
   {
     path: 'viewer',
     loadComponent: () =>
-      import('@features/plan-viewer/test-plan-viewer.component').then((m) => m.TestPlanViewerComponent),
+      import('@modules/plan-viewer/test-plan-viewer.component').then((m) => m.TestPlanViewerComponent),
     title: 'Gestor de planes de prueba',
     canActivate: [authGuard],
   },
   {
     path: 'viewer/hu-scenarios',
     loadComponent: () =>
-      import('@features/hu-agent/hu-scenarios-view/hu-scenarios-view.component').then(
+      import('@modules/hu-agent/hu-scenarios-view/hu-scenarios-view.component').then(
         (m) => m.HuScenariosViewComponent,
       ),
     title: 'Escenarios de prueba por HU',
@@ -48,28 +48,28 @@ export const routes: Routes = [
   },
   {
     path: 'viewer/test-runs',
-    loadComponent: () => import('@features/execution/test-runs/test-runs.component').then((m) => m.TestRunsComponent),
+    loadComponent: () => import('@modules/execution/test-runs/test-runs.component').then((m) => m.TestRunsComponent),
     title: 'Test Runs',
     canActivate: [authGuard],
   },
   {
     path: 'manual-execution',
     loadComponent: () =>
-      import('@features/execution/manual-execution/manual-execution.component').then((m) => m.ManualExecutionComponent),
+      import('@modules/execution/manual-execution/manual-execution.component').then((m) => m.ManualExecutionComponent),
     title: 'Ejecución Manual',
     canActivate: [authGuard],
   },
   {
     path: 'viewer/execute-plan',
     loadComponent: () =>
-      import('@features/execution/plan-execution/plan-execution.component').then((m) => m.PlanExecutionComponent),
+      import('@modules/execution/plan-execution/plan-execution.component').then((m) => m.PlanExecutionComponent),
     title: 'Ejecutar Plan de Pruebas',
     canActivate: [authGuard],
   },
   {
     path: 'viewer/general-sections/:id',
     loadComponent: () =>
-      import('@features/plan-viewer/general-sections-view/general-sections-view.component').then(
+      import('@modules/plan-viewer/general-sections-view/general-sections-view.component').then(
         (m) => m.GeneralSectionsViewComponent,
       ),
     title: 'Secciones Generales del Plan',
@@ -78,7 +78,7 @@ export const routes: Routes = [
   {
     path: 'viewer/risk-strategy/:id',
     loadComponent: () =>
-      import('@features/plan-viewer/risk-strategy-view/risk-strategy-view.component').then(
+      import('@modules/plan-viewer/risk-strategy-view/risk-strategy-view.component').then(
         (m) => m.RiskStrategyViewComponent,
       ),
     title: 'Riesgos Para la Estrategia de Pruebas',
@@ -87,7 +87,7 @@ export const routes: Routes = [
   {
     path: 'refiner',
     loadComponent: () =>
-      import('@features/plan-generator/test-case-refiner/test-case-refiner.component').then(
+      import('@modules/plan-generator/test-case-refiner/test-case-refiner.component').then(
         (m) => m.TestCaseRefinerComponent,
       ),
     title: 'Editar / Refinar Casos de Prueba',
@@ -96,7 +96,7 @@ export const routes: Routes = [
   {
     path: 'preview/:id',
     loadComponent: () =>
-      import('@features/plan-viewer/test-plan-preview/test-plan-preview.component').then(
+      import('@modules/plan-viewer/test-plan-preview/test-plan-preview.component').then(
         (m) => m.TestPlanPreviewComponent,
       ),
     title: 'Previsualizar Test Plan',
@@ -105,13 +105,13 @@ export const routes: Routes = [
   {
     path: 'configuracion',
     loadComponent: () =>
-      import('@features/settings/configuracion/configuracion.component').then((m) => m.ConfiguracionComponent),
+      import('@modules/settings/configuracion/configuracion.component').then((m) => m.ConfiguracionComponent),
     title: 'Configuración',
     canActivate: [authGuard],
   },
   {
     path: 'agente-qa',
-    loadChildren: () => import('@features/qa-agent/qa-agent.routes').then((m) => m.QA_AGENT_ROUTES),
+    loadChildren: () => import('@modules/qa-agent/qa-agent.routes').then((m) => m.QA_AGENT_ROUTES),
     canActivate: [authGuard],
   },
   {

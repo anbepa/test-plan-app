@@ -1,6 +1,6 @@
 /** Tipos del Agente de QA: planes de la app, escenarios y ejecución manual. */
 import type { ScenarioEditResult, ScenarioOp } from '../hu-scenario-ops';
-import type { DetailedTestCase } from '@shared/models/hu-data.model';
+import type { DetailedTestCase } from '@domain/models/hu-data.model';
 
 // ─── Planes de la app ───────────────────────────────────────────────────────
 

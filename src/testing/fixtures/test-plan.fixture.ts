@@ -2,9 +2,9 @@ import type {
   DbTestPlanWithRelations,
   DbUserStoryWithRelations,
   TestPlanSummary,
-} from '@shared/models/database.model';
+} from '@domain/models/database.model';
 
-/** Cabecera de plan tal como la devuelve `TestPlanPort.listHeaders` (vista resumen). */
+/** Cabecera de plan tal como la devuelve `TestPlanGateway.listHeaders` (vista resumen). */
 export function buildPlanHeader(overrides: Partial<TestPlanSummary> = {}): TestPlanSummary {
   return {
     id: 'plan-1',
@@ -56,7 +56,7 @@ export function buildDbUserStory(overrides: Partial<DbUserStoryWithRelations> = 
   };
 }
 
-/** Plan completo como lo devuelve `TestPlanPort.getById` (copia nueva en cada llamada). */
+/** Plan completo como lo devuelve `TestPlanGateway.getById` (copia nueva en cada llamada). */
 export function buildFullTestPlan(overrides: Partial<DbTestPlanWithRelations> = {}): DbTestPlanWithRelations {
   return {
     id: 'plan-1',

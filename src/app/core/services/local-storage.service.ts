@@ -1,6 +1,6 @@
 // src/app/services/core/local-storage.service.ts
 import { Injectable } from '@angular/core';
-import { HUData } from '@shared/models/hu-data.model';
+import { HUData } from '@domain/models/hu-data.model';
 
 export interface TestPlanState {
   testPlanTitle: string;

@@ -12,7 +12,7 @@ import type {
   WorkItemChangedFile,
   WorkItemChangeGroup,
   WorkItemChanges,
-} from '@shared/models/code-agent.model';
+} from '@domain/models/code-agent.model';
 
 /** Tipos y presupuesto del agente de exploración de código (sin dependencias de Angular). */
 

@@ -4,7 +4,7 @@ import type {
   AzureFileDiff,
   CodeAgentEvent,
   WorkItemChangeGroup,
-} from '@shared/models/code-agent.model';
+} from '@domain/models/code-agent.model';
 import {
   BUILD_FILE,
   TEST_FILE,

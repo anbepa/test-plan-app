@@ -1,13 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { HuAgentService } from './hu-agent.service';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
-import { HuAgentMemoryPort, type HuAgentMemoryUpsert } from '@core/data/ports/hu-agent-memory.port';
+import { HuAgentMemoryGateway, type HuAgentMemoryUpsert } from '@domain/models/hu-agent-memory/gateway/hu-agent-memory.gateway';
 import { SessionService } from '@core/auth/session.service';
 
 /** Puerto de memoria en memoria: busca por clave y combina por user_id+hu_key. */
 function fakeDb(initial: any[]) {
   const rows = initial.map((r) => ({ ...r }));
-  const port: HuAgentMemoryPort = {
+  const port: HuAgentMemoryGateway = {
     findByKeys: async (keys: string[]) => rows.filter((r) => keys.includes(r.hu_key)),
     upsert: async (row: HuAgentMemoryUpsert) => {
       const found = rows.find((r) => r.user_id === row.user_id && r.hu_key === row.hu_key);
@@ -37,7 +37,7 @@ describe('HuAgentService · memoria por HU y por plan', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: HuAgentMemoryPort, useValue: db.port },
+        { provide: HuAgentMemoryGateway, useValue: db.port },
         { provide: SessionService, useValue: { requireVerifiedUserId: async () => 'u1' } },
         { provide: CodeExplorerAgentService, useValue: {} },
       ],

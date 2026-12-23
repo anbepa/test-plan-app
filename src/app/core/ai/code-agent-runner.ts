@@ -1,6 +1,6 @@
 import { isQuotaError } from './ai-quota';
 import { CODE_AGENT_PROMPTS, CODE_AGENT_TOOLS, type CodeEvidenceSource } from '../config/code-agent-prompts.config';
-import type { AzureBranchDiff, CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
+import type { AzureBranchDiff, CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.model';
 import {
   buildCriteriaContext,
   compactOldToolResults,

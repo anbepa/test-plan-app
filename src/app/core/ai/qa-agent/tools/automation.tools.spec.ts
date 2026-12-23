@@ -1,7 +1,7 @@
 import { executeTool } from '../../agent-kit/tool-definition';
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { budgetFor, needsWriteNudge } from '../qa-agent-graph';
-import { QA_AGENT_BUDGET, QA_AGENT_PROMPTS } from '../../../config/qa-agent-prompts.config';
+import { QA_AGENT_BUDGET, QA_AGENT_PROMPTS } from '@core/config/qa-agent-prompts.config';
 import { deskFakes } from '../qa-agent.testing';
 import type { QaAutomationValidation, QaToolContext } from '../qa-agent.models';
 import { cleanDomains, createQaToolRegistry, routeByKeywords } from '../qa-agent-tools';

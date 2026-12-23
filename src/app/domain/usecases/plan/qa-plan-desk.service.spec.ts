@@ -1,0 +1,67 @@
+import { TestBed } from '@angular/core/testing';
+import { DatabaseService } from '@domain/usecases/data/database.service';
+import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
+import { ExportService } from '@infrastructure/helpers/export/export.service';
+import { QaPlanDeskService } from './qa-plan-desk.service';
+
+function setup() {
+  const database = jasmine.createSpyObj<DatabaseService>('database', [
+    'getTestPlanById',
+    'updateTestPlan',
+    'getRiskStrategyByTestPlanId',
+    'upsertRiskStrategy',
+  ]);
+  database.getTestPlanById.and.resolveTo({ id: 'p-1', title: 'Plan', strategy: 'Manual' } as never);
+  database.updateTestPlan.and.resolveTo(true as never);
+  database.getRiskStrategyByTestPlanId.and.resolveTo({ risk_data: { probabilidadDe: 'falla', impacto: '3' } } as never);
+  database.upsertRiskStrategy.and.resolveTo(true as never);
+  const exporter = jasmine.createSpyObj<ExportService>('exporter', [
+    'exportToDOCX',
+    'exportScenariosToPDF',
+    'exportToCSV',
+  ]);
+  const mapper = jasmine.createSpyObj<TestPlanMapperService>('mapper', ['mapDbTestPlanToHUList']);
+  mapper.mapDbTestPlanToHUList.and.returnValue([
+    { id: '81', dbUuid: 'us', title: 'HU', detailedTestCases: [{}] } as never,
+  ]);
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: DatabaseService, useValue: database },
+      { provide: ExportService, useValue: exporter },
+      { provide: TestPlanMapperService, useValue: mapper },
+    ],
+  });
+  return { desk: TestBed.inject(QaPlanDeskService), database, exporter };
+}
+
+describe('QaPlanDeskService', () => {
+  it('updateSections lista el antes → después y con dryRun no guarda', async () => {
+    const { desk, database } = setup();
+    const lines = await desk.updateSections('p-1', { strategy: 'Manual + API', assumptions: 'Datos listos' }, true);
+    expect(lines).toEqual(['Estrategia: «Manual» → «Manual + API»', 'Supuestos: «(vacío)» → «Datos listos»']);
+    expect(database.updateTestPlan).not.toHaveBeenCalled();
+    await desk.updateSections('p-1', { strategy: 'Manual + API' });
+    expect(database.updateTestPlan).toHaveBeenCalledWith('p-1', { strategy: 'Manual + API' });
+  });
+
+  it('updateSections sin cambios reales falla', async () => {
+    const { desk } = setup();
+    await expectAsync(desk.updateSections('p-1', { strategy: 'Manual' })).toBeRejectedWithError(/No hay cambios/);
+  });
+
+  it('updateRisk combina con lo guardado', async () => {
+    const { desk, database } = setup();
+    const result = await desk.updateRisk('p-1', { probabilidad: 2 });
+    const saved = database.upsertRiskStrategy.calls.mostRecent().args[1];
+    expect(saved).toEqual(jasmine.objectContaining({ probabilidadDe: 'falla', impacto: '3', probabilidad: '2' }));
+    expect(result.summary).toContain('Impacto 3 · Probabilidad 2');
+    expect(result.missing.length).toBeGreaterThan(0);
+  });
+
+  it('exportScenarios usa el exportador del formato', async () => {
+    const { desk, exporter } = setup();
+    await desk.exportScenarios('p-1', '81', 'csv');
+    expect(exporter.exportToCSV).toHaveBeenCalled();
+    await expectAsync(desk.exportScenarios('p-1', '99', 'pdf')).toBeRejectedWithError(/no está en el plan/);
+  });
+});

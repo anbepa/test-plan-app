@@ -6,7 +6,7 @@ import { emptyStats } from './agent-kit/create-agent-graph';
 import { ScenarioChange } from './hu-scenario-ops';
 import type { HuAgentEvent, HuAgentStats, HuCodeAccess } from './hu-agent-runner';
 import { compactToolResults } from './hu-agent-runner';
-import type { DetailedTestCase } from '@shared/models/hu-data.model';
+import type { DetailedTestCase } from '@domain/models/hu-data.model';
 
 /** Dependencias de una ejecución (no son estado: no se serializan). */
 export interface HuAgentRunContext {

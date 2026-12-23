@@ -10,7 +10,7 @@ import {
   TextRun,
   WidthType,
 } from 'docx';
-import type { HUData } from '../../models/hu-data.model';
+import type { HUData } from '@domain/models/hu-data.model';
 
 /**
  * Documento Word del plan de pruebas (formato APA), con el mismo orden que la vista previa.

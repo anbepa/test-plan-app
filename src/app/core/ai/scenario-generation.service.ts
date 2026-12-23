@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { filter, firstValueFrom } from 'rxjs';
-import type { ContextSource } from '@shared/models/code-agent.model';
-import type { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
+import type { ContextSource } from '@domain/models/code-agent.model';
+import type { DetailedTestCase, HUData } from '@domain/models/hu-data.model';
 import { AiUnifiedService } from './ai-unified.service';
 import { type CriterionDoubt, applyDoubtsToScenarios } from './criteria-doubts';
 import { uncoveredCriteria } from './criteria-normalizer';

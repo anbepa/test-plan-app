@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
-import { AuthGateway, type AuthSession, type AuthUser } from './auth-gateway.port';
+import { AuthGateway, type AuthSession, type AuthUser } from '../../domain/models/auth/gateway/auth.gateway';
 
 /** Alias conservados para no cambiar la API pública. */
 export type Session = AuthSession;

@@ -1,7 +1,7 @@
 import type { ChangesFilter } from './code-agent-changes';
 import { HU_AGENT_BUDGET } from '../config/hu-agent-prompts.config';
 import { ChatMessage, LlmUsage } from './code-agent-runner';
-import { DetailedTestCase } from '@shared/models/hu-data.model';
+import { DetailedTestCase } from '@domain/models/hu-data.model';
 import { ScenarioChange } from './hu-scenario-ops';
 
 /**

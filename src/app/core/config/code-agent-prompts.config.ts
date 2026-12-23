@@ -1,4 +1,4 @@
-import { ContextSource } from '@shared/models/code-agent.model';
+import { ContextSource } from '@domain/models/code-agent.model';
 
 /**
  * De dónde sale la evidencia de código:
