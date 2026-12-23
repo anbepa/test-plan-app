@@ -174,6 +174,9 @@ export class AuthService {
 
         let session = result.data;
 
+        // Sin sesión guardada (nadie ha ingresado) no hay nada que renovar.
+        if (!session) return null;
+
         if (this.isSessionUsable(session)) {
           return session;
         }

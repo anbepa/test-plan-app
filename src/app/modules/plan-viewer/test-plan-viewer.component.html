@@ -97,7 +97,12 @@
               (input)="onSearchChange()"
             />
             @if (searchQuery) {
-              <button data-testid="plans-btn-search" class="clear-search" (click)="searchQuery = ''; onSearchChange()">
+              <button
+                data-testid="plans-btn-clear-search"
+                class="clear-search"
+                aria-label="Limpiar búsqueda"
+                (click)="searchQuery = ''; onSearchChange()"
+              >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                   <path
                     d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"
@@ -200,7 +205,12 @@
                       {{ formatDate(testPlan.created_at) }}
                     </td>
                     <td class="plan-title-cell" data-label="Nombre Test plan" [title]="testPlan.title">
-                      <button data-testid="plans-btn-open-plan" type="button" class="plan-title-link" (click)="viewPlanDirectly(testPlan)">
+                      <button
+                        data-testid="plans-btn-open-plan"
+                        type="button"
+                        class="plan-title-link"
+                        (click)="viewPlanDirectly(testPlan)"
+                      >
                         {{ toSentenceCase(testPlan.title) || 'Sin título' }}
                       </button>
                     </td>
@@ -228,7 +238,9 @@
             <span class="icon-trash-white"></span>
             Eliminar seleccionados
           </button>
-          <button data-testid="plans-btn-clear-selection" class="bulk-cancel-btn" (click)="clearSelection()">Cancelar</button>
+          <button data-testid="plans-btn-clear-selection" class="bulk-cancel-btn" (click)="clearSelection()">
+            Cancelar
+          </button>
         </div>
       }
 
@@ -354,7 +366,12 @@
               <span>Lista de Planes</span>
             </button>
             <span class="breadcrumb-separator">/</span>
-            <button data-testid="plans-btn-plan-detail" type="button" class="breadcrumb-button breadcrumb-current" (click)="goToCurrentDetail()">
+            <button
+              data-testid="plans-btn-plan-detail"
+              type="button"
+              class="breadcrumb-button breadcrumb-current"
+              (click)="goToCurrentDetail()"
+            >
               Detalle del Plan
             </button>
           </div>
@@ -385,13 +402,28 @@
                 </svg>
                 Añadir nueva HU
               </button>
-              <button data-testid="plans-btn-preview" class="button-secondary" (click)="openPreview()" [disabled]="huList.length === 0">
+              <button
+                data-testid="plans-btn-preview"
+                class="button-secondary"
+                (click)="openPreview()"
+                [disabled]="huList.length === 0"
+              >
                 Previsualizar
               </button>
-              <button data-testid="plans-btn-general-sections" class="button-secondary" (click)="openGeneralSectionsView()" [disabled]="huList.length === 0">
+              <button
+                data-testid="plans-btn-general-sections"
+                class="button-secondary"
+                (click)="openGeneralSectionsView()"
+                [disabled]="huList.length === 0"
+              >
                 Ver secciones generales del plan
               </button>
-              <button data-testid="plans-btn-risk-strategy" class="button-secondary" (click)="openRiskStrategyView()" [disabled]="huList.length === 0">
+              <button
+                data-testid="plans-btn-risk-strategy"
+                class="button-secondary"
+                (click)="openRiskStrategyView()"
+                [disabled]="huList.length === 0"
+              >
                 Ver riesgos del plan
               </button>
             </div>
@@ -456,11 +488,23 @@
                   >{{ selectedHuIds.length }}
                   {{ selectedHuIds.length === 1 ? 'HU seleccionada' : 'HUs seleccionadas' }}</span
                 >
-                <button data-testid="plans-btn-delete-selected-hu" type="button" class="bulk-delete-btn" (click)="requestDeleteSelectedHU()">
+                <button
+                  data-testid="plans-btn-delete-selected-hu"
+                  type="button"
+                  class="bulk-delete-btn"
+                  (click)="requestDeleteSelectedHU()"
+                >
                   <span class="icon-trash-white"></span>
                   Eliminar seleccionadas
                 </button>
-                <button data-testid="plans-btn-cancel-hu-selection" type="button" class="bulk-cancel-btn" (click)="selectedHuIds = []">Cancelar</button>
+                <button
+                  data-testid="plans-btn-cancel-hu-selection"
+                  type="button"
+                  class="bulk-cancel-btn"
+                  (click)="selectedHuIds = []"
+                >
+                  Cancelar
+                </button>
               </div>
             }
 

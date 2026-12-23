@@ -488,6 +488,31 @@ describe('Backend automatización · release de estabilización (Etapa 8)', () =
     expect(JSON.parse(calls.find((c) => c.method === 'PATCH')!.body!).status).toBe('inProgress');
   });
 
+  it('resultado sin id: toma la última corrida que sí se lanzó y la compara con la anterior', async () => {
+    const release = (id: number, status: string) => ({
+      id,
+      name: `Release-${id}`,
+      environments: [{ id: id * 10, definitionEnvironmentId: 107849, status, deploySteps: [] }],
+    });
+    const list = [release(3, 'notStarted'), release(1, 'succeeded'), release(2, 'rejected')];
+    const { env: e } = env((url) => {
+      if (url.includes('/release/releases?definitionId=16731')) return { body: { value: list } };
+      const one = /\/release\/releases\/(\d+)/.exec(url);
+      return one ? { body: list.find((r) => r.id === Number(one[1])) } : { status: 500, body: {} };
+    });
+    const r = (await routeDevops({ method: 'GET', segments: ['automation', 'result'], query: {} }, e)) as {
+      releaseId: number;
+      status: string;
+      previous: { releaseId: number };
+    };
+    expect([r.releaseId, r.status, r.previous.releaseId]).toEqual([2, 'rejected', 1]);
+
+    const empty = env(() => ({ body: { value: [] } }));
+    await expectAsync(
+      routeDevops({ method: 'GET', segments: ['automation', 'result'], query: {} }, empty.env),
+    ).toBeRejectedWith(jasmine.objectContaining({ status: 404 }));
+  });
+
   it('no lanza si el build de la rama no compiló', async () => {
     const { calls, env: e } = env(() => ({
       body: { value: [{ id: 1, buildNumber: 'b', status: 'completed', result: 'failed' }] },

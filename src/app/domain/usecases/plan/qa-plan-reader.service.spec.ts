@@ -1,5 +1,7 @@
 import type { DbTestPlanWithRelations } from '@domain/models/database.model';
-import { toDetail, toSummary } from './qa-plan-reader.service';
+import { TestBed } from '@angular/core/testing';
+import { DatabaseService } from '@domain/usecases/data/database.service';
+import { QaPlanReaderService, toDetail, toSummary } from './qa-plan-reader.service';
 
 describe('QaPlanReaderService · mapeo', () => {
   it('resume un plan del selector con el conteo de escenarios', () => {
@@ -15,6 +17,14 @@ describe('QaPlanReaderService · mapeo', () => {
       createdAt: undefined,
       userStories: [{ id: 'u', customId: '81', title: 'HU', testCases: 4 }],
     });
+  });
+
+  it('la búsqueda informa cuántos planes hay en total, no solo los de la página', async () => {
+    const db = jasmine.createSpyObj<DatabaseService>('DatabaseService', ['getPlansForPicker']);
+    db.getPlansForPicker.and.resolveTo({ data: [{ id: 'p', title: 'Plan', user_stories: [] }], count: 26 } as never);
+    TestBed.configureTestingModule({ providers: [{ provide: DatabaseService, useValue: db }] });
+    const found = await TestBed.inject(QaPlanReaderService).searchPlans('');
+    expect([found.plans.length, found.total]).toEqual([1, 26]);
   });
 
   it('detalle: pasos ordenados por número', () => {

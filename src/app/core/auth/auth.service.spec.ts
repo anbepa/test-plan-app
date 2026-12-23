@@ -3,6 +3,23 @@ import { AuthGateway, type AuthEvent, type AuthSession } from '@domain/models/au
 import { FAKE_SESSION } from '../../../testing/fixtures/session.fixture';
 import { AuthService } from './auth.service';
 
+describe('AuthService: primera visita', () => {
+  it('sin sesión guardada no intenta renovarla ni escribe errores', async () => {
+    const refreshSession = jasmine.createSpy('refreshSession');
+    const gateway = {
+      onAuthStateChange: () => undefined,
+      getSession: async () => ({ data: null, error: null }),
+      refreshSession,
+    };
+    TestBed.configureTestingModule({ providers: [{ provide: AuthGateway, useValue: gateway }] });
+    const error = spyOn(console, 'error');
+    TestBed.inject(AuthService);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(refreshSession).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+});
+
 describe('AuthService: fin de la sesión', () => {
   let emit: (event: AuthEvent, session: AuthSession | null) => void;
   let service: AuthService;

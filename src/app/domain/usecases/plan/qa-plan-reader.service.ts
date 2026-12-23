@@ -25,9 +25,9 @@ interface PickerPlan {
 export class QaPlanReaderService implements QaPlanReader {
   private readonly db = inject(DatabaseService);
 
-  async searchPlans(term: string): Promise<QaAppPlanSummary[]> {
-    const { data } = await this.db.getPlansForPicker(term, 1, 25);
-    return (data as PickerPlan[]).map(toSummary);
+  async searchPlans(term: string): Promise<{ plans: QaAppPlanSummary[]; total: number }> {
+    const { data, count } = await this.db.getPlansForPicker(term, 1, 25);
+    return { plans: (data as PickerPlan[]).map(toSummary), total: count };
   }
 
   async getPlan(id: string): Promise<QaAppPlanDetail | null> {

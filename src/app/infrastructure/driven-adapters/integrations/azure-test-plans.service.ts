@@ -126,7 +126,7 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAu
     return this.get('automation/builds', toParams({ branch }));
   }
 
-  stabilizationResult(releaseId: number): Promise<QaStabilizationResult> {
+  stabilizationResult(releaseId?: number): Promise<QaStabilizationResult> {
     return this.get('automation/result', toParams({ releaseId }));
   }
 

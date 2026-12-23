@@ -151,17 +151,22 @@ describe('Agente de QA · herramientas de Azure (R)', () => {
 describe('Agente de QA · herramientas de planes (R)', () => {
   it('search_plans lista los planes con sus HU', async () => {
     const { ctx, plans } = context();
-    plans.searchPlans.and.resolveTo([
-      {
-        id: 'p1',
-        title: 'Plan A',
-        createdAt: '2026-12-01T00:00:00Z',
-        userStories: [{ id: 'u', customId: '81', title: 'HU', testCases: 2 }],
-      },
-    ]);
+    const plan = {
+      id: 'p1',
+      title: 'Plan A',
+      createdAt: '2026-12-01T00:00:00Z',
+      userStories: [{ id: 'u', customId: '81', title: 'HU', testCases: 2 }],
+    };
+    plans.searchPlans.and.resolveTo({ plans: [plan], total: 1 });
     const result = await executeTool(searchPlans, {}, ctx);
     expect(plans.searchPlans).toHaveBeenCalledWith('');
     expect(result.ok && String(result.data)).toContain('| p1 | Plan A | 2026-12-01 | 81 HU (2 CP) |');
+    expect(result.ok && String(result.data)).toContain('1 plan(es) en total.');
+
+    // Con más planes de los que caben, el modelo tiene que saberlo para no dar una lista incompleta por buena.
+    plans.searchPlans.and.resolveTo({ plans: [plan], total: 26 });
+    const partial = await executeTool(searchPlans, {}, ctx);
+    expect(partial.ok && String(partial.data)).toContain('Hay 26 planes; aquí van los 1 más recientes');
   });
 
   it('get_plan muestra los CP numerados y filtra por HU', async () => {

@@ -35,7 +35,8 @@ export interface QaAppPlanDetail {
 }
 
 export interface QaPlanReader {
-  searchPlans(term: string): Promise<QaAppPlanSummary[]>;
+  /** Los más recientes que coinciden y cuántos hay en total. */
+  searchPlans(term: string): Promise<{ plans: QaAppPlanSummary[]; total: number }>;
   getPlan(id: string): Promise<QaAppPlanDetail | null>;
 }
 

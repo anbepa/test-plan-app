@@ -233,13 +233,92 @@ export interface GithubChatRequest {
   stream_options?: { include_usage?: boolean };
 }
 
+/** Modelos que rechazaron `tool_choice` forzado en esta instancia: no se vuelve a gastar una petición. */
+const withoutForcedToolSupport = new Set<string>();
+
+function forcedToolOf(request: GithubChatRequest): string | undefined {
+  return (request.tool_choice as { function?: { name?: string } } | undefined)?.function?.name;
+}
+
+/** Algunos modelos (con razonamiento) no aceptan que se les obligue a usar una herramienta. */
+export function isForcedToolRejected(detail: string): boolean {
+  return /tool_choice/i.test(detail) && /not supported|unsupported/i.test(detail);
+}
+
+/** Misma petición con la herramienta en automático, pidiéndosela al modelo en el mensaje. */
+function withAutomaticTool(request: GithubChatRequest, tool: string): GithubChatRequest {
+  return {
+    ...request,
+    tool_choice: 'auto',
+    messages: [...request.messages, { role: 'user', content: `Responde ahora llamando a la herramienta \`${tool}\`.` }],
+  };
+}
+
+const errorDetail = (error: any, status: number): string => error?.error?.message || error?.message || `HTTP ${status}`;
+
+/**
+ * Envía el chat a Copilot. Si el modelo no acepta la herramienta forzada, repite en automático aquí
+ * mismo: el navegador no ve un 502 ni se cambia de modelo. Los demás errores se traducen a ApiError.
+ */
+async function sendChat(
+  copilotToken: string,
+  request: GithubChatRequest,
+  stream: boolean,
+  signal?: AbortSignal,
+): Promise<any> {
+  const tool = forcedToolOf(request);
+  if (tool && withoutForcedToolSupport.has(request.model)) {
+    return sendChat(copilotToken, withAutomaticTool(request, tool), stream, signal);
+  }
+  const response = await http.fetch(ghCopilotChatUrl(), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${copilotToken}`,
+      'Content-Type': 'application/json',
+      Accept: stream ? 'text/event-stream' : 'application/json',
+      'Copilot-Integration-Id': ghIntegrationId(),
+      'Editor-Version': ghEditorVersion(),
+      'Editor-Plugin-Version': ghPluginVersion(),
+      'User-Agent': ghUserAgent(),
+    },
+    body: JSON.stringify({
+      model: request.model,
+      messages: request.messages,
+      temperature: request.temperature ?? 0.5,
+      max_tokens: request.max_tokens ?? 4000,
+      ...(stream ? { stream: true } : {}),
+      ...(request.response_format ? { response_format: request.response_format } : {}),
+      ...(Array.isArray(request.tools) && request.tools.length > 0
+        ? { tools: request.tools, ...(request.tool_choice ? { tool_choice: request.tool_choice } : {}) }
+        : {}),
+      ...(stream && request.stream_options ? { stream_options: request.stream_options } : {}),
+    }),
+    ...(signal ? { signal: signal as any } : {}),
+  });
+  if (response.ok) return response;
+
+  const error = await response.json().catch(() => ({}));
+  if (tool && isForcedToolRejected(errorDetail(error, response.status))) {
+    withoutForcedToolSupport.add(request.model);
+    return sendChat(copilotToken, request, stream, signal);
+  }
+  if (response.status === 401) {
+    throw new ApiError(401, 'Token de GitHub inválido o expirado para inferencia.');
+  }
+  if (response.status === 404) {
+    throw new ApiError(404, 'El modelo o el endpoint de GitHub Models no está disponible para tu cuenta.');
+  }
+  if (response.status === 429) {
+    throw new ApiError(429, 'Se alcanzó el límite de uso de GitHub Models. Intenta más tarde.');
+  }
+  throw new ApiError(502, `GitHub Models devolvió un error: ${errorDetail(error, response.status)}`);
+}
+
 /**
  * Llama al endpoint de inferencia de GitHub Models con el token del usuario.
  * Devuelve la respuesta cruda en formato OpenAI-compatible
  * ({ choices: [{ message: { content }, finish_reason }], usage }).
- *
- * No hace streaming (primera versión). Si GitHub Models falla, se lanza
- * ApiError y el frontend aplica el fallback a DeepSeek automáticamente.
+ * Si GitHub Models falla, lanza ApiError.
  */
 export async function githubModelsChatCompletion(token: string, request: GithubChatRequest): Promise<any> {
   // Nivel 2: intercambiar el token OAuth de GitHub por un token de sesion de Copilot.
@@ -249,47 +328,8 @@ export async function githubModelsChatCompletion(token: string, request: GithubC
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ghInferenceTimeoutMs());
   try {
-    const response = await http.fetch(ghCopilotChatUrl(), {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${copilotToken}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'Copilot-Integration-Id': ghIntegrationId(),
-        'Editor-Version': ghEditorVersion(),
-        'Editor-Plugin-Version': ghPluginVersion(),
-        'User-Agent': ghUserAgent(),
-      },
-      body: JSON.stringify({
-        model: request.model,
-        messages: request.messages,
-        temperature: request.temperature ?? 0.5,
-        max_tokens: request.max_tokens ?? 4000,
-        ...(request.response_format ? { response_format: request.response_format } : {}),
-        ...(Array.isArray(request.tools) && request.tools.length > 0
-          ? { tools: request.tools, ...(request.tool_choice ? { tool_choice: request.tool_choice } : {}) }
-          : {}),
-      }),
-      signal: controller.signal as any,
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (response.status === 401) {
-      throw new ApiError(401, 'Token de GitHub inválido o expirado para inferencia.');
-    }
-    if (response.status === 404) {
-      throw new ApiError(404, 'El modelo o el endpoint de GitHub Models no está disponible para tu cuenta.');
-    }
-    if (response.status === 429) {
-      throw new ApiError(429, 'Se alcanzó el límite de uso de GitHub Models. Intenta más tarde.');
-    }
-    if (!response.ok) {
-      const detail = (data as any)?.error?.message || (data as any)?.message || `HTTP ${response.status}`;
-      throw new ApiError(502, `GitHub Models devolvió un error: ${detail}`);
-    }
-
-    return data;
+    const response = await sendChat(copilotToken, request, false, controller.signal);
+    return await response.json().catch(() => ({}));
   } catch (error: unknown) {
     if (error instanceof ApiError) throw error;
     if (String((error as Error)?.message || '').includes('aborted')) {
@@ -327,49 +367,7 @@ export async function githubModelsChatCompletion(token: string, request: GithubC
  */
 export async function githubModelsChatCompletionStream(token: string, request: GithubChatRequest): Promise<any> {
   const copilotToken = await exchangeCopilotToken(token);
-
-  const response = await http.fetch(ghCopilotChatUrl(), {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${copilotToken}`,
-      'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
-      'Copilot-Integration-Id': ghIntegrationId(),
-      'Editor-Version': ghEditorVersion(),
-      'Editor-Plugin-Version': ghPluginVersion(),
-      'User-Agent': ghUserAgent(),
-    },
-    body: JSON.stringify({
-      model: request.model,
-      messages: request.messages,
-      temperature: request.temperature ?? 0.5,
-      max_tokens: request.max_tokens ?? 4000,
-      stream: true,
-      ...(request.response_format ? { response_format: request.response_format } : {}),
-      // Agentes con herramientas en streaming (chat de la HU): mismas reglas que la llamada normal.
-      ...(Array.isArray(request.tools) && request.tools.length > 0
-        ? { tools: request.tools, ...(request.tool_choice ? { tool_choice: request.tool_choice } : {}) }
-        : {}),
-      ...(request.stream_options ? { stream_options: request.stream_options } : {}),
-    }),
-  });
-
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    if (response.status === 401) {
-      throw new ApiError(401, 'Token de GitHub inválido o expirado para inferencia.');
-    }
-    if (response.status === 404) {
-      throw new ApiError(404, 'El modelo o el endpoint de GitHub Models no está disponible para tu cuenta.');
-    }
-    if (response.status === 429) {
-      throw new ApiError(429, 'Se alcanzó el límite de uso de GitHub Models. Intenta más tarde.');
-    }
-    const detail = (data as any)?.error?.message || (data as any)?.message || `HTTP ${response.status}`;
-    throw new ApiError(502, `GitHub Models devolvió un error: ${detail}`);
-  }
-
-  return response;
+  return sendChat(copilotToken, request, true);
 }
 
 /** Cadena de modelos: el pedido por la etapa y el de la conexión. Solo si no hay ninguno se usa el histórico gpt-4o. */

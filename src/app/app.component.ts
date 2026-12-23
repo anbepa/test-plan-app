@@ -325,7 +325,12 @@ interface MenuItem {
           </aside>
 
           <header class="header">
-            <button data-testid="menu-btn-toggle-mobile" class="menu-toggle" (click)="toggleSidebarMobile()" aria-label="Toggle menu">
+            <button
+              data-testid="menu-btn-toggle-mobile"
+              class="menu-toggle"
+              (click)="toggleSidebarMobile()"
+              aria-label="Abrir o cerrar el menú"
+            >
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
               </svg>

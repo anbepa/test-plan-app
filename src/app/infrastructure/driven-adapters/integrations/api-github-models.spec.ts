@@ -36,8 +36,10 @@ describe('api/integrations/github-models/_shared', () => {
   }
 
   /** Copilot entrega un token de sesión y responde el resto con `route`. */
-  const withCopilotToken = (route: Route): Route => (url, init) =>
-    url === TOKEN_URL ? { body: { token: 'sesion-falsa' } } : route(url, init);
+  const withCopilotToken =
+    (route: Route): Route =>
+    (url, init) =>
+      url === TOKEN_URL ? { body: { token: 'sesion-falsa' } } : route(url, init);
 
   describe('sesión y respuestas', () => {
     it('lee el Bearer de la cabecera Authorization', () => {
@@ -81,7 +83,10 @@ describe('api/integrations/github-models/_shared', () => {
       expect(toErrorResponse(error)).toEqual({ status: 502, body: { message: 'Falló', debug: { causa: 'x' } } });
       env()['NODE_ENV'] = 'production';
       expect(toErrorResponse(error)).toEqual({ status: 502, body: { message: 'Falló' } });
-      expect(toErrorResponse(new Error('oculto'))).toEqual({ status: 500, body: { message: 'Error interno del servidor.' } });
+      expect(toErrorResponse(new Error('oculto'))).toEqual({
+        status: 500,
+        body: { message: 'Error interno del servidor.' },
+      });
     });
   });
 
@@ -171,7 +176,10 @@ describe('api/integrations/github-models/_shared', () => {
       }
       network(() => ({ body: {} }));
       await expectAsync(exchangeCopilotToken('gho_x')).toBeRejectedWith(
-        jasmine.objectContaining({ status: 502, message: 'No se pudo obtener el token de sesion de Copilot: HTTP 200' }),
+        jasmine.objectContaining({
+          status: 502,
+          message: 'No se pudo obtener el token de sesion de Copilot: HTTP 200',
+        }),
       );
     });
 
@@ -180,7 +188,19 @@ describe('api/integrations/github-models/_shared', () => {
         withCopilotToken(() => ({
           body: {
             data: [
-              { id: 'gpt-4.1', name: 'GPT-4.1', vendor: 'OpenAI', billing: { multiplier: 0 }, capabilities: { type: 'chat', family: 'gpt-4.1', supports: { streaming: true, tool_calls: true }, limits: { max_output_tokens: 16384 } }, model_picker_category: 'versatile' },
+              {
+                id: 'gpt-4.1',
+                name: 'GPT-4.1',
+                vendor: 'OpenAI',
+                billing: { multiplier: 0 },
+                capabilities: {
+                  type: 'chat',
+                  family: 'gpt-4.1',
+                  supports: { streaming: true, tool_calls: true },
+                  limits: { max_output_tokens: 16384 },
+                },
+                model_picker_category: 'versatile',
+              },
               { id: 'gpt-4.1', name: 'Repetido' },
               { id: 'emb', capabilities: { type: 'embeddings' } },
               { id: 'oculto', model_picker_enabled: false },
@@ -257,9 +277,44 @@ describe('api/integrations/github-models/_shared', () => {
       }
     });
 
+    it('chat y stream: si el modelo no acepta la herramienta forzada, repite en automático y lo recuerda', async () => {
+      const forced = {
+        ...request,
+        model: 'modelo-que-razona',
+        tools: [{ type: 'function', function: { name: 'guardar' } }],
+        tool_choice: { type: 'function', function: { name: 'guardar' } },
+      };
+      const calls = network(
+        withCopilotToken((_url, init) =>
+          typeof JSON.parse(init.body!).tool_choice === 'object'
+            ? {
+                status: 400,
+                body: { error: { message: 'tool_choice: type "tool" and "any" are not supported for this model.' } },
+              }
+            : { body: { choices: [] } },
+        ),
+      );
+      const bodies = () => calls.filter((c) => c.url === CHAT_URL).map((c) => JSON.parse(c.init.body!));
+
+      expect(await githubModelsChatCompletion('gho_x', forced)).toEqual({ choices: [] });
+      expect(bodies().map((b) => b.tool_choice)).toEqual([forced.tool_choice, 'auto']);
+      expect(bodies()[1].messages.at(-1)).toEqual({
+        role: 'user',
+        content: 'Responde ahora llamando a la herramienta `guardar`.',
+      });
+
+      // La siguiente ya sale en automático: no se pierde otra petición.
+      expect((await githubModelsChatCompletionStream('gho_x', forced)).status).toBe(200);
+      expect(bodies().length).toBe(3);
+      expect(bodies()[2]).toEqual(jasmine.objectContaining({ stream: true, tool_choice: 'auto' }));
+    });
+
     it('stream: pide SSE y devuelve la respuesta para reenviarla; los errores se traducen igual', async () => {
       const calls = network(withCopilotToken(() => ({ body: 'data: {}\n\n' })));
-      const response = await githubModelsChatCompletionStream('gho_x', { ...request, stream_options: { include_usage: true } });
+      const response = await githubModelsChatCompletionStream('gho_x', {
+        ...request,
+        stream_options: { include_usage: true },
+      });
       expect(response.status).toBe(200);
       expect(calls[1].init.headers!['Accept']).toBe('text/event-stream');
       expect(JSON.parse(calls[1].init.body!)).toEqual(

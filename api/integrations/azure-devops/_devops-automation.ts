@@ -109,7 +109,8 @@ export async function routeAutomation(req: DevopsRequest, env: DevopsEnv): Promi
     return branchBuilds(env, config, validAutomationBranch(req.query['branch'], config));
   }
   if (req.method === 'GET' && action === 'result') {
-    return stabilizationResult(env, config, parseId(req.query['releaseId']));
+    const releaseId = req.query['releaseId'];
+    return stabilizationResult(env, config, releaseId ? parseId(releaseId) : undefined);
   }
   if (req.method !== 'POST') throw new DevopsError(404, 'Ruta no encontrada.');
   const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
