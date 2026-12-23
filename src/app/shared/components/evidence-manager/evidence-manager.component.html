@@ -1,6 +1,7 @@
 <div class="evidence-manager">
   <!-- Botón único de entrada -->
   <button
+    data-testid="evidence-btn-open"
     class="btn-evidence-manager"
     (click)="openModal()"
     [disabled]="isProcessing"
@@ -47,12 +48,13 @@
         <div class="evidence-modal-header">
           <div class="evidence-modal-titlebar">
             <div class="evidence-modal-heading">
-              <h3 id="evidence-modal-title">Gestionar evidencias</h3>
+              <h3 data-testid="evidence-title" id="evidence-modal-title">Gestionar evidencias</h3>
               <p class="evidence-modal-subtitle">
                 Descarga cada formato o cárgalo por separado a un plan de pruebas de Azure DevOps.
               </p>
             </div>
             <button
+              data-testid="evidence-btn-close"
               class="close-btn"
               (click)="closeModal()"
               type="button"
@@ -96,7 +98,7 @@
               <span class="plan-chip-text"
                 >Plan destino <strong>{{ up.validatedPlan?.planId }}</strong> · {{ up.validatedPlan?.planTitle }}</span
               >
-              <button type="button" class="plan-chip-change" (click)="changePlan()" [disabled]="isBusy">Cambiar</button>
+              <button data-testid="evidence-btn-change-plan" type="button" class="plan-chip-change" (click)="changePlan()" [disabled]="isBusy">Cambiar</button>
             </div>
           }
 
@@ -117,6 +119,7 @@
               </div>
               <div class="ev-row-actions">
                 <button
+                  data-testid="evidence-btn-download-word"
                   type="button"
                   class="opt-btn"
                   (click)="downloadWord()"
@@ -132,6 +135,7 @@
                 </button>
                 <div class="row-menu-wrap">
                   <button
+                    data-testid="evidence-btn-menu-word"
                     type="button"
                     class="row-menu-btn"
                     (click)="toggleMenu('word')"
@@ -149,7 +153,7 @@
                   </button>
                   @if (activeMenu === 'word') {
                     <div class="row-menu" role="menu">
-                      <button type="button" role="menuitem" (click)="openUploadModal('word')" [disabled]="!execution()">
+                      <button data-testid="evidence-btn-upload-word" type="button" role="menuitem" (click)="openUploadModal('word')" [disabled]="!execution()">
                         <svg
                           width="14"
                           height="14"
@@ -185,6 +189,7 @@
               </div>
               <div class="ev-row-actions">
                 <button
+                  data-testid="evidence-btn-download-pdf"
                   type="button"
                   class="opt-btn"
                   (click)="downloadPDF()"
@@ -200,6 +205,7 @@
                 </button>
                 <div class="row-menu-wrap">
                   <button
+                    data-testid="evidence-btn-menu-pdf"
                     type="button"
                     class="row-menu-btn"
                     (click)="toggleMenu('pdf')"
@@ -217,7 +223,7 @@
                   </button>
                   @if (activeMenu === 'pdf') {
                     <div class="row-menu" role="menu">
-                      <button type="button" role="menuitem" (click)="openUploadModal('pdf')" [disabled]="!execution()">
+                      <button data-testid="evidence-btn-upload-pdf" type="button" role="menuitem" (click)="openUploadModal('pdf')" [disabled]="!execution()">
                         <svg
                           width="14"
                           height="14"
@@ -253,6 +259,7 @@
               </div>
               <div class="ev-row-actions">
                 <button
+                  data-testid="evidence-btn-download-excel"
                   type="button"
                   class="opt-btn"
                   (click)="downloadExcel()"
@@ -268,6 +275,7 @@
                 </button>
                 <div class="row-menu-wrap">
                   <button
+                    data-testid="evidence-btn-menu-excel"
                     type="button"
                     class="row-menu-btn"
                     (click)="toggleMenu('excel')"
@@ -286,6 +294,7 @@
                   @if (activeMenu === 'excel') {
                     <div class="row-menu" role="menu">
                       <button
+                        data-testid="evidence-btn-upload-excel"
                         type="button"
                         role="menuitem"
                         (click)="openUploadModal('excel')"
@@ -347,6 +356,7 @@
                 <!-- Acción principal según el estado: Generar si no hay reporte listo, Descargar si lo hay -->
                 @if (serenityReady) {
                   <button
+                    data-testid="evidence-btn-download-serenity"
                     type="button"
                     class="opt-btn"
                     (click)="downloadSerenityZipEmit()"
@@ -359,6 +369,7 @@
                 }
                 @if (!serenityReady) {
                   <button
+                    data-testid="evidence-btn-generate-serenity"
                     type="button"
                     class="opt-btn"
                     (click)="generateSerenity()"
@@ -376,6 +387,7 @@
                 }
                 <div class="row-menu-wrap up">
                   <button
+                    data-testid="evidence-btn-menu-serenity"
                     type="button"
                     class="row-menu-btn"
                     (click)="toggleMenu('serenity')"
@@ -393,7 +405,7 @@
                   </button>
                   @if (activeMenu === 'serenity') {
                     <div class="row-menu" role="menu">
-                      <button type="button" role="menuitem" (click)="openUploadModal('serenity')">
+                      <button data-testid="evidence-btn-upload-serenity" type="button" role="menuitem" (click)="openUploadModal('serenity')">
                         <svg
                           width="14"
                           height="14"
@@ -410,7 +422,7 @@
                         Cargar a Azure…
                       </button>
                       @if (serenityReady) {
-                        <button type="button" role="menuitem" (click)="generateSerenity()">
+                        <button data-testid="evidence-btn-regenerate-serenity" type="button" role="menuitem" (click)="generateSerenity()">
                           <svg
                             width="14"
                             height="14"
@@ -436,6 +448,7 @@
           <!-- Acción secundaria: varios formatos a la vez (cada uno en su formato) -->
           <div class="bundle-upload">
             <button
+              data-testid="evidence-btn-upload-bundle"
               type="button"
               class="link-btn"
               (click)="openUploadModal('bundle')"
@@ -555,6 +568,7 @@
           </span>
           <h4 id="upload-modal-title">{{ uploadTitle }}</h4>
           <button
+            data-testid="evidence-btn-close-upload"
             class="close-btn"
             (click)="closeUploadModal()"
             type="button"
@@ -626,7 +640,7 @@
               }
 
               @if (!serenityReport) {
-                <div class="serenity-report-empty">
+                <div data-testid="evidence-serenity-empty" class="serenity-report-empty">
                   Aún no hay un reporte Serenity generado. Usa <strong>Generar</strong> en la fila de Reporte Serenity.
                 </div>
               }
@@ -638,7 +652,7 @@
             <fieldset class="bundle-formats">
               <legend class="plan-id-label">Formatos incluidos</legend>
               <label class="format-check">
-                <input type="checkbox" name="bundle-docx" [(ngModel)]="bundleFormats.docx" [disabled]="isBusy" />
+                <input data-testid="evidence-check-docx" type="checkbox" name="bundle-docx" [(ngModel)]="bundleFormats.docx" [disabled]="isBusy" />
                 <span class="format-icon word" aria-hidden="true"
                   ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                     <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -649,7 +663,7 @@
                 <span class="format-name">Word</span>
               </label>
               <label class="format-check">
-                <input type="checkbox" name="bundle-pdf" [(ngModel)]="bundleFormats.pdf" [disabled]="isBusy" />
+                <input data-testid="evidence-check-pdf" type="checkbox" name="bundle-pdf" [(ngModel)]="bundleFormats.pdf" [disabled]="isBusy" />
                 <span class="format-icon pdf" aria-hidden="true"
                   ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                     <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -660,7 +674,7 @@
                 <span class="format-name">PDF</span>
               </label>
               <label class="format-check">
-                <input type="checkbox" name="bundle-excel" [(ngModel)]="bundleFormats.excel" [disabled]="isBusy" />
+                <input data-testid="evidence-check-excel" type="checkbox" name="bundle-excel" [(ngModel)]="bundleFormats.excel" [disabled]="isBusy" />
                 <span class="format-icon excel" aria-hidden="true"
                   ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                     <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -671,7 +685,7 @@
                 <span class="format-name">Excel</span>
               </label>
               @if (!hasBundleFormat) {
-                <p class="upload-modal-empty">Marca al menos un formato.</p>
+                <p data-testid="evidence-upload-empty" class="upload-modal-empty">Marca al menos un formato.</p>
               }
             </fieldset>
           }
@@ -681,6 +695,7 @@
             <label for="evidence-plan-id" class="plan-id-label">ID del Plan de Pruebas</label>
             <div class="plan-id-inputs">
               <input
+                data-testid="evidence-input-plan-id"
                 id="evidence-plan-id"
                 name="plan-id"
                 class="plan-id-input"
@@ -693,7 +708,7 @@
                 autocomplete="off"
               />
               @if (up.planValidated) {
-                <button type="button" class="plan-id-change" (click)="changePlan()" [disabled]="isBusy">Cambiar</button>
+                <button data-testid="evidence-btn-change-upload-plan" type="button" class="plan-id-change" (click)="changePlan()" [disabled]="isBusy">Cambiar</button>
               }
             </div>
             @if (up.planValidated) {
@@ -722,6 +737,7 @@
             <div class="form-field">
               <label for="evidence-zip-name" class="plan-id-label">{{ fileNameLabel }}</label>
               <input
+                data-testid="evidence-input-file-name"
                 id="evidence-zip-name"
                 name="zip-name"
                 class="plan-id-input"
@@ -738,8 +754,9 @@
         </form>
 
         <div class="upload-modal-footer">
-          <button type="button" class="opt-btn" (click)="closeUploadModal()" [disabled]="isBusy">Cancelar</button>
+          <button data-testid="evidence-btn-cancel-upload" type="button" class="opt-btn" (click)="closeUploadModal()" [disabled]="isBusy">Cancelar</button>
           <button
+            data-testid="evidence-btn-submit-upload"
             type="submit"
             form="upload-form"
             class="opt-btn primary"

@@ -4,8 +4,8 @@
       <div class="evidence-download-modal" role="dialog" aria-modal="true" aria-label="Descargar evidencias">
         <!-- Header -->
         <div class="modal-header">
-          <h3>Descargar evidencias</h3>
-          <button class="close-btn" (click)="closeModal()" type="button" aria-label="Cerrar">
+          <h3 data-testid="download-title">Descargar evidencias</h3>
+          <button data-testid="download-btn-close" class="close-btn" (click)="closeModal()" type="button" aria-label="Cerrar">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
@@ -25,6 +25,7 @@
       <span class="dl-group-label">Descargar como</span>
       <div class="dl-format-row" role="group" aria-label="Formato de descarga">
         <button
+          data-testid="download-btn-word"
           class="dl-format-btn"
           type="button"
           (click)="downloadWord()"
@@ -51,6 +52,7 @@
         </button>
 
         <button
+          data-testid="download-btn-pdf"
           class="dl-format-btn"
           type="button"
           (click)="downloadPDF()"
@@ -77,6 +79,7 @@
         </button>
 
         <button
+          data-testid="download-btn-excel"
           class="dl-format-btn"
           type="button"
           (click)="downloadExcel()"
@@ -109,6 +112,7 @@
       <span class="dl-group-label">Reporte Serenity <em>· asíncrono</em></span>
       <div class="dl-serenity-row">
         <button
+          data-testid="download-btn-serenity"
           type="button"
           class="dl-action-btn primary"
           (click)="downloadSerenity()"
@@ -131,6 +135,7 @@
         </button>
 
         <button
+          data-testid="download-btn-serenity-history"
           type="button"
           class="dl-action-btn ghost"
           (click)="openSerenityHistory()"
@@ -170,7 +175,7 @@
         </svg>
         <span
           >Enviado al pipeline de Azure.
-          <button type="button" class="ver-reporte-link" (click)="openSerenityHistory()">Ver reporte</button>
+          <button data-testid="download-btn-view-report" type="button" class="ver-reporte-link" (click)="openSerenityHistory()">Ver reporte</button>
         </span>
       </div>
     }
@@ -203,7 +208,7 @@
 
     @if (!embedded()) {
       <div class="modal-close-row">
-        <button class="btn-cancel" (click)="closeModal()" type="button" [disabled]="isDownloading">Cerrar</button>
+        <button data-testid="download-btn-close-footer" class="btn-cancel" (click)="closeModal()" type="button" [disabled]="isDownloading">Cerrar</button>
       </div>
     }
   </div>
@@ -217,6 +222,7 @@
       <span class="dl-group-label">Descargar como</span>
       <div class="dl-format-row" role="group" aria-label="Formato de descarga">
         <button
+          data-testid="download-btn-word"
           class="dl-format-btn"
           type="button"
           (click)="downloadWord()"
@@ -243,6 +249,7 @@
         </button>
 
         <button
+          data-testid="download-btn-pdf"
           class="dl-format-btn"
           type="button"
           (click)="downloadPDF()"
@@ -269,6 +276,7 @@
         </button>
 
         <button
+          data-testid="download-btn-excel"
           class="dl-format-btn"
           type="button"
           (click)="downloadExcel()"
@@ -301,6 +309,7 @@
       <span class="dl-group-label">Reporte Serenity <em>· asíncrono</em></span>
       <div class="dl-serenity-row">
         <button
+          data-testid="download-btn-serenity"
           type="button"
           class="dl-action-btn primary"
           (click)="downloadSerenity()"
@@ -323,6 +332,7 @@
         </button>
 
         <button
+          data-testid="download-btn-serenity-history"
           type="button"
           class="dl-action-btn ghost"
           (click)="openSerenityHistory()"
@@ -362,7 +372,7 @@
         </svg>
         <span
           >Enviado al pipeline de Azure.
-          <button type="button" class="ver-reporte-link" (click)="openSerenityHistory()">Ver reporte</button>
+          <button data-testid="download-btn-view-report" type="button" class="ver-reporte-link" (click)="openSerenityHistory()">Ver reporte</button>
         </span>
       </div>
     }
@@ -395,7 +405,7 @@
 
     @if (!embedded()) {
       <div class="modal-close-row">
-        <button class="btn-cancel" (click)="closeModal()" type="button" [disabled]="isDownloading">Cerrar</button>
+        <button data-testid="download-btn-close-footer" class="btn-cancel" (click)="closeModal()" type="button" [disabled]="isDownloading">Cerrar</button>
       </div>
     }
   </div>

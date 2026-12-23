@@ -6,6 +6,7 @@
       <div class="toolbar-group tools-group" role="group" aria-label="Herramientas de dibujo">
         <!-- Pen -->
         <button
+          data-testid="image-btn-pen"
           type="button"
           (click)="selectTool('pen')"
           [class.active]="selectedTool === 'pen'"
@@ -30,6 +31,7 @@
         </button>
         <!-- Highlighter -->
         <button
+          data-testid="image-btn-highlighter"
           type="button"
           (click)="selectTool('highlighter')"
           [class.active]="selectedTool === 'highlighter'"
@@ -54,6 +56,7 @@
         </button>
         <!-- Line -->
         <button
+          data-testid="image-btn-line"
           type="button"
           (click)="selectTool('line')"
           [class.active]="selectedTool === 'line'"
@@ -77,6 +80,7 @@
         </button>
         <!-- Arrow -->
         <button
+          data-testid="image-btn-arrow"
           type="button"
           (click)="selectTool('arrow')"
           [class.active]="selectedTool === 'arrow'"
@@ -101,6 +105,7 @@
         </button>
         <!-- Circle -->
         <button
+          data-testid="image-btn-circle"
           type="button"
           (click)="selectTool('circle')"
           [class.active]="selectedTool === 'circle'"
@@ -124,6 +129,7 @@
         </button>
         <!-- Rectangle -->
         <button
+          data-testid="image-btn-rectangle"
           type="button"
           (click)="selectTool('rectangle')"
           [class.active]="selectedTool === 'rectangle'"
@@ -147,6 +153,7 @@
         </button>
         <!-- Text -->
         <button
+          data-testid="image-btn-text"
           type="button"
           (click)="selectTool('text')"
           [class.active]="selectedTool === 'text'"
@@ -172,6 +179,7 @@
         </button>
         <!-- Eraser -->
         <button
+          data-testid="image-btn-select"
           type="button"
           (click)="selectTool('eraser')"
           [class.active]="selectedTool === 'eraser'"
@@ -201,6 +209,7 @@
       <!-- Stroke size + preset colors -->
       <div class="toolbar-group stroke-group" role="group" aria-label="Grosor y color del trazo">
         <input
+          data-testid="image-input-size"
           type="range"
           min="1"
           max="20"
@@ -214,6 +223,7 @@
         <div class="preset-colors" role="group" aria-label="Colores predefinidos">
           @for (c of presetColors; track c) {
             <button
+              data-testid="image-btn-color"
               type="button"
               (click)="setPresetColor(c)"
               class="color-swatch"
@@ -231,7 +241,7 @@
 
       <!-- Action buttons -->
       <div class="toolbar-group action-group" role="group" aria-label="Acciones">
-        <button type="button" (click)="clearCanvas()" class="btn-clear" title="Limpiar todas las anotaciones">
+        <button data-testid="image-btn-clear" type="button" (click)="clearCanvas()" class="btn-clear" title="Limpiar todas las anotaciones">
           <svg
             width="13"
             height="13"
@@ -250,7 +260,7 @@
           </svg>
           Limpiar
         </button>
-        <button type="button" (click)="downloadImage()" class="btn-download" title="Descargar la imagen editada">
+        <button data-testid="image-btn-download" type="button" (click)="downloadImage()" class="btn-download" title="Descargar la imagen editada">
           <svg
             width="13"
             height="13"
@@ -267,7 +277,7 @@
           </svg>
           Descargar
         </button>
-        <button type="button" (click)="saveCanvas()" class="btn-save" title="Guardar los cambios">
+        <button data-testid="image-btn-save" type="button" (click)="saveCanvas()" class="btn-save" title="Guardar los cambios">
           <svg
             width="13"
             height="13"
@@ -294,7 +304,7 @@
     </div>
     <!-- Zoom overlay -->
     <div class="zoom-overlay" role="group" aria-label="Control de zoom">
-      <button type="button" (click)="setZoom(currentZoom - 0.2)" class="zoom-btn" title="Alejar" aria-label="Alejar">
+      <button data-testid="image-btn-zoom-out" type="button" (click)="setZoom(currentZoom - 0.2)" class="zoom-btn" title="Alejar" aria-label="Alejar">
         <svg
           width="14"
           height="14"
@@ -308,7 +318,7 @@
         </svg>
       </button>
       <span class="zoom-value" aria-live="polite">{{ (currentZoom * 100).toFixed(0) }}%</span>
-      <button type="button" (click)="setZoom(currentZoom + 0.2)" class="zoom-btn" title="Acercar" aria-label="Acercar">
+      <button data-testid="image-btn-zoom-in" type="button" (click)="setZoom(currentZoom + 0.2)" class="zoom-btn" title="Acercar" aria-label="Acercar">
         <svg
           width="14"
           height="14"

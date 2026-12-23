@@ -1,5 +1,6 @@
 <footer class="agent-composer">
   <textarea
+    data-testid="chat-input-message"
     #box
     [(ngModel)]="value"
     (keydown)="onKeydown($event)"
@@ -9,8 +10,8 @@
     [attr.aria-label]="label()"
   ></textarea>
   @if (running()) {
-    <button type="button" class="agent-send is-stop" (click)="stopped.emit()">Detener</button>
+    <button data-testid="chat-btn-stop" type="button" class="agent-send is-stop" (click)="stopped.emit()">Detener</button>
   } @else {
-    <button type="button" class="agent-send" (click)="submitted.emit()" [disabled]="!canSend()">Enviar</button>
+    <button data-testid="chat-btn-send" type="button" class="agent-send" (click)="submitted.emit()" [disabled]="!canSend()">Enviar</button>
   }
 </footer>

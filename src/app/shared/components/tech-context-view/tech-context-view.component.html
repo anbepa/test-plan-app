@@ -12,7 +12,7 @@
             [innerHTML]="model.summary | markdownLite"
           ></div>
           @if (overflowing.has('summary')) {
-            <button type="button" class="tcv-more" (click)="toggle('summary')" [attr.aria-expanded]="isOpen('summary')">
+            <button data-testid="context-btn-more-summary" type="button" class="tcv-more" (click)="toggle('summary')" [attr.aria-expanded]="isOpen('summary')">
               {{ isOpen('summary') ? 'Ver menos' : 'Ver más' }}
             </button>
           }
@@ -39,6 +39,7 @@
                 ></div>
                 @if (overflowing.has('step-' + i)) {
                   <button
+                    data-testid="context-btn-more-step"
                     type="button"
                     class="tcv-more"
                     (click)="toggle('step-' + i)"

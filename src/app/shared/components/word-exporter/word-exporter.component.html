@@ -1,5 +1,6 @@
 <div class="word-exporter">
   <button
+    data-testid="export-btn-scenarios-pdf"
     class="btn-primary word-exporter-btn"
     (click)="downloadScenariosPdf()"
     title="Descargar escenarios de prueba en formato PDF"
@@ -8,6 +9,7 @@
     <span>Descargar escenarios PDF</span>
   </button>
   <button
+    data-testid="export-btn-word"
     class="btn-primary word-exporter-btn"
     (click)="exportToWord()"
     [disabled]="isExporting"
