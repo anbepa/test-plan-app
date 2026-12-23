@@ -10,11 +10,12 @@ import { TestRunCreateState } from './state/test-run-create.state';
 
 import { LoaderComponent } from '@ui/widgets/loader/loader.component';
 import { EmptyStateComponent } from '@ui/widgets/empty-state/empty-state.component';
+import { PaginatorComponent } from '@ui/widgets/paginator/paginator.component';
 @Component({
   selector: 'app-test-runs',
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent, EmptyStateComponent],
+  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent, EmptyStateComponent, PaginatorComponent],
   templateUrl: './test-runs.component.html',
   styleUrls: [
     './styles/header-table.scss',

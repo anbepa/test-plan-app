@@ -182,30 +182,14 @@
           </p>
         </div>
         @if (totalPages > 1) {
-          <div class="pagination-controls">
-            <button class="pagination-button pagination-prev" [disabled]="currentPage === 1" (click)="previousPage()">
-              ‹ Anterior
-            </button>
-            <div class="pagination-numbers">
-              @for (page of getPageNumbers(); track page) {
-                @if (page > 0) {
-                  <button class="pagination-number" [class.active]="page === currentPage" (click)="goToPage(page)">
-                    {{ page }}
-                  </button>
-                }
-                @if (page === -1) {
-                  <span class="pagination-ellipsis">...</span>
-                }
-              }
-            </div>
-            <button
-              class="pagination-button pagination-next"
-              [disabled]="currentPage === totalPages"
-              (click)="nextPage()"
-            >
-              Siguiente ›
-            </button>
-          </div>
+          <app-paginator
+            [currentPage]="currentPage"
+            [totalPages]="totalPages"
+            [pages]="getPageNumbers()"
+            (previous)="previousPage()"
+            (next)="nextPage()"
+            (pageChange)="goToPage($event)"
+          />
         }
       </div>
     }
