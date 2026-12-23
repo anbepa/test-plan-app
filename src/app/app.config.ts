@@ -1,4 +1,4 @@
-import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
+import { ApplicationConfig, LOCALE_ID, provideZoneChangeDetection } from '@angular/core';
 import { provideHttpClient, withInterceptors, withInterceptorsFromDi, withFetch } from '@angular/common/http';
 import { provideRouter, withInMemoryScrolling, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
@@ -12,6 +12,8 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([authInterceptor]), withInterceptorsFromDi(), withFetch()),
     // Configura el enrutador
     provideZoneChangeDetection({ eventCoalescing: true }),
+    // Fechas y números con formato de Colombia (pipes date, number y percent).
+    { provide: LOCALE_ID, useValue: 'es-CO' },
     provideRouter(
       routes,
       withComponentInputBinding(),

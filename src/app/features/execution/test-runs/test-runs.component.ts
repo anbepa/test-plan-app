@@ -11,11 +11,12 @@ import { TestRunCreateState } from './state/test-run-create.state';
 import { LoaderComponent } from '@ui/widgets/loader/loader.component';
 import { EmptyStateComponent } from '@ui/widgets/empty-state/empty-state.component';
 import { PaginatorComponent } from '@ui/widgets/paginator/paginator.component';
+import { ModalComponent } from '@ui/widgets/modal/modal.component';
 @Component({
   selector: 'app-test-runs',
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent, EmptyStateComponent, PaginatorComponent],
+  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent, EmptyStateComponent, PaginatorComponent, ModalComponent],
   templateUrl: './test-runs.component.html',
   styleUrls: [
     './styles/header-table.scss',
@@ -219,7 +220,7 @@ export class TestRunsComponent extends TestRunCreateState implements OnInit, OnD
 
   formatDate(timestamp: number): string {
     const d = new Date(timestamp);
-    return d.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' });
+    return d.toLocaleDateString('es-CO', { month: 'numeric', day: 'numeric', year: 'numeric' });
   }
 
   formatTimeAgo(timestamp: number): string {

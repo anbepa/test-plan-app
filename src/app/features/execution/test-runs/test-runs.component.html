@@ -198,12 +198,7 @@
 
 <!-- MODAL CREAR EJECUCIÓN -->
 @if (showCreateModal) {
-  <div class="modal-overlay" appBackdrop (dismiss)="closeCreateModal()">
-    <div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="create-run-title">
-      <div class="modal-header">
-        <h3 id="create-run-title">Nueva Ejecución</h3>
-        <button type="button" class="modal-close-btn" (click)="closeCreateModal()">✕</button>
-      </div>
+  <app-modal heading="Nueva Ejecución" headingId="create-run-title" (closed)="closeCreateModal()">
       <div class="modal-tabs">
         <button
           type="button"
@@ -323,18 +318,12 @@
           {{ isCreating ? 'Creando...' : 'Crear' }}
         </button>
       </div>
-    </div>
-  </div>
+  </app-modal>
 }
 
 <!-- SELECTOR DE CASOS DE PRUEBA -->
 @if (showTestCaseSelector) {
-  <div class="modal-overlay" appBackdrop (dismiss)="closeTestCaseSelector()">
-    <div class="modal-container tc-selector-modal" role="dialog" aria-modal="true" aria-labelledby="tc-selector-title">
-      <div class="modal-header">
-        <h3 id="tc-selector-title">Seleccionar Casos de Prueba</h3>
-        <button type="button" class="modal-close-btn" (click)="closeTestCaseSelector()">✕</button>
-      </div>
+  <app-modal heading="Seleccionar Casos de Prueba" headingId="tc-selector-title" size="lg" (closed)="closeTestCaseSelector()">
       <div class="tc-selector-body">
         <div class="tc-selector-sidebar">
           <p class="tc-sidebar-label">Todos los Casos</p>
@@ -378,8 +367,7 @@
         <button type="button" class="button-cancel" (click)="closeTestCaseSelector()">Cancelar</button>
         <button type="button" class="button-primary" (click)="closeTestCaseSelector()">Listo</button>
       </div>
-    </div>
-  </div>
+  </app-modal>
 }
 
 <!-- Modal de Confirmación de Eliminación -->

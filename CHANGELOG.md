@@ -3,6 +3,22 @@
 Preparación para la migración al proyecto corporativo (Angular 20, carpetas por capas).
 Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente a la más antigua.
 
+## Fase 8 · Idioma `es-CO`
+
+### Cambiado
+- La app registra `es-CO` y lo usa como `LOCALE_ID`: los pipes `date` y `number` siguen el formato de Colombia.
+- La fecha de las corridas (test-runs) pasa de `12/18/2026` a `18/12/2026`.
+- Fecha corta de la lista de conversaciones: `12/18/26, 3:30 PM` → `18/12/26, 3:30 p. m.`.
+- `dd MMM yyyy` en ejecución manual: `18 Dec 2026` → `18 dic 2026`.
+
+## Fase 7 · Componentes visuales propios
+
+### Agregado
+- `src/app/ui/widgets` con alias `@ui/*`: `app-loader`, `app-empty-state`, `app-status-tag`, `app-paginator` y `app-modal` (OnPush, `input()` / `output()`, una prueba corta cada uno).
+
+### Cambiado
+- Ejecuciones (test-runs y manual-execution) usan `app-loader` y `app-empty-state`; test-runs usa `app-paginator` y `app-modal` en sus dos ventanas; Configuración usa `app-status-tag` en los tres paneles de conexión. Mismo aspecto: las reglas pasan al componente y se borran de la pantalla.
+
 ## Fase 6 · Entradas y consultas con signals
 
 ### Cambiado
