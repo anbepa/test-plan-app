@@ -290,7 +290,8 @@ describe('azure · herramientas generales', () => {
       byState: { Resolved: 43, Closed: 100 },
       note: 'Ruta usada: X.',
     });
-    const result = await executeTool(queryWorkItems, { wiql: 'SELECT [System.Id] FROM WorkItems' }, c);
+    const result = await executeTool(queryWorkItems, { wiql: 'SELECT [System.Id] FROM WorkItems', top: 4 }, c);
+    expect(azure.queryWorkItems.calls.mostRecent().args[1]).toBe(20);
     expect(result.ok && String(result.data)).toContain('| 7 | Bug | Active | Bug login |');
     expect(result.ok && String(result.data)).toContain(
       'TOTAL: 143 (Closed: 100, Resolved: 43). La tabla muestra solo 1: para contar usa el TOTAL. Ruta usada: X.',

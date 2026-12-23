@@ -52,6 +52,14 @@ describe('Cambios de la HU para el modelo', () => {
     expect(text.indexOf('Reporte.java')).toBeLessThan(text.indexOf('ReporteTest.java'));
   });
 
+  it('dice si los cambios ya llegaron a la rama principal', () => {
+    const text = (defaultBranch?: { name: string; included: boolean }) =>
+      describeChanges(7, [workspace('r', ['/a.java'], { defaultBranch })]);
+    expect(text({ name: 'trunk', included: false })).toContain('Rama principal («trunk»): NO tiene');
+    expect(text({ name: 'trunk', included: true })).toContain('Rama principal («trunk»): SÍ tiene');
+    expect(text()).toContain('no se pudo comprobar');
+  });
+
   it('recorta listas largas diciendo cuántos faltan y filtra por repo y ruta', () => {
     const many = Array.from({ length: 50 }, (_, i) => `/src/pantalla${i}.ts`);
     const spaces = [workspace('Front', [...many, '/src/descarga.ts']), workspace('ms_report', ['/r.java'])];

@@ -40,6 +40,13 @@ export function describeChanges(
     .join('\n\n');
 }
 
+function mainBranchLine(main: Workspace['group']['defaultBranch']): string {
+  if (!main) return 'Rama principal: no se pudo comprobar si ya tiene estos cambios.';
+  return main.included
+    ? `Rama principal («${main.name}»): SÍ tiene estos cambios.`
+    : `Rama principal («${main.name}»): NO tiene el último commit de estos cambios.`;
+}
+
 function describeGroup(ws: Workspace, filter: ChangesFilter): string {
   const { group } = ws;
   const contains = filter.contains?.trim().toLowerCase();
@@ -64,6 +71,7 @@ function describeGroup(ws: Workspace, filter: ChangesFilter): string {
   return [
     `## ${ws.name} · destino: ${group.targetBranch}${state}`,
     group.alsoMergedInto.length ? `También integrado en: ${group.alsoMergedInto.join(', ')}` : '',
+    mainBranchLine(group.defaultBranch),
     ...origin,
     `Archivos${contains ? ` con «${filter.contains}»` : ''}: ${matching.length}${contains ? ` de ${ws.files.length}` : ''}`,
     ...ordered.slice(0, max).map((path) => `- [${typeOf.get(path)}] ${path}`),

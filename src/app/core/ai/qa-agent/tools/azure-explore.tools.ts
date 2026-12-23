@@ -76,6 +76,9 @@ export const azureApiGet = defineTool({
   }),
 });
 
+/** Filas mínimas: con menos, el modelo deja por fuera resultados de una lista corta. */
+const MIN_ROWS = 20;
+
 export const queryWorkItems = defineTool({
   name: 'query_work_items',
   description:
@@ -90,10 +93,10 @@ export const queryWorkItems = defineTool({
       .min(1)
       .max(50)
       .optional()
-      .describe('Filas de la tabla (20 por defecto); el total siempre se cuenta completo'),
+      .describe('Filas de la tabla (20 como mínimo); el total siempre se cuenta completo'),
   }),
   run: async (args, ctx: QaToolContext) => {
-    const found = await ctx.azure.queryWorkItems(args.wiql, args.top);
+    const found = await ctx.azure.queryWorkItems(args.wiql, Math.max(args.top ?? 0, MIN_ROWS));
     if (!found.items.length) return { ok: true, data: withNote('La consulta no devolvió work items (0).', found.note) };
     const rows = found.items.map(
       (w) => `| ${w.id} | ${w.type} | ${w.state} | ${w.title} | ${w.assignedTo || ''} | ${w.iteration || ''} |`,

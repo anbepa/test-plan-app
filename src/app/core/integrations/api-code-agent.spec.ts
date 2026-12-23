@@ -48,7 +48,14 @@ describe('api/integrations/code-agent · Azure Repos', () => {
   });
 
   it('lista proyectos y exige los campos obligatorios', async () => {
-    network(() => ({ body: { value: [{ id: 'b', name: 'Zeta' }, { id: 'a', name: 'Alfa' }] } }));
+    network(() => ({
+      body: {
+        value: [
+          { id: 'b', name: 'Zeta' },
+          { id: 'a', name: 'Alfa' },
+        ],
+      },
+    }));
     expect(await azureRoute({ route: 'projects', method: 'GET' })).toEqual([
       { id: 'a', name: 'Alfa' },
       { id: 'b', name: 'Zeta' },
@@ -64,7 +71,12 @@ describe('api/integrations/code-agent · Azure Repos', () => {
     const [file, blocked] = await azureRoute({
       route: 'files',
       method: 'POST',
-      body: { project: 'Canales', repositoryId: 'r1', branch: 'refs/heads/main', files: [{ path: 'src/app.ts', startLine: 2, endLine: 3 }, { path: '/.env' }] },
+      body: {
+        project: 'Canales',
+        repositoryId: 'r1',
+        branch: 'refs/heads/main',
+        files: [{ path: 'src/app.ts', startLine: 2, endLine: 3 }, { path: '/.env' }],
+      },
     });
     expect(calls.length).toBe(1);
     expect(calls[0].url).toBe(
@@ -97,7 +109,10 @@ describe('api/integrations/code-agent · Azure Repos', () => {
         paths: ['/src/a.ts', '/src/b.ts', '/node_modules/c.js'],
       },
     });
-    expect(result).toEqual({ searchedFiles: 2, matches: [{ path: '/src/a.ts', line: 2, text: 'calcularPago(total)' }] });
+    expect(result).toEqual({
+      searchedFiles: 2,
+      matches: [{ path: '/src/a.ts', line: 2, text: 'calcularPago(total)' }],
+    });
   });
 
   it('errores de permisos: PAT inválido (401 o 203), sin alcance de código (403) y recurso inexistente (404)', async () => {
@@ -171,6 +186,46 @@ describe('api/integrations/code-agent · GitHub', () => {
     ]);
   });
 
+  it('cambios de una HU: dice si el commit integrado por el PR ya está en la rama principal', async () => {
+    let ahead = 3;
+    const calls = network((url) => {
+      if (url.includes('/search/issues')) {
+        const item = { repository_url: 'x/repos/mi-org/ms_x', number: 5, title: 'HU 7952000', pull_request: {} };
+        return { body: { items: [item] } };
+      }
+      if (url.endsWith('/repos/mi-org/ms_x')) return { body: { default_branch: 'trunk' } };
+      if (url.includes('/compare/trunk...merge5')) return ahead < 0 ? { status: 500 } : { body: { ahead_by: ahead } };
+      if (url.includes('/compare/')) {
+        const files = [{ filename: 'src/A.java', status: 'modified' }];
+        return { body: { files, merge_base_commit: { sha: 'base0' } } };
+      }
+      if (url.includes('/pulls/5')) {
+        const base = { ref: 'release/current', sha: 'b1', repo: { name: 'ms_x' } };
+        const merged = { merged_at: '2026-01-01T00:00:00Z', merge_commit_sha: 'merge5' };
+        return {
+          body: {
+            number: 5,
+            title: 'HU 7952000',
+            state: 'closed',
+            head: { ref: 'feature/x', sha: 'h1' },
+            base,
+            ...merged,
+          },
+        };
+      }
+      return { body: [] };
+    });
+    const mainBranch = async () =>
+      (await githubRoute({ route: 'work-item-changes', method: 'GET', query: { workItemId: '7952000' } })).groups[0]
+        .defaultBranch;
+    expect(await mainBranch()).toEqual({ name: 'trunk', included: false });
+    expect(calls.some((c) => c.url.includes('/compare/trunk...merge5'))).toBeTrue();
+    ahead = 0;
+    expect(await mainBranch()).toEqual({ name: 'trunk', included: true });
+    ahead = -1;
+    expect(await mainBranch()).toBeUndefined();
+  });
+
   it('sin filtro lista los repos de la organización; si no es organización, los del usuario', async () => {
     const calls = network((url) =>
       url.includes('/orgs/') ? { status: 404, body: { message: 'Not Found' } } : { body: [{ name: 'personal' }] },
@@ -231,7 +286,10 @@ describe('api/integrations/code-agent · GitHub', () => {
       body: { repositoryId: 'pagos', branch: 'main', terms: ['calcularpago'] },
       services: { snapshots: { peek: () => null, getSnapshot: async () => files } },
     });
-    expect(result).toEqual({ searchedFiles: 2, matches: [{ path: '/src/a.ts', line: 2, text: 'const total = calcularPago();' }] });
+    expect(result).toEqual({
+      searchedFiles: 2,
+      matches: [{ path: '/src/a.ts', line: 2, text: 'const total = calcularPago();' }],
+    });
   });
 
   it('errores de permisos: token inválido, SSO, sin permiso, límite de consultas y recurso inexistente', async () => {
@@ -240,7 +298,11 @@ describe('api/integrations/code-agent · GitHub', () => {
       [{ status: 403, body: { message: 'Resource protected by organization SAML enforcement.' } }, 403, 'SSO'],
       [{ status: 403, body: { message: 'Forbidden' } }, 403, 'no tiene permiso para leer este repositorio'],
       [
-        { status: 403, body: { message: 'API rate limit exceeded' }, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1700000000' } },
+        {
+          status: 403,
+          body: { message: 'API rate limit exceeded' },
+          headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1700000000' },
+        },
         429,
         'límite de consultas de GitHub',
       ],
@@ -257,9 +319,9 @@ describe('api/integrations/code-agent · GitHub', () => {
 
   it('el límite de consultas indica cuándo se libera', async () => {
     network(() => ({ status: 429, body: {}, headers: { 'x-ratelimit-reset': '1700000000' } }));
-    await expectAsync(githubRoute({ route: 'branches', method: 'GET', query: { repositoryId: 'pagos' } })).toBeRejectedWith(
-      jasmine.objectContaining({ status: 429, resetAt: 1700000000 * 1000 }),
-    );
+    await expectAsync(
+      githubRoute({ route: 'branches', method: 'GET', query: { repositoryId: 'pagos' } }),
+    ).toBeRejectedWith(jasmine.objectContaining({ status: 429, resetAt: 1700000000 * 1000 }));
   });
 
   it('sin el índice de código, las rutas del índice responden que no está disponible', async () => {
