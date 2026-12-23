@@ -1,19 +1,19 @@
 <div class="preview-page-container">
   <div class="page-topbar">
     <div class="breadcrumb-row">
-      <button type="button" (click)="goToPlansList()" class="breadcrumb-button">← Lista de Planes</button>
+      <button data-testid="preview-btn-plans-list" type="button" (click)="goToPlansList()" class="breadcrumb-button">← Lista de Planes</button>
       <span class="breadcrumb-separator">/</span>
-      <button type="button" (click)="goToPlanDetail()" class="breadcrumb-button breadcrumb-link">
+      <button data-testid="preview-btn-plan-detail" type="button" (click)="goToPlanDetail()" class="breadcrumb-button breadcrumb-link">
         Detalle del Plan
       </button>
       <span class="breadcrumb-separator">/</span>
-      <button type="button" (click)="goToCurrentPage()" class="breadcrumb-button breadcrumb-current">
+      <button data-testid="preview-title" type="button" (click)="goToCurrentPage()" class="breadcrumb-button breadcrumb-current">
         Previsualizar
       </button>
     </div>
     <div class="topbar-actions">
       <!-- Botón Unificado: Gestionar / Exportar Plan -->
-      <button class="btn-manage-plan" (click)="openExportModal()">
+      <button data-testid="preview-btn-export" class="btn-manage-plan" (click)="openExportModal()">
         <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 20 20"
@@ -58,9 +58,9 @@
     }
 
     @if (errorMessage) {
-      <div class="error-state">
+      <div data-testid="preview-error" class="error-state">
         <p>{{ errorMessage }}</p>
-        <button (click)="goBack()" class="button-secondary">Volver al listado</button>
+        <button data-testid="preview-btn-back" (click)="goBack()" class="button-secondary">Volver al listado</button>
       </div>
     }
 

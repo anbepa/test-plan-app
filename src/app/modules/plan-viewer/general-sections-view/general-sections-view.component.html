@@ -2,13 +2,13 @@
   <!-- TOPBAR: solo breadcrumb -->
   <div class="page-topbar">
     <div class="breadcrumb-row">
-      <button type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
+      <button data-testid="sections-btn-plans-list" type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
       <span class="breadcrumb-separator">/</span>
-      <button type="button" class="breadcrumb-button breadcrumb-link" (click)="goToPlanDetail()">
+      <button data-testid="sections-btn-plan-detail" type="button" class="breadcrumb-button breadcrumb-link" (click)="goToPlanDetail()">
         Detalle del Plan
       </button>
       <span class="breadcrumb-separator">/</span>
-      <button type="button" class="breadcrumb-button breadcrumb-current" (click)="goToCurrentPage()">
+      <button data-testid="sections-title" type="button" class="breadcrumb-button breadcrumb-current" (click)="goToCurrentPage()">
         Secciones Generales del Plan
       </button>
     </div>
@@ -28,13 +28,14 @@
       <div class="sections-grid">
         @for (section of sections; track section) {
           <div
+            data-testid="sections-card"
             class="section-card"
             [class.editing-card]="editingSectionKey === section.key"
             [class.loading-card]="section.loadingAI"
           >
             <!-- CABECERA: título + acciones contextuales -->
             <div class="card-header">
-              <span class="card-title">{{ section.title }}</span>
+              <span data-testid="sections-card-title" class="card-title">{{ section.title }}</span>
 
               <div class="card-actions">
                 <!-- Badge "Mejorando…" durante la llamada IA -->
@@ -49,6 +50,7 @@
                 @if (editingSectionKey !== section.key && !section.loadingAI) {
                   @if (section.editable) {
                     <button
+                      data-testid="sections-btn-edit"
                       class="icon-btn icon-btn-edit"
                       (click)="startEditing(section)"
                       title="Editar"
@@ -67,6 +69,7 @@
                   <!-- Acción IA: ícono estándar ✦ (sparkle) con etiqueta explícita -->
                   @if (section.aiEnabled) {
                     <button
+                      data-testid="sections-btn-improve-ai"
                       class="icon-btn icon-btn-ai"
                       (click)="improveWithAI(section)"
                       title="Mejorar con IA"
@@ -97,6 +100,7 @@
               <!-- Vista: edit-in-place. El texto se muestra directo; hover indica editable (borde suave + cursor lápiz) -->
               @if (editingSectionKey !== section.key) {
                 <pre
+                  data-testid="sections-text"
                   class="section-text"
                   [class.text-clickable]="section.editable && !section.loadingAI"
                   (click)="section.editable && !section.loadingAI ? startEditing(section) : null"
@@ -110,6 +114,7 @@
               <!-- Edición inline (edit-in-place): sin caja anidada; la tarjeta ya está resaltada -->
               @if (editingSectionKey === section.key) {
                 <textarea
+                  data-testid="sections-input-content"
                   #inlineEditor
                   [ngModel]="editingBuffer"
                   (ngModelChange)="updateEditingBuffer($event)"
@@ -125,10 +130,10 @@
                     <kbd>Ctrl</kbd>+<kbd>Enter</kbd> para guardar · <kbd>Esc</kbd> para cancelar
                   </span>
                   <div class="editor-footer-actions">
-                    <button type="button" class="editor-btn editor-btn-cancel" (click)="cancelEditing()">
+                    <button data-testid="sections-btn-cancel" type="button" class="editor-btn editor-btn-cancel" (click)="cancelEditing()">
                       Cancelar
                     </button>
-                    <button type="button" class="editor-btn editor-btn-save" (click)="saveSection(section)">
+                    <button data-testid="sections-btn-save" type="button" class="editor-btn editor-btn-save" (click)="saveSection(section)">
                       Guardar
                     </button>
                   </div>
@@ -137,7 +142,7 @@
 
               <!-- Error IA -->
               @if (section.errorAI && editingSectionKey !== section.key) {
-                <div class="status-error">
+                <div data-testid="sections-error" class="status-error">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor">
                     <path
                       fill-rule="evenodd"

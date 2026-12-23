@@ -2,15 +2,16 @@
   <!-- TOPBAR sticky -->
   <div class="page-topbar">
     <div class="breadcrumb-row">
-      <button type="button" class="breadcrumb-button" (click)="goToPlansList()" [disabled]="uiLocked">
+      <button data-testid="risk-btn-plans-list" type="button" class="breadcrumb-button" (click)="goToPlansList()" [disabled]="uiLocked">
         ← Lista de Planes
       </button>
       <span class="breadcrumb-separator">/</span>
-      <button type="button" class="breadcrumb-button breadcrumb-link" (click)="goToPlanDetail()" [disabled]="uiLocked">
+      <button data-testid="risk-btn-plan-detail" type="button" class="breadcrumb-button breadcrumb-link" (click)="goToPlanDetail()" [disabled]="uiLocked">
         Detalle del Plan
       </button>
       <span class="breadcrumb-separator">/</span>
       <button
+        data-testid="risk-title"
         type="button"
         class="breadcrumb-button breadcrumb-current"
         (click)="goToCurrentPage()"
@@ -20,7 +21,7 @@
       </button>
     </div>
     <div class="topbar-actions">
-      <button class="btn-action btn-ai" [disabled]="uiLocked" (click)="generateWithAI()">
+      <button data-testid="risk-btn-generate-ai" class="btn-action btn-ai" [disabled]="uiLocked" (click)="generateWithAI()">
         @if (loadingAI) {
           <span class="spinner-inline spinner-purple"></span>
         }
@@ -30,6 +31,7 @@
         {{ loadingAI ? 'Generando...' : 'Generar con IA' }}
       </button>
       <button
+        data-testid="risk-btn-send-azure"
         class="btn-action btn-azure"
         type="button"
         [disabled]="uiLocked || isLoading"
@@ -51,14 +53,14 @@
         </svg>
         Enviar a Azure
       </button>
-      <button class="btn-action btn-primary" [disabled]="uiLocked" (click)="save()">
+      <button data-testid="risk-btn-save" class="btn-action btn-primary" [disabled]="uiLocked" (click)="save()">
         @if (isSaving) {
           <span class="spinner-inline"></span>
         }
         {{ isSaving ? 'Guardando...' : 'Guardar' }}
       </button>
       @if (errorAI) {
-        <span class="error-inline">⚠️ {{ errorAI }}</span>
+        <span data-testid="risk-error" class="error-inline">⚠️ {{ errorAI }}</span>
       }
     </div>
   </div>
@@ -82,6 +84,7 @@
             </div>
             <div class="input-with-copy">
               <textarea
+                data-testid="risk-input-event"
                 id="risk-event"
                 [(ngModel)]="riskData.probabilidadDe"
                 placeholder="Evento"
@@ -91,6 +94,7 @@
                 (focus)="autoResize($event)"
               ></textarea>
               <button
+                data-testid="risk-btn-copy-event"
                 type="button"
                 class="copy-icon-btn"
                 (click)="copyField(riskData.probabilidadDe, 'probabilidadDe')"
@@ -142,6 +146,7 @@
             </div>
             <div class="input-with-copy">
               <textarea
+                data-testid="risk-input-cause"
                 id="risk-cause"
                 [(ngModel)]="riskData.puedeOcurrir"
                 placeholder="Causa"
@@ -151,6 +156,7 @@
                 (focus)="autoResize($event)"
               ></textarea>
               <button
+                data-testid="risk-btn-copy-cause"
                 type="button"
                 class="copy-icon-btn"
                 (click)="copyField(riskData.puedeOcurrir, 'puedeOcurrir')"
@@ -202,6 +208,7 @@
             </div>
             <div class="input-with-copy">
               <textarea
+                data-testid="risk-input-consequence"
                 id="risk-consequence"
                 [(ngModel)]="riskData.loQuePodriaOcasionar"
                 placeholder="Consecuencia"
@@ -211,6 +218,7 @@
                 (focus)="autoResize($event)"
               ></textarea>
               <button
+                data-testid="risk-btn-copy-consequence"
                 type="button"
                 class="copy-icon-btn"
                 (click)="copyField(riskData.loQuePodriaOcasionar, 'loQuePodriaOcasionar')"
@@ -264,6 +272,7 @@
             <div class="field-label-row">
               <label for="risk-impact">Impacto <span class="req">*</span></label>
               <button
+                data-testid="risk-btn-copy-impact"
                 type="button"
                 class="copy-icon-btn copy-icon-btn--inline"
                 (click)="copyField(riskData.impacto, 'impacto')"
@@ -307,7 +316,7 @@
                 }
               </button>
             </div>
-            <select id="risk-impact" [(ngModel)]="riskData.impacto" class="field-input">
+            <select data-testid="risk-select-impact" id="risk-impact" [(ngModel)]="riskData.impacto" class="field-input">
               <option value="">Seleccione una opción</option>
               @for (opt of impactOptions; track opt) {
                 <option [value]="opt">{{ opt }}</option>
@@ -319,6 +328,7 @@
             <div class="field-label-row">
               <label for="risk-probability">Probabilidad <span class="req">*</span></label>
               <button
+                data-testid="risk-btn-copy-probability"
                 type="button"
                 class="copy-icon-btn copy-icon-btn--inline"
                 (click)="copyField(riskData.probabilidad, 'probabilidad')"
@@ -362,7 +372,7 @@
                 }
               </button>
             </div>
-            <select id="risk-probability" [(ngModel)]="riskData.probabilidad" class="field-input">
+            <select data-testid="risk-select-probability" id="risk-probability" [(ngModel)]="riskData.probabilidad" class="field-input">
               <option value="">Seleccione una opción</option>
               @for (opt of probabilityOptions; track opt) {
                 <option [value]="opt">{{ opt }}</option>
@@ -383,6 +393,7 @@
                   >Escenario positivo {{ i + 1 }} con el que cubres el riesgo:</label
                 >
                 <button
+                  data-testid="risk-btn-copy-positive"
                   type="button"
                   class="copy-icon-btn copy-icon-btn--inline"
                   (click)="copyField(riskData.positiveScenarios[i], 'pos-' + i)"
@@ -427,21 +438,21 @@
                 </button>
               </div>
               <div class="scenario-row">
-                <select [id]="'risk-positive-' + i" [(ngModel)]="riskData.positiveScenarios[i]" class="field-input">
+                <select data-testid="risk-select-positive" [id]="'risk-positive-' + i" [(ngModel)]="riskData.positiveScenarios[i]" class="field-input">
                   <option value="">Seleccione un escenario</option>
                   @for (opt of getScenarioOptions(riskData.positiveScenarios, i); track opt) {
                     <option [value]="opt">{{ opt }}</option>
                   }
                 </select>
                 @if (riskData.positiveScenarios.length > 2) {
-                  <button type="button" class="btn btn-icon btn-secondary" (click)="removePositiveScenario(i)">
+                  <button data-testid="risk-btn-remove-positive" type="button" class="btn btn-icon btn-secondary" (click)="removePositiveScenario(i)">
                     −
                   </button>
                 }
               </div>
             </div>
           }
-          <button type="button" class="btn-link-add" (click)="addPositiveScenario()">Agregar</button>
+          <button data-testid="risk-btn-add-positive" type="button" class="btn-link-add" (click)="addPositiveScenario()">Agregar</button>
         </div>
 
         <div class="scenarios-block">
@@ -453,6 +464,7 @@
                   >Escenario alterno {{ i + 1 }} con el que cubres el riesgo:</label
                 >
                 <button
+                  data-testid="risk-btn-copy-alternate"
                   type="button"
                   class="copy-icon-btn copy-icon-btn--inline"
                   (click)="copyField(riskData.alternateScenarios[i], 'alt-' + i)"
@@ -497,21 +509,21 @@
                 </button>
               </div>
               <div class="scenario-row">
-                <select [id]="'risk-alternate-' + i" [(ngModel)]="riskData.alternateScenarios[i]" class="field-input">
+                <select data-testid="risk-select-alternate" [id]="'risk-alternate-' + i" [(ngModel)]="riskData.alternateScenarios[i]" class="field-input">
                   <option value="">Seleccione un escenario</option>
                   @for (opt of getScenarioOptions(riskData.alternateScenarios, i); track opt) {
                     <option [value]="opt">{{ opt }}</option>
                   }
                 </select>
                 @if (riskData.alternateScenarios.length > 1) {
-                  <button type="button" class="btn btn-icon btn-secondary" (click)="removeAlternateScenario(i)">
+                  <button data-testid="risk-btn-remove-alternate" type="button" class="btn btn-icon btn-secondary" (click)="removeAlternateScenario(i)">
                     −
                   </button>
                 }
               </div>
             </div>
           }
-          <button type="button" class="btn-link-add" (click)="addAlternateScenario()">Agregar</button>
+          <button data-testid="risk-btn-add-alternate" type="button" class="btn-link-add" (click)="addAlternateScenario()">Agregar</button>
         </div>
       </fieldset>
     </div>
@@ -532,6 +544,7 @@
         </span>
         <h4 id="risk-azure-title">Enviar riesgo a Azure DevOps</h4>
         <button
+          data-testid="risk-btn-close-azure"
           class="close-btn"
           type="button"
           (click)="closeAzureModal()"
@@ -579,6 +592,7 @@
             <label for="risk-azure-plan-id" class="plan-id-label">ID del Plan de Pruebas</label>
             <div class="plan-id-inputs">
               <input
+                data-testid="risk-input-azure-plan-id"
                 id="risk-azure-plan-id"
                 name="plan-id"
                 class="plan-id-input"
@@ -591,7 +605,7 @@
                 [disabled]="isValidating || isSending || !!validatedPlan"
               />
               @if (validatedPlan) {
-                <button type="button" class="plan-id-change" (click)="resetAzurePlan()" [disabled]="isSending">
+                <button data-testid="risk-btn-change-azure-plan" type="button" class="plan-id-change" (click)="resetAzurePlan()" [disabled]="isSending">
                   Cambiar
                 </button>
               }
@@ -625,7 +639,7 @@
                 </div>
               </dl>
               @if (riskMissing.length) {
-                <p class="error-note" role="alert">Completa antes de enviar: {{ riskMissing.join(', ') }}.</p>
+                <p data-testid="risk-azure-missing" class="error-note" role="alert">Completa antes de enviar: {{ riskMissing.join(', ') }}.</p>
               } @else {
                 <p class="warn-note" role="note">
                   Se creará en la pestaña Riesgos del plan {{ validatedPlan.planId }}. Si ya existe, no se duplica.
@@ -635,18 +649,18 @@
           }
 
           @if (azureError) {
-            <p class="error-note" role="alert">{{ azureError }}</p>
+            <p data-testid="risk-azure-error" class="error-note" role="alert">{{ azureError }}</p>
           }
         }
       </form>
 
       <div class="upload-modal-footer">
         @if (!sendResult) {
-          <button type="button" class="opt-btn" (click)="closeAzureModal()" [disabled]="isValidating || isSending">
+          <button data-testid="risk-btn-cancel-azure" type="button" class="opt-btn" (click)="closeAzureModal()" [disabled]="isValidating || isSending">
             Cancelar
           </button>
         }
-        <button type="submit" form="risk-azure-form" class="opt-btn primary" [disabled]="azurePrimaryDisabled">
+        <button data-testid="risk-btn-submit-azure" type="submit" form="risk-azure-form" class="opt-btn primary" [disabled]="azurePrimaryDisabled">
           @if (isValidating || isSending) {
             <span class="opt-spinner light" aria-hidden="true"></span>
           }
