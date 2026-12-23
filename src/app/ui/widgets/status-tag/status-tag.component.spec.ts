@@ -1,9 +1,10 @@
-import { Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { StatusTagComponent } from './status-tag.component';
 
 @Component({
   imports: [StatusTagComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<app-status-tag tone="success">Conectado</app-status-tag>`,
 })
 class HostComponent {}

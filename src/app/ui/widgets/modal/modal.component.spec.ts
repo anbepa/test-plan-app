@@ -1,9 +1,10 @@
-import { Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ModalComponent } from './modal.component';
 
 @Component({
   imports: [ModalComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-modal heading="Nueva Ejecución" headingId="titulo-prueba" (closed)="closes = closes + 1">
       <div class="modal-body">Contenido</div>

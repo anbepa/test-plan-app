@@ -1,9 +1,10 @@
-import { Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { EmptyStateComponent } from './empty-state.component';
 
 @Component({
   imports: [EmptyStateComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<app-empty-state heading="Sin datos" text="Crea el primero."><button>Crear</button></app-empty-state>`,
 })
 class HostComponent {}

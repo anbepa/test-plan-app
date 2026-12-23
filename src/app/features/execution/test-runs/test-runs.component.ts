@@ -1,4 +1,3 @@
-import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { ChangeDetectionStrategy, Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +15,7 @@ import { ModalComponent } from '@ui/widgets/modal/modal.component';
   selector: 'app-test-runs',
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent, EmptyStateComponent, PaginatorComponent, ModalComponent],
+  imports: [CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent, EmptyStateComponent, PaginatorComponent, ModalComponent],
   templateUrl: './test-runs.component.html',
   styleUrls: [
     './styles/header-table.scss',
