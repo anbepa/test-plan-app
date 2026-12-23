@@ -355,9 +355,9 @@ describe('TestRunsComponent (caracterización)', () => {
   it('formatea tiempos relativos', async () => {
     await open();
     const ago = (ms: number) => component.formatTimeAgo(Date.now() - ms);
-    expect(ago(0)).toBe('just now');
-    expect(ago(60_000)).toBe('1 minute ago');
-    expect(ago(2 * 3_600_000)).toBe('about 2 hours ago');
-    expect(ago(3 * 86_400_000)).toBe('3 days ago');
+    expect(ago(0)).toBe('hace un momento');
+    expect(ago(60_000)).toBe('hace 1 minuto');
+    expect(ago(2 * 3_600_000)).toBe('hace 2 horas');
+    expect(ago(3 * 86_400_000)).toBe('hace 3 días');
   });
 });

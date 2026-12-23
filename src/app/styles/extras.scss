@@ -202,11 +202,13 @@
   display: none;
 }
 
-.sidebar.collapsed .sidebar-user {
-  justify-items: center;
+/* Plegado mide 64 px: el usuario y el botón de salir van uno debajo del otro para que no se corten. */
+.sidebar.collapsed .user-row {
+  flex-direction: column;
 }
 
 .sidebar.collapsed .logout-btn {
+  margin-left: 0;
   width: 30px;
   height: 30px;
   border-radius: 8px;

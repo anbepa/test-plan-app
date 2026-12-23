@@ -7,9 +7,10 @@
  * sin levantar la app.
  *
  * Reglas:
- *  - Un escenario de la ejecución se empareja con un caso de la HU por dbId; si
- *    no tiene dbId (ejecuciones antiguas), por título exacto (normalizado) con un
- *    caso de la HU que aún no esté emparejado.
+ *  - Un escenario de la ejecución se empareja con un caso de la HU por dbId. Si no
+ *    tiene dbId (ejecuciones antiguas) o ya no existe en la HU (guardar la matriz
+ *    recrea los casos con ids nuevos), por título exacto (normalizado) con un caso
+ *    de la HU que aún no esté emparejado.
  *  - Escenario sin pareja → se CREA en la HU.
  *  - Escenario con pareja y diferencias (título, precondiciones, resultado
  *    esperado o pasos) → se ACTUALIZA.
@@ -140,9 +141,9 @@ export function matchExecutionToPlan(
     }
   }
 
-  // 2) Escenarios sin dbId: por título con un caso aún libre
+  // 2) Sin dbId, o con uno que ya no está en la HU: por título con un caso aún libre
   for (const tc of execCases) {
-    if (result.has(tc.testCaseId) || tc.dbId) continue;
+    if (result.has(tc.testCaseId)) continue;
     const key = normalizeKey(tc.title);
     const candidate = planCases.find((p) => !used.has(p.id) && normalizeKey(p.title) === key);
     if (candidate) {

@@ -12,6 +12,9 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 - La primera pregunta a la IA ya no falla con 502 cuando el modelo no acepta herramientas forzadas: la API la repite sola.
 - El Agente de QA avisa cuántos planes hay en total cuando la lista no cabe completa (antes mostraba 25 y callaba el resto).
 - Abrir la página de ingreso sin sesión ya no escribe un error en la consola.
+- "Sincronizar con plan" ya no propone como nuevos (duplicados) los escenarios que el plan ya tiene, cuando el plan se guardó después de crear la corrida.
+- Las corridas muestran el tiempo en español ("hace 5 minutos").
+- Con el menú plegado, el círculo del usuario ya no se ve cortado.
 - El botón que limpia la búsqueda de planes tiene nombre propio (`plans-btn-clear-search`) y el del menú está en español.
 
 ### Eliminado

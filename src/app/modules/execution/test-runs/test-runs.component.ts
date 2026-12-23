@@ -225,12 +225,12 @@ export class TestRunsComponent extends TestRunCreateState implements OnInit, OnD
   formatTimeAgo(timestamp: number): string {
     const diff = Date.now() - timestamp;
     const minutes = Math.floor(diff / 60000);
-    if (minutes < 1) return 'just now';
-    if (minutes < 60) return `${minutes} minute${minutes !== 1 ? 's' : ''} ago`;
+    if (minutes < 1) return 'hace un momento';
+    if (minutes < 60) return `hace ${minutes} minuto${minutes !== 1 ? 's' : ''}`;
     const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `about ${hours} hour${hours !== 1 ? 's' : ''} ago`;
+    if (hours < 24) return `hace ${hours} hora${hours !== 1 ? 's' : ''}`;
     const days = Math.floor(hours / 24);
-    return `${days} day${days !== 1 ? 's' : ''} ago`;
+    return `hace ${days} día${days !== 1 ? 's' : ''}`;
   }
 
   // ── Navigation ──
