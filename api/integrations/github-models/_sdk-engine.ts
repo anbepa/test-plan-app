@@ -58,6 +58,8 @@ export function sdkChat(
         inference: reasoningEffort ? { reasoningEffort } : {},
         events: { streaming: true },
         state: { infiniteSessions: { enabled: false } },
+        // El SDK se conecta solo a las herramientas de GitHub; la app no las usa y retrasan la respuesta.
+        mcp: { disabledServers: ['github-mcp-server'] },
         tools: { definitions: turn.tools, availableTools: ['custom:*'], largeOutput: { enabled: false } },
         // El SDK antepone la fecha a la pregunta; así llega tal como la escribió la app.
         hooks: { handlers: { onUserPromptTransformed: () => ({ modifiedTransformedPrompt: turn.prompt }) } },
@@ -105,7 +107,8 @@ export function listSdkModels(token: string): Promise<GithubModelsListing> {
           tools: model.capabilities?.supports?.toolCalls,
           maxOutputTokens: model.capabilities?.limits?.max_output_tokens,
           reasoning: !!model.supportedReasoningEfforts?.length,
-        })),
+        }))
+        .sort((a, b) => a.displayName.localeCompare(b.displayName)),
     };
   });
 }

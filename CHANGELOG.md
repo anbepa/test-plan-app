@@ -3,6 +3,17 @@
 Preparación para la migración al proyecto corporativo (Angular 20, carpetas por capas).
 Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente a la más antigua.
 
+## GitHub Copilot con el SDK oficial
+
+### Agregado
+- El chat de Copilot usa el SDK oficial de GitHub (`@microsoft/copilot-sdk`) dentro de la misma función de Vercel. El navegador no cambia: mismo endpoint y mismo formato.
+- Si el SDK no arranca, la petición sigue por la conexión directa. `GITHUB_COPILOT_ENGINE=direct` lo apaga sin tocar código.
+- «Profundo» (Agente de QA) y «Pensar a fondo» (Agente de HU) razonan de verdad también con Copilot, si el modelo elegido puede.
+- Configuración indica si el modelo elegido puede razonar.
+
+### Corregido
+- El pie de las respuestas del Agente de QA siempre decía "Rápida"; ahora indica si el modelo razonó.
+
 ## Revisión final y limpieza
 
 ### Agregado
