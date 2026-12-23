@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -9,6 +10,7 @@ describe('AuthUiComponent', () => {
     let reject!: (error: Error) => void;
     const auth = {
       user$: of(null),
+      sessionEnded: signal(false),
       validateUsername: () => '',
       signInWithUsername: () => new Promise((_, no) => (reject = no)),
     };
@@ -36,5 +38,20 @@ describe('AuthUiComponent', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(el.textContent).toContain('Usuario o contraseña incorrectos');
     expect(submit.disabled).toBeFalse();
+  });
+
+  it('explica por qué volvió al ingreso cuando la sesión terminó sola', () => {
+    TestBed.configureTestingModule({
+      imports: [AuthUiComponent],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { user$: of(null), sessionEnded: signal(true) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(AuthUiComponent);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role=alert]')?.textContent).toContain(
+      'Tu sesión terminó',
+    );
   });
 });

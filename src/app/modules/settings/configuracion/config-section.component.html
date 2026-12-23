@@ -1,0 +1,29 @@
+<div class="config-section">
+  <button
+    data-testid="settings-btn-section-toggle"
+    class="section-toggle"
+    type="button"
+    (click)="toggled.emit()"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="'panel-' + sectionKey()"
+    [id]="'toggle-' + sectionKey()"
+  >
+    <span class="section-label"
+      >{{ heading() }}
+      <span class="section-summary">{{ summary() }}</span>
+    </span>
+    <span class="section-arrow" [class.open]="open()" aria-hidden="true">▾</span>
+  </button>
+  @if (open()) {
+    <div
+      data-testid="settings-section-panel"
+      class="config-card"
+      [id]="'panel-' + sectionKey()"
+      role="region"
+      [attr.aria-labelledby]="'toggle-' + sectionKey()"
+      [attr.aria-busy]="busy()"
+    >
+      <ng-content />
+    </div>
+  }
+</div>

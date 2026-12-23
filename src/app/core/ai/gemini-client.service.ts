@@ -1,4 +1,4 @@
-import { AiProxyAction, ProxyRequestBody } from '@shared/models/ai.model';
+import { AiProxyAction, ProxyRequestBody } from '@domain/models/ai.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
@@ -12,7 +12,7 @@ export interface GeminiTextPart {
 export interface GeminiContent {
   parts: GeminiTextPart[];
 }
-export type { ProxyRequestBody } from '@shared/models/ai.model';
+export type { ProxyRequestBody } from '@domain/models/ai.model';
 export interface GeminiCandidate {
   content: GeminiContent;
   finishReason?: string;

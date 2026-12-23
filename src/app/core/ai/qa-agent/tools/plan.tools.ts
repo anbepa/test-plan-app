@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
-import { QA_AGENT_BUDGET } from '../../../config/qa-agent-prompts.config';
+import { QA_AGENT_BUDGET } from '@core/config/qa-agent-prompts.config';
 import type { QaAppPlanDetail, QaAppUserStory, QaToolContext } from '../qa-agent.models';
 
 /** Dominio `plan` (solo lectura en la Fase 2): planes de prueba guardados en la app. */
@@ -20,7 +20,8 @@ export const searchPlans = defineTool({
       .describe('Título del plan, id de la HU (ej. 8104789) o parte del título de la HU'),
   }),
   run: async (args, ctx: QaToolContext) => {
-    const plans = (await ctx.plans.searchPlans(args.text ?? '')).slice(0, QA_AGENT_BUDGET.maxListItems);
+    const found = await ctx.plans.searchPlans(args.text ?? '');
+    const plans = found.plans.slice(0, QA_AGENT_BUDGET.maxListItems);
     if (!plans.length) return { ok: true, data: 'No hay planes que coincidan.' };
     const rows = plans.map((p) => {
       const hus = p.userStories.map((h) => `${h.customId || '—'} ${h.title} (${h.testCases} CP)`).join('; ');
@@ -28,7 +29,14 @@ export const searchPlans = defineTool({
     });
     return {
       ok: true,
-      data: ['| Id del plan | Título | Creado | HU (escenarios) |', '|---|---|---|---|', ...rows].join('\n'),
+      data: [
+        found.total > plans.length
+          ? `Hay ${found.total} planes; aquí van los ${plans.length} más recientes. Dilo, y para ver otros busca por título o HU.\n`
+          : `${plans.length} plan(es) en total.\n`,
+        '| Id del plan | Título | Creado | HU (escenarios) |',
+        '|---|---|---|---|',
+        ...rows,
+      ].join('\n'),
     };
   },
 });

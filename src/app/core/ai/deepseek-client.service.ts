@@ -1,4 +1,4 @@
-import { AiProxyAction, ProxyRequestBody } from '@shared/models/ai.model';
+import { AiProxyAction, ProxyRequestBody } from '@domain/models/ai.model';
 import { Injectable, NgZone, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';

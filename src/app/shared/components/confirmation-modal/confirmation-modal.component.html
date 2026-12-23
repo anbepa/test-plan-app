@@ -3,14 +3,14 @@
     <div class="modal-container" role="dialog" aria-modal="true" [attr.aria-label]="title()">
       <div class="modal-header">
         <div class="modal-title-block">
-          <h3 class="modal-title">{{ title() }}</h3>
+          <h3 data-testid="confirm-title" class="modal-title">{{ title() }}</h3>
           <!-- Contexto inmediato (código de historia) como subtítulo -->
           @if (isProgressMode && message() && message().trim()) {
             <p class="modal-subtitle">{{ message() }}</p>
           }
         </div>
         @if (!isProgressMode) {
-          <button class="close-button" (click)="onCancel()" aria-label="Cerrar">
+          <button data-testid="confirm-btn-close" class="close-button" (click)="onCancel()" aria-label="Cerrar">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -18,6 +18,7 @@
         }
         @if (isProgressMode && allowCancelProgress()) {
           <button
+            data-testid="confirm-btn-cancel-progress-header"
             class="close-button"
             (click)="onCancelProgress()"
             aria-label="Cancelar generación"
@@ -228,7 +229,7 @@
           <!-- Acción de control del usuario -->
           @if (allowCancelProgress()) {
             <div class="progress-actions">
-              <button type="button" class="btn-cancel-progress" (click)="onCancelProgress()">
+              <button data-testid="confirm-btn-cancel-progress" type="button" class="btn-cancel-progress" (click)="onCancelProgress()">
                 {{ cancelProgressText() }}
               </button>
             </div>
@@ -238,8 +239,8 @@
 
       @if (!isProgressMode) {
         <div class="modal-footer">
-          <button class="btn-cancel" (click)="onCancel()">{{ cancelText() }}</button>
-          <button class="btn-confirm btn-primary" (click)="onConfirm()">
+          <button data-testid="confirm-btn-cancel" class="btn-cancel" (click)="onCancel()">{{ cancelText() }}</button>
+          <button data-testid="confirm-btn-confirm" class="btn-confirm btn-primary" (click)="onConfirm()">
             {{ confirmText() }}
           </button>
         </div>

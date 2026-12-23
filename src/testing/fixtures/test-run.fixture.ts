@@ -1,4 +1,4 @@
-import type { TestRunRecord } from '@core/data/ports/test-run.port';
+import type { TestRunRecord } from '@domain/models/test-run/gateway/test-run.gateway';
 import { FAKE_USER_ID } from './session.fixture';
 
 /** Fila de `test_runs` tal como la devuelve el puerto. */

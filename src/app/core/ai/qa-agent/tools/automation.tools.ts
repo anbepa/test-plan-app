@@ -231,10 +231,12 @@ export const automationBuildStatus = defineTool({
 export const stabilizationStatus = defineTool({
   name: 'stabilization_status',
   description:
-    'Estado y resultado del release de estabilización: si terminó, las pruebas fallidas y la comparación con la corrida anterior (fallos nuevos = impacto o automatización nueva; los que ya fallaban no son de este cambio).',
+    'Estado y resultado del release de estabilización: si terminó, las pruebas fallidas y la comparación con la corrida anterior (fallos nuevos = impacto o automatización nueva; los que ya fallaban no son de este cambio). Sin release_id da la última corrida de estabilización.',
   kind: 'read',
   domain: AUTOMATION_DOMAIN,
-  schema: z.object({ release_id: numericId() }),
+  schema: z.object({
+    release_id: numericId().optional().describe('Id del release; omítelo para la última estabilización'),
+  }),
   run: async (args, ctx: QaToolContext) => ({
     ok: true,
     data: describeStabilization(await ctx.automation.stabilizationResult(args.release_id)),

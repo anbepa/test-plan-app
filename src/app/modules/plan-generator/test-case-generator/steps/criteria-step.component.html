@@ -1,0 +1,65 @@
+<section
+  class="flow-step"
+  id="flow-step-criteria"
+  [ngClass]="'is-' + vm.flowStep('criteria').status"
+  [class.is-collapsed]="vm.isStepCollapsed('criteria')"
+  (focusin)="vm.onStepFocusIn('criteria', $event)"
+  (focusout)="vm.onStepFocusOut('criteria', $event)"
+>
+  <app-flow-step-header
+    [vm]="vm"
+    [step]="vm.flowStep('criteria')"
+    [help]="'Importa o escribe los criterios de aceptación de la HU.'"
+  />
+  <div class="flow-step-body" id="flow-body-criteria" [hidden]="vm.isStepCollapsed('criteria')">
+    <div class="form-group full-width">
+      <label for="tcCurrentAcceptanceCriteria"
+        >Criterios de aceptación de la HU
+        @if (vm.contextSource === 'code') {
+          <span> (opcional)</span>
+        }
+        :
+        @if (vm.contextSource !== 'code') {
+          <span class="required-indicator">*</span>
+        }
+      </label>
+      @if (vm.currentAcceptanceCriteria.trim()) {
+        <div class="md-box-header">
+          <div class="md-toggle" role="group" aria-label="Modo de visualización de criterios">
+            <button data-testid="generator-btn-criteria-view" type="button" [class.is-active]="!vm.criteriaEditing" (click)="vm.criteriaEditing = false">
+              Vista
+            </button>
+            <button data-testid="generator-btn-criteria-edit" type="button" [class.is-active]="vm.criteriaEditing" (click)="vm.editCriteria()">Editar</button>
+          </div>
+        </div>
+      }
+      @if (!vm.criteriaEditing && vm.currentAcceptanceCriteria.trim()) {
+        <div
+          id="tcCriteriaOriginalPreview"
+          class="form-control md-preview"
+          [innerHTML]="vm.currentAcceptanceCriteria | markdownLite"
+          (dblclick)="vm.editCriteria()"
+          title="Doble clic para editar"
+        ></div>
+      }
+      <textarea
+        data-testid="generator-input-criteria"
+        [hidden]="!vm.criteriaEditing && !!vm.currentAcceptanceCriteria.trim()"
+        id="tcCurrentAcceptanceCriteria"
+        name="currentAcceptanceCriteria"
+        [(ngModel)]="vm.currentAcceptanceCriteria"
+        rows="4"
+        [required]="vm.contextSource !== 'code'"
+        [placeholder]="
+          vm.contextSource === 'code' ? 'Opcional: el agente derivará las reglas desde el código.' : 'Ej: - Dado que...'
+        "
+        class="form-control auto-grow"
+        (input)="vm.autoGrowTextarea($event.target)"
+        (blur)="vm.refreshNormalizedCriteria()"
+      ></textarea>
+      @if (vm.showFieldError(huForm, 'currentAcceptanceCriteria')) {
+        <div data-testid="generator-error-criteria" class="validation-error" role="alert">Criterios de Aceptación son requeridos.</div>
+      }
+    </div>
+  </div>
+</section>

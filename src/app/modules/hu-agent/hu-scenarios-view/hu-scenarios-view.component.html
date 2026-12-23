@@ -1,0 +1,552 @@
+<div class="scenarios-page">
+  <div class="scenarios-header">
+    <div class="breadcrumb-row">
+      <button data-testid="scenarios-btn-plans-list" type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
+      <span class="breadcrumb-separator">/</span>
+      <button data-testid="scenarios-btn-plan-detail" type="button" class="breadcrumb-button breadcrumb-link" (click)="goToPlanDetail()">
+        Detalle del Plan
+      </button>
+      <span class="breadcrumb-separator">/</span>
+      <span data-testid="scenarios-title" class="breadcrumb-current-text">{{ isEditingMode ? 'Editar Matriz' : 'Ver escenarios de prueba' }}</span>
+    </div>
+  </div>
+
+  @if (hu) {
+    <div class="scenarios-content">
+      @if (!isEditingMode) {
+        <div class="context-block">
+          <p><strong>HU:</strong> {{ hu.id }} - {{ hu.title }}</p>
+        </div>
+      }
+
+      <!-- Collapsible scope panel -->
+      @if (hu.generatedScope && hu.generatedScope.trim()) {
+        <div class="plan-section-block">
+          <button data-testid="scenarios-btn-toggle-scope" type="button" class="scope-toggle" (click)="scopeExpanded = !scopeExpanded">
+            <span class="scope-toggle-title">Alcance Generado</span>
+            <span class="scope-toggle-chevron" [class.rotated]="scopeExpanded">
+              <span class="icon-chevron"></span>
+            </span>
+          </button>
+          @if (scopeExpanded) {
+            <div class="plan-section-content">
+              <div class="generated-text">{{ hu.generatedScope }}</div>
+            </div>
+          }
+        </div>
+      }
+
+      <div class="test-cases-section">
+        <!-- ==================== MODO NORMAL (solo lectura) ==================== -->
+        @if (!isEditingMode) {
+          <div class="actions table-actions">
+            <button data-testid="scenarios-btn-edit-matrix" (click)="editHuScenarios()" class="button-ai-primary">Editar Matriz</button>
+            <button
+              data-testid="scenarios-btn-refine-ai"
+              type="button"
+              (click)="toggleRefinePanel()"
+              class="button-secondary"
+              [class.is-active]="isRefinePanelOpen"
+              [attr.aria-expanded]="isRefinePanelOpen"
+              [disabled]="isRefining || !hu.detailedTestCases || hu.detailedTestCases.length === 0"
+              title="Ajusta los escenarios con una indicación tuya; se conservan los que no la afectan"
+            >
+              ✦ Editar Matriz con IA y Contexto
+            </button>
+            <div
+              class="export-menu"
+              [class.open]="exportMenuOpen"
+              (document:click)="exportMenuOpen = false"
+              (document:keydown.escape)="exportMenuOpen = false"
+            >
+              <button
+                data-testid="scenarios-btn-export-menu"
+                type="button"
+                class="button-secondary export-menu-trigger"
+                (click)="toggleExportMenu($event)"
+                [attr.aria-expanded]="exportMenuOpen"
+                aria-haspopup="menu"
+                [disabled]="!hu.detailedTestCases || hu.detailedTestCases.length === 0"
+              >
+                <span>Exportar Matriz</span>
+                <span class="export-menu-chevron" [class.rotated]="exportMenuOpen">
+                  <span class="icon-chevron"></span>
+                </span>
+              </button>
+              @if (exportMenuOpen) {
+                <div class="export-menu-panel" role="menu" appClickBoundary>
+                  <button data-testid="scenarios-btn-export-pdf" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('pdf', $event)">
+                    Descargar escenarios PDF
+                  </button>
+                  <button data-testid="scenarios-btn-export-docx" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('docx', $event)">
+                    Exportar como .docx
+                  </button>
+                  <button data-testid="scenarios-btn-export-xlsx" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('xlsx', $event)">
+                    Exportar como .xlsx
+                  </button>
+                </div>
+              }
+            </div>
+          </div>
+
+          @if (isRefinePanelOpen) {
+            <section class="refine-panel" aria-labelledby="refinePanelTitle">
+              <h3 id="refinePanelTitle" class="refine-panel-title">Editar Matriz con IA y Contexto</h3>
+              <p class="refine-panel-hint">
+                Indica qué quieres ajustar, ampliar o priorizar. La IA aplica tu indicación y conserva lo que no la
+                afecta.
+              </p>
+              <textarea
+                data-testid="scenarios-input-refine-context"
+                class="refine-panel-textarea"
+                rows="4"
+                [(ngModel)]="refineContext"
+                [disabled]="isRefining"
+                placeholder="Ej: Prioriza casos negativos de las validaciones de negocio y deja máximo 5 escenarios."
+              ></textarea>
+              <div class="refine-panel-tags">
+                @for (tag of refineQuickTags; track tag) {
+                  <button
+                    data-testid="scenarios-btn-refine-tag"
+                    type="button"
+                    class="refine-tag"
+                    [class.is-active]="isRefineTagActive(tag)"
+                    [attr.aria-pressed]="isRefineTagActive(tag)"
+                    (click)="toggleRefineTag(tag)"
+                    [disabled]="isRefining"
+                  >
+                    {{ isRefineTagActive(tag) ? '✓' : '+' }} {{ tag }}
+                  </button>
+                }
+              </div>
+              <p class="refine-panel-warning">
+                Reemplazará los {{ hu.detailedTestCases?.length || 0 }} escenarios actuales de la matriz.
+              </p>
+              @if (refineError) {
+                <p data-testid="scenarios-refine-error" class="refine-panel-error" role="alert">{{ refineError }}</p>
+              }
+              <div class="refine-panel-actions">
+                <button data-testid="scenarios-btn-cancel-refine" type="button" class="button-secondary" (click)="closeRefinePanel()" [disabled]="isRefining">
+                  Cancelar
+                </button>
+                <button
+                  data-testid="scenarios-btn-submit-refine"
+                  type="button"
+                  class="button-primary"
+                  (click)="refineWithContext()"
+                  [disabled]="isRefining || !refineContext.trim()"
+                >
+                  @if (isRefining) {
+                    <span class="refine-spinner" aria-hidden="true"></span>
+                  }
+                  {{ isRefining ? 'Aplicando…' : '✦ Aplicar con IA y guardar' }}
+                </button>
+              </div>
+              @if (isRefining) {
+                <p class="refine-panel-progress" aria-live="polite">
+                  Aplicando tu indicación a los escenarios… puede tardar hasta un minuto.
+                </p>
+              }
+            </section>
+          }
+
+          <!-- Loading state for scenarios -->
+          @if (isLoadingScenarios) {
+            <div class="loading-scenarios-container">
+              <div class="scenarios-spinner"></div>
+              <p>Cargando escenarios desde la base de datos...</p>
+            </div>
+          }
+
+          @if (!isLoadingScenarios && (!hu.detailedTestCases || hu.detailedTestCases.length === 0)) {
+            <div class="no-test-cases-state">
+              <p class="no-tc-message">
+                Esta HU no tiene casos de prueba. Usa <strong>Editar Matriz</strong> para agregarlos.
+              </p>
+            </div>
+          }
+
+          @if (!isLoadingScenarios && hu.detailedTestCases && hu.detailedTestCases.length > 0) {
+            <div>
+              <div class="tc-header-bar">
+                <h4 class="section-subtitle">Casos de Prueba ({{ hu.detailedTestCases.length }})</h4>
+                <div class="tc-search-wrap">
+                  <svg
+                    class="tc-search-icon"
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                  >
+                    <path
+                      fill-rule="evenodd"
+                      d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z"
+                      clip-rule="evenodd"
+                    />
+                  </svg>
+                  <input data-testid="scenarios-input-search" type="text" class="tc-search-input" placeholder="Buscar caso..." [(ngModel)]="tcSearch" />
+                </div>
+              </div>
+              <div class="detailed-test-cases-table-container">
+                <table data-testid="scenarios-table" class="detailed-test-cases-table">
+                  <thead>
+                    <tr>
+                      <th>ID Caso</th>
+                      <th>Escenario de Prueba (Titulo)</th>
+                      <th>Precondiciones</th>
+                      <th>Paso a Paso</th>
+                      <th>Resultado Esperado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (tc of filteredTestCases(); track tc; let i = $index) {
+                      <tr data-testid="scenarios-row" [class.row-even]="i % 2 === 1">
+                        <td data-label="ID Caso" class="id-col">{{ hu.id }}_CP{{ getOriginalIndex(tc) + 1 }}</td>
+                        <td data-label="Escenario de Prueba (Titulo)" class="title-col">{{ tc.title }}</td>
+                        <td data-label="Precondiciones">
+                          <pre class="table-pre">{{ tc.preconditions }}</pre>
+                        </td>
+                        <td data-label="Paso a Paso">
+                          <ol class="step-list">
+                            @for (step of tc.steps; track step) {
+                              <li>{{ step.accion }}</li>
+                            }
+                          </ol>
+                        </td>
+                        <td data-label="Resultado Esperado">
+                          <ul class="result-list">
+                            @for (line of splitLines(tc.expectedResults); track line) {
+                              <li>{{ line }}</li>
+                            }
+                          </ul>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
+        }
+
+        <!-- ==================== MODO EDICION (trasladado de refiner) ==================== -->
+        @if (isEditingMode) {
+          <div class="actions table-actions" style="margin-top: 0; margin-bottom: 1rem">
+            <button data-testid="scenarios-btn-add-case" (click)="addNewTestCase()" [disabled]="isLoading" class="button-secondary">+ Agregar Caso</button>
+            <button data-testid="scenarios-btn-view-mode" (click)="cancelEditingMode()" class="button-secondary">Volver a vista</button>
+          </div>
+
+          @if (hu.detailedTestCases && hu.detailedTestCases.length > 0) {
+            <div class="test-cases-section">
+              <div class="detailed-test-cases-table-container">
+                <table data-testid="scenarios-table-edit" class="detailed-test-cases-table">
+                  <thead>
+                    <tr>
+                      <th class="check-col">
+                        <input
+                          data-testid="scenarios-check-all"
+                          type="checkbox"
+                          [checked]="areAllTestCasesSelected()"
+                          (change)="onToggleSelectAllTestCases($any($event.target).checked)"
+                          [disabled]="isLoading"
+                        />
+                      </th>
+                      <th>ID Caso</th>
+                      <th>Escenario de Prueba (Titulo)</th>
+                      <th>Precondiciones</th>
+                      <th>Paso a Paso</th>
+                      <th>Resultado Esperado</th>
+                      <th class="actions-col">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (tc of hu.detailedTestCases; track tc; let i = $index) {
+                      <tr data-testid="scenarios-edit-row" [class.row-editing]="isEditingTestCase(i)" [class.row-selected]="isTestCaseSelected(i)">
+                        <td class="check-col" data-label="Seleccionar">
+                          <input
+                            data-testid="scenarios-check-row"
+                            type="checkbox"
+                            [checked]="isTestCaseSelected(i)"
+                            (change)="onTestCaseSelectionChange(i, $any($event.target).checked)"
+                            [disabled]="isLoading"
+                          />
+                        </td>
+                        <td data-label="ID Caso">{{ hu.id }}_CP{{ i + 1 }}</td>
+                        <td data-label="Escenario de Prueba (Titulo)">
+                          @if (isEditingTestCase(i)) {
+                            <textarea
+                              data-testid="scenarios-input-title"
+                              class="table-field"
+                              rows="2"
+                              [(ngModel)]="tc.title"
+                              [disabled]="isLoading"
+                            ></textarea>
+                          } @else {
+                            {{ tc.title }}
+                          }
+                        </td>
+                        <td data-label="Precondiciones">
+                          @if (isEditingTestCase(i)) {
+                            <textarea
+                              data-testid="scenarios-input-preconditions"
+                              class="table-field"
+                              rows="4"
+                              [(ngModel)]="tc.preconditions"
+                              [disabled]="isLoading"
+                            ></textarea>
+                          } @else {
+                            <pre class="table-pre">{{ tc.preconditions }}</pre>
+                          }
+                        </td>
+                        <td data-label="Paso a Paso">
+                          @if (isEditingTestCase(i)) {
+                            <div class="steps-editor" [attr.data-tc-index]="i">
+                              @for (
+                                step of tc.steps;
+                                track step;
+                                let stepIndex = $index;
+                                let first = $first;
+                                let last = $last
+                              ) {
+                                <div
+                                  class="step-editor-row"
+                                  [class.is-dragging]="dragStep?.tc === i && dragStep?.index === stepIndex"
+                                  [class.drop-above]="stepDropPosition(i, stepIndex) === 'above'"
+                                  [class.drop-below]="stepDropPosition(i, stepIndex) === 'below'"
+                                  (dragover)="onStepDragOver($event, i, stepIndex)"
+                                  (drop)="onStepDrop($event, i, stepIndex)"
+                                >
+                                  <span
+                                    class="step-handle"
+                                    draggable="true"
+                                    title="Arrastra para reordenar"
+                                    (dragstart)="onStepDragStart($event, i, stepIndex)"
+                                    (dragend)="onStepDragEnd()"
+                                    aria-hidden="true"
+                                  >
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                                      <circle cx="9" cy="5" r="1.7" />
+                                      <circle cx="15" cy="5" r="1.7" />
+                                      <circle cx="9" cy="12" r="1.7" />
+                                      <circle cx="15" cy="12" r="1.7" />
+                                      <circle cx="9" cy="19" r="1.7" />
+                                      <circle cx="15" cy="19" r="1.7" />
+                                    </svg>
+                                  </span>
+                                  <span class="step-number">{{ stepIndex + 1 }}.</span>
+                                  <textarea
+                                    data-testid="scenarios-input-step-action"
+                                    class="table-field step-textarea"
+                                    [(ngModel)]="step.accion"
+                                    [disabled]="isLoading"
+                                    rows="1"
+                                    [attr.aria-label]="'Paso ' + (stepIndex + 1)"
+                                    (keydown)="onStepKeydown($event, i, stepIndex)"
+                                  ></textarea>
+                                  <div class="step-tools">
+                                    <span class="step-move">
+                                      <button
+                                        data-testid="scenarios-btn-step-up"
+                                        type="button"
+                                        class="step-tool"
+                                        (click)="moveStep(i, stepIndex, -1)"
+                                        [disabled]="isLoading || first"
+                                        title="Subir paso (Alt+↑)"
+                                        [attr.aria-label]="'Subir paso ' + (stepIndex + 1)"
+                                      >
+                                        <svg
+                                          width="13"
+                                          height="13"
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          stroke-width="2.5"
+                                          stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          aria-hidden="true"
+                                        >
+                                          <polyline points="18 15 12 9 6 15" />
+                                        </svg>
+                                      </button>
+                                      <button
+                                        data-testid="scenarios-btn-step-down"
+                                        type="button"
+                                        class="step-tool"
+                                        (click)="moveStep(i, stepIndex, 1)"
+                                        [disabled]="isLoading || last"
+                                        title="Bajar paso (Alt+↓)"
+                                        [attr.aria-label]="'Bajar paso ' + (stepIndex + 1)"
+                                      >
+                                        <svg
+                                          width="13"
+                                          height="13"
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          stroke-width="2.5"
+                                          stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          aria-hidden="true"
+                                        >
+                                          <polyline points="6 9 12 15 18 9" />
+                                        </svg>
+                                      </button>
+                                    </span>
+                                    <button
+                                      data-testid="scenarios-btn-delete-step"
+                                      type="button"
+                                      class="step-tool danger"
+                                      (click)="removeStepFromTestCase(i, stepIndex)"
+                                      [disabled]="isLoading"
+                                      title="Eliminar paso"
+                                      [attr.aria-label]="'Eliminar paso ' + (stepIndex + 1)"
+                                    >
+                                      <span class="icon-trash-red" style="width: 13px; height: 13px"></span>
+                                    </button>
+                                  </div>
+                                </div>
+                              }
+                              <div class="steps-footer">
+                                <button
+                                  data-testid="scenarios-btn-add-step"
+                                  class="step-btn-add"
+                                  type="button"
+                                  (click)="addStepToTestCase(i)"
+                                  [disabled]="isLoading"
+                                >
+                                  + Agregar paso
+                                </button>
+                                <span class="steps-hint"
+                                  ><kbd>Enter</kbd> nuevo paso · <kbd>Shift</kbd>+<kbd>Enter</kbd> salto de línea ·
+                                  <kbd>Alt</kbd>+<kbd>↑↓</kbd> mover</span
+                                >
+                              </div>
+                            </div>
+                          } @else {
+                            <ul class="steps-readonly">
+                              @for (step of tc.steps; track step) {
+                                <li>{{ step.accion }}</li>
+                              }
+                            </ul>
+                          }
+                        </td>
+                        <td data-label="Resultado Esperado">
+                          @if (isEditingTestCase(i)) {
+                            <textarea
+                              data-testid="scenarios-input-expected-results"
+                              class="table-field"
+                              rows="4"
+                              [(ngModel)]="tc.expectedResults"
+                              [disabled]="isLoading"
+                            ></textarea>
+                          } @else {
+                            <pre class="table-pre">{{ tc.expectedResults }}</pre>
+                          }
+                        </td>
+                        <td class="actions-col" data-label="Acciones">
+                          @if (isEditingTestCase(i)) {
+                            <div class="row-actions">
+                              <button
+                                data-testid="scenarios-btn-save-case"
+                                class="action-btn-save"
+                                (click)="saveEditTestCase(i)"
+                                [disabled]="isLoading"
+                                title="Guardar cambios"
+                              >
+                                ✓
+                              </button>
+                              <button
+                                data-testid="scenarios-btn-cancel-case"
+                                class="action-btn-cancel"
+                                (click)="cancelEditTestCase(i)"
+                                [disabled]="isLoading"
+                                title="Cancelar edición"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          } @else {
+                            <div class="row-actions-inline">
+                              <button
+                                data-testid="scenarios-btn-edit-case"
+                                type="button"
+                                class="row-edit-btn"
+                                title="Editar caso"
+                                (click)="handleMenuEdit(i, $event)"
+                                [disabled]="isLoading"
+                              >
+                                <span class="icon-pencil-blue"></span>
+                              </button>
+                            </div>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+
+              @if (selectedTestCaseIndexes.length > 0) {
+                <div class="bulk-delete-bar">
+                  <span class="bulk-count">
+                    {{ selectedTestCaseIndexes.length }}
+                    {{ selectedTestCaseIndexes.length === 1 ? 'caso seleccionado' : 'casos seleccionados' }}
+                  </span>
+                  <button
+                    data-testid="scenarios-btn-delete-selected"
+                    type="button"
+                    class="bulk-delete-btn"
+                    (click)="requestDeleteSelectedTestCases()"
+                    [disabled]="isLoading"
+                  >
+                    <span class="icon-trash-white"></span>
+                    Eliminar seleccionados
+                  </button>
+                  <button
+                    data-testid="scenarios-btn-cancel-selection"
+                    type="button"
+                    class="bulk-cancel-btn"
+                    (click)="selectedTestCaseIndexes = []"
+                    [disabled]="isLoading"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              }
+            </div>
+          }
+
+          @if (!hu.detailedTestCases || hu.detailedTestCases.length === 0) {
+            <div data-testid="scenarios-empty" class="empty-state">
+              <h3>No hay casos de prueba</h3>
+              <p>Usa "+ Agregar Caso" para crear un escenario.</p>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  } @else {
+    <div data-testid="scenarios-no-data" class="empty-state">
+      <h3>No hay datos para mostrar</h3>
+      <p>Regresa a la tabla de HU y selecciona una HU para ver sus escenarios.</p>
+      <button data-testid="scenarios-btn-back" class="button-secondary" (click)="goBackToHuTable()">Regresar</button>
+    </div>
+  }
+
+  @if (hu && !isEditingMode) {
+    <app-hu-agent-chat [hu]="hu" [applyScenarios]="applyAgentScenarios"></app-hu-agent-chat>
+  }
+
+  <app-excel-matrix-exporter #matrixExporter></app-excel-matrix-exporter>
+
+  <app-confirmation-modal
+    [isOpen]="isDeleteModalOpen"
+    [title]="deleteModalTitle"
+    [message]="deleteModalMessage"
+    confirmText="Eliminar"
+    cancelText="Cancelar"
+    type="danger"
+    (confirm)="onConfirmDeleteTestCase()"
+    (cancelled)="onCancelDeleteTestCase()"
+  >
+  </app-confirmation-modal>
+</div>

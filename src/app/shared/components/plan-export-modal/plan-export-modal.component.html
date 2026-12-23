@@ -4,10 +4,11 @@
     <div class="pe-header">
       <div class="pe-titlebar">
         <div class="pe-heading">
-          <h3 id="plan-export-title">Gestionar plan de pruebas</h3>
+          <h3 data-testid="export-title" id="plan-export-title">Gestionar plan de pruebas</h3>
           <p class="pe-subtitle">Descarga el plan o envíalo a un plan de pruebas de Azure DevOps.</p>
         </div>
         <button
+          data-testid="export-btn-close"
           class="close-btn"
           type="button"
           (click)="close()"
@@ -66,7 +67,7 @@
           <span class="plan-chip-text"
             >Plan destino <strong>{{ validatedPlan?.planId }}</strong> · {{ validatedPlan?.planTitle }}</span
           >
-          <button type="button" class="plan-chip-change" (click)="resetValidation()" [disabled]="isBusy">
+          <button data-testid="export-btn-change-plan" type="button" class="plan-chip-change" (click)="resetValidation()" [disabled]="isBusy">
             Cambiar
           </button>
         </div>
@@ -89,6 +90,7 @@
           </div>
           <div class="ev-row-actions">
             <button
+              data-testid="export-btn-download-docx"
               type="button"
               class="opt-btn"
               (click)="downloadDocx()"
@@ -121,6 +123,7 @@
           </div>
           <div class="ev-row-actions">
             <button
+              data-testid="export-btn-download-pdf"
               type="button"
               class="opt-btn"
               (click)="downloadPdf()"
@@ -150,6 +153,7 @@
           </div>
           <div class="ev-row-actions">
             <button
+              data-testid="export-btn-copy"
               type="button"
               class="opt-btn"
               (click)="copyToClipboard()"
@@ -199,6 +203,7 @@
           </div>
           <div class="ev-row-actions">
             <button
+              data-testid="export-btn-open-azure"
               type="button"
               class="opt-btn"
               (click)="openAzureModal()"
@@ -212,7 +217,7 @@
       </ul>
 
       @if (hasNoScenarios) {
-        <p class="empty-note" role="status">Aún no hay escenarios generados: la descarga en PDF no está disponible.</p>
+        <p data-testid="export-empty" class="empty-note" role="status">Aún no hay escenarios generados: la descarga en PDF no está disponible.</p>
       }
 
       <!-- WordExporter oculto (instancia para llamar sus métodos) -->
@@ -255,7 +260,7 @@
           </svg>
         </span>
         <h4 id="plan-azure-title">Enviar plan a Azure DevOps</h4>
-        <button class="close-btn" type="button" (click)="closeAzureModal()" [disabled]="isBusy" aria-label="Cerrar">
+        <button data-testid="export-btn-close-azure" class="close-btn" type="button" (click)="closeAzureModal()" [disabled]="isBusy" aria-label="Cerrar">
           <svg
             width="14"
             height="14"
@@ -301,6 +306,7 @@
             <label for="plan-export-plan-id" class="plan-id-label">ID del Plan de Pruebas</label>
             <div class="plan-id-inputs">
               <input
+                data-testid="export-input-plan-id"
                 id="plan-export-plan-id"
                 name="plan-id"
                 class="plan-id-input"
@@ -315,7 +321,7 @@
                 [disabled]="isBusy || planValidated"
               />
               @if (planValidated) {
-                <button type="button" class="plan-id-change" (click)="resetValidation()" [disabled]="isBusy">
+                <button data-testid="export-btn-change-azure-plan" type="button" class="plan-id-change" (click)="resetValidation()" [disabled]="isBusy">
                   Cambiar
                 </button>
               }
@@ -383,19 +389,20 @@
           }
 
           @if (validationError) {
-            <p class="error-note" role="alert">{{ getValidationErrorMessage() }}</p>
+            <p data-testid="export-error" class="error-note" role="alert">{{ getValidationErrorMessage() }}</p>
           }
           @if (sendError) {
-            <p class="error-note" role="alert">{{ sendError }}</p>
+            <p data-testid="export-send-error" class="error-note" role="alert">{{ sendError }}</p>
           }
         }
       </form>
 
       <div class="upload-modal-footer">
         @if (!sendCompleted) {
-          <button type="button" class="opt-btn" (click)="closeAzureModal()" [disabled]="isBusy">Cancelar</button>
+          <button data-testid="export-btn-cancel-azure" type="button" class="opt-btn" (click)="closeAzureModal()" [disabled]="isBusy">Cancelar</button>
         }
         <button
+          data-testid="export-btn-submit-azure"
           type="submit"
           form="plan-azure-form"
           class="opt-btn primary"

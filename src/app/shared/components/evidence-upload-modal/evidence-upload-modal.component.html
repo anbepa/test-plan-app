@@ -8,8 +8,8 @@
     >
       <!-- Header -->
       <div class="modal-header">
-        <h2>Subir evidencias a Azure DevOps</h2>
-        <button class="btn-close" (click)="close()" [disabled]="isValidating || isUploading">
+        <h2 data-testid="upload-title">Subir evidencias a Azure DevOps</h2>
+        <button data-testid="upload-btn-close" class="btn-close" (click)="close()" [disabled]="isValidating || isUploading">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
@@ -59,6 +59,7 @@
         <div class="form-group">
           <label for="planId">ID del Plan de Pruebas de Azure DevOps *</label>
           <input
+            data-testid="upload-input-plan-id"
             id="planId"
             type="text"
             inputmode="numeric"
@@ -75,7 +76,7 @@
 
         <!-- Errores de validación -->
         @if (validationError) {
-          <div class="error-message" role="alert">
+          <div data-testid="upload-error" class="error-message" role="alert">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <circle cx="12" cy="12" r="10" />
             </svg>
@@ -88,8 +89,9 @@
 
         <!-- Botones de acción -->
         <div class="form-actions">
-          <button (click)="close()" class="btn btn-secondary" type="button">Cancelar</button>
+          <button data-testid="upload-btn-cancel" (click)="close()" class="btn btn-secondary" type="button">Cancelar</button>
           <button
+            data-testid="upload-btn-validate-plan"
             (click)="validatePlan()"
             class="btn btn-primary"
             type="button"
@@ -127,7 +129,7 @@
 
           <div class="format-options">
             <label class="format-option" [class.selected]="selectedFormats.docx">
-              <input type="checkbox" [(ngModel)]="selectedFormats.docx" />
+              <input data-testid="upload-check-docx" type="checkbox" [(ngModel)]="selectedFormats.docx" />
               <span class="opt-icon opt-icon-word">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -143,7 +145,7 @@
             </label>
 
             <label class="format-option" [class.selected]="selectedFormats.pdf">
-              <input type="checkbox" [(ngModel)]="selectedFormats.pdf" />
+              <input data-testid="upload-check-pdf" type="checkbox" [(ngModel)]="selectedFormats.pdf" />
               <span class="opt-icon opt-icon-pdf">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -159,7 +161,7 @@
             </label>
 
             <label class="format-option" [class.selected]="selectedFormats.excel">
-              <input type="checkbox" [(ngModel)]="selectedFormats.excel" />
+              <input data-testid="upload-check-excel" type="checkbox" [(ngModel)]="selectedFormats.excel" />
               <span class="opt-icon opt-icon-excel">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -183,6 +185,7 @@
         <div class="zip-name-group">
           <label for="fileName">Nombre del archivo</label>
           <input
+            data-testid="upload-input-file-name"
             id="fileName"
             type="text"
             class="form-input"
@@ -196,8 +199,9 @@
 
         <!-- Botones -->
         <div class="form-actions">
-          <button (click)="resetToPlantId()" class="btn btn-secondary" type="button">Cambiar plan</button>
+          <button data-testid="upload-btn-change-plan" (click)="resetToPlantId()" class="btn btn-secondary" type="button">Cambiar plan</button>
           <button
+            data-testid="upload-btn-publish"
             (click)="startUpload()"
             class="btn btn-primary"
             type="button"
@@ -259,9 +263,10 @@
         }
 
         <div class="form-actions">
-          <button (click)="close()" class="btn btn-secondary" type="button">Cerrar</button>
+          <button data-testid="upload-btn-close-success" (click)="close()" class="btn btn-secondary" type="button">Cerrar</button>
           @if (validatedPlan?.sourceUrl) {
             <button
+              data-testid="upload-btn-open-devops"
               (click)="openPlanInDevOps()"
               class="btn btn-primary"
               type="button"
@@ -291,7 +296,7 @@
     <!-- Resultado: Error -->
     @if (uploadError && !uploadCompleted) {
       <div class="upload-section">
-        <div class="error-section" role="alert">
+        <div data-testid="upload-error-result" class="error-section" role="alert">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <circle cx="12" cy="12" r="10" />
           </svg>
@@ -300,8 +305,8 @@
         </div>
 
         <div class="form-actions">
-          <button (click)="resetToPlantId()" class="btn btn-secondary" type="button">Cambiar plan</button>
-          <button (click)="close()" class="btn btn-secondary" type="button">Cerrar</button>
+          <button data-testid="upload-btn-change-plan-error" (click)="resetToPlantId()" class="btn btn-secondary" type="button">Cambiar plan</button>
+          <button data-testid="upload-btn-close-error" (click)="close()" class="btn btn-secondary" type="button">Cerrar</button>
         </div>
       </div>
     }
@@ -347,6 +352,7 @@
         <div class="form-group">
           <label for="planId">ID del Plan de Pruebas de Azure DevOps *</label>
           <input
+            data-testid="upload-input-plan-id"
             id="planId"
             type="text"
             inputmode="numeric"
@@ -363,7 +369,7 @@
 
         <!-- Errores de validación -->
         @if (validationError) {
-          <div class="error-message" role="alert">
+          <div data-testid="upload-error" class="error-message" role="alert">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <circle cx="12" cy="12" r="10" />
             </svg>
@@ -376,8 +382,9 @@
 
         <!-- Botones de acción -->
         <div class="form-actions">
-          <button (click)="close()" class="btn btn-secondary" type="button">Cancelar</button>
+          <button data-testid="upload-btn-cancel" (click)="close()" class="btn btn-secondary" type="button">Cancelar</button>
           <button
+            data-testid="upload-btn-validate-plan"
             (click)="validatePlan()"
             class="btn btn-primary"
             type="button"
@@ -415,7 +422,7 @@
 
           <div class="format-options">
             <label class="format-option" [class.selected]="selectedFormats.docx">
-              <input type="checkbox" [(ngModel)]="selectedFormats.docx" />
+              <input data-testid="upload-check-docx" type="checkbox" [(ngModel)]="selectedFormats.docx" />
               <span class="opt-icon opt-icon-word">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -431,7 +438,7 @@
             </label>
 
             <label class="format-option" [class.selected]="selectedFormats.pdf">
-              <input type="checkbox" [(ngModel)]="selectedFormats.pdf" />
+              <input data-testid="upload-check-pdf" type="checkbox" [(ngModel)]="selectedFormats.pdf" />
               <span class="opt-icon opt-icon-pdf">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -447,7 +454,7 @@
             </label>
 
             <label class="format-option" [class.selected]="selectedFormats.excel">
-              <input type="checkbox" [(ngModel)]="selectedFormats.excel" />
+              <input data-testid="upload-check-excel" type="checkbox" [(ngModel)]="selectedFormats.excel" />
               <span class="opt-icon opt-icon-excel">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -471,6 +478,7 @@
         <div class="zip-name-group">
           <label for="fileName">Nombre del archivo</label>
           <input
+            data-testid="upload-input-file-name"
             id="fileName"
             type="text"
             class="form-input"
@@ -484,8 +492,9 @@
 
         <!-- Botones -->
         <div class="form-actions">
-          <button (click)="resetToPlantId()" class="btn btn-secondary" type="button">Cambiar plan</button>
+          <button data-testid="upload-btn-change-plan" (click)="resetToPlantId()" class="btn btn-secondary" type="button">Cambiar plan</button>
           <button
+            data-testid="upload-btn-publish"
             (click)="startUpload()"
             class="btn btn-primary"
             type="button"
@@ -547,9 +556,10 @@
         }
 
         <div class="form-actions">
-          <button (click)="close()" class="btn btn-secondary" type="button">Cerrar</button>
+          <button data-testid="upload-btn-close-success" (click)="close()" class="btn btn-secondary" type="button">Cerrar</button>
           @if (validatedPlan?.sourceUrl) {
             <button
+              data-testid="upload-btn-open-devops"
               (click)="openPlanInDevOps()"
               class="btn btn-primary"
               type="button"
@@ -579,7 +589,7 @@
     <!-- Resultado: Error -->
     @if (uploadError && !uploadCompleted) {
       <div class="upload-section">
-        <div class="error-section" role="alert">
+        <div data-testid="upload-error-result" class="error-section" role="alert">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <circle cx="12" cy="12" r="10" />
           </svg>
@@ -588,8 +598,8 @@
         </div>
 
         <div class="form-actions">
-          <button (click)="resetToPlantId()" class="btn btn-secondary" type="button">Cambiar plan</button>
-          <button (click)="close()" class="btn btn-secondary" type="button">Cerrar</button>
+          <button data-testid="upload-btn-change-plan-error" (click)="resetToPlantId()" class="btn btn-secondary" type="button">Cambiar plan</button>
+          <button data-testid="upload-btn-close-error" (click)="close()" class="btn btn-secondary" type="button">Cerrar</button>
         </div>
       </div>
     }

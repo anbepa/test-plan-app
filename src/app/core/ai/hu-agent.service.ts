@@ -1,7 +1,7 @@
 import { describeChanges, type ChangesFilter } from './code-agent-changes';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { HuAgentMemoryPort } from '@core/data/ports/hu-agent-memory.port';
+import { HuAgentMemoryGateway } from '@domain/models/hu-agent-memory/gateway/hu-agent-memory.gateway';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
 import { ChatMessage, CodeAgentRunner, CodeSession } from './code-agent-runner';
 import {
@@ -14,7 +14,7 @@ import {
   HuCodeAccess,
   mergeNotes,
 } from './hu-agent-runner';
-import { CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
+import { CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.model';
 import { SessionService } from '@core/auth/session.service';
 import { isQuotaError } from './ai-quota';
 import { errorMessage } from '@shared/utils/error-message';
@@ -41,7 +41,7 @@ const MAX_STORED_TURNS = 40;
  */
 @Injectable({ providedIn: 'root' })
 export class HuAgentService {
-  private readonly memory = inject(HuAgentMemoryPort);
+  private readonly memory = inject(HuAgentMemoryGateway);
   private readonly session = inject(SessionService);
   private codeAgent = inject(CodeExplorerAgentService);
 

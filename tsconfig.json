@@ -23,7 +23,10 @@
     "paths": {
       "@core/*": ["src/app/core/*"],
       "@shared/*": ["src/app/shared/*"],
-      "@features/*": ["src/app/features/*"],
+      "@ui/*": ["src/app/ui/*"],
+      "@domain/*": ["src/app/domain/*"],
+      "@infrastructure/*": ["src/app/infrastructure/*"],
+      "@modules/*": ["src/app/modules/*"],
       "@env/*": ["src/environments/*"]
     }
   },

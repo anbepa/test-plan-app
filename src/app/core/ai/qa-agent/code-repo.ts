@@ -1,4 +1,4 @@
-import type { AzureRepository } from '@shared/models/code-agent.model';
+import type { AzureRepository } from '@domain/models/code-agent.model';
 
 /**
  * Elegir un repo por nombre (sin HU): el Agente de QA abre el código de un repo del aplicativo

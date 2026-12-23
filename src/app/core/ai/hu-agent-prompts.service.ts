@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
-import { HuAgentPromptsPort } from '@core/data/ports/hu-agent-prompts.port';
+import { HuAgentPromptsGateway } from '@domain/models/hu-agent-prompts/gateway/hu-agent-prompts.gateway';
 import { errorMessage } from '@shared/utils/error-message';
 import { SessionService } from '@core/auth/session.service';
 
@@ -103,7 +103,7 @@ export function newPromptId(): string {
  */
 @Injectable({ providedIn: 'root' })
 export class HuAgentPromptsService {
-  private readonly store = inject(HuAgentPromptsPort);
+  private readonly store = inject(HuAgentPromptsGateway);
   private readonly session = inject(SessionService);
 
   private readonly subject = new BehaviorSubject<HuAgentPrompt[]>(DEFAULT_HU_AGENT_PROMPTS);

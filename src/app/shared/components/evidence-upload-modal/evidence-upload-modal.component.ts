@@ -2,18 +2,18 @@ import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { Component, OnInit, OnDestroy, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { PlanExecution } from '../../models/hu-data.model';
-import { HUData, TestRun } from '../../models/hu-data.model';
+import { PlanExecution } from '@domain/models/hu-data.model';
+import { HUData, TestRun } from '@domain/models/hu-data.model';
 import {
   EvidenceUploadProgress,
   ValidatedPlanInfo,
   EvidenceUploadState,
   PlanValidationError,
-} from '../../models/azure-devops-evidence.model';
-import { EvidenceUploadOrchestrator } from '@core/export/evidence-upload-orchestrator.service';
-import { AzureDevOpsEvidenceService } from '@core/integrations/azure-devops-evidence.service';
+} from '@domain/models/azure-devops-evidence.model';
+import { EvidenceUploadOrchestrator } from '@infrastructure/helpers/export/evidence-upload-orchestrator.service';
+import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/integrations/azure-devops-evidence.service';
 import { ToastService } from '@core/services/toast.service';
-import { ExportService } from '@core/export/export.service';
+import { ExportService } from '@infrastructure/helpers/export/export.service';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { errorMessage } from '@shared/utils/error-message';
@@ -30,7 +30,7 @@ export interface OfficeFormats {
   standalone: true,
   imports: [BackdropDirective, CommonModule, FormsModule],
   templateUrl: './evidence-upload-modal.component.html',
-  styleUrls: ['./evidence-upload-modal.component.css'],
+  styleUrls: ['./evidence-upload-modal.component.scss'],
 })
 export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   private orchestrator = inject(EvidenceUploadOrchestrator);

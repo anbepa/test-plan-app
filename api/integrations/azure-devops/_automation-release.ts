@@ -285,10 +285,27 @@ async function gradleFailures(env: DevopsEnv, base: string, release: ReleaseRun,
   return { status: environment.status, failed: [] as string[] };
 }
 
-/** Estado de la estabilización y, si terminó, sus pruebas fallidas frente a la corrida anterior. */
-export async function stabilizationResult(env: DevopsEnv, config: AutomationConfig, releaseId: number) {
+/** Últimos releases de la definición de estabilización, del más nuevo al más antiguo. */
+async function recentReleases(env: DevopsEnv, base: string, config: AutomationConfig): Promise<ReleaseRun[]> {
+  const url = `${base}/releases?definitionId=${config.releaseDefinitionId}&$top=15&$expand=environments`;
+  const list = (await azure(env, url)) as { value?: ReleaseRun[] };
+  return [...(list.value ?? [])].sort((a, b) => b.id - a.id);
+}
+
+const stageStatus = (release: ReleaseRun, config: AutomationConfig) =>
+  (release.environments ?? []).find((e) => e.definitionEnvironmentId === config.environmentId)?.status || '';
+
+/**
+ * Estado de la estabilización y, si terminó, sus pruebas fallidas frente a la corrida anterior.
+ * Sin `requestedId`, la corrida más reciente que se lanzó en ese ambiente.
+ */
+export async function stabilizationResult(env: DevopsEnv, config: AutomationConfig, requestedId?: number) {
   const project = await resolveProject(env, config.project);
   const base = `${vsrmUrl(env)}/${encodeURIComponent(project)}/_apis/release`;
+  const recent = requestedId ? undefined : await recentReleases(env, base, config);
+  const latest = recent?.find((r) => !['', 'notStarted', 'undefined'].includes(stageStatus(r, config)));
+  const releaseId = requestedId ?? latest?.id;
+  if (!releaseId) throw new DevopsError(404, 'No hay corridas recientes en el ambiente de estabilización.');
   const release = (await azure(env, `${base}/releases/${releaseId}`)) as ReleaseRun;
   const current = await gradleFailures(env, base, release, config);
   if (!current) throw new DevopsError(400, `El release ${releaseId} no es del ambiente de estabilización.`);
@@ -304,16 +321,8 @@ export async function stabilizationResult(env: DevopsEnv, config: AutomationConf
   };
   if (!result.finished) return result;
   // Corrida anterior terminada del mismo ambiente, para separar impacto nuevo de lo que ya fallaba.
-  const list = (await azure(
-    env,
-    `${base}/releases?definitionId=${config.releaseDefinitionId}&$top=15&$expand=environments`,
-  )) as { value?: ReleaseRun[] };
-  const previousRef = (list.value ?? []).find(
-    (r) =>
-      r.id < releaseId &&
-      (r.environments ?? []).some(
-        (e) => e.definitionEnvironmentId === config.environmentId && DONE.has(e.status || ''),
-      ),
+  const previousRef = (recent ?? (await recentReleases(env, base, config))).find(
+    (r) => r.id < releaseId && DONE.has(stageStatus(r, config)),
   );
   if (!previousRef) return { ...result, previous: undefined, comparison: undefined };
   const previousRelease = (await azure(env, `${base}/releases/${previousRef.id}`)) as ReleaseRun;

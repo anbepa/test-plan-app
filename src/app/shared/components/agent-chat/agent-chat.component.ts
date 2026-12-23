@@ -30,7 +30,7 @@ export interface AgentTurnContext<T extends AgentChatTurn = AgentChatTurn> {
   imports: [AgentMessageComponent, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './agent-chat.component.html',
-  styleUrls: ['./agent-chat.component.css'],
+  styleUrls: ['./agent-chat.component.scss'],
 })
 export class AgentChatComponent implements AfterViewChecked {
   readonly turns = input<readonly AgentChatTurn[]>([]);

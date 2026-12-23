@@ -1,5 +1,5 @@
 /** Prompts de escenarios: generar y refinar la matriz de una HU. */
-import type { ContextSource } from '@shared/models/code-agent.model';
+import type { ContextSource } from '@domain/models/code-agent.model';
 import {
   buildCodeContextBlock,
   buildNumberedCriteriaBlock,

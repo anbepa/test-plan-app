@@ -1,0 +1,58 @@
+import type { AssetEvidence, PlanExecution } from '@domain/models/hu-data.model';
+import type { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
+
+type ExecutionCase = PlanExecution['testCases'][number];
+export type ExecutionStep = ExecutionCase['steps'][number];
+export type ProgressFn = (current: number, total: number) => void;
+
+/** Reglas comunes a las exportaciones de una ejecución (Word, PDF y Excel). */
+
+/** "2. Título del escenario", o "2. Escenario 2" si no tiene título. */
+export function scenarioHeading(title: string | undefined, index: number): string {
+  const number = index + 1;
+  return `${number}. ${title?.trim() || `Escenario ${number}`}`;
+}
+
+/** "3. Acción del paso", o "3. Paso 3" si no tiene acción. */
+export function stepHeading(step: { numero_paso?: number; accion?: string }, index: number): string {
+  const number = step.numero_paso ?? index + 1;
+  return `${number}. ${step.accion?.trim() || `Paso ${number}`}`;
+}
+
+/** Pasos del escenario; uno vacío si no tiene, para que la tabla nunca quede sin filas. */
+export function stepsToRender(testCase: ExecutionCase): ExecutionStep[] {
+  if (Array.isArray(testCase.steps) && testCase.steps.length > 0) return testCase.steps;
+  return [{ numero_paso: 1, accion: '', status: 'pending', stepId: '', evidences: [], notes: '' }];
+}
+
+/** Columnas y filas configuradas en "Ajustes de reporte". */
+export function configuredGrid(step: ExecutionStep): { cols: number; rows: number } {
+  return {
+    cols: Math.max(1, Number(step.evidenceColumns) || 1),
+    rows: Math.max(1, Number(step.evidenceRows) || 1),
+  };
+}
+
+/** Evidencias del paso con la imagen que ya está en memoria. */
+export function loadedEvidences(storage: ExecutionStorageService, step: ExecutionStep): AssetEvidence[] {
+  return (step.evidences || []).map((ev) => {
+    const cached = storage.getCachedImage(ev.id);
+    return cached ? { ...ev, base64Data: cached.base64Data } : ev;
+  });
+}
+
+/** Recorre los escenarios de a uno, descargando antes solo sus evidencias, e informa el avance. */
+export async function forEachScenario(
+  storage: ExecutionStorageService,
+  execution: PlanExecution,
+  onProgress: ProgressFn | undefined,
+  render: (testCase: ExecutionCase, index: number) => void,
+): Promise<void> {
+  await storage.buildStorageIndex();
+  for (const [index, testCase] of execution.testCases.entries()) {
+    const evidences = testCase.steps.flatMap((step) => step.evidences || []);
+    if (evidences.length > 0) await storage.hydrateStepEvidence(evidences);
+    onProgress?.(index + 1, execution.testCases.length);
+    render(testCase, index);
+  }
+}

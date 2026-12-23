@@ -1,0 +1,62 @@
+<nav class="conversations" [attr.aria-label]="texts.conversations">
+  <button data-testid="qa-agent-btn-new-conversation" type="button" class="new-button" (click)="created.emit()" [disabled]="disabled()">
+    + {{ texts.newConversation }}
+  </button>
+
+  <h2 class="list-title">{{ texts.conversations }}</h2>
+
+  @if (loading()) {
+    <p class="muted" role="status">{{ texts.loadingList }}</p>
+  } @else if (error()) {
+    <p data-testid="qa-agent-list-error" class="error" role="alert">{{ error() }}</p>
+  } @else if (!conversations().length) {
+    <p data-testid="qa-agent-list-empty" class="muted">{{ texts.noConversations }}</p>
+  }
+
+  <ul class="list">
+    @for (item of conversations(); track item.id) {
+      <li data-testid="qa-agent-conversation-row" class="item" [class.active]="item.id === activeId()">
+        @if (confirming() === item.id) {
+          <div class="confirm" role="alertdialog" [attr.aria-label]="texts.confirmDelete">
+            <p class="confirm-title">{{ texts.confirmDeleteTitle(item.title) }}</p>
+            <p class="confirm-hint">{{ texts.confirmDeleteHint }}</p>
+            <div class="confirm-actions">
+              <button data-testid="qa-agent-btn-confirm-delete" type="button" class="danger" (click)="confirmDelete(item.id)">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+                </svg>
+                {{ texts.deleteAction }}
+              </button>
+              <button data-testid="qa-agent-btn-cancel-delete" type="button" class="cancel" (click)="cancelDelete()">{{ texts.cancelAction }}</button>
+            </div>
+          </div>
+        } @else {
+          <button
+            data-testid="qa-agent-btn-open-conversation"
+            type="button"
+            class="open"
+            (click)="selected.emit(item.id)"
+            [disabled]="disabled()"
+            [attr.aria-current]="item.id === activeId() ? 'true' : null"
+          >
+            <span class="name">{{ item.title }}</span>
+            <span class="date">{{ item.updatedAt | date: 'short' }}</span>
+          </button>
+          <button
+            data-testid="qa-agent-btn-delete-conversation"
+            type="button"
+            class="delete"
+            (click)="askDelete(item.id)"
+            [disabled]="disabled()"
+            [attr.aria-label]="texts.deleteConversation + ': ' + item.title"
+            [title]="texts.deleteConversation"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+            </svg>
+          </button>
+        }
+      </li>
+    }
+  </ul>
+</nav>

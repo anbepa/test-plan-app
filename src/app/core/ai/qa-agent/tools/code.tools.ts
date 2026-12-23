@@ -1,4 +1,4 @@
-import { HU_AGENT_CODE_TOOLS, HU_AGENT_CODE_TOOL_NAMES } from '../../../config/hu-agent-prompts.config';
+import { HU_AGENT_CODE_TOOLS, HU_AGENT_CODE_TOOL_NAMES } from '@core/config/hu-agent-prompts.config';
 import type { ModelTool } from '../../agent-kit/tool-definition';
 
 /**

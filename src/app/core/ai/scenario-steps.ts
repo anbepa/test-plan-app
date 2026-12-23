@@ -1,4 +1,4 @@
-import type { TestCaseStep } from '@shared/models/hu-data.model';
+import type { TestCaseStep } from '@domain/models/hu-data.model';
 
 /**
  * Normalización de los pasos que devuelve la IA (mismo comportamiento que tenía el generador):

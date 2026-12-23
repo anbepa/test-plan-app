@@ -1,4 +1,4 @@
-import type { AzureBranchDiff } from '@shared/models/code-agent.model';
+import type { AzureBranchDiff } from '@domain/models/code-agent.model';
 import {
   CODE_AGENT_BUDGET,
   type AppScope,

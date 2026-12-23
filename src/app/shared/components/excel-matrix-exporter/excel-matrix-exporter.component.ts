@@ -4,14 +4,14 @@ import { Component, PLATFORM_ID, inject, ChangeDetectionStrategy } from '@angula
 import { isPlatformBrowser } from '@angular/common';
 import type * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
-import { HUData } from '../../models/hu-data.model';
+import { HUData } from '@domain/models/hu-data.model';
 import { ToastService } from '@core/services/toast.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-excel-matrix-exporter',
   templateUrl: './excel-matrix-exporter.component.html',
-  styleUrls: ['./excel-matrix-exporter.component.css'],
+  styleUrls: ['./excel-matrix-exporter.component.scss'],
 })
 export class ExcelMatrixExporterComponent {
   private platformId = inject<object>(PLATFORM_ID);

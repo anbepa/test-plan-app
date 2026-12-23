@@ -1,6 +1,6 @@
 /** Bloques del prompt que llevan el contexto técnico del código y las reglas de los casos. */
 import { criteriaIds, uncoveredChangeBehaviorIds } from '../ai/criteria-normalizer';
-import type { ContextSource } from '@shared/models/code-agent.model';
+import type { ContextSource } from '@domain/models/code-agent.model';
 
 /**
  * Bloque opcional con el "Contexto técnico" generado por el agente de código.

@@ -1,0 +1,13 @@
+{
+  "name": "test-plan-app-aceptacion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pruebas de aceptación con servicios simulados: no usan cuentas, base de datos, Azure ni IA.",
+  "scripts": {
+    "test": "playwright test",
+    "show-report": "playwright show-report reports/htmlReport"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0"
+  }
+}

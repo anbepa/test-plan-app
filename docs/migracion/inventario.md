@@ -70,3 +70,31 @@ Pendiente para Fase 2: `app.component.ts` y `auth.service.ts` aún importan `@su
 `AuthGateway` (`core/auth/auth-gateway.port.ts`) cubre sesión, refresco, usuario, login, registro, cierre de sesión, eventos y las rpc `get_email_by_username` / `is_username_available`. Implementación: `core/auth/supabase/supabase-auth.gateway.ts`, registrada con `provideSupabaseAuth()` en `app.config.ts`.
 
 `AuthService` y `SessionService` delegan en el gateway sin cambiar su API pública (`Session`/`User` quedan como alias de `AuthSession`/`AuthUser`). La regla ESLint pasa a `error` y también prohíbe importar `supabase-client.service` fuera de los adaptadores. Resultado: 0 imports de `@supabase/supabase-js` fuera de `core/data/supabase`, `core/auth/supabase` y el cliente.
+
+## Fase 5: carpetas por capas
+
+El código se movió con `git mv` (se conserva la historia) y los contratos `XxxPort` pasaron a `XxxGateway`. Alias nuevos: `@domain/*`, `@infrastructure/*` y `@modules/*` (se quitó `@features/*`).
+
+| Antes | Después |
+| --- | --- |
+| `core/data/ports/<x>.port.ts` | `domain/models/<x>/gateway/<x>.gateway.ts` |
+| `core/auth/auth-gateway.port.ts` | `domain/models/auth/gateway/auth.gateway.ts` |
+| `core/data/data-error*` | `domain/models/common/data-error*` |
+| `shared/models/*` | `domain/models/*` |
+| `core/plan`, `core/execution`, `core/database` | `domain/usecases/{plan,execution,data}` |
+| Sincronización y configuración de `core/services` (`hu-sync`, `execution-plan-sync`, `cells-config`, `general-sections-config`) | `domain/usecases/settings-sync` |
+| `core/data/supabase`, `core/database/supabase-client.service.ts` | `infrastructure/driven-adapters/supabase` |
+| `core/auth/supabase` | `infrastructure/driven-adapters/supabase-auth` |
+| `core/integrations` | `infrastructure/driven-adapters/integrations` |
+| `core/export` | `infrastructure/helpers/export` |
+| `features/*` | `modules/*` |
+
+`src/app/ui` y el resto de `core` y `shared` se quedan donde están. Las secciones anteriores usan las rutas de antes del movimiento.
+
+Reglas de ESLint: `domain` no importa `@infrastructure`, `@modules`, `@ui` ni `@supabase` (error). Excepciones escritas, porque orquestan exportación, Azure y Serenity: `qa-plan-desk.service.ts`, `qa-scenario-workbench.service.ts`, `risk-matrix-upload.service.ts` y `qa-execution-desk.service.ts`. No se crearon contratos para ellas: la carga inicial subía de 634 a 686 kB. `no-explicit-any` sigue en `error` en `core`, `shared`, `domain`, `infrastructure` y `ui`.
+
+### Contratos registrados por ruta
+
+Los 4 servicios del dominio que eran excepción (`qa-plan-desk`, `qa-scenario-workbench`, `risk-matrix-upload` y `qa-execution-desk`) ya usan contratos: `ScenarioExportGateway`, `WorkItemGateway`, `RiskMatrixGateway` y `SerenityReportGateway`, en `domain/models/<x>/gateway/`. Se registran en `modules/qa-agent/qa-agent.providers.ts`, en la ruta del Agente de QA, y no en `app.config.ts`: así viajan con esa pantalla y la carga inicial no crece. El dominio ya no tiene excepciones en `eslint.config.js`.
+
+**Regla:** un contrato que solo usa un módulo se registra en los `providers` de la ruta de ese módulo, no en `app.config.ts`. Solo van en `app.config.ts` los que usan varias pantallas o el arranque.

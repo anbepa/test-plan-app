@@ -1,4 +1,4 @@
-import { DetailedTestCase } from '@shared/models/hu-data.model';
+import { DetailedTestCase } from '@domain/models/hu-data.model';
 
 /**
  * Edición de la matriz de escenarios por el agente de la HU (CRUD completo).

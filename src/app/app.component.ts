@@ -3,13 +3,13 @@ import { Component } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { distinctUntilChanged, filter, map } from 'rxjs';
-import type { AuthUser as User } from '@core/auth/auth-gateway.port';
+import type { AuthUser as User } from '@domain/models/auth/gateway/auth.gateway';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DestroyRef, inject, OnInit } from '@angular/core';
 import { ToastComponent } from '@core/layout/toast/toast.component';
 import { AuthUiComponent } from '@core/auth/ui/auth-ui.component';
 import { AuthService } from '@core/auth/auth.service';
-import { GitHubModelsIntegrationService } from '@core/integrations/github-models-integration.service';
+import { GitHubModelsIntegrationService } from '@infrastructure/driven-adapters/integrations/github-models-integration.service';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
 
 interface MenuItem {
@@ -106,6 +106,7 @@ interface MenuItem {
 
               <div class="menu-header">
                 <button
+                  data-testid="menu-btn-toggle-sidebar"
                   type="button"
                   class="menu-toggle-btn"
                   (click)="toggleSidebar()"
@@ -238,6 +239,7 @@ interface MenuItem {
                     @if (item.subItems) {
                       <div class="menu-group">
                         <button
+                          data-testid="menu-btn-submenu"
                           class="menu-link menu-parent"
                           (click)="toggleSubmenu(item)"
                           [attr.title]="getCollapsedOnlyTitle(item.label)"
@@ -298,6 +300,7 @@ interface MenuItem {
                     <div class="user-email">{{ user.email }}</div>
                   </div>
                   <button
+                    data-testid="menu-btn-logout"
                     class="logout-btn"
                     (click)="logout()"
                     [disabled]="isLoggingOut"
@@ -322,7 +325,12 @@ interface MenuItem {
           </aside>
 
           <header class="header">
-            <button class="menu-toggle" (click)="toggleSidebarMobile()" aria-label="Toggle menu">
+            <button
+              data-testid="menu-btn-toggle-mobile"
+              class="menu-toggle"
+              (click)="toggleSidebarMobile()"
+              aria-label="Abrir o cerrar el menú"
+            >
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
               </svg>
@@ -344,11 +352,11 @@ interface MenuItem {
     }
   `,
   styleUrls: [
-    './styles/sidebar.css',
-    './styles/navigation.css',
-    './styles/collapsed.css',
-    './styles/mobile.css',
-    './styles/extras.css',
+    './styles/sidebar.scss',
+    './styles/navigation.scss',
+    './styles/collapsed.scss',
+    './styles/mobile.scss',
+    './styles/extras.scss',
   ],
 })
 export class AppComponent implements OnInit {

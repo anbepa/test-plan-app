@@ -1,4 +1,4 @@
-import { DetailedTestCase } from '@shared/models/hu-data.model';
+import { DetailedTestCase } from '@domain/models/hu-data.model';
 import { applyScenarioOps, describeScenarios, scenariosSignature } from './hu-scenario-ops';
 
 function tc(title: string, steps: string[], extra: Partial<DetailedTestCase> = {}): DetailedTestCase {

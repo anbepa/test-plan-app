@@ -1,0 +1,19 @@
+:host {
+  display: contents;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 3rem 1.5rem;
+  color: var(--color-muted);
+}
+
+.empty-state h3 {
+  color: var(--text-primary);
+  margin-bottom: 0.5rem;
+}
+
+// La acción llega proyectada desde la pantalla: ::ng-deep para alcanzarla, acotado a este componente.
+.empty-state ::ng-deep .button-primary {
+  margin-top: 1rem;
+}

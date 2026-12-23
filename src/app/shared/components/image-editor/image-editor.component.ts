@@ -1,13 +1,12 @@
 import {
   Component,
-  ViewChild,
   ElementRef,
   AfterViewInit,
-  HostListener,
   DoCheck,
   OnDestroy,
   input,
   output,
+  viewChild,
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
@@ -22,7 +21,10 @@ type ToolName = 'pen' | 'circle' | 'line' | 'rectangle' | 'arrow' | 'text' | 'er
   standalone: true,
   imports: [FormsModule],
   templateUrl: './image-editor.component.html',
-  styleUrls: ['./image-editor.component.css'],
+  styleUrls: ['./image-editor.component.scss'],
+  host: {
+    'document:keydown': 'handleKeyboardEvent($event)',
+  },
 })
 export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   readonly imageBase64 = input<string>('');
@@ -33,7 +35,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
     stateJson: string;
   }>();
 
-  @ViewChild('canvasContainer') canvasContainerRef!: ElementRef<HTMLDivElement>;
+  readonly canvasContainerRef = viewChild<ElementRef<HTMLDivElement>>('canvasContainer');
 
   private canvas!: any;
   currentZoom: number = 1;
@@ -136,7 +138,7 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
     fabric.Image.fromURL(base64, (img: any) => {
       this.canvas.setBackgroundImage(img, this.canvas.renderAll.bind(this.canvas));
 
-      const containerWidth = this.canvasContainerRef?.nativeElement?.clientWidth || 800;
+      const containerWidth = this.canvasContainerRef()?.nativeElement?.clientWidth || 800;
       const containerHeight = window.innerHeight * 0.6; // Max 60vh approx
 
       // Auto-scale to fit container nicely if it's too big
@@ -360,7 +362,6 @@ export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
     });
   }
 
-  @HostListener('document:keydown', ['$event'])
   handleKeyboardEvent(event: KeyboardEvent) {
     if (!this.canvas) return;
     // Si estás escribiendo en una caja de texto, no borres el objeto.

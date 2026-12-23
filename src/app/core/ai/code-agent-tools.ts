@@ -3,7 +3,7 @@ import type {
   AzureBranchDiff,
   AzureRepoSearchResult,
   CodeAgentEvent,
-} from '@shared/models/code-agent.model';
+} from '@domain/models/code-agent.model';
 import { limitedNotice } from './code-agent-context.utils';
 import {
   normalizePath,

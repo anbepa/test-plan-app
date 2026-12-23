@@ -1,15 +1,15 @@
 import { Component, inject, input, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 
-import { drawScenarioMatrix, MATRIX_MARGIN, scenarioRows } from '@core/export/pdf-matrix';
+import { drawScenarioMatrix, MATRIX_MARGIN, scenarioRows } from '@infrastructure/helpers/export/pdf-matrix';
 import { ToastService } from '@core/services/toast.service';
-import { HUData } from '../../models/hu-data.model';
+import { HUData } from '@domain/models/hu-data.model';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-word-exporter',
   imports: [],
   templateUrl: './word-exporter.component.html',
-  styleUrl: './word-exporter.component.css',
+  styleUrl: './word-exporter.component.scss',
 })
 export class WordExporterComponent {
   private readonly cdr = inject(ChangeDetectorRef);

@@ -1,0 +1,131 @@
+<div class="modal-backdrop" appBackdrop (dismiss)="vm.closePlanSync()">
+  <div class="modal-box plan-sync-modal" role="dialog" aria-modal="true" aria-labelledby="plan-sync-title">
+    <div class="modal-top">
+      <span class="modal-title-strong" id="plan-sync-title">Sincronizar escenarios con el plan de pruebas</span>
+      <button
+        data-testid="exec-btn-close-sync"
+        class="modal-close"
+        type="button"
+        (click)="vm.closePlanSync()"
+        [disabled]="vm.isApplyingPlanSync"
+        aria-label="Cerrar"
+      >
+        ✕
+      </button>
+    </div>
+    <div class="sync-body">
+      @if (vm.isLoadingPlanSync) {
+        <div class="sync-state">Comparando la ejecución con la HU del plan…</div>
+      }
+      @if (!vm.isLoadingPlanSync && vm.planSyncError) {
+        <div data-testid="exec-sync-error" class="sync-state sync-error">{{ vm.planSyncError }}</div>
+      }
+      @if (!vm.isLoadingPlanSync && !vm.planSyncError && vm.planSyncPreview) {
+        <p class="sync-intro">
+          Estos cambios hechos en la ejecución se aplicarán a la HU <strong>{{ vm.execution?.huTitle }}</strong> del
+          plan. Los casos del plan que no forman parte de esta ejecución no se modifican.
+        </p>
+        <div class="sync-summary">
+          <span class="sync-chip sync-chip-update">{{ vm.planSyncCount('update') }} editados</span>
+          <span class="sync-chip sync-chip-create">{{ vm.planSyncCount('create') }} nuevos</span>
+          <span class="sync-chip sync-chip-delete">{{ vm.planSyncCount('delete') }} eliminados</span>
+          <span class="sync-chip">{{ vm.planSyncPreview.unchangedCount }} sin cambios</span>
+          @if (vm.planSyncPreview.notInExecutionCount > 0) {
+            <span class="sync-chip">{{ vm.planSyncPreview.notInExecutionCount }} fuera de esta ejecución</span>
+          }
+        </div>
+        @if (vm.planSyncPreview.changes.length === 0) {
+          <div class="sync-state">
+            El plan de pruebas ya está al día con esta ejecución. No hay nada que sincronizar.
+          </div>
+        }
+        @if (vm.planSyncPreview.changes.length > 0) {
+          <div class="sync-select-all">
+            <button data-testid="exec-btn-sync-select-all" type="button" class="sync-link" (click)="vm.setAllSyncChanges(true)">Seleccionar todo</button>
+            <button data-testid="exec-btn-sync-clear-selection" type="button" class="sync-link" (click)="vm.setAllSyncChanges(false)">Quitar selección</button>
+          </div>
+          <div class="sync-list">
+            @for (change of vm.planSyncPreview.changes; track change) {
+              <div class="sync-item" [ngClass]="'sync-item-' + change.kind">
+                <div class="sync-item-head">
+                  <input
+                    data-testid="exec-check-sync-change"
+                    type="checkbox"
+                    class="tc-checkbox"
+                    [(ngModel)]="change.selected"
+                    [attr.aria-label]="'Sincronizar ' + change.title"
+                  />
+                  <span class="sync-kind" [ngClass]="'sync-kind-' + change.kind">
+                    {{ change.kind === 'create' ? 'Nuevo' : change.kind === 'update' ? 'Editado' : 'Eliminar' }}
+                  </span>
+                  <div class="sync-item-title">
+                    <span>{{ change.title }}</span>
+                    @if (change.previousTitle) {
+                      <small>Antes: {{ change.previousTitle }}</small>
+                    }
+                    @if (change.kind === 'update') {
+                      <small>Cambia: {{ vm.syncFieldLabels(change) }}</small>
+                    }
+                    @if (change.kind === 'delete') {
+                      <small>Se eliminará del plan con sus {{ change.stepsCount }} paso(s)</small>
+                    }
+                    @if (change.kind === 'create') {
+                      <small>Se agregará al final de la HU con {{ change.stepsCount }} paso(s)</small>
+                    }
+                  </div>
+                  @if (change.fields.length > 0) {
+                    <button data-testid="exec-btn-sync-change-detail" type="button" class="sync-link" (click)="vm.toggleSyncChangeDetail(change)">
+                      {{ vm.expandedSyncChangeKey === vm.syncChangeKey(change) ? 'Ocultar' : 'Ver detalle' }}
+                    </button>
+                  }
+                </div>
+                @for (w of change.warnings; track w) {
+                  <div class="sync-warning">⚠ {{ w }}</div>
+                }
+                @if (vm.expandedSyncChangeKey === vm.syncChangeKey(change)) {
+                  <div class="sync-diff">
+                    @for (f of change.fields; track f) {
+                      <div class="sync-diff-field">
+                        <div class="sync-diff-label">{{ f.label }}</div>
+                        <div class="sync-diff-cols">
+                          @if (change.kind === 'update') {
+                            <div class="sync-diff-before">
+                              <span class="sync-diff-tag">Plan actual</span>
+                              <pre>{{ f.before || '—' }}</pre>
+                            </div>
+                          }
+                          <div class="sync-diff-after">
+                            <span class="sync-diff-tag">{{
+                              change.kind === 'update' ? 'Desde la ejecución' : 'Nuevo'
+                            }}</span>
+                            <pre>{{ f.after || '—' }}</pre>
+                          </div>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+    <div class="sync-footer">
+      <button data-testid="exec-btn-cancel-sync" type="button" class="btn-tb-sec" (click)="vm.closePlanSync()" [disabled]="vm.isApplyingPlanSync">
+        Cancelar
+      </button>
+      @if (vm.planSyncPreview && vm.planSyncPreview.changes.length > 0) {
+        <button
+          data-testid="exec-btn-apply-sync"
+          type="button"
+          class="btn-save btn-primary-solid"
+          [disabled]="vm.isApplyingPlanSync || vm.planSyncSelectedCount === 0"
+          (click)="vm.applyPlanSync()"
+        >
+          {{ vm.isApplyingPlanSync ? 'Sincronizando…' : 'Actualizar plan (' + vm.planSyncSelectedCount + ')' }}
+        </button>
+      }
+    </div>
+  </div>
+</div>

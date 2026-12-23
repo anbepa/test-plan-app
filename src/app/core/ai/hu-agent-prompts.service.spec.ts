@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { HuAgentPromptsPort } from '@core/data/ports/hu-agent-prompts.port';
+import { HuAgentPromptsGateway } from '@domain/models/hu-agent-prompts/gateway/hu-agent-prompts.gateway';
 import { SessionService } from '@core/auth/session.service';
 import {
   DEFAULT_HU_AGENT_PROMPTS,
@@ -10,7 +10,7 @@ import {
 
 function fakeDb(row: { prompts: unknown } | null, userId = 'u1') {
   const calls: any[] = [];
-  const port: HuAgentPromptsPort = {
+  const port: HuAgentPromptsGateway = {
     get: async () => row,
     save: async (uid: string, prompts: unknown[]) => {
       calls.push(['save', uid, prompts]);
@@ -26,7 +26,7 @@ function fakeDb(row: { prompts: unknown } | null, userId = 'u1') {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: HuAgentPromptsPort, useValue: port },
+      { provide: HuAgentPromptsGateway, useValue: port },
       { provide: SessionService, useValue: session },
     ],
   });

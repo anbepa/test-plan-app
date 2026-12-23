@@ -3,10 +3,11 @@
     <p class="agent-muted">{{ loadingText() }}</p>
   }
   @if (topError()) {
-    <p class="agent-error" role="alert">{{ topError() }}</p>
+    <p data-testid="chat-error" class="agent-error" role="alert">{{ topError() }}</p>
   }
   @for (turn of turns(); track $index) {
     <app-agent-message
+      data-testid="chat-message"
       [role]="turn.role"
       [content]="turn.content"
       [plan]="turn.plan"
@@ -54,7 +55,7 @@
 
   @for (error of errors(); track $index) {
     @if (error) {
-      <p class="agent-error" role="alert">{{ error }}</p>
+      <p data-testid="chat-turn-error" class="agent-error" role="alert">{{ error }}</p>
     }
   }
 </div>

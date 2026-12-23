@@ -1,5 +1,5 @@
-import { DOCUMENT } from '@angular/common';
-import { AfterViewInit, Directive, ElementRef, OnDestroy, inject, input, output } from '@angular/core';
+
+import { AfterViewInit, Directive, ElementRef, OnDestroy, inject, input, output, DOCUMENT } from '@angular/core';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';

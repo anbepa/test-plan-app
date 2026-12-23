@@ -31,13 +31,16 @@ function fakeReaders() {
     'getTestPlan',
   ]);
   const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']);
-  plans.searchPlans.and.resolveTo([
-    {
-      id: 'p-1',
-      title: 'Plan HU 8104789',
-      userStories: [{ id: 'u1', customId: '8104789', title: 'Carga', testCases: 3 }],
-    },
-  ]);
+  plans.searchPlans.and.resolveTo({
+    plans: [
+      {
+        id: 'p-1',
+        title: 'Plan HU 8104789',
+        userStories: [{ id: 'u1', customId: '8104789', title: 'Carga', testCases: 3 }],
+      },
+    ],
+    total: 1,
+  });
   const azureWrite = jasmine.createSpyObj<QaAzureWriter>('azureWrite', [
     'createTestPlan',
     'createTestSuite',

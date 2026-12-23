@@ -1,10 +1,10 @@
-import type { ContextSource } from '@shared/models/code-agent.model';
+import type { ContextSource } from '@domain/models/code-agent.model';
 import { Injectable, NgZone, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { from, Observable } from 'rxjs';
 import { map, switchMap, tap } from 'rxjs/operators';
 import { PROMPTS } from '../config/prompts.config';
-import { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
+import { DetailedTestCase, HUData } from '@domain/models/hu-data.model';
 import { AiJsonObject, GeminiParserService } from './gemini-parser.service';
 import { SessionService } from '@core/auth/session.service';
 import { StreamEvent } from './deepseek-client.service';

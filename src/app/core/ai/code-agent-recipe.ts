@@ -1,5 +1,5 @@
 import { DATA_RECIPE_PROMPTS, DATA_RECIPE_TOOLS } from '../config/code-agent-prompts.config';
-import type { CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
+import type { CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.model';
 import { limitedNotice, recipeLines, section, splitSections } from './code-agent-context.utils';
 import { parseArgs } from './code-agent-files.utils';
 import type { CodeAgentTools } from './code-agent-tools';

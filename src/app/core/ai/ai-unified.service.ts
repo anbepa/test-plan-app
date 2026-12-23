@@ -1,11 +1,11 @@
-import type { ContextSource } from '@shared/models/code-agent.model';
+import type { ContextSource } from '@domain/models/code-agent.model';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { GeminiService } from './gemini.service';
 import { DeepSeekService } from './deepseek.service';
 import { GitHubModelsService } from './github-models.service';
 import { AiProvidersService } from './ai-providers.service';
-import { DetailedTestCase, HUData } from '@shared/models/hu-data.model';
+import { DetailedTestCase, HUData } from '@domain/models/hu-data.model';
 import { StreamEvent } from './deepseek-client.service';
 import type { AiJsonObject } from './gemini-parser.service';
 

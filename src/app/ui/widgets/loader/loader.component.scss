@@ -1,0 +1,27 @@
+// El host no ocupa caja: el indicador queda en el mismo flujo que el antiguo <div class="spinner">.
+:host {
+  display: contents;
+}
+
+.loader {
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--color-border);
+  border-top-color: var(--primary-color, var(--color-primary));
+  border-radius: 50%;
+  animation: loader-spin 0.8s linear infinite;
+  margin: 0 auto 1rem;
+}
+
+.loader--sm {
+  width: 20px;
+  height: 20px;
+  border-width: 2px;
+  margin: 0;
+}
+
+@keyframes loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

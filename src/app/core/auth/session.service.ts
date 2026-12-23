@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpHeaders } from '@angular/common/http';
-import { AuthGateway } from './auth-gateway.port';
+import { AuthGateway } from '@domain/models/auth/gateway/auth.gateway';
 
 /** Evento de cambio de sesión, independiente del proveedor de identidad. */
 export type SessionChangeEvent = 'SIGNED_IN' | 'SIGNED_OUT' | 'USER_UPDATED' | 'TOKEN_REFRESHED' | 'OTHER';

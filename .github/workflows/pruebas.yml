@@ -28,9 +28,14 @@ jobs:
           - nombre: Lint y tipos de la API
             comando: npm run lint && npm run check:api
           - nombre: Pruebas unitarias
-            comando: npm test -- --watch=false --browsers=ChromeHeadless
+            comando: npm run test:ci
           - nombre: Compilación
             comando: cp src/environments/environment.ts src/environments/environment.prod.ts && npm run build
+          # Servicios simulados: la dirección y la clave son inventadas.
+          - nombre: Aceptación
+            comando: >-
+              SUPABASE_URL=https://simulado.supabase.co SUPABASE_KEY=simulada npm run build:vercel &&
+              cd deployment && npm ci && npx playwright install --with-deps chromium-headless-shell && npm test
     name: ${{ matrix.nombre }}
     steps:
       - uses: actions/checkout@v4

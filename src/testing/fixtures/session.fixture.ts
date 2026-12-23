@@ -1,4 +1,4 @@
-import type { AuthSession } from '@core/auth/auth-gateway.port';
+import type { AuthSession } from '@domain/models/auth/gateway/auth.gateway';
 
 export const FAKE_USER_ID = 'user-qa-1';
 

@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, firstValueFrom } from 'rxjs';
 import { AiProvidersService } from './ai-providers.service';
-import { AzureReposService } from '../integrations/azure-repos.service';
+import { AzureReposService } from '@infrastructure/driven-adapters/integrations/azure-repos.service';
 import { SessionService } from '@core/auth/session.service';
 import { TRANSIENT_RETRY_DELAYS_MS, isTransientError } from '../services/transient-retry';
 import { readChatStream, streamText } from './chat-stream';
@@ -13,7 +13,7 @@ import {
   WorkItemChangeGroup,
   WorkItemChanges,
   changeGroupKey,
-} from '@shared/models/code-agent.model';
+} from '@domain/models/code-agent.model';
 import { AiQuotaError, isQuotaError } from './ai-quota';
 import { AiUsageMeter } from './ai-usage-meter.service';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';

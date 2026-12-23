@@ -1,0 +1,66 @@
+<h3 class="card-title">Matriz de riesgos</h3>
+<p class="card-description">
+  Datos que usa <strong>Enviar a Azure</strong> en Riesgos del plan para crear el riesgo en la pestaña Riesgos del plan
+  de pruebas.
+</p>
+<div class="form-grid">
+  <div class="form-group">
+    <label for="riskAppCode">Código de aplicación *</label>
+    <input
+      data-testid="settings-input-risk-app-code"
+      id="riskAppCode"
+      class="form-control"
+      type="text"
+      name="riskAppCode"
+      [(ngModel)]="vm.riskMatrix.appCode"
+      placeholder="Ej: NU0139001"
+    />
+  </div>
+  <div class="form-group">
+    <label for="riskResponsible">Responsable *</label>
+    <input
+      data-testid="settings-input-risk-responsible"
+      id="riskResponsible"
+      class="form-control"
+      type="text"
+      name="riskResponsible"
+      [(ngModel)]="vm.riskMatrix.responsible"
+      placeholder="Nombre del responsable"
+    />
+  </div>
+  <div class="form-group">
+    <label for="riskRepoName">Nombre del repositorio</label>
+    <input
+      data-testid="settings-input-risk-repository-name"
+      id="riskRepoName"
+      class="form-control"
+      type="text"
+      name="riskRepoName"
+      [(ngModel)]="vm.riskMatrix.repositoryName"
+      placeholder="Vacío = código de aplicación"
+    />
+  </div>
+  <div class="form-group">
+    <label for="riskRepoTable">Tabla del repositorio</label>
+    <input
+      data-testid="settings-input-risk-repository-table"
+      id="riskRepoTable"
+      class="form-control"
+      type="text"
+      name="riskRepoTable"
+      [(ngModel)]="vm.riskMatrix.repositoryTable"
+      placeholder="Ej: NU0139001_SAF_ms_income"
+    />
+  </div>
+</div>
+<div class="actions-row">
+  <button data-testid="settings-btn-save-risk-matrix" class="btn-primary" type="button" (click)="vm.saveRiskMatrix()" [disabled]="vm.savingRisk">
+    {{ vm.savingRisk ? 'Guardando...' : 'Guardar' }}
+  </button>
+</div>
+@if (vm.riskInfoMessage) {
+  <p class="message success" role="status" aria-live="polite">{{ vm.riskInfoMessage }}</p>
+}
+@if (vm.riskErrorMessage) {
+  <p data-testid="settings-risk-error" class="message error" role="alert">{{ vm.riskErrorMessage }}</p>
+}

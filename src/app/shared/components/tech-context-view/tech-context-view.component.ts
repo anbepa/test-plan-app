@@ -4,7 +4,6 @@ import {
   ChangeDetectorRef,
   Component,
   ElementRef,
-  HostListener,
   Input,
   OnDestroy,
   QueryList,
@@ -26,8 +25,11 @@ import { TechContextModel, parseTechContext } from '../../utils/tech-context-par
   standalone: true,
   imports: [MarkdownLitePipe],
   templateUrl: './tech-context-view.component.html',
-  styleUrls: ['./tech-context-view.component.css'],
+  styleUrls: ['./tech-context-view.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    'window:resize': 'onResize()',
+  },
 })
 export class TechContextViewComponent implements AfterViewInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
@@ -59,7 +61,6 @@ export class TechContextViewComponent implements AfterViewInit, OnDestroy {
     this.clampSub?.unsubscribe();
   }
 
-  @HostListener('window:resize')
   onResize(): void {
     this.measure();
   }
