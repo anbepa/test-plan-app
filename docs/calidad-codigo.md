@@ -1,6 +1,6 @@
-# Plan de calidad: estado final
+# Calidad del código: estado final
 
-**Plan completo:** `docs/plan-calidad-codigo.md`. **Revisado el 2026-12-22.** Las fases A, B, C, D y E están terminadas.
+**Revisado el 2026-12-22.** Las fases A, B, C, D y E están terminadas.
 
 ## Verificación
 

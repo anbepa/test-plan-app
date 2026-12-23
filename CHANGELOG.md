@@ -3,6 +3,21 @@
 Preparación para la migración al proyecto corporativo (Angular 20, carpetas por capas).
 Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente a la más antigua.
 
+## Revisión final y limpieza
+
+### Agregado
+- El Agente de QA dice el estado de la **última** estabilización sin que haya que darle el número del release.
+
+### Corregido
+- La primera pregunta a la IA ya no falla con 502 cuando el modelo no acepta herramientas forzadas: la API la repite sola.
+- El Agente de QA avisa cuántos planes hay en total cuando la lista no cabe completa (antes mostraba 25 y callaba el resto).
+- Abrir la página de ingreso sin sesión ya no escribe un error en la consola.
+- El botón que limpia la búsqueda de planes tiene nombre propio (`plans-btn-clear-search`) y el del menú está en español.
+
+### Eliminado
+- Archivos sin uso: `scratch/`, `proxy.conf.json`, `scripts/prompt-validation.js`, `VERCEL_413_SOLUTION.md`, `api/middleware.config.ts`, `src/app/shared/utils/risk-scenarios.ts` y el plan de calidad ya terminado.
+- Variables de ejemplo que nadie lee: `ENCRYPTION_KEY`, `AI_PROVIDER`, `NG_APP_*` y `USE_DATABASE`.
+
 ## Buenas prácticas que faltaban
 
 ### Agregado

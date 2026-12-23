@@ -1,70 +1,64 @@
 # Test Plan App
 
-Aplicación para generar y refinar escenarios/casos de prueba con IA.
+Aplicación de QA: genera planes, escenarios y matrices de riesgo con IA a partir de una HU, registra ejecuciones con evidencias y tiene un Agente de QA que consulta y actualiza la app y Azure DevOps.
 
-## Requisitos mínimos
+## Tecnología
 
-- Node.js 18+
+- **Pantallas:** Angular 20, TypeScript y SCSS.
+- **API:** funciones de Vercel en `api/`.
+- **Datos y sesión:** Supabase.
+- **Agentes:** LangGraph.js.
+
+## Requisitos
+
+- Node.js 22 (`^20.19`, `^22.12` o `>=24`)
 - npm
 
-## Inicio rápido (local)
+## Inicio rápido
 
-1. Instalar dependencias:
+1. Instala las dependencias: `npm ci`
+2. Copia `.env.example` como `.env.local` y pon tus valores.
+3. Levanta la app: `npm start`
 
-```bash
-npm install
-```
+La app queda en http://localhost:4200 y la API local en http://localhost:3000.
 
-2. Crear `.env.local` en la raíz:
+## Comandos
 
-```env
-GEMINI_API_KEY=tu_api_key
-SUPABASE_URL=tu_supabase_url
-SUPABASE_KEY=tu_supabase_anon_key
-SUPABASE_SERVICE_KEY=tu_supabase_service_key
-ENCRYPTION_KEY=tu_encryption_key
-```
+| Comando | Qué hace |
+|---|---|
+| `npm start` | API local y aplicación |
+| `npm run build` | Compila para producción |
+| `npm run test:ci` | Pruebas unitarias con cobertura |
+| `npm run lint` | Revisa las reglas de código |
+| `npm run check:api` | Revisa los tipos de la API |
+| `npm run format` | Aplica el formato |
 
-3. Levantar proyecto:
+Otras pruebas: aceptación con servicios simulados en `deployment/`, recorrido real en [e2e/README.md](e2e/README.md) y evaluación de los agentes en `tools/`.
 
-```bash
-npm start
-```
+## Carpetas
 
-Servicios locales:
-- Frontend: http://localhost:4200
-- API local: http://localhost:3000
+| Carpeta | Contenido |
+|---|---|
+| `src/app/domain` | Modelos, contratos (`*Gateway`) y casos de uso |
+| `src/app/infrastructure` | Supabase, integraciones y exportación de archivos |
+| `src/app/modules` | Pantallas, cada una con sus rutas |
+| `src/app/core` | IA y agentes, sesión, HTTP, configuración y estructura general |
+| `src/app/shared`, `src/app/ui` | Piezas reutilizables |
+| `api` | Funciones de Vercel |
+| `db`, `supabase` | Base de datos: migraciones y preparación de PostgreSQL |
+| `deployment`, `e2e`, `tools` | Pruebas de aceptación, recorrido real y evaluación de los agentes |
+| `scripts/azure-pipeline` | Tarea del pipeline de Azure que arma el reporte Serenity |
+| `docs` | Documentación |
 
-## Scripts útiles
+## Despliegue
 
-- `npm start`: API local + Angular
-- `npm run start:angular`: solo Angular
-- `npm run start:api`: solo API local
-- `npm run build`: build de producción
-- `npm test`: pruebas
+Vercel publica `main` en producción y crea una vista previa por cada rama. Variables que necesita: `SUPABASE_URL`, `SUPABASE_KEY` y `SUPABASE_SERVICE_KEY`. Opcionales: `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` y las de Azure (`AZURE_*`).
 
-## Despliegue (Vercel)
+En cada pull request a `main` corren en GitHub el lint, los tipos, las pruebas unitarias, la compilación y la aceptación.
 
-Variables requeridas en el entorno:
+## Documentación
 
-- `GEMINI_API_KEY`
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_KEY`
-- `ENCRYPTION_KEY`
-
-La rama `main` es la rama de despliegue.
-
-## Verificación rápida del contexto IA
-
-Para regenerar escenarios respetando el contexto del analista:
-
-1. Entrar a la vista **Regenerar Escenarios con Contexto** (`/refiner/context`).
-2. Completar descripción, criterios, técnica ISTQB y campo de contexto.
-3. Ejecutar regeneración y validar resultados.
-
-Referencia técnica del prompt de prioridad de contexto:
-- [src/app/config/prompts.config.ts](src/app/config/prompts.config.ts#L107)
-
-## Licencia
-
-MIT
+- [Agente de QA](docs/agente-qa-plan.md) y [agente HU](docs/agente-hu-langgraph.md)
+- [Calidad del código](docs/calidad-codigo.md)
+- [Preparación de la migración](docs/plan-preparacion-migracion.md) e [inventario](docs/migracion/inventario.md)
+- [Cambios](CHANGELOG.md)
