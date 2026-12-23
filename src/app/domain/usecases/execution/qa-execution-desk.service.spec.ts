@@ -4,7 +4,7 @@ import { DatabaseService } from '@domain/usecases/data/database.service';
 import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
 import { TestRunGateway, type TestRunRecord } from '@domain/models/test-run/gateway/test-run.gateway';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
-import { SerenityReportService } from '@infrastructure/helpers/export/serenity-report.service';
+import { SerenityReportGateway } from '@domain/models/serenity-report/gateway/serenity-report.gateway';
 import type { DetailedTestCase, HUData, PlanExecution } from '@domain/models/hu-data.model';
 import { QaExecutionDeskService, runCases } from './qa-execution-desk.service';
 
@@ -57,11 +57,12 @@ function setup(records: TestRunRecord[] = [RECORD]) {
   const serenity = { state: { phase: 'idle' }, generateReport: jasmine.createSpy('generateReport').and.resolveTo() };
   TestBed.configureTestingModule({
     providers: [
+      QaExecutionDeskService,
       { provide: TestRunGateway, useValue: runs },
       { provide: ExecutionStorageService, useValue: storage },
       { provide: DatabaseService, useValue: database },
       { provide: TestPlanMapperService, useValue: mapper },
-      { provide: SerenityReportService, useValue: serenity },
+      { provide: SerenityReportGateway, useValue: serenity },
       { provide: SessionService, useValue: { requireUserId: async () => 'u1' } },
     ],
   });

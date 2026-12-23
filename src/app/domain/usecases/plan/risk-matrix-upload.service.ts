@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { DatabaseService } from '@domain/usecases/data/database.service';
-import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/integrations/azure-devops-evidence.service';
+import { RiskMatrixGateway } from '@domain/models/risk-matrix/gateway/risk-matrix.gateway';
 import { PlanSettingsService } from './plan-settings.service';
 import {
   buildRiskMatrixPayloads,
@@ -15,11 +15,11 @@ import {
  * un plan de la app. Es el mismo flujo de la pantalla "Estrategia de riesgos" → "Enviar a Azure",
  * sin pantalla, para el Agente de QA.
  */
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class RiskMatrixUploadService {
   private readonly database = inject(DatabaseService);
   private readonly settings = inject(PlanSettingsService);
-  private readonly azureEvidence = inject(AzureDevOpsEvidenceService);
+  private readonly azureEvidence = inject(RiskMatrixGateway);
 
   async upload(azurePlanId: number, appPlanId: string): Promise<{ created: number; skipped: number }> {
     const saved = await this.database.getRiskStrategyByTestPlanId(appPlanId);

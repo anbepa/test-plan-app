@@ -92,3 +92,9 @@ El código se movió con `git mv` (se conserva la historia) y los contratos `Xxx
 `src/app/ui` y el resto de `core` y `shared` se quedan donde están. Las secciones anteriores usan las rutas de antes del movimiento.
 
 Reglas de ESLint: `domain` no importa `@infrastructure`, `@modules`, `@ui` ni `@supabase` (error). Excepciones escritas, porque orquestan exportación, Azure y Serenity: `qa-plan-desk.service.ts`, `qa-scenario-workbench.service.ts`, `risk-matrix-upload.service.ts` y `qa-execution-desk.service.ts`. No se crearon contratos para ellas: la carga inicial subía de 634 a 686 kB. `no-explicit-any` sigue en `error` en `core`, `shared`, `domain`, `infrastructure` y `ui`.
+
+### Contratos registrados por ruta
+
+Los 4 servicios del dominio que eran excepción (`qa-plan-desk`, `qa-scenario-workbench`, `risk-matrix-upload` y `qa-execution-desk`) ya usan contratos: `ScenarioExportGateway`, `WorkItemGateway`, `RiskMatrixGateway` y `SerenityReportGateway`, en `domain/models/<x>/gateway/`. Se registran en `modules/qa-agent/qa-agent.providers.ts`, en la ruta del Agente de QA, y no en `app.config.ts`: así viajan con esa pantalla y la carga inicial no crece. El dominio ya no tiene excepciones en `eslint.config.js`.
+
+**Regla:** un contrato que solo usa un módulo se registra en los `providers` de la ruta de ese módulo, no en `app.config.ts`. Solo van en `app.config.ts` los que usan varias pantallas o el arranque.

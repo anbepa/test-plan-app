@@ -5,7 +5,7 @@ import { CriteriaNormalizerService } from '@core/ai/criteria-normalizer.service'
 import { ScenarioGenerationService } from '@core/ai/scenario-generation.service';
 import { DatabaseService } from '@domain/usecases/data/database.service';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
-import { AzureTestPlansService } from '@infrastructure/driven-adapters/integrations/azure-test-plans.service';
+import { WorkItemGateway } from '@domain/models/work-item/gateway/work-item.gateway';
 import type { DetailedTestCase, HUData } from '@domain/models/hu-data.model';
 import { QaScenarioWorkbenchService, sprintOf } from './qa-scenario-workbench.service';
 import { TestPlanCreationService } from './test-plan-creation.service';
@@ -73,7 +73,8 @@ function setup() {
   const mapper = { mapDbTestPlanToHUList: jasmine.createSpy('map').and.callFake(() => [{ ...SAVED_HU }]) };
   TestBed.configureTestingModule({
     providers: [
-      { provide: AzureTestPlansService, useValue: azure },
+      QaScenarioWorkbenchService,
+      { provide: WorkItemGateway, useValue: azure },
       { provide: CriteriaNormalizerService, useValue: normalizer },
       { provide: CodeExplorerAgentService, useValue: explorer },
       { provide: ScenarioGenerationService, useValue: generation },

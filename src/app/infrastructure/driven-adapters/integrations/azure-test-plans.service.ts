@@ -36,7 +36,7 @@ import type {
  * backend. Las escrituras solo se llaman después de que el usuario las aprobó en el chat.
  * El token de sesión lo agrega `authInterceptor`.
  */
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAutomationDesk {
   private readonly http = inject(HttpClient);
   private readonly riskUpload = inject(RiskMatrixUploadService);

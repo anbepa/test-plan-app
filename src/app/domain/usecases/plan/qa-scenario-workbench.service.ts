@@ -12,7 +12,7 @@ import type {
 import { ScenarioGenerationService } from '@core/ai/scenario-generation.service';
 import { DatabaseService } from '@domain/usecases/data/database.service';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
-import { AzureTestPlansService } from '@infrastructure/driven-adapters/integrations/azure-test-plans.service';
+import { WorkItemGateway } from '@domain/models/work-item/gateway/work-item.gateway';
 import type { ContextSource } from '@domain/models/code-agent.model';
 import type { DetailedTestCase, HUData } from '@domain/models/hu-data.model';
 import { TestPlanCreationService } from './test-plan-creation.service';
@@ -30,9 +30,9 @@ export function sprintOf(iteration: string | undefined): string {
  * prueba": interpreta criterios, explora el código de la HU, genera, y guarda el plan igual que en
  * manual. Los borradores viven en memoria hasta guardarse.
  */
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class QaScenarioWorkbenchService implements QaScenarioWorkbench {
-  private readonly azure = inject(AzureTestPlansService);
+  private readonly azure = inject(WorkItemGateway);
   private readonly normalizer = inject(CriteriaNormalizerService);
   private readonly codeExplorer = inject(CodeExplorerAgentService);
   private readonly generation = inject(ScenarioGenerationService);

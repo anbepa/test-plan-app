@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import type { QaPlanDesk, QaPlanSections, QaRiskInput } from '@core/ai/qa-agent/qa-agent.models';
 import { DatabaseService } from '@domain/usecases/data/database.service';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
-import { ExportService } from '@infrastructure/helpers/export/export.service';
+import { ScenarioExportGateway } from '@domain/models/scenario-export/gateway/scenario-export.gateway';
 import type { RiskStrategyData } from '@domain/models/general-sections.model';
 import type { DbTestPlan } from '@domain/models/database.model';
 import { normalizeRiskStrategy, riskStrategyMissing } from './risk-matrix';
@@ -28,11 +28,11 @@ const short = (text: string, max = 160) => {
  * Cambios al plan de la app para el Agente de QA: secciones generales, estrategia de riesgos y
  * exportación de escenarios. Usa los mismos servicios que las pantallas del plan.
  */
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class QaPlanDeskService implements QaPlanDesk {
   private readonly database = inject(DatabaseService);
   private readonly mapper = inject(TestPlanMapperService);
-  private readonly exporter = inject(ExportService);
+  private readonly exporter = inject(ScenarioExportGateway);
 
   async updateSections(planId: string, changes: QaPlanSections, dryRun = false): Promise<string[]> {
     const plan = await this.loadPlan(planId);

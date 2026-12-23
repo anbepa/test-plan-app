@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { DatabaseService } from '@domain/usecases/data/database.service';
-import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/integrations/azure-devops-evidence.service';
+import { RiskMatrixGateway } from '@domain/models/risk-matrix/gateway/risk-matrix.gateway';
 import { PlanSettingsService } from './plan-settings.service';
 import { RiskMatrixUploadService } from './risk-matrix-upload.service';
 import { normalizeRiskStrategy, planRiskFromStrategy, riskStrategyMissing } from './risk-matrix';
@@ -34,9 +34,10 @@ function setup(riskData: unknown, configOk = true) {
   };
   TestBed.configureTestingModule({
     providers: [
+      RiskMatrixUploadService,
       { provide: DatabaseService, useValue: database },
       { provide: PlanSettingsService, useValue: settings },
-      { provide: AzureDevOpsEvidenceService, useValue: azure },
+      { provide: RiskMatrixGateway, useValue: azure },
     ],
   });
   return { service: TestBed.inject(RiskMatrixUploadService), azure };

@@ -74,14 +74,7 @@ module.exports = tseslint.config(
   {
     // El dominio no conoce pantallas, infraestructura ni componentes visuales.
     files: ['src/app/domain/**/*.ts'],
-    ignores: [
-      'src/**/*.spec.ts',
-      // Orquestan exportación, Azure y Serenity. Pasan a contratos cuando exista el backend nuevo.
-      'src/app/domain/usecases/plan/qa-plan-desk.service.ts',
-      'src/app/domain/usecases/plan/qa-scenario-workbench.service.ts',
-      'src/app/domain/usecases/plan/risk-matrix-upload.service.ts',
-      'src/app/domain/usecases/execution/qa-execution-desk.service.ts',
-    ],
+    ignores: ['src/**/*.spec.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

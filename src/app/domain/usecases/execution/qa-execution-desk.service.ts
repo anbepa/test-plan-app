@@ -16,7 +16,7 @@ import {
   type TestRunRecord,
 } from '@domain/models/test-run/gateway/test-run.gateway';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
-import { SerenityReportService } from '@infrastructure/helpers/export/serenity-report.service';
+import { SerenityReportGateway } from '@domain/models/serenity-report/gateway/serenity-report.gateway';
 import type { HUData, PlanExecution } from '@domain/models/hu-data.model';
 
 const RESULT_LABEL: Record<QaCaseResult, string> = {
@@ -55,14 +55,14 @@ export function runCases(record: TestRunRecord, hu: HUData) {
  * evidencias y lanzar el reporte Serenity. Usa los mismos repositorios y servicios que las
  * pantallas de "Ejecución manual", con el mismo criterio de estado.
  */
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class QaExecutionDeskService implements QaExecutionDesk {
   private readonly runs = inject(TestRunGateway);
   private readonly storage = inject(ExecutionStorageService);
   private readonly session = inject(SessionService);
   private readonly database = inject(DatabaseService);
   private readonly mapper = inject(TestPlanMapperService);
-  private readonly serenity = inject(SerenityReportService);
+  private readonly serenity = inject(SerenityReportGateway);
 
   /** Test Runs del usuario; el filtro acepta el número de la HU en Azure o su uuid en la app. */
   async listRuns(huId?: string): Promise<QaTestRunSummary[]> {
@@ -190,7 +190,7 @@ export class QaExecutionDeskService implements QaExecutionDesk {
     if (!record.execution_id)
       throw new Error('La ejecución no tiene resultados todavía: no hay datos para el reporte.');
     await this.serenity.generateReport(testRunFromRecord(record));
-    const state = this.serenity.state as { phase?: string; message?: string; error?: string };
+    const state = this.serenity.state;
     if (state.phase === 'error')
       throw new Error(state.error || state.message || 'No se pudo lanzar el reporte Serenity.');
     return `Reporte Serenity lanzado para «${record.name}». ${state.message || ''} Lo ves en el historial de reportes de la ejecución.`.trim();

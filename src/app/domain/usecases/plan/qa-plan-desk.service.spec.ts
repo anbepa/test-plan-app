@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { DatabaseService } from '@domain/usecases/data/database.service';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
-import { ExportService } from '@infrastructure/helpers/export/export.service';
+import { ScenarioExportGateway } from '@domain/models/scenario-export/gateway/scenario-export.gateway';
 import { QaPlanDeskService } from './qa-plan-desk.service';
 
 function setup() {
@@ -15,7 +15,7 @@ function setup() {
   database.updateTestPlan.and.resolveTo(true as never);
   database.getRiskStrategyByTestPlanId.and.resolveTo({ risk_data: { probabilidadDe: 'falla', impacto: '3' } } as never);
   database.upsertRiskStrategy.and.resolveTo(true as never);
-  const exporter = jasmine.createSpyObj<ExportService>('exporter', [
+  const exporter = jasmine.createSpyObj<ScenarioExportGateway>('exporter', [
     'exportToDOCX',
     'exportScenariosToPDF',
     'exportToCSV',
@@ -26,8 +26,9 @@ function setup() {
   ]);
   TestBed.configureTestingModule({
     providers: [
+      QaPlanDeskService,
       { provide: DatabaseService, useValue: database },
-      { provide: ExportService, useValue: exporter },
+      { provide: ScenarioExportGateway, useValue: exporter },
       { provide: TestPlanMapperService, useValue: mapper },
     ],
   });

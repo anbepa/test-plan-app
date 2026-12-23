@@ -6,7 +6,10 @@ import { QaPlanDeskService } from '@domain/usecases/plan/qa-plan-desk.service';
 import { CodeExplorerAgentService } from '../code-explorer-agent.service';
 import { CodeAgentRunner, type ChatMessage, type CodeSession } from '../code-agent-runner';
 import type { HuCodeAccess } from '../hu-agent-runner';
-import { QaAgentConversationGateway, QA_MAX_STORED_TURNS } from '@domain/models/qa-agent-conversation/gateway/qa-agent-conversation.gateway';
+import {
+  QaAgentConversationGateway,
+  QA_MAX_STORED_TURNS,
+} from '@domain/models/qa-agent-conversation/gateway/qa-agent-conversation.gateway';
 import { AzureTestPlansService } from '@infrastructure/driven-adapters/integrations/azure-test-plans.service';
 import { QaPlanReaderService } from '@domain/usecases/plan/qa-plan-reader.service';
 import type { AzureRepository, CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.model';
@@ -34,7 +37,7 @@ import type {
  * Puente del Agente de QA: conversaciones (repositorio), proveedor de IA activo, lecturas de
  * Azure y de planes, y acceso al código. El grafo (LangGraph) se carga bajo demanda.
  */
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class QaAgentService {
   private readonly repository = inject(QaAgentConversationGateway);
   private readonly codeAgent = inject(CodeExplorerAgentService);
