@@ -20,7 +20,7 @@
         </label>
       </div>
     }
-    <span class="connection-badge" [attr.data-tone]="vm.githubStatusTone">{{ vm.githubStatusLabel }}</span>
+    <app-status-tag [tone]="vm.githubStatusTone">{{ vm.githubStatusLabel }}</app-status-tag>
   </div>
 </div>
 

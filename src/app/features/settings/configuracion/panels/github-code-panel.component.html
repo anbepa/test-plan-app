@@ -1,6 +1,6 @@
 <div class="card-header">
   <h3 class="card-title sr-only">GitHub (código de la HU)</h3>
-  <span class="connection-badge" [attr.data-tone]="vm.githubCodeStatusTone">{{ vm.githubCodeStatusLabel }}</span>
+  <app-status-tag [tone]="vm.githubCodeStatusTone">{{ vm.githubCodeStatusLabel }}</app-status-tag>
 </div>
 <p class="field-hint">
   El generador busca el código de la HU en GitHub: PRs que mencionan el ID de la HU (título, descripción o "AB#id") y

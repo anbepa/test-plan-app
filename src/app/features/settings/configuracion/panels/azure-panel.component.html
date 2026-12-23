@@ -1,6 +1,6 @@
 <div class="card-header">
   <h3 class="card-title sr-only">Azure DevOps</h3>
-  <span class="connection-badge" [attr.data-tone]="vm.azureStatusTone">{{ vm.azureStatusLabel }}</span>
+  <app-status-tag [tone]="vm.azureStatusTone">{{ vm.azureStatusLabel }}</app-status-tag>
 </div>
 
 @if (vm.connection) {
