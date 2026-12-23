@@ -24,7 +24,9 @@ describe('code-repo', () => {
   });
 
   it('detecta el repo nombrado en el pedido, también dentro de una URL', () => {
-    expect(mentionedRepo('Prueba el repo NU0139001_SAF_ms_maintenance que está en git')).toBe('NU0139001_SAF_ms_maintenance');
+    expect(mentionedRepo('Prueba el repo NU0139001_SAF_ms_maintenance que está en git')).toBe(
+      'NU0139001_SAF_ms_maintenance',
+    );
     expect(mentionedRepo('https://github.com/org/NU0139001_SAF_ms_users')).toBe('NU0139001_SAF_ms_users');
     expect(mentionedRepo('revisa la HU 7952558 y la tabla schsaf.tbl_e2e_data')).toBeUndefined();
   });

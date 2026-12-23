@@ -33,7 +33,8 @@ export abstract class HuFormState {
   readonly accumulatedHUsCount = input<number>(0);
   readonly huGenerated = output<OriginalHUData>();
   readonly huSaved = output<OriginalHUData>();
-  readonly generationCancelled = output<void>();
+  /** `huSaved` indica si, al salir, el usuario pidió guardar la HU generada. */
+  readonly generationCancelled = output<{ huSaved: boolean }>();
   readonly cellNameChanged = output<string>();
 
   componentState: ComponentState = 'initialForm';

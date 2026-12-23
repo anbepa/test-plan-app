@@ -37,7 +37,8 @@ export const QA_AGENT_DOMAINS: Record<string, string> = {
     'Ejecución manual: Test Runs de una HU (crear, ver, marcar resultados por escenario), preparar la carga de evidencias a Azure en su pantalla y lanzar el reporte Serenity.',
   pipelines:
     'Pipelines de Azure DevOps: analizar una ejecución por su URL o id, ver por qué falló (etapas, errores, logs), historial de ejecuciones, leer el YAML o archivos del repo para proponer mejoras y aplicarlas en Git (crear rama feature/*, commit y pull request en borrador).',
-  codigo: 'Código fuente: de una HU (PRs/commits vinculados) o de cualquier repo del aplicativo por su nombre o URL de GitHub (open_repo); buscar y leer archivos, diffs, buscar en todos los repos con el índice de código.',
+  codigo:
+    'Código fuente: de una HU (PRs/commits vinculados) o de cualquier repo del aplicativo por su nombre o URL de GitHub (open_repo); buscar y leer archivos, diffs, buscar en todos los repos con el índice de código.',
   automatizacion:
     'Automatizar una HU en el repositorio de pruebas (Serenity BDD + Screenplay + Cucumber): leer sus convenciones, pasos y clases, escribir la automatización en archivos nuevos, validarla antes de subirla, crear la rama feature/<HU>_<Funcion>, commit, pull request en borrador, lanzar el release de estabilización y revisar su resultado.',
 };
@@ -86,5 +87,6 @@ export const QA_AGENT_PROMPTS = {
   CONTINUE_CUT: (tail: string) => `Tu respuesta se cortó. Continúa exactamente donde quedó (sin repetir): «${tail}»`,
   FALLBACK:
     'No logré completar la respuesta dentro del presupuesto. Intenta con un pedido más concreto (id de la HU, del plan o del caso).',
-  NO_CODE: 'No hay código abierto: si el usuario nombró un repo (o su URL), llama open_repo con ese nombre; si es código de una HU, pide su id. No uses la API de Azure Repos para repos de GitHub.',
+  NO_CODE:
+    'No hay código abierto: si el usuario nombró un repo (o su URL), llama open_repo con ese nombre; si es código de una HU, pide su id. No uses la API de Azure Repos para repos de GitHub.',
 };

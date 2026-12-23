@@ -15,6 +15,7 @@ import { cleanRepoName, pickRepo } from './code-repo';
 import { errorMessage } from '@shared/utils/error-message';
 import { hashArgs } from '../agent-kit/approval';
 import type { QaRunOutcome } from './qa-agent-graph';
+import { isQuotaError } from '../ai-quota';
 import type {
   QaAgentAnswer,
   QaAgentEvent,
@@ -239,7 +240,12 @@ export class QaAgentService {
     providerId: string,
     emit: (event: QaAgentEvent) => void,
   ): Promise<HuCodeAccess> {
-    const base = { mode: 'code' as CodeExplorationInput['mode'], description: '', acceptanceCriteria: '', userRequest: '' };
+    const base = {
+      mode: 'code' as CodeExplorationInput['mode'],
+      description: '',
+      acceptanceCriteria: '',
+      userRequest: '',
+    };
     let input: CodeExplorationInput;
     if (typeof scope === 'number') {
       input = { ...base, target: null, workItemId: scope };
@@ -322,6 +328,7 @@ export class QaAgentService {
           options.onText,
         );
       } catch (error) {
+        if (isQuotaError(error)) throw error;
         console.warn('[QA_AGENT] Streaming no disponible, se usa la llamada normal:', errorMessage(error) || error);
         options.onText('');
       }

@@ -1,0 +1,133 @@
+/** Estado del grafo del Agente de QA y dependencias de cada ejecución. */
+import { Annotation, type LangGraphRunnableConfig } from '@langchain/langgraph';
+import { AIMessage, type BaseMessage } from '@langchain/core/messages';
+import { QA_AGENT_BUDGET } from '../../config/qa-agent-prompts.config';
+import { emptyStats } from '../agent-kit/create-agent-graph';
+import { CODE_DOMAIN } from './tools/code.tools';
+import { type ToolRegistry } from '../agent-kit/tool-definition';
+import type { ApprovalDecision } from '../agent-kit/approval';
+import { GatewayChatModel, fromChatMessage, toChatMessage } from '../gateway-chat-model';
+import { compactToolResults } from '../hu-agent-runner';
+import type { HuCodeAccess } from '../hu-agent-runner';
+import type {
+  QaActionOutcome,
+  QaAgentEvent,
+  QaPendingAction,
+  QaAgentGateway,
+  QaAgentStats,
+  QaAutomationDraft,
+  QaToolContext,
+} from './qa-agent.models';
+
+export interface QaAgentRunContext {
+  model: GatewayChatModel;
+  registry: ToolRegistry<QaToolContext>;
+  toolCtx: QaToolContext;
+  question: string;
+  startedAt: number;
+  openCode: QaAgentGateway['openCode'];
+  /** Código abierto por HU: se abre una vez por pregunta. */
+  code: Map<number | string, Promise<HuCodeAccess>>;
+  isCancelled: () => boolean;
+  signal?: AbortSignal;
+  /** Hilo del checkpointer (una pregunta = un hilo). */
+  threadId: string;
+  /** Clave del límite de escrituras (la conversación). */
+  rateKey: string;
+  /** Tiempo de trabajo acumulado antes de una pausa (no cuenta la espera del usuario). */
+  elapsedMs: number;
+}
+
+interface FinalAnswer {
+  answer: string;
+  sources: string[];
+}
+
+const replace = <T>(fallback: () => T) => Annotation<T>({ reducer: (_prev: T, next: T) => next, default: fallback });
+
+export const QaAgentState = Annotation.Root({
+  messages: Annotation<BaseMessage[]>({
+    reducer: (prev: BaseMessage[], next: BaseMessage[]) => prev.concat(next),
+    default: () => [],
+  }),
+  step: replace<number>(() => 0),
+  domains: replace<string[]>(() => []),
+  workItemId: replace<number | undefined>(() => undefined),
+  /** Repo abierto por nombre (sin HU): tiene prioridad sobre la HU para las herramientas de código. */
+  codeRepo: replace<string | undefined>(() => undefined),
+  plan: replace<string[]>(() => []),
+  facts: replace<string[]>(() => []),
+  automationDraft: replace<QaAutomationDraft | undefined>(() => undefined),
+  sources: replace<string[]>(() => []),
+  toolOutputChars: replace<number>(() => 0),
+  textNudged: replace<boolean>(() => false),
+  overBudget: replace<boolean>(() => false),
+  reply: replace<AIMessage | null>(() => null),
+  stats: replace<QaAgentStats>(() => emptyStats()),
+  final: replace<FinalAnswer | null>(() => null),
+  cancelled: replace<boolean>(() => false),
+  /** Acciones de escritura del paso actual y la decisión del usuario sobre cada una. */
+  pendingActions: replace<QaPendingAction[]>(() => []),
+  decisions: replace<ApprovalDecision[]>(() => []),
+  /** Resultado de las escrituras de todo el turno. */
+  actions: replace<QaActionOutcome[]>(() => []),
+});
+
+export type QaAgentGraphState = typeof QaAgentState.State;
+export type Update = Partial<QaAgentGraphState>;
+
+export function runContext(config: LangGraphRunnableConfig): QaAgentRunContext {
+  return config.configurable?.['run'] as QaAgentRunContext;
+}
+
+export function emitter(config: LangGraphRunnableConfig): (event: QaAgentEvent) => void {
+  const ctx = runContext(config);
+  return (event) => {
+    if (!ctx.isCancelled()) config.writer?.(event);
+  };
+}
+
+export function compact(messages: BaseMessage[], domains: readonly string[] = []): BaseMessage[] {
+  const b = budgetFor(domains);
+  return compactToolResults(messages.map(toChatMessage), b.keepResults, b.oldResultChars).map(fromChatMessage);
+}
+
+/** Presupuesto del turno: automatizar (leer el repo, escribir y validar) necesita más que una consulta. */
+export interface QaTurnBudget {
+  steps: number;
+  chars: number;
+  ms: number;
+  resultChars: number;
+  keepResults: number;
+  oldResultChars: number;
+}
+
+export function budgetFor(domains: readonly string[]): QaTurnBudget {
+  const b = QA_AGENT_BUDGET;
+  return domains.includes('automatizacion')
+    ? {
+        steps: b.automationSteps,
+        chars: b.automationToolOutputChars,
+        ms: b.automationDurationMs,
+        resultChars: b.automationToolResultChars,
+        keepResults: b.automationKeepToolResults,
+        oldResultChars: b.automationOldToolResultChars,
+      }
+    : domains.includes(CODE_DOMAIN)
+      ? {
+          steps: b.codeSteps,
+          chars: b.codeToolOutputChars,
+          ms: b.codeDurationMs,
+          resultChars: b.codeToolResultChars,
+          keepResults: b.codeKeepToolResults,
+          oldResultChars: b.codeOldToolResultChars,
+        }
+      : {
+          steps: b.maxSteps,
+          chars: b.maxToolOutputChars,
+          ms: b.maxDurationMs,
+          resultChars: b.maxToolResultChars,
+          keepResults: b.keepRecentToolResults,
+          oldResultChars: b.oldToolResultChars,
+        };
+}

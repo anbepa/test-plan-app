@@ -36,6 +36,14 @@ describe('TestRunsComponent (caracterización)', () => {
     return found;
   }
 
+  /** Cambia un control de la pantalla como lo haría el usuario. */
+  function change(selector: string, set: (control: HTMLInputElement) => void): void {
+    const control = (fixture.nativeElement as HTMLElement).querySelector(selector) as HTMLInputElement;
+    set(control);
+    control.dispatchEvent(new Event(control.type === 'text' ? 'input' : 'change'));
+    fixture.detectChanges();
+  }
+
   /** Crea la pantalla con el contexto guardado en sessionStorage y espera la carga. */
   async function open(context: unknown = { hu: buildHu(), testPlanId: 'plan-1', testPlanTitle: 'Plan Sprint 1' }) {
     if (context) sessionStorage.setItem(CONTEXT_KEY, JSON.stringify(context));
@@ -184,9 +192,7 @@ describe('TestRunsComponent (caracterización)', () => {
     component.statusFilter = 'Failed';
     component.onStatusFilterChange();
     expect(ids()).toEqual(['tr-b']);
-    component.statusFilter = 'Blocked';
-    component.onStatusFilterChange();
-    fixture.detectChanges();
+    change('.filter-select', (select) => (select.value = 'Blocked'));
     expect(text()).toContain('No se encontraron ejecuciones que coincidan con tu búsqueda.');
   });
 
@@ -261,8 +267,9 @@ describe('TestRunsComponent (caracterización)', () => {
 
   it('el selector de casos busca y selecciona solo los visibles', async () => {
     await open();
-    component.openCreateModal();
-    component.openTestCaseSelector();
+    button('Crear Ejecución').click();
+    fixture.detectChanges();
+    button('seleccionar casos').click();
     fixture.detectChanges();
     expect(text()).toContain('Seleccionar Casos de Prueba');
     component.testCaseSelectorSearch = 'ERRADA';
@@ -307,9 +314,8 @@ describe('TestRunsComponent (caracterización)', () => {
       buildTestRunRecord({ id: 'tr-2' }),
     ]);
     await open();
-    component.onToggleSelectAll(true);
+    change('th.check-col input', (box) => (box.checked = true));
     expect(component.areAllVisibleSelected()).toBeTrue();
-    fixture.detectChanges();
     button('Eliminar seleccionadas').click();
     expect(component.deleteModalMessage).toContain('eliminar 2 ejecuciones');
     expect(ports.testRuns.delete).not.toHaveBeenCalled();

@@ -27,6 +27,7 @@ export class TestPlanGeneratorComponent implements OnInit {
   currentGenerationMode: GenerationMode | null = null;
   showTestCaseGenerator: boolean = false;
 
+  /** HUs nuevas que todavía no están en el plan guardado. */
   savedUserStoryIds: string[] = [];
   huList: HUData[] = [];
 
@@ -122,7 +123,6 @@ export class TestPlanGeneratorComponent implements OnInit {
     this.generatorInitialCellName = this.cellName;
     this.huList = Array.isArray(state['huList']) ? state['huList'] : [];
     this.generatorInitialSprint = state['initialSprint'] || this.huList[this.huList.length - 1]?.sprint || '';
-    this.savedUserStoryIds = this.huList.map((hu) => hu.id).filter(Boolean);
   }
 
   private saveCurrentState(): void {
@@ -185,6 +185,7 @@ export class TestPlanGeneratorComponent implements OnInit {
 
     if (hasCurrentHu) {
       this.huList.push(huData);
+      this.savedUserStoryIds.push(huData.id);
     }
 
     if (!this.isAppendMode || !this.testPlanTitle) {
@@ -203,6 +204,7 @@ export class TestPlanGeneratorComponent implements OnInit {
             : await this.saveTestPlanToDatabase();
 
         if (testPlanId) {
+          this.savedUserStoryIds = [];
           // Actualizar toast de loading a éxito
           const planTitle = this.testPlanTitle || 'Plan de Pruebas';
           this.toastService.update(loadingToastId, {
@@ -238,6 +240,9 @@ export class TestPlanGeneratorComponent implements OnInit {
           message: `No se pudo guardar en BD: ${errorMessage}`,
           duration: 6000,
         });
+        // Las HUs siguen en memoria: se vuelve al formulario para poder confirmar de nuevo.
+        this.selectInitialMode('text');
+        return;
       }
     } else {
       console.warn('[DB] Base de datos no configurada, solo guardado local');
@@ -274,8 +279,18 @@ export class TestPlanGeneratorComponent implements OnInit {
     );
   }
 
-  onGenerationCancelledFromChild() {
+  async onGenerationCancelledFromChild({ huSaved }: { huSaved: boolean }): Promise<void> {
     if (this.isAppendMode && this.existingTestPlanId) {
+      // Salir de esta pantalla pierde lo que solo está en memoria.
+      if (huSaved) {
+        await this.onHuGeneratedFromChild({} as HUData);
+        return;
+      }
+      if (this.savedUserStoryIds.length) {
+        this.toastService.info('Tienes HUs guardadas sin añadir al plan. Confírmalas para no perderlas.', 5000);
+        this.selectInitialMode('text');
+        return;
+      }
       this.router.navigate(['/viewer'], { queryParams: { id: this.existingTestPlanId } });
       return;
     }

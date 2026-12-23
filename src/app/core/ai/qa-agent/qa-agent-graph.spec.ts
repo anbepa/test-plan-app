@@ -1,3 +1,4 @@
+import { AiQuotaError } from '../ai-quota';
 import { deskFakes } from './qa-agent.testing';
 import type { ChatMessage } from '../code-agent-runner';
 import type {
@@ -121,6 +122,13 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(toolNames(seen[1].options)).toContain('get_work_item');
   });
 
+  it('con el cupo de IA agotado, se detiene en la primera llamada en vez de seguir intentando', async () => {
+    const llm = jasmine.createSpy('llm').and.rejectWith(new AiQuotaError());
+    const asking = run({ llm, openCode: null, tools: fakeReaders() }, 'Hola, ¿qué puedes hacer?');
+    await expectAsync(asking).toBeRejectedWithError(AiQuotaError);
+    expect(llm).toHaveBeenCalledTimes(1);
+  });
+
   it('una herramienta de otro dominio no se ejecuta hasta llamar a switch_domains', async () => {
     const readers = fakeReaders();
     readers.azure.getWorkItem.and.resolveTo({
@@ -226,7 +234,10 @@ describe('Agente de QA · grafo (solo lectura)', () => {
       reply([call('read_files', { files: [{ path: '/README.md' }] })]),
       reply([call('answer', { answer: 'Listo.' })]),
     ]);
-    const { result } = await run({ llm, openCode, tools: fakeReaders() }, '¿qué hace el código del microservicio de usuarios?');
+    const { result } = await run(
+      { llm, openCode, tools: fakeReaders() },
+      '¿qué hace el código del microservicio de usuarios?',
+    );
     expect(openCode).toHaveBeenCalledOnceWith('ms_users');
     expect(runTool).toHaveBeenCalledWith('read_files', { files: [{ path: '/README.md' }] });
     expect(result?.answer).toBe('Listo.');

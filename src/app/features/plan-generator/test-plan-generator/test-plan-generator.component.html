@@ -19,10 +19,10 @@
       [initialGenerationMode]="currentGenerationMode!"
       [initialSprint]="generatorInitialSprint"
       [initialCellName]="generatorInitialCellName"
-      [accumulatedHUsCount]="huList.length"
+      [accumulatedHUsCount]="savedUserStoryIds.length"
       (huSaved)="onHuSavedFromChild($event)"
       (huGenerated)="onHuGeneratedFromChild($event)"
-      (generationCancelled)="onGenerationCancelledFromChild()"
+      (generationCancelled)="onGenerationCancelledFromChild($event)"
       (cellNameChanged)="onCellNameChanged($event)"
     >
     </app-test-case-generator>

@@ -1,0 +1,42 @@
+# Revisa cada pull request a main: tipos de la API, lint, pruebas y compilación.
+# No despliega nada ni usa claves: las pruebas simulan la red y la compilación usa el ambiente de ejemplo.
+name: Pruebas
+
+on:
+  pull_request:
+    branches: [main]
+  # Al cambiar este archivo, para comprobar que sigue funcionando.
+  push:
+    paths: [.github/workflows/pruebas.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nombre: Lint y tipos de la API
+            comando: npm run lint && npm run check:api
+          - nombre: Pruebas unitarias
+            comando: npm test -- --watch=false --browsers=ChromeHeadless
+          - nombre: Compilación
+            comando: cp src/environments/environment.ts src/environments/environment.prod.ts && npm run build
+    name: ${{ matrix.nombre }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: ${{ matrix.comando }}

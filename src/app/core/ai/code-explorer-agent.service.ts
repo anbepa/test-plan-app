@@ -14,8 +14,10 @@ import {
   WorkItemChanges,
   changeGroupKey,
 } from '@shared/models/code-agent.model';
+import { AiQuotaError, isQuotaError } from './ai-quota';
 import { AiUsageMeter } from './ai-usage-meter.service';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';
+import { ForcedToolMemory } from './forced-tool-memory';
 import { API, apiUrl } from '@core/http/api-config';
 import { OwnApiFetch } from '@core/http/own-api-fetch';
 
@@ -265,7 +267,7 @@ export class CodeExplorerAgentService {
   ): Promise<{ message: ChatMessage; usage?: LlmUsage; truncated?: boolean }> {
     let force = !!forceTool && tools.length > 0;
     let sent = messages;
-    if (force && this.forcedToolUnsupported.has(providerId || 'deepseek')) {
+    if (force && this.forcedToolUnsupported.has(providerId)) {
       sent = [
         ...messages,
         { role: 'user', content: `Responde ahora llamando a la herramienta \`${forceTool}\`.` } as ChatMessage,
@@ -287,7 +289,11 @@ export class CodeExplorerAgentService {
       ? common
       : {
           action: 'codeAgent',
-          payload: { model: 'deepseek-flash', thinking: { type: options.thinking ? 'enabled' : 'disabled' }, ...common },
+          payload: {
+            model: 'deepseek-flash',
+            thinking: { type: options.thinking ? 'enabled' : 'disabled' },
+            ...common,
+          },
         };
     const response = await this.ownApi.request(github ? API.ai.githubModelsChat : API.ai.deepseek, {
       method: 'POST',
@@ -297,10 +303,13 @@ export class CodeExplorerAgentService {
     });
     if (!response.ok || !response.body) {
       const error: AiErrorLike | null = await response.json().catch(() => ({}));
-      throw Object.assign(
-        new Error(error?.userMessage || error?.error?.message || error?.message || `HTTP ${response.status}`),
-        { status: response.status, error },
-      );
+      const detail = error?.userMessage || error?.error?.message || error?.message;
+      if (response.status === 429) throw new AiQuotaError(detail);
+      if (force && isForcedToolUnsupported({ error: { message: detail } })) {
+        this.forcedToolUnsupported.add(providerId);
+        return this.streamAgentLlm(providerId, messages, tools, forceTool, options, onText);
+      }
+      throw Object.assign(new Error(detail || `HTTP ${response.status}`), { status: response.status, error });
     }
     const result = await readChatStream(streamText(response.body), onText);
     if (providerId === 'github-models') {
@@ -312,8 +321,8 @@ export class CodeExplorerAgentService {
     return { message: result.message, usage: result.usage, truncated: result.truncated };
   }
 
-  /** Proveedores cuyo modelo rechazó tool_choice forzado en esta sesión. */
-  private readonly forcedToolUnsupported = new Set<string>();
+  /** Proveedores cuyo modelo rechazó tool_choice forzado. */
+  private readonly forcedToolUnsupported = new ForcedToolMemory();
 
   private async callLlm(
     providerId: string | null,
@@ -323,7 +332,7 @@ export class CodeExplorerAgentService {
     finishTool: string = 'finish',
     options: { thinking?: boolean } = {},
   ): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
-    if (forceFinish && tools.length && this.forcedToolUnsupported.has(providerId || 'deepseek')) {
+    if (forceFinish && tools.length && this.forcedToolUnsupported.has(providerId)) {
       messages = [
         ...messages,
         { role: 'user', content: `Responde ahora llamando a la herramienta \`${finishTool}\`.` } as ChatMessage,
@@ -378,10 +387,13 @@ export class CodeExplorerAgentService {
         return { message: message as ChatMessage, usage: response?.usage };
       } catch (caught) {
         const error = caught as AiErrorLike | null | undefined;
+        if (isQuotaError(error)) {
+          throw new AiQuotaError(error?.error?.userMessage || error?.error?.message);
+        }
         // Algunos modelos (p. ej. con razonamiento) no aceptan forzar una herramienta:
         // se repite en modo auto pidiéndole en el mensaje que la use.
         if (forceFinish && tools.length && isForcedToolUnsupported(error)) {
-          this.forcedToolUnsupported.add(providerId || 'deepseek');
+          this.forcedToolUnsupported.add(providerId);
           return this.callLlm(
             providerId,
             [

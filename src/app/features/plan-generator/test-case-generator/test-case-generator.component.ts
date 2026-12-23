@@ -78,22 +78,19 @@ export class TestCaseGeneratorComponent extends HuDeliveryState implements OnIni
     } else {
       // No hay datos que guardar, cancelar directamente
       this.resetToInitialForm();
-      // TODO: The 'emit' function requires a mandatory void argument
-      this.generationCancelled.emit();
+      this.generationCancelled.emit({ huSaved: false });
     }
   }
 
   confirmSaveOnCancel(): void {
     this.saveCurrentHU();
-    // TODO: The 'emit' function requires a mandatory void argument
-    this.generationCancelled.emit();
+    this.generationCancelled.emit({ huSaved: true });
     this.isCancelModalOpen = false;
   }
 
   discardOnCancel(): void {
     this.resetToInitialForm();
-    // TODO: The 'emit' function requires a mandatory void argument
-    this.generationCancelled.emit();
+    this.generationCancelled.emit({ huSaved: false });
     this.isCancelModalOpen = false;
   }
 }

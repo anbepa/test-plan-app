@@ -1,3 +1,4 @@
+import { readCsvTable } from '@shared/utils/csv-table';
 import { ElementRef } from '@angular/core';
 import { AssetEvidence } from '@shared/models/hu-data.model';
 
@@ -247,61 +248,7 @@ export abstract class EvidenceState extends CaseEditingState {
           text = new TextDecoder('windows-1252').decode(arrayBuffer);
         }
 
-        const XLSX = await import('xlsx');
-        const workbook = XLSX.read(text, { type: 'string', cellDates: true });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-
-        // Use raw: true to get the numbers, then format them ourselves for consistency
-        const json = XLSX.utils.sheet_to_json(worksheet, { header: 1 }) as unknown[][];
-
-        // Format numbers and handle dates
-        // Get headers first
-        const headers = json[0] || [];
-
-        // Format numbers and handle dates
-        const formattedData = json.map((row, rIndex) => {
-          if (rIndex === 0) return row; // Header row
-
-          return (row || []).map((cell, cIndex) => {
-            const header = String(headers[cIndex] || '').toLowerCase();
-
-            if (typeof cell === 'number') {
-              // Check if it's a date column but came as a number (Excel serial date)
-              const isDateCol = header.includes('date') || header.includes('_at');
-
-              if (isDateCol && cell > 30000) {
-                // Likely an Excel serial date
-                cell = new Date(Math.round((cell - 25569) * 86400 * 1000));
-              } else {
-                // NO format for account_number, nit, product_id, transactional_id, id_reference
-                const isIdOrCode =
-                  header.includes('account') ||
-                  header === 'nit' ||
-                  header.includes('product_id') ||
-                  header.includes('id_reference') ||
-                  header.includes('transactional_id');
-
-                if (isIdOrCode) return String(cell);
-
-                // Format values and generic IDs with commas
-                return cell.toLocaleString('en-US', { maximumFractionDigits: 3 });
-              }
-            }
-
-            if (cell instanceof Date) {
-              // Manually format to avoid UTC shifts
-              const d = cell;
-              const pad = (n: number) => n.toString().padStart(2, '0');
-              const ms = d.getMilliseconds().toString().padStart(3, '0');
-              const dateStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-              const timeStr = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-              return `${dateStr} ${timeStr}.${ms}`;
-            }
-
-            return cell !== undefined && cell !== null ? String(cell) : '';
-          });
-        });
+        const formattedData = readCsvTable(text);
 
         const evidenceId = `csv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
         const newAsset: AssetEvidence = {

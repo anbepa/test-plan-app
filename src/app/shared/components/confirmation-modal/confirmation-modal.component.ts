@@ -26,7 +26,7 @@ interface ThoughtPhase {
   standalone: true,
   imports: [BackdropDirective],
   templateUrl: './confirmation-modal.component.html',
-  styleUrls: ['./confirmation-modal.component.css'],
+  styleUrls: ['./styles/modal.css', './styles/ai-scene.css', './styles/ai-insights.css'],
 })
 export class ConfirmationModalComponent implements OnDestroy, OnChanges {
   private readonly cdr = inject(ChangeDetectorRef);

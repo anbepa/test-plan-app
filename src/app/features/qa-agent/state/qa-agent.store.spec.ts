@@ -159,6 +159,7 @@ describe('QaAgentStore', () => {
     await store.send('hola');
     expect(store.runError()).toContain('sin proveedor');
     expect(store.question()).toBe('hola');
+    expect(store.conversations().map((c) => c.id)).toEqual(['c1']);
   });
 
   it('no envía pedidos vacíos ni dos a la vez', async () => {
