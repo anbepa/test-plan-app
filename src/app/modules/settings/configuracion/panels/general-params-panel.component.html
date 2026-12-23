@@ -10,6 +10,7 @@
   <div class="form-group full-width">
     <label for="planTitleTemplate">Nombre del test plan</label>
     <input
+      data-testid="settings-input-plan-title"
       id="planTitleTemplate"
       name="planTitleTemplate"
       class="form-control"
@@ -24,6 +25,7 @@
       Marcadores:
       @for (ph of vm.planTitlePlaceholders; track ph) {
         <button
+          data-testid="settings-btn-insert-token"
           type="button"
           class="token-chip"
           (click)="vm.insertPlanTitleToken(ph.token)"
@@ -37,18 +39,19 @@
       >
     </p>
     @if (!vm.planTitleTemplateError) {
-      <p class="title-preview" id="planTitleTemplate-preview">
+      <p data-testid="settings-plan-title-preview" class="title-preview" id="planTitleTemplate-preview">
         Vista previa: <strong>{{ vm.planTitlePreview }}</strong>
       </p>
     }
     @if (vm.planTitleTemplateError) {
-      <p class="field-error" role="alert">{{ vm.planTitleTemplateError }}</p>
+      <p data-testid="settings-plan-title-error" class="field-error" role="alert">{{ vm.planTitleTemplateError }}</p>
     }
   </div>
 
   <div class="form-group full-width">
     <label for="repositoryLink">Repositorio de pruebas (Azure Repos)</label>
     <input
+      data-testid="settings-input-repository-link"
       id="repositoryLink"
       name="repositoryLink"
       class="form-control"
@@ -62,7 +65,7 @@
   <div class="form-group full-width">
     <span class="group-label">Equipo de trabajo</span>
     @if (vm.hasTeamRows) {
-      <table class="team-config-table">
+      <table data-testid="settings-table-team" class="team-config-table">
         <thead>
           <tr>
             <th scope="col">Rol</th>
@@ -75,6 +78,7 @@
             <tr>
               <td data-label="Rol">
                 <input
+                  data-testid="settings-input-team-role"
                   class="form-control"
                   type="text"
                   [name]="'teamRole' + i"
@@ -85,6 +89,7 @@
               </td>
               <td data-label="Nombre">
                 <input
+                  data-testid="settings-input-team-name"
                   class="form-control"
                   type="text"
                   [name]="'teamName' + i"
@@ -95,6 +100,7 @@
               </td>
               <td class="col-actions">
                 <button
+                  data-testid="settings-btn-remove-team-row"
                   type="button"
                   class="btn-remove-row"
                   title="Eliminar fila"
@@ -112,12 +118,13 @@
     @if (!vm.hasTeamRows) {
       <p class="empty-note">Aún no hay integrantes. Agrega al menos uno para que aparezca en el plan exportado.</p>
     }
-    <button type="button" class="btn-add-row" (click)="vm.addTeamRow()">+ Agregar integrante</button>
+    <button data-testid="settings-btn-add-team-row" type="button" class="btn-add-row" (click)="vm.addTeamRow()">+ Agregar integrante</button>
   </div>
 </div>
 
 <div class="actions-row">
   <button
+    data-testid="settings-btn-save-general"
     class="btn-primary"
     type="button"
     (click)="vm.saveGeneralSectionsConfig()"
@@ -135,5 +142,5 @@
   <p class="message success" role="status" aria-live="polite">{{ vm.generalInfoMessage }}</p>
 }
 @if (vm.generalErrorMessage) {
-  <p class="message error" role="alert">{{ vm.generalErrorMessage }}</p>
+  <p data-testid="settings-general-error" class="message error" role="alert">{{ vm.generalErrorMessage }}</p>
 }

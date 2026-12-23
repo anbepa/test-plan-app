@@ -19,8 +19,8 @@ import { BackdropDirective } from '@shared/directives/backdrop.directive';
         [attr.aria-labelledby]="headingId()"
       >
         <div class="modal-header">
-          <h3 [id]="headingId()">{{ heading() }}</h3>
-          <button type="button" class="modal-close-btn" (click)="closed.emit()">✕</button>
+          <h3 data-testid="modal-title" [id]="headingId()">{{ heading() }}</h3>
+          <button data-testid="modal-btn-close" type="button" class="modal-close-btn" (click)="closed.emit()">✕</button>
         </div>
         <ng-content />
       </div>

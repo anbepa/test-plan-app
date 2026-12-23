@@ -27,7 +27,7 @@
 }
 
 @if (vm.githubCode?.status === 'expired' || vm.githubCode?.status === 'invalid') {
-  <p class="message error" role="alert">
+  <p data-testid="settings-github-code-token-error" class="message error" role="alert">
     GitHub rechazó el token {{ vm.githubCode?.tokenHint }}: está vencido o fue revocado. Pega uno nuevo y guarda.
   </p>
 }
@@ -36,6 +36,7 @@
   <div class="form-group">
     <label for="githubCodeOwner">Organización o URL del repositorio</label>
     <input
+      data-testid="settings-input-github-owner"
       id="githubCodeOwner"
       name="githubCodeOwner"
       class="form-control"
@@ -54,6 +55,7 @@
   <div class="form-group">
     <label for="githubCodeFilter">Repositorios del aplicativo (prefijo)</label>
     <input
+      data-testid="settings-input-github-filter"
       id="githubCodeFilter"
       name="githubCodeFilter"
       class="form-control"
@@ -73,6 +75,7 @@
     <label for="githubCodeToken">Token de GitHub</label>
     <div class="input-with-action">
       <input
+        data-testid="settings-input-github-token"
         id="githubCodeToken"
         name="githubCodeToken"
         class="form-control"
@@ -86,6 +89,7 @@
         "
       />
       <button
+        data-testid="settings-btn-github-toggle-token"
         type="button"
         class="input-action-btn"
         (click)="vm.showGithubCodeToken = !vm.showGithubCodeToken"
@@ -113,6 +117,7 @@
     <div class="code-index-row">
       <label for="indexPrefix" class="sr-only">Prefijo de los repos del aplicativo</label>
       <input
+        data-testid="settings-input-index-prefix"
         id="indexPrefix"
         name="indexPrefix"
         class="form-control"
@@ -122,10 +127,10 @@
         placeholder="NU0139001_"
         aria-label="Prefijo de los repos del aplicativo"
       />
-      <button type="button" class="btn-secondary" (click)="vm.checkCodeIndex()" [disabled]="vm.indexBusy">
+      <button data-testid="settings-btn-check-index" type="button" class="btn-secondary" (click)="vm.checkCodeIndex()" [disabled]="vm.indexBusy">
         Revisar
       </button>
-      <button type="button" class="btn-primary" (click)="vm.buildCodeIndex()" [disabled]="vm.indexBusy">
+      <button data-testid="settings-btn-build-index" type="button" class="btn-primary" (click)="vm.buildCodeIndex()" [disabled]="vm.indexBusy">
         Indexar ahora
       </button>
     </div>
@@ -144,7 +149,7 @@
       <p class="field-hint" role="status">{{ vm.indexProgress }}</p>
     }
     @if (vm.indexError) {
-      <p class="message error" role="alert">{{ vm.indexError }}</p>
+      <p data-testid="settings-index-error" class="message error" role="alert">{{ vm.indexError }}</p>
     }
   </div>
 }
@@ -153,14 +158,15 @@
   <p class="message success" role="status">{{ vm.githubCodeInfo }}</p>
 }
 @if (vm.githubCodeError) {
-  <p class="message error" role="alert">{{ vm.githubCodeError }}</p>
+  <p data-testid="settings-github-code-error" class="message error" role="alert">{{ vm.githubCodeError }}</p>
 }
 
 <div class="actions-row">
-  <button class="btn-primary" type="button" (click)="vm.saveGithubCode()" [disabled]="vm.githubCodeBusy">
+  <button data-testid="settings-btn-save-github-code" class="btn-primary" type="button" (click)="vm.saveGithubCode()" [disabled]="vm.githubCodeBusy">
     {{ vm.githubCodeBusy ? 'Validando...' : 'Guardar y validar' }}
   </button>
   <button
+    data-testid="settings-btn-disconnect-github-code"
     class="btn-danger"
     type="button"
     (click)="vm.disconnectGithubCode()"

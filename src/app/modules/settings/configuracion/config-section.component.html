@@ -1,5 +1,6 @@
 <div class="config-section">
   <button
+    data-testid="settings-btn-section-toggle"
     class="section-toggle"
     type="button"
     (click)="toggled.emit()"
@@ -15,6 +16,7 @@
   </button>
   @if (open()) {
     <div
+      data-testid="settings-section-panel"
       class="config-card"
       [id]="'panel-' + sectionKey()"
       role="region"

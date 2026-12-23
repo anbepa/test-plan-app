@@ -7,6 +7,7 @@
   <div class="form-group">
     <label for="riskAppCode">Código de aplicación *</label>
     <input
+      data-testid="settings-input-risk-app-code"
       id="riskAppCode"
       class="form-control"
       type="text"
@@ -18,6 +19,7 @@
   <div class="form-group">
     <label for="riskResponsible">Responsable *</label>
     <input
+      data-testid="settings-input-risk-responsible"
       id="riskResponsible"
       class="form-control"
       type="text"
@@ -29,6 +31,7 @@
   <div class="form-group">
     <label for="riskRepoName">Nombre del repositorio</label>
     <input
+      data-testid="settings-input-risk-repository-name"
       id="riskRepoName"
       class="form-control"
       type="text"
@@ -40,6 +43,7 @@
   <div class="form-group">
     <label for="riskRepoTable">Tabla del repositorio</label>
     <input
+      data-testid="settings-input-risk-repository-table"
       id="riskRepoTable"
       class="form-control"
       type="text"
@@ -50,7 +54,7 @@
   </div>
 </div>
 <div class="actions-row">
-  <button class="btn-primary" type="button" (click)="vm.saveRiskMatrix()" [disabled]="vm.savingRisk">
+  <button data-testid="settings-btn-save-risk-matrix" class="btn-primary" type="button" (click)="vm.saveRiskMatrix()" [disabled]="vm.savingRisk">
     {{ vm.savingRisk ? 'Guardando...' : 'Guardar' }}
   </button>
 </div>
@@ -58,5 +62,5 @@
   <p class="message success" role="status" aria-live="polite">{{ vm.riskInfoMessage }}</p>
 }
 @if (vm.riskErrorMessage) {
-  <p class="message error" role="alert">{{ vm.riskErrorMessage }}</p>
+  <p data-testid="settings-risk-error" class="message error" role="alert">{{ vm.riskErrorMessage }}</p>
 }

@@ -1,12 +1,13 @@
 <section class="config-container">
   <header class="config-header">
-    <h2>Configuración</h2>
+    <h2 data-testid="settings-title">Configuración</h2>
     <p class="header-subtitle">Administra parámetros globales y conexiones de tu cuenta</p>
   </header>
 
   <h3 class="config-group-title">Conexiones</h3>
 
   <app-config-section
+    data-testid="settings-section-azure"
     sectionKey="azure"
     heading="Azure DevOps"
     [summary]="sectionSummary('azure')"
@@ -20,6 +21,7 @@
   </app-config-section>
 
   <app-config-section
+    data-testid="settings-section-github-code"
     sectionKey="githubCode"
     heading="GitHub (código de la HU)"
     [summary]="sectionSummary('githubCode')"
@@ -33,6 +35,7 @@
   </app-config-section>
 
   <app-config-section
+    data-testid="settings-section-github-models"
     sectionKey="github"
     heading="GitHub Models (IA opcional)"
     [summary]="sectionSummary('github')"
@@ -48,6 +51,7 @@
   <h3 class="config-group-title">Datos de los planes</h3>
 
   <app-config-section
+    data-testid="settings-section-general"
     sectionKey="global"
     heading="Parámetros globales"
     [summary]="sectionSummary('global')"
@@ -60,6 +64,7 @@
   </app-config-section>
 
   <app-config-section
+    data-testid="settings-section-cells"
     sectionKey="cells"
     heading="Células"
     [summary]="sectionSummary('cells')"
@@ -73,6 +78,7 @@
   </app-config-section>
 
   <app-config-section
+    data-testid="settings-section-risk"
     sectionKey="risk"
     heading="Matriz de riesgos"
     [summary]="sectionSummary('risk')"
@@ -86,6 +92,7 @@
   </app-config-section>
 
   <app-config-section
+    data-testid="settings-section-prompts"
     sectionKey="prompts"
     heading="Prompts del agente de la HU"
     [summary]="sectionSummary('prompts')"

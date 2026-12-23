@@ -25,7 +25,7 @@
 }
 
 @if (vm.connection?.status === 'expired' || vm.connection?.status === 'invalid') {
-  <p class="message error" role="alert">
+  <p data-testid="settings-azure-error" class="message error" role="alert">
     Azure DevOps rechazó el token {{ vm.connection?.tokenHint }}: está vencido o fue revocado. Genera un PAT nuevo
     (permisos Work Items, Test Management y Release: Read, write &amp; execute), pégalo abajo y guarda la conexión.
   </p>
@@ -35,6 +35,7 @@
   <div class="form-group">
     <label for="organization">Organización</label>
     <input
+      data-testid="settings-input-azure-organization"
       id="organization"
       name="organization"
       class="form-control"
@@ -51,6 +52,7 @@
     <label for="personalAccessToken">Personal Access Token (PAT)</label>
     <div class="input-with-action">
       <input
+        data-testid="settings-input-azure-pat"
         id="personalAccessToken"
         name="personalAccessToken"
         class="form-control"
@@ -62,6 +64,7 @@
         placeholder="Ingresa o reemplaza tu PAT"
       />
       <button
+        data-testid="settings-btn-azure-toggle-pat"
         type="button"
         class="input-action-btn"
         (click)="vm.togglePatVisibility()"
@@ -78,6 +81,7 @@
 
 <div class="actions-row">
   <button
+    data-testid="settings-btn-azure-save"
     class="btn-primary"
     type="button"
     (click)="vm.saveConnection()"
@@ -87,6 +91,7 @@
     {{ vm.savingConnection || vm.validatingConnection ? 'Guardando y validando...' : 'Guardar y validar' }}
   </button>
   <button
+    data-testid="settings-btn-azure-disconnect"
     class="btn-danger"
     type="button"
     (click)="disconnectRequest.emit()"

@@ -15,6 +15,7 @@
         <div class="prompt-head">
           <span class="prompt-number">{{ i + 1 }}</span>
           <input
+            data-testid="settings-input-prompt-label"
             class="form-control prompt-label"
             type="text"
             [name]="'promptLabel' + i"
@@ -24,10 +25,11 @@
             [attr.aria-label]="'Nombre del botón del prompt ' + (i + 1)"
           />
           <label class="prompt-deep">
-            <input type="checkbox" [name]="'promptDeep' + i" [(ngModel)]="prompt.deep" /> Pensar a fondo
+            <input data-testid="settings-check-prompt-deep" type="checkbox" [name]="'promptDeep' + i" [(ngModel)]="prompt.deep" /> Pensar a fondo
           </label>
           <div class="prompt-actions">
             <button
+              data-testid="settings-btn-prompt-up"
               type="button"
               class="prompt-icon-btn"
               (click)="vm.movePrompt(i, -1)"
@@ -38,6 +40,7 @@
               ↑
             </button>
             <button
+              data-testid="settings-btn-prompt-down"
               type="button"
               class="prompt-icon-btn"
               (click)="vm.movePrompt(i, 1)"
@@ -48,6 +51,7 @@
               ↓
             </button>
             <button
+              data-testid="settings-btn-prompt-remove"
               type="button"
               class="prompt-icon-btn is-danger"
               (click)="vm.removePrompt(i)"
@@ -59,6 +63,7 @@
           </div>
         </div>
         <textarea
+          data-testid="settings-input-prompt-text"
           class="form-control prompt-text"
           [name]="'promptText' + i"
           [(ngModel)]="prompt.text"
@@ -74,6 +79,7 @@
 }
 <div class="actions-row">
   <button
+    data-testid="settings-btn-add-prompt"
     class="btn-secondary"
     type="button"
     (click)="vm.addPrompt()"
@@ -82,6 +88,7 @@
     + Agregar prompt
   </button>
   <button
+    data-testid="settings-btn-reset-prompts"
     class="btn-secondary"
     type="button"
     (click)="vm.isResetPromptsConfirmOpen = true"
@@ -90,6 +97,7 @@
     Restaurar predeterminados
   </button>
   <button
+    data-testid="settings-btn-save-prompts"
     class="btn-primary"
     type="button"
     (click)="vm.saveHuAgentPrompts()"
@@ -102,5 +110,5 @@
   <p class="message success" role="status" aria-live="polite">{{ vm.promptsInfoMessage }}</p>
 }
 @if (vm.promptsErrorMessage) {
-  <p class="message error" role="alert">{{ vm.promptsErrorMessage }}</p>
+  <p data-testid="settings-prompts-error" class="message error" role="alert">{{ vm.promptsErrorMessage }}</p>
 }

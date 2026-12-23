@@ -40,7 +40,7 @@ import { errorMessage } from '@shared/utils/error-message';
         <section class="auth-card">
           <div class="auth-card-header">
             <span class="auth-badge">Acceso seguro</span>
-            <h2>Iniciar sesión</h2>
+            <h2 data-testid="auth-title">Iniciar sesión</h2>
             <p class="auth-description">
               Ingresa tu nombre de usuario y contraseña para acceder a tu espacio de trabajo.
             </p>
@@ -52,6 +52,7 @@ import { errorMessage } from '@shared/utils/error-message';
               <div class="input-with-prefix">
                 <span class="input-prefix">&#64;</span>
                 <input
+                  data-testid="auth-input-username"
                   type="text"
                   [(ngModel)]="username"
                   name="username"
@@ -68,6 +69,7 @@ import { errorMessage } from '@shared/utils/error-message';
             <label>
               Contraseña
               <input
+                data-testid="auth-input-password"
                 type="password"
                 [(ngModel)]="password"
                 name="password"
@@ -78,19 +80,19 @@ import { errorMessage } from '@shared/utils/error-message';
               />
             </label>
 
-            <button type="submit" class="primary-btn" [disabled]="loading">
+            <button data-testid="auth-btn-submit" type="submit" class="primary-btn" [disabled]="loading">
               {{ loading ? 'Verificando...' : 'Entrar al espacio de trabajo' }}
             </button>
           </form>
 
           @if (sessionEnded() && !errorMessage) {
-            <p class="message error" role="alert">Tu sesión terminó. Vuelve a ingresar para continuar.</p>
+            <p data-testid="auth-session-ended" class="message error" role="alert">Tu sesión terminó. Vuelve a ingresar para continuar.</p>
           }
           @if (errorMessage) {
-            <p class="message error">{{ errorMessage }}</p>
+            <p data-testid="auth-error" class="message error">{{ errorMessage }}</p>
           }
           @if (successMessage) {
-            <p class="message success">{{ successMessage }}</p>
+            <p data-testid="auth-success" class="message success">{{ successMessage }}</p>
           }
         </section>
       </div>

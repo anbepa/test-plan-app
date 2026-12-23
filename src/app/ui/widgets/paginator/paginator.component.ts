@@ -9,13 +9,13 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pagination-controls">
-      <button class="pagination-button pagination-prev" [disabled]="currentPage() === 1" (click)="previous.emit()">
+      <button data-testid="paginator-btn-prev" class="pagination-button pagination-prev" [disabled]="currentPage() === 1" (click)="previous.emit()">
         ‹ Anterior
       </button>
       <div class="pagination-numbers">
         @for (page of pages(); track page) {
           @if (page > 0) {
-            <button class="pagination-number" [class.active]="page === currentPage()" (click)="pageChange.emit(page)">
+            <button data-testid="paginator-btn-page" class="pagination-number" [class.active]="page === currentPage()" (click)="pageChange.emit(page)">
               {{ page }}
             </button>
           }
@@ -24,7 +24,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
           }
         }
       </div>
-      <button class="pagination-button pagination-next" [disabled]="currentPage() === totalPages()" (click)="next.emit()">
+      <button data-testid="paginator-btn-next" class="pagination-button pagination-next" [disabled]="currentPage() === totalPages()" (click)="next.emit()">
         Siguiente ›
       </button>
     </div>

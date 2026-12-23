@@ -7,6 +7,7 @@
         <span class="header-toggle-text" id="githubEnabled-label">Usar GitHub Models</span>
         <label class="switch">
           <input
+            data-testid="settings-check-github-enabled"
             id="githubEnabled"
             name="githubEnabled"
             type="checkbox"
@@ -31,6 +32,7 @@
     <div class="device-code-row">
       <div class="device-code">{{ vm.githubUserCode }}</div>
       <button
+        data-testid="settings-btn-copy-device-code"
         type="button"
         class="btn-copy-code"
         (click)="vm.copyDeviceCode()"
@@ -48,7 +50,7 @@
       <span class="device-spinner" aria-hidden="true"></span>
       Esperando tu autorización en GitHub...
     </p>
-    <button class="btn-secondary" type="button" (click)="vm.cancelGithubConnect()">Cancelar</button>
+    <button data-testid="settings-btn-cancel-github-connect" class="btn-secondary" type="button" (click)="vm.cancelGithubConnect()">Cancelar</button>
   </div>
 }
 
@@ -59,6 +61,7 @@
       <label for="githubModel">Modelo</label>
       <div class="input-with-action">
         <select
+          data-testid="settings-select-github-model"
           id="githubModel"
           name="githubModel"
           class="form-control"
@@ -78,6 +81,7 @@
         </select>
         <!-- Refrescar modelos como ícono discreto de recarga junto al desplegable -->
         <button
+          data-testid="settings-btn-reload-models"
           type="button"
           class="input-action-btn refresh-models-btn"
           (click)="vm.loadGithubModels()"
@@ -103,14 +107,14 @@
 <div class="actions-row">
   <!-- Sin conexión: botón de conectar (Device Flow) -->
   @if (!vm.githubConnection) {
-    <button class="btn-primary" type="button" (click)="vm.connectWithGithub()" [disabled]="vm.isGithubBusy">
+    <button data-testid="settings-btn-github-connect" class="btn-primary" type="button" (click)="vm.connectWithGithub()" [disabled]="vm.isGithubBusy">
       {{ vm.githubConnecting ? 'Esperando autorización...' : 'Conectar con GitHub Copilot' }}
     </button>
   }
 
   <!-- Con conexión: reconectar (primario) + menú secundario (•••) + desconectar -->
   @if (vm.githubConnection) {
-    <button class="btn-secondary" type="button" (click)="vm.connectWithGithub()" [disabled]="vm.isGithubBusy">
+    <button data-testid="settings-btn-github-reconnect" class="btn-secondary" type="button" (click)="vm.connectWithGithub()" [disabled]="vm.isGithubBusy">
       {{ vm.githubConnecting ? 'Esperando autorización...' : 'Reconectar cuenta' }}
     </button>
   }
@@ -118,6 +122,7 @@
   @if (vm.githubConnection) {
     <div class="overflow-menu">
       <button
+        data-testid="settings-btn-github-menu"
         type="button"
         class="btn-secondary overflow-menu-trigger"
         (click)="vm.toggleGithubMenu()"
@@ -133,6 +138,7 @@
       @if (vm.githubMenuOpen) {
         <div class="overflow-menu-list" id="github-overflow-menu" role="menu">
           <button
+            data-testid="settings-btn-github-validate"
             type="button"
             class="overflow-menu-item"
             role="menuitem"
@@ -148,6 +154,7 @@
 
   @if (vm.githubConnection) {
     <button
+      data-testid="settings-btn-github-disconnect"
       class="btn-danger"
       type="button"
       (click)="disconnectRequest.emit()"
@@ -163,5 +170,5 @@
   <p class="message success" role="status" aria-live="polite">{{ vm.githubInfoMessage }}</p>
 }
 @if (vm.githubErrorMessage) {
-  <p class="message error" role="alert">{{ vm.githubErrorMessage }}</p>
+  <p data-testid="settings-github-error" class="message error" role="alert">{{ vm.githubErrorMessage }}</p>
 }
