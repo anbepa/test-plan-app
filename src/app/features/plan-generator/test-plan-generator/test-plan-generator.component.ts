@@ -11,7 +11,7 @@ import { GeneralSectionsConfigService } from '@core/services/general-sections-co
 @Component({
   selector: 'app-test-plan-generator',
   templateUrl: './test-plan-generator.component.html',
-  styleUrls: ['./test-plan-generator.component.css'],
+  styleUrls: ['./test-plan-generator.component.scss'],
   standalone: true,
   imports: [TestCaseGeneratorComponent],
 })

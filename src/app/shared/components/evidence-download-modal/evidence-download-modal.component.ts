@@ -22,7 +22,7 @@ import { errorMessage } from '@shared/utils/error-message';
   standalone: true,
   imports: [BackdropDirective, CommonModule],
   templateUrl: './evidence-download-modal.component.html',
-  styleUrl: './evidence-download-modal.component.css',
+  styleUrl: './evidence-download-modal.component.scss',
 })
 export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
   private exportService = inject(ExportService);

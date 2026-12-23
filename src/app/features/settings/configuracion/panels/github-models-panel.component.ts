@@ -8,7 +8,7 @@ import { GithubModelsState } from '../state/github-models.state';
   standalone: true,
   imports: [FormsModule],
   templateUrl: './github-models-panel.component.html',
-  styleUrls: ['./config-panel.css', './github-models-panel.component.css'],
+  styleUrls: ['./config-panel.scss', './github-models-panel.component.scss'],
 })
 export class GithubModelsPanelComponent {
   @Input({ required: true }) vm!: GithubModelsState;

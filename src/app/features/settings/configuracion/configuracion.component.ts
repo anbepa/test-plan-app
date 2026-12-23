@@ -27,7 +27,7 @@ import { HuPromptsState } from './state/hu-prompts.state';
     HuPromptsPanelComponent,
   ],
   templateUrl: './configuracion.component.html',
-  styleUrl: './configuracion.component.css',
+  styleUrl: './configuracion.component.scss',
 })
 export class ConfiguracionComponent extends HuPromptsState implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);

@@ -22,7 +22,7 @@ import { PlanExportModalComponent } from '@shared/components/plan-export-modal/p
   standalone: true,
   imports: [PlanExportModalComponent],
   templateUrl: './test-plan-preview.component.html',
-  styleUrls: ['./test-plan-preview.component.css'],
+  styleUrls: ['./test-plan-preview.component.scss'],
 })
 export class TestPlanPreviewComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);

@@ -8,7 +8,7 @@ import { PlanDataState } from '../state/plan-data.state';
   standalone: true,
   imports: [FormsModule],
   templateUrl: './general-params-panel.component.html',
-  styleUrls: ['./config-panel.css', './config-table.css', './general-params-panel.component.css'],
+  styleUrls: ['./config-panel.scss', './config-table.scss', './general-params-panel.component.scss'],
 })
 export class GeneralParamsPanelComponent {
   @Input({ required: true }) vm!: PlanDataState;

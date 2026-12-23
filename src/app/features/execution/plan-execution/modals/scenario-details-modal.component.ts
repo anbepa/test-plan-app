@@ -9,7 +9,7 @@ import { CaseEditingState } from '../state/case-editing.state';
   standalone: true,
   imports: [BackdropDirective, FormsModule],
   templateUrl: './scenario-details-modal.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss'],
 })
 export class ScenarioDetailsModalComponent {
   @Input({ required: true }) vm!: CaseEditingState;

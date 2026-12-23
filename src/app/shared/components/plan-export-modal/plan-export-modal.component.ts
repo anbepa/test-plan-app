@@ -24,7 +24,7 @@ import { errorMessage } from '@shared/utils/error-message';
   standalone: true,
   imports: [BackdropDirective, FormsModule, WordExporterComponent],
   templateUrl: './plan-export-modal.component.html',
-  styleUrls: ['./plan-export-modal.component.css'],
+  styleUrls: ['./plan-export-modal.component.scss'],
 })
 export class PlanExportModalComponent implements OnInit, OnDestroy {
   private evidenceService = inject(AzureDevOpsEvidenceService);

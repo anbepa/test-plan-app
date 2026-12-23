@@ -17,7 +17,7 @@ import { FormsModule } from '@angular/forms';
   imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './agent-input.component.html',
-  styleUrls: ['./agent-input.component.css'],
+  styleUrls: ['./agent-input.component.scss'],
 })
 export class AgentInputComponent {
   readonly value = model('');

@@ -12,7 +12,7 @@ import { EvidenceState } from '../state/evidence.state';
   standalone: true,
   imports: [ClickBoundaryDirective, NgClass, FormsModule, CaseActionsMenuComponent, StepEvidenceComponent],
   templateUrl: './test-cases-tab.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './test-cases-tab.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './test-cases-tab.component.scss'],
 })
 export class TestCasesTabComponent {
   @Input({ required: true }) vm!: EvidenceState;

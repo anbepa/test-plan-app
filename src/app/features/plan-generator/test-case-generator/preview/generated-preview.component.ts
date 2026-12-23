@@ -8,7 +8,7 @@ import { UIHUData } from '../state/generator.types';
   standalone: true,
   imports: [],
   templateUrl: './generated-preview.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './generated-preview.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './generated-preview.component.scss'],
 })
 export class GeneratedPreviewComponent {
   @Input({ required: true }) vm!: HuDeliveryState;

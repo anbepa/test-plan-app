@@ -9,7 +9,7 @@ import { GithubCodeState } from '../state/github-code.state';
   standalone: true,
   imports: [DatePipe, FormsModule],
   templateUrl: './github-code-panel.component.html',
-  styleUrls: ['./config-panel.css', './github-code-panel.component.css'],
+  styleUrls: ['./config-panel.scss', './github-code-panel.component.scss'],
 })
 export class GithubCodePanelComponent {
   @Input({ required: true }) vm!: GithubCodeState;

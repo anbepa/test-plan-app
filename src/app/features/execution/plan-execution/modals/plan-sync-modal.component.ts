@@ -10,7 +10,7 @@ import { PlanSyncState } from '../state/plan-sync.state';
   standalone: true,
   imports: [BackdropDirective, NgClass, FormsModule],
   templateUrl: './plan-sync-modal.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss'],
 })
 export class PlanSyncModalComponent {
   @Input({ required: true }) vm!: PlanSyncState;

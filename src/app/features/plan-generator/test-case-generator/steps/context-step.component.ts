@@ -20,7 +20,7 @@ import { FlowStepsState } from '../state/flow-steps.state';
     CoverageTableComponent,
   ],
   templateUrl: './context-step.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './context-step.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './context-step.component.scss'],
   // Los campos se registran en el formulario de la pantalla.
   viewProviders: [{ provide: ControlContainer, useExisting: NgForm }],
 })

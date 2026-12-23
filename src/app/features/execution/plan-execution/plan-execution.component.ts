@@ -36,7 +36,7 @@ import { PlanSyncState } from './state/plan-sync.state';
     ProgressOverlaysComponent,
   ],
   templateUrl: './plan-execution.component.html',
-  styleUrls: ['./styles/shared.css', './plan-execution.component.css'],
+  styleUrls: ['./styles/shared.scss', './plan-execution.component.scss'],
 })
 export class PlanExecutionComponent extends PlanSyncState implements OnInit, OnDestroy {
   private router = inject(Router);

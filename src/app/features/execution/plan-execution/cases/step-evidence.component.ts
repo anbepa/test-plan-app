@@ -11,7 +11,7 @@ import { EvidenceState } from '../state/evidence.state';
   standalone: true,
   imports: [FocusOnOpenDirective, BackdropDirective, FormsModule],
   templateUrl: './step-evidence.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './step-evidence.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './step-evidence.component.scss'],
 })
 export class StepEvidenceComponent {
   @Input({ required: true }) vm!: EvidenceState;

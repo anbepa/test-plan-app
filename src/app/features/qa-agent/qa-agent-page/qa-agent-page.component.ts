@@ -19,7 +19,7 @@ import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
   providers: [QaAgentStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './qa-agent-page.component.html',
-  styleUrls: ['./qa-agent-page.component.css'],
+  styleUrls: ['./qa-agent-page.component.scss'],
 })
 export class QaAgentPageComponent implements OnInit {
   protected readonly store = inject(QaAgentStore);

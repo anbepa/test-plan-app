@@ -11,7 +11,7 @@ import { RefinerCasesState } from './state/refiner-cases.state';
   standalone: true,
   imports: [FormsModule, ConfirmationModalComponent],
   templateUrl: './test-case-refiner.component.html',
-  styleUrls: ['./styles/layout.css', './styles/cases-table.css', './styles/responsive.css'],
+  styleUrls: ['./styles/layout.scss', './styles/cases-table.scss', './styles/responsive.scss'],
 })
 export class TestCaseRefinerComponent extends RefinerCasesState implements OnInit {
   private router = inject(Router);

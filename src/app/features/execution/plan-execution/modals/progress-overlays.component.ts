@@ -6,7 +6,7 @@ import { ReportExportState } from '../state/report-export.state';
   selector: 'app-progress-overlays',
   standalone: true,
   templateUrl: './progress-overlays.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './progress-overlays.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './progress-overlays.component.scss'],
 })
 export class ProgressOverlaysComponent {
   @Input({ required: true }) vm!: ReportExportState;

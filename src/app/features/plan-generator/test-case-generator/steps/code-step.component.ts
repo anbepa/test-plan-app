@@ -19,7 +19,7 @@ import { FlowStepsState } from '../state/flow-steps.state';
     CodeTargetPickerComponent,
   ],
   templateUrl: './code-step.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './code-step.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './code-step.component.scss'],
 })
 export class CodeStepComponent {
   @Input({ required: true }) vm!: FlowStepsState;

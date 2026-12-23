@@ -8,7 +8,7 @@ import { HuPromptsState } from '../state/hu-prompts.state';
   standalone: true,
   imports: [FormsModule],
   templateUrl: './hu-prompts-panel.component.html',
-  styleUrls: ['./config-panel.css', './hu-prompts-panel.component.css'],
+  styleUrls: ['./config-panel.scss', './hu-prompts-panel.component.scss'],
 })
 export class HuPromptsPanelComponent {
   @Input({ required: true }) vm!: HuPromptsState;

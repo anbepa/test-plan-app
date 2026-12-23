@@ -9,7 +9,7 @@ import { CodeContextState } from '../state/code-context.state';
   standalone: true,
   imports: [NgClass, FormsModule],
   templateUrl: './coverage-table.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './coverage-table.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './coverage-table.component.scss'],
 })
 export class CoverageTableComponent {
   @Input({ required: true }) vm!: CodeContextState;

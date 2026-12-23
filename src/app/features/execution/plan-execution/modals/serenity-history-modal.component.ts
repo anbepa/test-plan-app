@@ -9,7 +9,7 @@ import { ReportExportState } from '../state/report-export.state';
   standalone: true,
   imports: [BackdropDirective, FormsModule],
   templateUrl: './serenity-history-modal.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './serenity-history-modal.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './serenity-history-modal.component.scss'],
 })
 export class SerenityHistoryModalComponent {
   @Input({ required: true }) vm!: ReportExportState;

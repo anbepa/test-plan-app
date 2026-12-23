@@ -21,7 +21,7 @@ import { FormsModule } from '@angular/forms';
   standalone: true,
   imports: [FormsModule],
   templateUrl: './data-editor.component.html',
-  styleUrls: ['./data-editor.component.css'],
+  styleUrls: ['./data-editor.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `

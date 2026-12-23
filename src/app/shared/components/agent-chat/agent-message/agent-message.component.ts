@@ -12,7 +12,7 @@ import { AgentChatStats, agentStatsLabel } from '../agent-chat.models';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './agent-message.component.html',
-  styleUrls: ['./agent-message.component.css'],
+  styleUrls: ['./agent-message.component.scss'],
 })
 export class AgentMessageComponent {
   readonly role = input<'user' | 'assistant'>('assistant');

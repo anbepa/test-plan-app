@@ -22,7 +22,7 @@ type ToolName = 'pen' | 'circle' | 'line' | 'rectangle' | 'arrow' | 'text' | 'er
   standalone: true,
   imports: [FormsModule],
   templateUrl: './image-editor.component.html',
-  styleUrls: ['./image-editor.component.css'],
+  styleUrls: ['./image-editor.component.scss'],
 })
 export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
   readonly imageBase64 = input<string>('');

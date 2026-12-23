@@ -9,7 +9,7 @@ import { AzureConnectionState } from '../state/azure-connection.state';
   standalone: true,
   imports: [DatePipe, FormsModule],
   templateUrl: './azure-panel.component.html',
-  styleUrls: ['./config-panel.css'],
+  styleUrls: ['./config-panel.scss'],
 })
 export class AzurePanelComponent {
   @Input({ required: true }) vm!: AzureConnectionState;

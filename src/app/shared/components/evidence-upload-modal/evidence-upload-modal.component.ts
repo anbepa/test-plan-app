@@ -30,7 +30,7 @@ export interface OfficeFormats {
   standalone: true,
   imports: [BackdropDirective, CommonModule, FormsModule],
   templateUrl: './evidence-upload-modal.component.html',
-  styleUrls: ['./evidence-upload-modal.component.css'],
+  styleUrls: ['./evidence-upload-modal.component.scss'],
 })
 export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
   private orchestrator = inject(EvidenceUploadOrchestrator);

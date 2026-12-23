@@ -24,12 +24,12 @@ import { ScenarioRefineState } from './state/scenario-refine.state';
   ],
   templateUrl: './hu-scenarios-view.component.html',
   styleUrls: [
-    './styles/table.css',
-    './styles/toolbar.css',
-    './styles/editing.css',
-    './styles/editing-steps.css',
-    './styles/search.css',
-    './styles/refine-panel.css',
+    './styles/table.scss',
+    './styles/toolbar.scss',
+    './styles/editing.scss',
+    './styles/editing-steps.scss',
+    './styles/search.scss',
+    './styles/refine-panel.scss',
   ],
 })
 export class HuScenariosViewComponent extends ScenarioRefineState implements OnInit, OnDestroy {

@@ -8,7 +8,7 @@ import { CodeContextState } from '../state/code-context.state';
   standalone: true,
   imports: [FormsModule],
   templateUrl: './code-target-picker.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './code-target-picker.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './code-target-picker.component.scss'],
   // Los campos se registran en el formulario de la pantalla.
   viewProviders: [{ provide: ControlContainer, useExisting: NgForm }],
 })

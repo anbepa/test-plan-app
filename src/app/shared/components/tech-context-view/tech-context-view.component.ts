@@ -26,7 +26,7 @@ import { TechContextModel, parseTechContext } from '../../utils/tech-context-par
   standalone: true,
   imports: [MarkdownLitePipe],
   templateUrl: './tech-context-view.component.html',
-  styleUrls: ['./tech-context-view.component.css'],
+  styleUrls: ['./tech-context-view.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TechContextViewComponent implements AfterViewInit, OnDestroy {

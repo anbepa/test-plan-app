@@ -93,7 +93,7 @@ import { errorMessage } from '@shared/utils/error-message';
       </div>
     </section>
   `,
-  styleUrls: ['./auth-ui.component.css'],
+  styleUrls: ['./auth-ui.component.scss'],
 })
 export class AuthUiComponent {
   private readonly cdr = inject(ChangeDetectorRef);

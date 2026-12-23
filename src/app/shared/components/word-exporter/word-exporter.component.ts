@@ -9,7 +9,7 @@ import { HUData } from '../../models/hu-data.model';
   selector: 'app-word-exporter',
   imports: [],
   templateUrl: './word-exporter.component.html',
-  styleUrl: './word-exporter.component.css',
+  styleUrl: './word-exporter.component.scss',
 })
 export class WordExporterComponent {
   private readonly cdr = inject(ChangeDetectorRef);

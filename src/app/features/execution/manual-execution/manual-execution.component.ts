@@ -13,14 +13,14 @@ import { RunSelectionState } from './state/run-selection.state';
   imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent],
   templateUrl: './manual-execution.component.html',
   styleUrls: [
-    './styles/header-filters.css',
-    './styles/runs-table.css',
-    './styles/bulk-pagination-states.css',
-    './styles/create-modal.css',
-    './styles/plan-selector.css',
-    './styles/case-panel.css',
-    './styles/tags-responsive.css',
-    './styles/mobile.css',
+    './styles/header-filters.scss',
+    './styles/runs-table.scss',
+    './styles/bulk-pagination-states.scss',
+    './styles/create-modal.scss',
+    './styles/plan-selector.scss',
+    './styles/case-panel.scss',
+    './styles/tags-responsive.scss',
+    './styles/mobile.scss',
   ],
 })
 export class ManualExecutionComponent extends RunSelectionState implements OnInit {

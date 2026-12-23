@@ -5,7 +5,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   selector: 'app-config-section',
   standalone: true,
   templateUrl: './config-section.component.html',
-  styleUrl: './config-section.component.css',
+  styleUrl: './config-section.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ConfigSectionComponent {

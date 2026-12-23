@@ -15,11 +15,11 @@ import { TestRunCreateState } from './state/test-run-create.state';
   imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent],
   templateUrl: './test-runs.component.html',
   styleUrls: [
-    './styles/header-table.css',
-    './styles/bulk-pagination-states.css',
-    './styles/create-modal.css',
-    './styles/case-selector.css',
-    './styles/responsive.css',
+    './styles/header-table.scss',
+    './styles/bulk-pagination-states.scss',
+    './styles/create-modal.scss',
+    './styles/case-selector.scss',
+    './styles/responsive.scss',
   ],
 })
 export class TestRunsComponent extends TestRunCreateState implements OnInit, OnDestroy {

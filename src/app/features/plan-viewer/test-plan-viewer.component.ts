@@ -13,13 +13,13 @@ import { PlanHusState } from './state/plan-hus.state';
   imports: [FormsModule, RouterLink, ConfirmationModalComponent],
   templateUrl: './test-plan-viewer.component.html',
   styleUrls: [
-    './styles/header-filters.css',
-    './styles/plans-table.css',
-    './styles/hu-table-detail.css',
-    './styles/states-buttons.css',
-    './styles/responsive.css',
-    './styles/pagination-empty.css',
-    './styles/mobile.css',
+    './styles/header-filters.scss',
+    './styles/plans-table.scss',
+    './styles/hu-table-detail.scss',
+    './styles/states-buttons.scss',
+    './styles/responsive.scss',
+    './styles/pagination-empty.scss',
+    './styles/mobile.scss',
   ],
 })
 export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnDestroy {

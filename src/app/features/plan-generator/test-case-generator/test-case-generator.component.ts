@@ -26,7 +26,7 @@ import { HuDeliveryState } from './state/hu-delivery.state';
     GeneratedPreviewComponent,
   ],
   templateUrl: './test-case-generator.component.html',
-  styleUrls: ['./styles/shared.css', './test-case-generator.component.css'],
+  styleUrls: ['./styles/shared.scss', './test-case-generator.component.scss'],
 })
 export class TestCaseGeneratorComponent extends HuDeliveryState implements OnInit, OnDestroy {
   private cellsConfigService = inject(CellsConfigService);

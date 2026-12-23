@@ -41,7 +41,7 @@ interface ActionState {
   imports: [ReactiveFormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './action-approval-card.component.html',
-  styleUrls: ['./action-approval-card.component.css'],
+  styleUrls: ['./action-approval-card.component.scss'],
 })
 export class ActionApprovalCardComponent {
   readonly actions = input.required<readonly QaPendingAction[]>();

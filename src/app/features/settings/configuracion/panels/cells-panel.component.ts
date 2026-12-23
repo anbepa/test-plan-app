@@ -8,7 +8,7 @@ import { PlanDataState } from '../state/plan-data.state';
   standalone: true,
   imports: [FormsModule],
   templateUrl: './cells-panel.component.html',
-  styleUrls: ['./config-panel.css', './config-table.css'],
+  styleUrls: ['./config-panel.scss', './config-table.scss'],
 })
 export class CellsPanelComponent {
   @Input({ required: true }) vm!: PlanDataState;

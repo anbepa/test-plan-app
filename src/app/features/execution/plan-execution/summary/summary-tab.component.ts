@@ -7,7 +7,7 @@ import { CaseListState } from '../state/case-list.state';
   selector: 'app-summary-tab',
   standalone: true,
   templateUrl: './summary-tab.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './summary-tab.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './summary-tab.component.scss'],
 })
 export class SummaryTabComponent {
   @Input({ required: true }) vm!: CaseListState;

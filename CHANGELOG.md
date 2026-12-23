@@ -3,6 +3,12 @@
 Preparación para la migración al proyecto corporativo (Angular 20, carpetas por capas).
 Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente a la más antigua.
 
+## Fase 4 · De CSS a SCSS
+
+### Cambiado
+- Los 100 archivos de estilos pasan de `.css` a `.scss` sin reescribir reglas. `styles.scss` carga `tokens` y `shared-components` con `@use`.
+- Los componentes nuevos se generan con estilos SCSS.
+
 ## Fase 3 · Pruebas, cobertura y calidad
 
 ### Agregado

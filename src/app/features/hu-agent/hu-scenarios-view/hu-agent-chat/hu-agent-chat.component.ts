@@ -35,7 +35,7 @@ import { errorMessage } from '@shared/utils/error-message';
   standalone: true,
   imports: [BackdropDirective, RouterLink, AgentChatComponent, AgentInputComponent],
   templateUrl: './hu-agent-chat.component.html',
-  styleUrls: ['./hu-agent-chat.component.css'],
+  styleUrls: ['./hu-agent-chat.component.scss'],
 })
 export class HuAgentChatComponent implements OnChanges, OnDestroy {
   private agent = inject(HuAgentService);

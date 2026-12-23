@@ -41,7 +41,7 @@ const UPLOAD_TARGETS: Record<UploadTarget, { label: string; zipPrefix: string; e
   standalone: true,
   imports: [BackdropDirective, CommonModule, FormsModule, EvidenceDownloadModalComponent, EvidenceUploadModalComponent],
   templateUrl: './evidence-manager.component.html',
-  styleUrls: ['./styles/modal.css', './styles/formats.css', './styles/azure-status.css'],
+  styleUrls: ['./styles/modal.scss', './styles/formats.scss', './styles/azure-status.scss'],
 })
 export class EvidenceManagerComponent implements OnDestroy {
   private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);

@@ -9,7 +9,7 @@ import { CaseEditingState } from '../state/case-editing.state';
   imports: [ClickBoundaryDirective],
   standalone: true,
   templateUrl: './case-actions-menu.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './case-actions-menu.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './case-actions-menu.component.scss'],
 })
 export class CaseActionsMenuComponent {
   @Input({ required: true }) vm!: CaseEditingState;

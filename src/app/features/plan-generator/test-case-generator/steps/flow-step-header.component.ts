@@ -9,7 +9,7 @@ import { FlowStep } from '../state/generator.types';
   standalone: true,
   imports: [NgClass],
   templateUrl: './flow-step-header.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './flow-step-header.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './flow-step-header.component.scss'],
 })
 export class FlowStepHeaderComponent {
   @Input({ required: true }) vm!: FlowStepsState;

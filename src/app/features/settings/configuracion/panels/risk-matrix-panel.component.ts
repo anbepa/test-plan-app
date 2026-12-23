@@ -8,7 +8,7 @@ import { PlanDataState } from '../state/plan-data.state';
   standalone: true,
   imports: [FormsModule],
   templateUrl: './risk-matrix-panel.component.html',
-  styleUrls: ['./config-panel.css'],
+  styleUrls: ['./config-panel.scss'],
 })
 export class RiskMatrixPanelComponent {
   @Input({ required: true }) vm!: PlanDataState;

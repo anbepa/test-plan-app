@@ -10,7 +10,7 @@ import { QA_AGENT_TEXTS } from '../qa-agent.texts';
   imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './conversation-list.component.html',
-  styleUrls: ['./conversation-list.component.css'],
+  styleUrls: ['./conversation-list.component.scss'],
 })
 export class ConversationListComponent {
   readonly conversations = input.required<readonly QaConversationSummary[]>();

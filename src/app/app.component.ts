@@ -344,11 +344,11 @@ interface MenuItem {
     }
   `,
   styleUrls: [
-    './styles/sidebar.css',
-    './styles/navigation.css',
-    './styles/collapsed.css',
-    './styles/mobile.css',
-    './styles/extras.css',
+    './styles/sidebar.scss',
+    './styles/navigation.scss',
+    './styles/collapsed.scss',
+    './styles/mobile.scss',
+    './styles/extras.scss',
   ],
 })
 export class AppComponent implements OnInit {

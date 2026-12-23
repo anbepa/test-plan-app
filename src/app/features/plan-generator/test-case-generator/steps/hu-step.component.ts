@@ -11,7 +11,7 @@ import { HuImportState } from '../state/hu-import.state';
   standalone: true,
   imports: [NgClass, FormsModule, RouterLink, FlowStepHeaderComponent],
   templateUrl: './hu-step.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css', './hu-step.component.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './hu-step.component.scss'],
   // Los campos se registran en el formulario de la pantalla.
   viewProviders: [{ provide: ControlContainer, useExisting: NgForm }],
 })

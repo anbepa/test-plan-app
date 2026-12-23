@@ -11,7 +11,7 @@ import { FlowStepsState } from '../state/flow-steps.state';
   standalone: true,
   imports: [NgClass, FormsModule, MarkdownLitePipe, FlowStepHeaderComponent],
   templateUrl: './criteria-step.component.html',
-  styleUrls: ['../styles/child-host.css', '../styles/shared.css'],
+  styleUrls: ['../styles/child-host.scss', '../styles/shared.scss'],
   // Los campos se registran en el formulario de la pantalla.
   viewProviders: [{ provide: ControlContainer, useExisting: NgForm }],
 })

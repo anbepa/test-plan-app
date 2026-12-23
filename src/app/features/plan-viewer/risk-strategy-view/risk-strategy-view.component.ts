@@ -49,8 +49,8 @@ import { errorMessage } from '@shared/utils/error-message';
   imports: [BackdropDirective, FormsModule],
   templateUrl: './risk-strategy-view.component.html',
   styleUrls: [
-    './risk-strategy-view.component.css',
-    '../../../shared/components/plan-export-modal/plan-export-modal.component.css',
+    './risk-strategy-view.component.scss',
+    '../../../shared/components/plan-export-modal/plan-export-modal.component.scss',
   ],
 })
 export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, AfterViewInit {

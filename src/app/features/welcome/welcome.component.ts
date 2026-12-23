@@ -130,6 +130,6 @@ import { RouterLink } from '@angular/router';
       </div>
     </div>
   `,
-  styleUrls: ['./welcome.component.css'],
+  styleUrls: ['./welcome.component.scss'],
 })
 export class WelcomeComponent {}
