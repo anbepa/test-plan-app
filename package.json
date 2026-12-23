@@ -10,9 +10,10 @@
     "build:vercel": "./build-vercel.sh",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "test:ci": "ng test --watch=false --code-coverage",
     "check:api": "tsc -p tsconfig.api.json",
     "lint": "eslint \"src/**/*.{ts,html}\"",
-    "format": "prettier --write \"src/**/*.{ts,html,css}\""
+    "format": "prettier --write \"src/**/*.{ts,html,css,scss}\""
   },
   "private": true,
   "dependencies": {

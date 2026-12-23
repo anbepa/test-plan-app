@@ -99,6 +99,11 @@
         "test": {
           "builder": "@angular/build:karma",
           "options": {
+            "karmaConfig": "karma.conf.js",
+            "codeCoverageExclude": [
+              "src/**/*.model.ts", "src/**/*.models.ts", "src/**/*.gateway.ts", "src/**/*.types.ts",
+              "src/**/index.ts", "src/main.ts", "src/environments/**", "src/testing/**", "src/**/*.testing.ts"
+            ],
             "polyfills": [
               "zone.js",
               "zone.js/testing"

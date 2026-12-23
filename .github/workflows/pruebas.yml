@@ -28,7 +28,7 @@ jobs:
           - nombre: Lint y tipos de la API
             comando: npm run lint && npm run check:api
           - nombre: Pruebas unitarias
-            comando: npm test -- --watch=false --browsers=ChromeHeadless
+            comando: npm run test:ci
           - nombre: Compilación
             comando: cp src/environments/environment.ts src/environments/environment.prod.ts && npm run build
     name: ${{ matrix.nombre }}
