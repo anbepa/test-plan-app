@@ -1,0 +1,379 @@
+/* Ventana, encabezado, cuerpo y botones */
+/* Modal Overlay - Backdrop blur suave */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 11000;
+  animation: fadeIn 0.3s ease-out;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* Modal Container - Fondo blanco sólido */
+.modal-container {
+  background: var(--color-white);
+  border-radius: 12px;
+  width: 90%;
+  max-width: 500px; /* Tamaño normal para modales de confirmación */
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  box-shadow:
+    0 10px 25px rgba(0, 0, 0, 0.15),
+    0 0 0 1px rgba(0, 0, 0, 0.05);
+  animation: scaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: center center;
+}
+
+/* En modo streaming el modal se expande para mostrar el pensamiento */
+.modal-container:has(.progress-body) {
+  max-width: 720px;
+  width: 95%;
+  border-radius: 22px;
+  max-height: 90vh;
+  box-shadow:
+    0 24px 60px rgba(15, 23, 42, 0.22),
+    0 0 0 1px rgba(37, 99, 235, 0.06);
+}
+
+/* Header */
+.modal-header {
+  padding: 22px 26px 12px 26px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.modal-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.modal-subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-muted);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.modal-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text);
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.close-button {
+  background: transparent;
+  border: none;
+  color: #86868b;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 50%;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.close-button:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+  color: var(--color-text);
+}
+
+.close-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Body */
+.modal-body {
+  padding: 0 24px;
+  overflow-y: auto; /* Permite scroll si el contenido supera el modal */
+  flex: 1;
+  color: var(--color-text);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.progress-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch; /* Permite que thought-bubble ocupe todo el ancho */
+  text-align: center; /* Solo el texto fuera del bubble se centra */
+  gap: 0.6rem;
+  padding: 16px 24px 24px 24px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.progress-track {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: #e9edf3;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+  overflow: visible;
+  margin-top: 0.9rem;
+  margin-bottom: 8px;
+}
+
+.progress-indeterminate {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  min-width: 10px;
+  background: linear-gradient(90deg, var(--color-primary-darker) 0%, #3b82f6 55%, #60a5fa 100%);
+  background-size: 200% 100%;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.35);
+  animation:
+    progressWidth 0.6s ease-out,
+    progressShimmer 2s ease-in-out infinite;
+  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+.progress-indeterminate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: progressGlint 1.6s ease-in-out infinite;
+}
+
+.progress-percent {
+  position: absolute;
+  top: -20px;
+  right: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #059669;
+  pointer-events: none;
+  line-height: 1;
+  letter-spacing: 0.3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-hint {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.82rem;
+}
+
+/* ── Streaming: indicador de fase ── */
+
+/* ── Streaming: lista en vivo de casos ── */
+
+/* ── Insights del razonamiento (fase thinking) ── */
+
+/* ── Fase de aceptación ── */
+
+.acceptance-bar {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 60%, #6ee7b7 100%) !important;
+  background-size: 200% 100%;
+  animation:
+    progressShimmer 1.5s ease-in-out infinite,
+    progressWidth 0.6s ease-out !important;
+}
+
+/* Burbuja verde durante fase de aceptación */
+.thought-bubble-main.is-acceptance {
+  border-color: #6ee7b7;
+  animation:
+    bubbleAppear 0.4s ease-out forwards,
+    acceptancePulse 2s ease-in-out infinite;
+}
+
+.accepted-title {
+  color: #166534 !important;
+}
+
+/* ── Animaciones ── */
+
+/* Footer */
+.modal-footer {
+  padding: 16px 24px;
+  background-color: rgba(0, 0, 0, 0.03);
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* Buttons - Estilo iOS */
+.btn-cancel {
+  padding: 8px 16px;
+  background-color: white;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+  color: var(--color-text);
+  font-weight: 500;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.btn-cancel:hover {
+  background-color: #f5f5f7;
+  border-color: rgba(0, 0, 0, 0.15);
+}
+
+.btn-confirm {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 8px;
+  color: white;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.btn-primary {
+  background-color: var(--color-primary);
+}
+
+.btn-primary:hover {
+  background-color: #0062cc;
+}
+
+/* Animations */
+
+/* Dark Mode Support */
+@media (prefers-color-scheme: dark) {
+  .modal-container {
+    background: rgba(28, 28, 30, 0.95);
+    box-shadow:
+      0 20px 40px rgba(0, 0, 0, 0.4),
+      0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+
+  .modal-title {
+    color: #f5f5f7;
+  }
+
+  .modal-body {
+    color: #f5f5f7;
+  }
+
+  .close-button {
+    color: #98989d;
+  }
+
+  .close-button:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #f5f5f7;
+  }
+
+  .modal-footer {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-top-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .btn-cancel {
+    background-color: rgba(255, 255, 255, 0.1);
+    border-color: transparent;
+    color: #f5f5f7;
+  }
+
+  .btn-cancel:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+  }
+}
+
+@keyframes progressGlint {
+  0% {
+    transform: translateX(-100%);
+  }
+  60%,
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes bubbleAppear {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes progressWidth {
+  from {
+    width: 0% !important;
+  }
+  to {
+    /* se deja en el valor inline del style.width */
+  }
+}
+
+@keyframes progressShimmer {
+  0% {
+    background-position: 200% center;
+  }
+  100% {
+    background-position: -200% center;
+  }
+}
+
+@keyframes acceptancePulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+  }
+}

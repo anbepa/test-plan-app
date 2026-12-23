@@ -1,0 +1,253 @@
+/* Robot y burbuja mientras la IA trabaja */
+
+/* ========================================
+   TESTER THINKING ANIMATION
+   ======================================== */
+
+/* Main scene: Vertical layout */
+.robot-scene {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+/* Robot container */
+
+/* Row for robot and speech next to it */
+
+/* Parpadeo del robot: el SVG entero se achata levemente como si parpadeara */
+
+/* ──────────────────────────────────────────────
+   ROBOT MASCOTA – animaciones base y reactivas por fase de la IA
+   ────────────────────────────────────────────── */
+
+/* Cabeza: se ladea suavemente (idle) */
+
+/* Ojos: parpadeo periodico */
+
+/* Antena: parpadeo del punto */
+
+/* Nucleo central: latido suave */
+
+/* Brazos: colgando quietos en idle */
+
+/* ── Base float ── */
+
+/* ═════ FASE: THINKING (la IA razona) ═════ */
+
+/* ═════ FASE: GENERATING (construye casos) ═════ */
+
+/* ═════ FASE: ACEPTACION (escenarios aceptados) ═════ */
+
+/* Robot speech bubble (to the right of robot) */
+
+/* Vertical dots connecting bubble to robot below */
+
+/* === THOUGHT BUBBLE: Rectangular con borde punteado === */
+.thought-bubble-main {
+  width: 100%;
+  height: auto;
+  min-height: 60px;
+  max-height: 260px; /* Máximo para que el modal no crezca infinito */
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #fbfdff 0%, #f4f8ff 100%);
+  border: 1.5px dashed #a9c9f5;
+  border-radius: 18px;
+  position: relative;
+  margin: 6px 0 6px 0;
+  flex-shrink: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  animation: bubbleAppear 0.4s ease-out forwards;
+  box-shadow: 0 8px 28px rgba(59, 130, 246, 0.1);
+  background-image: none;
+  overflow: hidden;
+}
+
+.thought-bubble-content {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto; /* Scroll cuando el contenido excede el max-height */
+  min-height: 0; /* Clave para que flex + overflow funcione correctamente */
+  position: relative;
+  z-index: 1;
+  padding: 18px 22px 18px 22px;
+  text-align: left;
+  align-items: flex-start;
+}
+
+/* Copilot-style accordion */
+.thought-accordion-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  flex-shrink: 0;
+  width: 100%; /* Ocupa todo el ancho disponible */
+  text-align: left;
+}
+
+.thought-accordion-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  color: var(--color-muted);
+  width: fit-content;
+  transition: color 0.2s;
+}
+
+.thought-accordion-header:hover {
+  color: #374151;
+}
+
+.thought-accordion-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.thought-accordion-icon {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.2s ease;
+}
+
+.thought-accordion-icon.expanded {
+  transform: rotate(90deg);
+}
+
+.thought-accordion-body {
+  padding-left: 20px; /* Más indentación sin línea vertical */
+  margin-top: 8px;
+  flex: 1;
+  overflow-y: auto;
+  margin-left: 6px;
+}
+
+.thought-accordion-body::-webkit-scrollbar {
+  width: 4px;
+}
+.thought-accordion-body::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+/* Nested Accordion Elements (Phases) */
+.thought-phase-item {
+  margin-bottom: 6px;
+  border-radius: 6px;
+}
+
+.phase-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  user-select: none;
+  text-align: left; /* Texto siempre a la izquierda */
+}
+
+.phase-header:hover {
+  background-color: #f3f4f6;
+}
+
+.phase-status-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.phase-status-icon.done {
+  background: #10b981;
+  border-color: #10b981;
+  color: white;
+}
+
+.phase-status-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.phase-spinner {
+  width: 10px;
+  height: 10px;
+  border: 2px solid #cbd5e1;
+  border-top-color: #3b82f6;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.phase-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #4b5563;
+  flex-grow: 1;
+}
+
+.phase-title.done-text {
+  color: #1f2937;
+  font-weight: 600;
+}
+
+.phase-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--color-muted-light);
+  transition: transform 0.2s ease;
+}
+
+.phase-chevron.expanded {
+  transform: rotate(90deg);
+}
+
+.phase-thoughts-list {
+  margin: 6px 0 10px 26px;
+  padding: 0 0 0 15px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phase-thought-item {
+  font-size: 12px;
+  color: #4b5563;
+  line-height: 1.4;
+  position: relative;
+}
+
+.phase-thought-item::before {
+  content: '•';
+  position: absolute;
+  left: -10px;
+  color: var(--color-muted-light);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bubbleAppear {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}

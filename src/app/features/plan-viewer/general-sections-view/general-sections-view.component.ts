@@ -39,7 +39,7 @@ interface SectionItem {
   standalone: true,
   imports: [FormsModule],
   templateUrl: './general-sections-view.component.html',
-  styleUrls: ['./general-sections-view.component.css'],
+  styleUrls: ['./styles/layout-cards.css', './styles/card-body.css', './styles/topbar-grid.css'],
 })
 export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
   private router = inject(Router);
