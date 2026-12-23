@@ -12,46 +12,46 @@
     <div class="progress-overview-wrap">
       <div class="overall-completion-row">
         <span class="progress-label">Progreso de Ejecución</span>
-        <span class="progress-pct-label">{{ vm.getOverallCompletion() }}%</span>
+        <span class="progress-pct-label">{{ vm().getOverallCompletion() }}%</span>
       </div>
       <div class="multi-bar">
         <div
           class="multi-seg seg-passed"
-          [style.width.%]="vm.getStatusPercent('completed')"
-          [title]="vm.getCountByStatus('completed') + ' Completados'"
+          [style.width.%]="vm().getStatusPercent('completed')"
+          [title]="vm().getCountByStatus('completed') + ' Completados'"
         ></div>
         <div
           class="multi-seg seg-failed"
-          [style.width.%]="vm.getStatusPercent('failed')"
-          [title]="vm.getCountByStatus('failed') + ' Fallidos'"
+          [style.width.%]="vm().getStatusPercent('failed')"
+          [title]="vm().getCountByStatus('failed') + ' Fallidos'"
         ></div>
         <div
           class="multi-seg seg-progress"
-          [style.width.%]="vm.getStatusPercent('in-progress')"
-          [title]="vm.getCountByStatus('in-progress') + ' En Progreso'"
+          [style.width.%]="vm().getStatusPercent('in-progress')"
+          [title]="vm().getCountByStatus('in-progress') + ' En Progreso'"
         ></div>
         <div
           class="multi-seg seg-pending"
-          [style.width.%]="vm.getStatusPercent('pending')"
-          [title]="vm.getCountByStatus('pending') + ' Pendientes'"
+          [style.width.%]="vm().getStatusPercent('pending')"
+          [title]="vm().getCountByStatus('pending') + ' Pendientes'"
         ></div>
       </div>
       <div class="bar-legend">
         <span class="legend-item"
           ><span class="legend-dot dot-passed"></span>Completados:
-          <strong>{{ vm.getCountByStatus('completed') }}</strong></span
+          <strong>{{ vm().getCountByStatus('completed') }}</strong></span
         >
         <span class="legend-item"
           ><span class="legend-dot dot-failed"></span>Fallidos:
-          <strong>{{ vm.getCountByStatus('failed') }}</strong></span
+          <strong>{{ vm().getCountByStatus('failed') }}</strong></span
         >
         <span class="legend-item"
           ><span class="legend-dot dot-progress"></span>En Progreso:
-          <strong>{{ vm.getCountByStatus('in-progress') }}</strong></span
+          <strong>{{ vm().getCountByStatus('in-progress') }}</strong></span
         >
         <span class="legend-item"
           ><span class="legend-dot dot-pending"></span>Pendientes:
-          <strong>{{ vm.getCountByStatus('pending') }}</strong></span
+          <strong>{{ vm().getCountByStatus('pending') }}</strong></span
         >
       </div>
     </div>
@@ -71,29 +71,29 @@
       </div>
       <div class="info-card-body">
         <div class="info-row">
-          <span class="info-label">Creado</span><span class="info-value">{{ vm.formatDate(execution.createdAt) }}</span>
+          <span class="info-label">Creado</span><span class="info-value">{{ vm().formatDate(execution().createdAt) }}</span>
         </div>
         <div class="info-row">
           <span class="info-label">Estado</span>
           <span class="info-value">
-            <span class="run-status-badge run-status-{{ vm.getExecutionStatus() }}">
-              <span class="status-dot"></span>{{ vm.getExecutionStatusLabel() }}
+            <span class="run-status-badge run-status-{{ vm().getExecutionStatus() }}">
+              <span class="status-dot"></span>{{ vm().getExecutionStatusLabel() }}
             </span>
           </span>
         </div>
         <div class="info-row">
-          <span class="info-label">Total Casos</span><span class="info-value">{{ execution.testCases.length }}</span>
+          <span class="info-label">Total Casos</span><span class="info-value">{{ execution().testCases.length }}</span>
         </div>
         <div class="info-row">
           <span class="info-label">Completados</span
-          ><span class="info-value metric-passed">{{ vm.getCountByStatus('completed') }}</span>
+          ><span class="info-value metric-passed">{{ vm().getCountByStatus('completed') }}</span>
         </div>
         <div class="info-row">
           <span class="info-label">En Progreso</span
-          ><span class="info-value metric-progress">{{ vm.getCountByStatus('in-progress') }}</span>
+          ><span class="info-value metric-progress">{{ vm().getCountByStatus('in-progress') }}</span>
         </div>
         <div class="info-row">
-          <span class="info-label">Pendientes</span><span class="info-value">{{ vm.getCountByStatus('pending') }}</span>
+          <span class="info-label">Pendientes</span><span class="info-value">{{ vm().getCountByStatus('pending') }}</span>
         </div>
       </div>
     </div>
@@ -110,27 +110,27 @@
       <div class="info-card-body">
         <div class="info-row">
           <span class="info-label">Tasa de Éxito</span
-          ><span class="info-value metric-passed">{{ vm.getSummaryStats().passRate }}%</span>
+          ><span class="info-value metric-passed">{{ vm().getSummaryStats().passRate }}%</span>
         </div>
         <div class="info-row">
           <span class="info-label">Tasa de Fallo</span
-          ><span class="info-value metric-failed">{{ vm.getSummaryStats().failRate }}%</span>
+          ><span class="info-value metric-failed">{{ vm().getSummaryStats().failRate }}%</span>
         </div>
         <div class="info-row">
           <span class="info-label">Avance General</span
-          ><span class="info-value metric-progress">{{ vm.getOverallCompletion() }}%</span>
+          ><span class="info-value metric-progress">{{ vm().getOverallCompletion() }}%</span>
         </div>
         <div class="info-row">
           <span class="info-label">Casos Finalizados</span
-          ><span class="info-value">{{ vm.getSummaryStats().executed }}</span>
+          ><span class="info-value">{{ vm().getSummaryStats().executed }}</span>
         </div>
         <div class="info-row">
           <span class="info-label">Casos en Progreso</span
-          ><span class="info-value metric-progress-alt">{{ vm.getSummaryStats().inProgress }}</span>
+          ><span class="info-value metric-progress-alt">{{ vm().getSummaryStats().inProgress }}</span>
         </div>
         <div class="info-row">
           <span class="info-label">Casos Pendientes</span
-          ><span class="info-value">{{ vm.getSummaryStats().pending }}</span>
+          ><span class="info-value">{{ vm().getSummaryStats().pending }}</span>
         </div>
       </div>
     </div>

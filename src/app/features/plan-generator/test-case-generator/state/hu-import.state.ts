@@ -44,14 +44,16 @@ export abstract class HuImportState extends AiProgressState {
     this.codeLinkedBranchHint = null;
 
     // Sin resetForm(): dejaría los campos en null (y borraría la célula) hasta el setTimeout de abajo.
-    this.huFormDirective?.form.markAsPristine();
-    this.huFormDirective?.form.markAsUntouched();
+    const huFormDirective = this.huFormDirective();
+    huFormDirective?.form.markAsPristine();
+    huFormDirective?.form.markAsUntouched();
     this.currentGenerationMode = keptMode;
     this.currentSprint = keptSprint;
     this.currentSelectedTechnique = keptTechnique;
     setTimeout(() => {
-      if (this.huFormDirective?.form) {
-        this.huFormDirective.form.patchValue({
+      const huFormDirectiveValue = this.huFormDirective();
+      if (huFormDirectiveValue?.form) {
+        huFormDirectiveValue.form.patchValue({
           cellName: this.cellName,
           currentSprint: this.currentSprint,
           currentHuId: '',
@@ -59,7 +61,7 @@ export abstract class HuImportState extends AiProgressState {
           currentDescription: '',
           currentAcceptanceCriteria: '',
         });
-        this.huFormDirective.form.updateValueAndValidity();
+        huFormDirectiveValue.form.updateValueAndValidity();
       }
       this.cdr.detectChanges();
     }, 0);

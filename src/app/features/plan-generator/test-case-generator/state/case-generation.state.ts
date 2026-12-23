@@ -17,7 +17,7 @@ export abstract class CaseGenerationState extends HuImportState {
     this.errorScenarios = null;
     if (this.isFormInvalidForGeneration()) {
       this.formError = 'Por favor, completa todos los campos requeridos.';
-      this.huFormDirective?.form.markAllAsTouched();
+      this.huFormDirective()?.form.markAllAsTouched();
       return;
     }
     // Con código como fuente: si aún no hay contexto técnico, el agente explora

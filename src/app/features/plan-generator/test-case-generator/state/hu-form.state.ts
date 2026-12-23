@@ -1,13 +1,13 @@
 import {
   Directive,
   NgZone,
-  ViewChild,
   ElementRef,
   PLATFORM_ID,
   ChangeDetectorRef,
   inject,
   output,
   input,
+  viewChild
 } from '@angular/core';
 import { NgForm } from '@angular/forms';
 import { HUData as OriginalHUData, GenerationMode } from '@shared/models/hu-data.model';
@@ -151,7 +151,7 @@ export abstract class HuFormState {
   errorScope: string | null = null;
   errorScenarios: string | null = null;
 
-  @ViewChild('huForm') huFormDirective!: NgForm;
+  readonly huFormDirective = viewChild<NgForm>('huForm');
 
   /** Muestra el error de un campo del formulario (el control puede no existir aún en el primer render). */
   showFieldError(form: NgForm, name: string): boolean {

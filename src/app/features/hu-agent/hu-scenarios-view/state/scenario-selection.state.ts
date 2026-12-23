@@ -1,5 +1,5 @@
-import { Directive } from '@angular/core';
-import { ViewChild, inject } from '@angular/core';
+import { Directive, viewChild } from '@angular/core';
+import { inject } from '@angular/core';
 import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
 import { DetailedTestCase } from '@shared/models/hu-data.model';
 import { ExportService } from '@core/export/export.service';
@@ -11,7 +11,7 @@ import { ScenarioEditingState } from './scenario-editing.state';
 export abstract class ScenarioSelectionState extends ScenarioEditingState {
   private exportService = inject(ExportService);
 
-  @ViewChild('matrixExporter') matrixExporter!: ExcelMatrixExporterComponent;
+  readonly matrixExporter = viewChild<ExcelMatrixExporterComponent>('matrixExporter');
   testPlanTitle: string = '';
   exportMenuOpen: boolean = false;
   tcSearch: string = '';
@@ -101,7 +101,7 @@ export abstract class ScenarioSelectionState extends ScenarioEditingState {
     if (format === 'docx') {
       this.exportService.exportToDOCX(this.hu);
     } else if (format === 'xlsx') {
-      this.matrixExporter.generateMatrixExcel(this.hu);
+      this.matrixExporter()?.generateMatrixExcel(this.hu);
     } else if (format === 'pdf') {
       try {
         // Solo los escenarios de ESTA HU, no los del plan completo.

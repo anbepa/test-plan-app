@@ -1,7 +1,6 @@
 import {
   Component,
   OnInit,
-  ViewChild,
   ElementRef,
   AfterViewInit,
   OnDestroy,
@@ -12,6 +11,7 @@ import {
   input,
   output,
   model,
+  viewChild
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
@@ -50,7 +50,7 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   }>();
   readonly cancelled = output<void>();
 
-  @ViewChild('tableScrollContainer') tableScrollContainer!: ElementRef<HTMLDivElement>;
+  readonly tableScrollContainer = viewChild<ElementRef<HTMLDivElement>>('tableScrollContainer');
 
   localData: unknown[][] = [];
   virtualRows: { data: unknown[]; index: number }[] = [];
@@ -115,8 +115,9 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
         });
       });
 
-      if (this.tableScrollContainer) {
-        this.resizeObserver.observe(this.tableScrollContainer.nativeElement);
+      const tableScrollContainer = this.tableScrollContainer();
+      if (tableScrollContainer) {
+        this.resizeObserver.observe(tableScrollContainer.nativeElement);
       }
     });
 
@@ -137,8 +138,9 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private updateVirtualRows() {
-    if (!this.tableScrollContainer) return;
-    const container = this.tableScrollContainer.nativeElement;
+    const tableScrollContainer = this.tableScrollContainer();
+    if (!tableScrollContainer) return;
+    const container = tableScrollContainer.nativeElement;
     const scrollTop = container.scrollTop;
     const viewportHeight = container.clientHeight || 500; // Fallback to 500 if 0
 

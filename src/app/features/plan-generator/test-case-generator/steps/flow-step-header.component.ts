@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, input } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { FlowStepsState } from '../state/flow-steps.state';
 import { FlowStep } from '../state/generator.types';
@@ -15,5 +15,5 @@ export class FlowStepHeaderComponent {
   @Input({ required: true }) vm!: FlowStepsState;
   @Input({ required: true }) step!: FlowStep;
   /** Para qué sirve el paso (se muestra cuando está abierto). */
-  @Input() help = '';
+  readonly help = input('');
 }

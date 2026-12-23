@@ -1,5 +1,5 @@
 import { BackdropDirective } from '@shared/directives/backdrop.directive';
-import { ChangeDetectionStrategy, Component, OnInit, OnDestroy, HostListener, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -21,6 +21,9 @@ import { TestRunCreateState } from './state/test-run-create.state';
     './styles/case-selector.scss',
     './styles/responsive.scss',
   ],
+  host: {
+    'document:click': 'onDocumentClick()',
+  },
 })
 export class TestRunsComponent extends TestRunCreateState implements OnInit, OnDestroy {
   private router = inject(Router);
@@ -96,7 +99,6 @@ export class TestRunsComponent extends TestRunCreateState implements OnInit, OnD
     this.huSyncSubscription?.unsubscribe();
   }
 
-  @HostListener('document:click')
   onDocumentClick(): void {}
 
   // ── Actions ──

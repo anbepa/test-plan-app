@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, HostListener, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -12,6 +12,9 @@ import { RefinerCasesState } from './state/refiner-cases.state';
   imports: [FormsModule, ConfirmationModalComponent],
   templateUrl: './test-case-refiner.component.html',
   styleUrls: ['./styles/layout.scss', './styles/cases-table.scss', './styles/responsive.scss'],
+  host: {
+    'document:click': 'closeActionsMenu()',
+  },
 })
 export class TestCaseRefinerComponent extends RefinerCasesState implements OnInit {
   private router = inject(Router);
@@ -97,7 +100,6 @@ export class TestCaseRefinerComponent extends RefinerCasesState implements OnIni
     this.requestDeleteTestCase(index);
   }
 
-  @HostListener('document:click')
   closeActionsMenu(): void {
     this.openActionsMenuIndex = null;
   }

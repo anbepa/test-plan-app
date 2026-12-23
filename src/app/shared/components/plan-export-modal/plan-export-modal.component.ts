@@ -1,14 +1,13 @@
 import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import {
   Component,
-  ViewChild,
-  HostListener,
   ElementRef,
   OnInit,
   OnDestroy,
   inject,
   input,
   output,
+  viewChild,
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
@@ -25,6 +24,9 @@ import { errorMessage } from '@shared/utils/error-message';
   imports: [BackdropDirective, FormsModule, WordExporterComponent],
   templateUrl: './plan-export-modal.component.html',
   styleUrls: ['./plan-export-modal.component.scss'],
+  host: {
+    'document:keydown.escape': 'onEscape()',
+  },
 })
 export class PlanExportModalComponent implements OnInit, OnDestroy {
   private evidenceService = inject(AzureDevOpsEvidenceService);
@@ -43,7 +45,7 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
 
   readonly closed = output<void>();
 
-  @ViewChild('wordExporter') wordExporter!: WordExporterComponent;
+  readonly wordExporter = viewChild<WordExporterComponent>('wordExporter');
 
   /** Sub-modal "Enviar a Azure DevOps" (mismo patrón que Gestionar evidencias). */
   showAzureModal = false;
@@ -84,7 +86,6 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   }
 
   /** Escape cierra primero el sub-modal de Azure y después el modal (bloqueado si hay un proceso en curso). */
-  @HostListener('document:keydown.escape')
   onEscape(): void {
     if (this.showAzureModal) {
       this.closeAzureModal();
@@ -241,14 +242,16 @@ ${safeContent}
   }
 
   downloadPdf(): void {
-    if (this.wordExporter) {
-      this.wordExporter.downloadScenariosPdf();
+    const wordExporter = this.wordExporter();
+    if (wordExporter) {
+      wordExporter.downloadScenariosPdf();
     }
   }
 
   downloadDocx(): void {
-    if (this.wordExporter) {
-      this.wordExporter.exportToWord();
+    const wordExporter = this.wordExporter();
+    if (wordExporter) {
+      wordExporter.exportToWord();
     }
   }
 

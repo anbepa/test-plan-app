@@ -2,8 +2,8 @@
   class="act-menu-panel"
   role="menu"
   aria-label="Acciones del caso de prueba"
-  [style.top.px]="vm.actionsMenuPos.top"
-  [style.left.px]="vm.actionsMenuPos.left"
+  [style.top.px]="vm().actionsMenuPos.top"
+  [style.left.px]="vm().actionsMenuPos.left"
   appClickBoundary
 >
   <div class="act-menu-label">Escenario</div>
@@ -12,7 +12,7 @@
     class="act-menu-item"
     type="button"
     role="menuitem"
-    (click)="vm.startEditingTitle(tc, $event, titleSpan); vm.closeActionsMenu()"
+    (click)="vm().startEditingTitle(tc(), $event, titleSpan()); vm().closeActionsMenu()"
   >
     <span class="act-menu-icon act-edit-title">
       <svg
@@ -36,7 +36,7 @@
     class="act-menu-item"
     type="button"
     role="menuitem"
-    (click)="vm.openScenarioDetails(tc, $event); vm.closeActionsMenu()"
+    (click)="vm().openScenarioDetails(tc(), $event); vm().closeActionsMenu()"
   >
     <span class="act-menu-icon act-edit-title">
       <svg
@@ -66,7 +66,7 @@
     class="act-menu-item"
     type="button"
     role="menuitem"
-    (click)="vm.setAllStepsStatus(vm.getOriginalIndex(tc), 'pending'); vm.closeActionsMenu()"
+    (click)="vm().setAllStepsStatus(vm().getOriginalIndex(tc()), 'pending'); vm().closeActionsMenu()"
   >
     <span class="act-menu-icon act-pending">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -81,7 +81,7 @@
     class="act-menu-item"
     type="button"
     role="menuitem"
-    (click)="vm.setAllStepsStatus(vm.getOriginalIndex(tc), 'in-progress'); vm.closeActionsMenu()"
+    (click)="vm().setAllStepsStatus(vm().getOriginalIndex(tc()), 'in-progress'); vm().closeActionsMenu()"
   >
     <span class="act-menu-icon act-progress">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -95,7 +95,7 @@
     class="act-menu-item"
     type="button"
     role="menuitem"
-    (click)="vm.setAllStepsStatus(vm.getOriginalIndex(tc), 'completed'); vm.closeActionsMenu()"
+    (click)="vm().setAllStepsStatus(vm().getOriginalIndex(tc()), 'completed'); vm().closeActionsMenu()"
   >
     <span class="act-menu-icon act-done">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -110,7 +110,7 @@
     class="act-menu-item"
     type="button"
     role="menuitem"
-    (click)="vm.setAllStepsStatus(vm.getOriginalIndex(tc), 'failed'); vm.closeActionsMenu()"
+    (click)="vm().setAllStepsStatus(vm().getOriginalIndex(tc()), 'failed'); vm().closeActionsMenu()"
   >
     <span class="act-menu-icon act-fail">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -127,7 +127,7 @@
     class="act-menu-item act-menu-item-danger"
     type="button"
     role="menuitem"
-    (click)="vm.deleteTestCase(tc, $event); vm.closeActionsMenu()"
+    (click)="vm().deleteTestCase(tc(), $event); vm().closeActionsMenu()"
   >
     <span class="act-menu-icon act-delete-tc">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

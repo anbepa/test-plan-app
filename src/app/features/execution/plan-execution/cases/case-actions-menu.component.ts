@@ -1,5 +1,5 @@
 import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
-import { Component, Input } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { TestCaseExecution } from '@shared/models/hu-data.model';
 import { CaseEditingState } from '../state/case-editing.state';
 
@@ -12,8 +12,8 @@ import { CaseEditingState } from '../state/case-editing.state';
   styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './case-actions-menu.component.scss'],
 })
 export class CaseActionsMenuComponent {
-  @Input({ required: true }) vm!: CaseEditingState;
-  @Input({ required: true }) tc!: TestCaseExecution;
+  readonly vm = input.required<CaseEditingState>();
+  readonly tc = input.required<TestCaseExecution>();
   /** Texto del título en la fila: se edita ahí mismo. */
-  @Input({ required: true }) titleSpan!: HTMLElement;
+  readonly titleSpan = input.required<HTMLElement>();
 }

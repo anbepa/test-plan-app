@@ -3,6 +3,16 @@
 Preparación para la migración al proyecto corporativo (Angular 20, carpetas por capas).
 Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente a la más antigua.
 
+## Fase 6 · Entradas y consultas con signals
+
+### Cambiado
+- Migración automática: 7 de 11 consultas (`viewChild`) y 6 de 31 entradas (`input()`) pasan a signals. Las demás no se pueden convertir solas y quedan igual.
+- Los 10 componentes con `@HostListener` declaran sus eventos en `host: { ... }`, con el mismo evento (`document:`, `window:`) y los mismos argumentos.
+
+### Corregido
+- `hu-import.state.ts` declara `huFormDirective` antes de usarlo (la migración lo dejaba sin declarar).
+- `viewChild.required` pasa a `viewChild` en seis lugares: la pantalla lee el elemento antes de que exista (error `NG0951`).
+
 ## Fase 4 · De CSS a SCSS
 
 ### Cambiado

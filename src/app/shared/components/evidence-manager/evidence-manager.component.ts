@@ -2,13 +2,13 @@ import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import {
   Component,
   OnDestroy,
-  HostListener,
   ElementRef,
   ViewChild,
   effect,
   inject,
   input,
   output,
+  viewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -42,6 +42,10 @@ const UPLOAD_TARGETS: Record<UploadTarget, { label: string; zipPrefix: string; e
   imports: [BackdropDirective, CommonModule, FormsModule, EvidenceDownloadModalComponent, EvidenceUploadModalComponent],
   templateUrl: './evidence-manager.component.html',
   styleUrls: ['./styles/modal.scss', './styles/formats.scss', './styles/azure-status.scss'],
+  host: {
+    'document:keydown.escape': 'onEscape()',
+    'document:click': 'onDocumentClick($event)',
+  },
 })
 export class EvidenceManagerComponent implements OnDestroy {
   private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -67,7 +71,7 @@ export class EvidenceManagerComponent implements OnDestroy {
   }>();
 
   /** Referencias a los subcomponentes embebidos (ocultos): reutilizamos su lógica sin duplicarla. */
-  @ViewChild('down') down!: EvidenceDownloadModalComponent;
+  readonly down = viewChild<EvidenceDownloadModalComponent>('down');
   @ViewChild('up') up!: EvidenceUploadModalComponent;
 
   showModal = false;
@@ -113,7 +117,7 @@ export class EvidenceManagerComponent implements OnDestroy {
     return (
       this.isProcessing ||
       this.isAttachingSerenity ||
-      !!this.down?.isDownloading ||
+      !!this.down()?.isDownloading ||
       !!this.up?.isValidating ||
       !!this.up?.isUploading
     );
@@ -121,7 +125,7 @@ export class EvidenceManagerComponent implements OnDestroy {
 
   /** Formato de descarga que se está generando actualmente (word|pdf|excel|serenity|null). */
   get downloadingFormat(): 'word' | 'pdf' | 'excel' | 'serenity' | null {
-    return this.down?.downloadingFormat ?? null;
+    return this.down()?.downloadingFormat ?? null;
   }
 
   /** ¿El reporte Serenity está listo para cargar a Azure? */
@@ -180,7 +184,6 @@ export class EvidenceManagerComponent implements OnDestroy {
   }
 
   /** Cerrar con Escape: sub-modal → menú ⋮ → modal principal. */
-  @HostListener('document:keydown.escape')
   onEscape(): void {
     if (this.showUploadModal) {
       this.closeUploadModal();
@@ -194,7 +197,6 @@ export class EvidenceManagerComponent implements OnDestroy {
   }
 
   /** Cierra el menú ⋮ al hacer clic fuera de él. */
-  @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
     if (!this.activeMenu) return;
     const target = event.target as HTMLElement;
@@ -220,22 +222,22 @@ export class EvidenceManagerComponent implements OnDestroy {
   // ── Descargas (reutilizan la lógica del download-modal) ──
   downloadWord(): void {
     this.activeMenu = null;
-    this.down?.downloadWord();
+    this.down()?.downloadWord();
   }
   downloadPDF(): void {
     this.activeMenu = null;
-    this.down?.downloadPDF();
+    this.down()?.downloadPDF();
   }
   downloadExcel(): void {
     this.activeMenu = null;
-    this.down?.downloadExcel();
+    this.down()?.downloadExcel();
   }
 
   // ── Reporte Serenity ──
   /** Generar reporte Serenity (dispatch al pipeline). */
   generateSerenity(): void {
     this.activeMenu = null;
-    this.down?.downloadSerenity();
+    this.down()?.downloadSerenity();
   }
 
   /** Descargar el reporte Serenity (.zip) ya generado. */

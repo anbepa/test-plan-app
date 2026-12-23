@@ -4,7 +4,6 @@ import {
   Component,
   DestroyRef,
   OnInit,
-  HostListener,
   inject,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -23,6 +22,9 @@ import { PlanExportModalComponent } from '@shared/components/plan-export-modal/p
   imports: [PlanExportModalComponent],
   templateUrl: './test-plan-preview.component.html',
   styleUrls: ['./test-plan-preview.component.scss'],
+  host: {
+    'document:click': 'onDocumentClick($event)',
+  },
 })
 export class TestPlanPreviewComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
@@ -199,7 +201,6 @@ export class TestPlanPreviewComponent implements OnInit {
     this.showExportModal = false;
   }
 
-  @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
     const target = event.target as HTMLElement;
     if (!target.closest('.export-dropdown')) {

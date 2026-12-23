@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { PlanExecution } from '@shared/models/hu-data.model';
 import { CaseListState } from '../state/case-list.state';
 
@@ -10,6 +10,6 @@ import { CaseListState } from '../state/case-list.state';
   styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './summary-tab.component.scss'],
 })
 export class SummaryTabComponent {
-  @Input({ required: true }) vm!: CaseListState;
-  @Input({ required: true }) execution!: PlanExecution;
+  readonly vm = input.required<CaseListState>();
+  readonly execution = input.required<PlanExecution>();
 }

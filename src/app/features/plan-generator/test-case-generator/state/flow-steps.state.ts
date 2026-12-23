@@ -287,7 +287,7 @@ export abstract class FlowStepsState extends CodeContextState {
   }
 
   isFormInvalidForGeneration(): boolean {
-    if (!this.huFormDirective?.form || !this.currentGenerationMode) return true;
+    if (!this.huFormDirective()?.form || !this.currentGenerationMode) return true;
     const commonRequired = !this.currentSprint || !this.currentHuTitle;
     // En modo "Repositorio + rama" los criterios son opcionales: el código es la fuente principal.
     const criteriaMissing = this.contextSource !== 'code' && !this.currentAcceptanceCriteria;

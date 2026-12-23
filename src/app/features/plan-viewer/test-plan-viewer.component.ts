@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, HostListener, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink, NavigationEnd } from '@angular/router';
 import { DbTestPlanWithRelations } from '@core/database/database.service';
@@ -21,6 +21,9 @@ import { PlanHusState } from './state/plan-hus.state';
     './styles/pagination-empty.scss',
     './styles/mobile.scss',
   ],
+  host: {
+    'document:click': 'onDocumentClick()',
+  },
 })
 export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
@@ -172,7 +175,6 @@ export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnD
     });
   }
 
-  @HostListener('document:click')
   onDocumentClick(): void {
     this.huActionsMenuOpenId = null;
   }

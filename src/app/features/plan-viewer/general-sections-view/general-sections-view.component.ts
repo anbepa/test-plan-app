@@ -9,8 +9,8 @@ import {
   ElementRef,
   NgZone,
   OnInit,
-  ViewChild,
   inject,
+  viewChild
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -60,7 +60,7 @@ export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
   editingSectionKey: StaticSectionName | null = null;
   editingBuffer = '';
 
-  @ViewChild('inlineEditor') inlineEditor?: ElementRef<HTMLTextAreaElement>;
+  readonly inlineEditor = viewChild<ElementRef<HTMLTextAreaElement>>('inlineEditor');
   private pendingFocus = false;
 
   sections: SectionItem[] = [
@@ -202,8 +202,9 @@ export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
 
   /** Enfoca el textarea al entrar en modo edición (edit-in-place). */
   ngAfterViewChecked(): void {
-    if (this.pendingFocus && this.inlineEditor) {
-      const el = this.inlineEditor.nativeElement;
+    const inlineEditor = this.inlineEditor();
+    if (this.pendingFocus && inlineEditor) {
+      const el = inlineEditor.nativeElement;
       el.focus();
       const len = el.value.length;
       el.setSelectionRange(len, len);

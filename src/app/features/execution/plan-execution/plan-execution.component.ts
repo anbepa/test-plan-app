@@ -1,5 +1,5 @@
 import { BackdropDirective } from '@shared/directives/backdrop.directive';
-import { Component, OnInit, OnDestroy, HostListener, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -37,22 +37,24 @@ import { PlanSyncState } from './state/plan-sync.state';
   ],
   templateUrl: './plan-execution.component.html',
   styleUrls: ['./styles/shared.scss', './plan-execution.component.scss'],
+  host: {
+    'document:click': 'onDocumentClickCloseActions()',
+    'document:keydown.escape': 'onEscapeCloseActions()',
+    'window:resize': 'onViewportChangeCloseActions()',
+    'window:scroll': 'onViewportChangeCloseActions()',
+  },
 })
 export class PlanExecutionComponent extends PlanSyncState implements OnInit, OnDestroy {
   private router = inject(Router);
 
-  @HostListener('document:click')
   onDocumentClickCloseActions(): void {
     this.closeActionsMenu();
   }
 
-  @HostListener('document:keydown.escape')
   onEscapeCloseActions(): void {
     this.closeActionsMenu();
   }
 
-  @HostListener('window:resize')
-  @HostListener('window:scroll')
   onViewportChangeCloseActions(): void {
     this.closeActionsMenu();
   }

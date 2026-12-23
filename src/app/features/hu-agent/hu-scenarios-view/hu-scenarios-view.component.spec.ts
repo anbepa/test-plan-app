@@ -224,7 +224,7 @@ describe('HuScenariosViewComponent (caracterización)', () => {
     expect(component.exportMenuOpen).toBeFalse();
     expect(exporter.exportToDOCX).toHaveBeenCalledOnceWith(component.hu!);
     await component.exportMatrix('xlsx', event());
-    expect(component.matrixExporter.generateMatrixExcel).toHaveBeenCalledOnceWith(component.hu!);
+    expect(component.matrixExporter()!.generateMatrixExcel).toHaveBeenCalledOnceWith(component.hu!);
     await component.exportMatrix('pdf', event());
     expect(exporter.exportScenariosToPDF).toHaveBeenCalledOnceWith(component.hu!, 'Plan de pagos');
     expect(toast.success).toHaveBeenCalledWith('Escenarios PDF descargados exitosamente');

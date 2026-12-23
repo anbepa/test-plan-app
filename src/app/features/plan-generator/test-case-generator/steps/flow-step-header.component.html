@@ -19,7 +19,7 @@
     @if (vm.isStepCollapsed(step.id)) {
       <p class="flow-step-summary" [title]="step.summary">{{ step.summary }}</p>
     } @else {
-      <p>{{ help }}</p>
+      <p>{{ help() }}</p>
     }
   </div>
   @if (step.status === 'running' || step.status === 'stale' || step.status === 'optional') {

@@ -1,5 +1,5 @@
 import { BackdropDirective } from '@shared/directives/backdrop.directive';
-import { Component, OnInit, HostListener, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -22,6 +22,9 @@ import { RunSelectionState } from './state/run-selection.state';
     './styles/tags-responsive.scss',
     './styles/mobile.scss',
   ],
+  host: {
+    'document:click': 'onDocumentClick()',
+  },
 })
 export class ManualExecutionComponent extends RunSelectionState implements OnInit {
   private router = inject(Router);
@@ -32,7 +35,6 @@ export class ManualExecutionComponent extends RunSelectionState implements OnIni
     this.loadTestRuns();
   }
 
-  @HostListener('document:click')
   onDocumentClick(): void {}
 
   // ── Actions ──

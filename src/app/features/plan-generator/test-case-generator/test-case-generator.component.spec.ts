@@ -379,12 +379,12 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       open();
       component.generateInitialHuAndCases();
       settle();
-      expect(component.showFieldError(component.huFormDirective, 'currentHuTitle')).toBeTrue();
+      expect(component.showFieldError(component.huFormDirective()!, 'currentHuTitle')).toBeTrue();
       importHu();
       component.resetToInitialForm();
       fixture.detectChanges();
       settle();
-      expect(component.showFieldError(component.huFormDirective, 'currentHuTitle')).toBeFalse();
+      expect(component.showFieldError(component.huFormDirective()!, 'currentHuTitle')).toBeFalse();
       const field = (name: string) => host().querySelector<HTMLInputElement>(`[name="${name}"]`)?.value;
       expect(['currentHuId', 'currentHuTitle', 'currentDescription', 'currentAcceptanceCriteria'].map(field)).toEqual([
         '',
