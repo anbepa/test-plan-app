@@ -2,7 +2,7 @@
   <div class="evidence-zone-header">
     <div class="btn-group-segmented">
       <div class="upload-dropdown">
-        <button (click)="vm.openUploadMenu($event)" class="btn-upload btn-unified">
+        <button data-testid="exec-btn-upload-menu" (click)="vm.openUploadMenu($event)" class="btn-upload btn-unified">
           + Subir Evidencia <span class="chevron">▾</span>
         </button>
         @if (vm.showUploadMenu) {
@@ -14,14 +14,15 @@
             [style.top.px]="vm.uploadMenuPos.top"
             [style.left.px]="vm.uploadMenuPos.left"
           >
-            <button (click)="vm.triggerFileInput(); vm.showUploadMenu = false" class="menu-item">📷 Subir Foto</button>
-            <button (click)="vm.triggerCsvInput(); vm.showUploadMenu = false" class="menu-item">📄 Subir CSV</button>
+            <button data-testid="exec-btn-upload-photo" (click)="vm.triggerFileInput(); vm.showUploadMenu = false" class="menu-item">📷 Subir Foto</button>
+            <button data-testid="exec-btn-upload-csv" (click)="vm.triggerCsvInput(); vm.showUploadMenu = false" class="menu-item">📄 Subir CSV</button>
           </div>
         }
       </div>
-      <button (click)="vm.pasteImageFromClipboard()" class="btn-upload btn-upload-secondary">Pegar imagen</button>
+      <button data-testid="exec-btn-paste-image" (click)="vm.pasteImageFromClipboard()" class="btn-upload btn-upload-secondary">Pegar imagen</button>
       <div class="report-settings-dropdown">
         <button
+          data-testid="exec-btn-report-settings"
           (click)="vm.openReportSettings($event)"
           class="btn-report-settings"
           title="Ajustes de reporte de evidencias"
@@ -47,6 +48,7 @@
               <div class="popover-grid-inputs">
                 <div class="popover-input-group">
                   <input
+                    data-testid="exec-input-grid-columns"
                     type="number"
                     min="1"
                     max="10"
@@ -59,6 +61,7 @@
                 <span class="popover-sep">×</span>
                 <div class="popover-input-group">
                   <input
+                    data-testid="exec-input-grid-rows"
                     type="number"
                     min="1"
                     max="10"
@@ -75,8 +78,8 @@
       </div>
     </div>
     <!-- /btn-group-segmented -->
-    <input #fileInput type="file" accept="image/*" (change)="vm.onFileSelected($event)" hidden />
-    <input #csvInput type="file" accept=".csv" (change)="vm.onCsvSelected($event)" hidden />
+    <input data-testid="exec-input-file-image" #fileInput type="file" accept="image/*" (change)="vm.onFileSelected($event)" hidden />
+    <input data-testid="exec-input-file-csv" #csvInput type="file" accept=".csv" (change)="vm.onCsvSelected($event)" hidden />
 
     <div class="ev-header-right">
       <span class="evidence-zone-label"
@@ -94,6 +97,7 @@
           <div class="ev-description-wrap">
             @if (vm.editingDescriptionId === ev.id) {
               <input
+                data-testid="exec-input-evidence-description"
                 class="ev-description-input"
                 type="text"
                 maxlength="120"
@@ -108,6 +112,7 @@
               />
             } @else {
               <button
+                data-testid="exec-btn-edit-description"
                 class="ev-description-btn"
                 [class.ev-description-has-text]="ev.description"
                 (click)="$event.stopPropagation(); vm.editingDescriptionId = ev.id"
@@ -159,7 +164,7 @@
                 <div class="csv-icon">📊</div>
                 @if (ev.tabularData) {
                   <div class="csv-peek">
-                    <table>
+                    <table data-testid="exec-table-evidence-csv">
                       @for (row of ev.tabularData.slice(0, 3); track row) {
                         <tr>
                           @for (cell of row.slice(0, 2); track cell) {
@@ -174,15 +179,15 @@
             }
 
             <div class="ev-thumb-actions">
-              <button (click)="vm.openImageViewer(ev)" title="Ver">👁️</button>
-              <button (click)="vm.openAssetEditor(ev)" title="Editar">✏️</button>
-              <button (click)="vm.deleteImage(ev.id)" title="Eliminar">🗑️</button>
+              <button data-testid="exec-btn-view-evidence" (click)="vm.openImageViewer(ev)" title="Ver">👁️</button>
+              <button data-testid="exec-btn-edit-evidence" (click)="vm.openAssetEditor(ev)" title="Editar">✏️</button>
+              <button data-testid="exec-btn-delete-evidence" (click)="vm.deleteImage(ev.id)" title="Eliminar">🗑️</button>
             </div>
           </div>
         </div>
       }
     </div>
   } @else {
-    <div class="ev-empty">Sin evidencias para este paso.</div>
+    <div data-testid="exec-evidence-empty" class="ev-empty">Sin evidencias para este paso.</div>
   }
 </div>

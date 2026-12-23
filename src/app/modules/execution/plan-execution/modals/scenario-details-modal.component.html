@@ -7,15 +7,16 @@
   >
     <div class="modal-top">
       <span class="modal-title-strong" id="scenario-details-title">Editar escenario</span>
-      <button class="modal-close" type="button" (click)="vm.closeScenarioDetails()" aria-label="Cerrar">✕</button>
+      <button data-testid="exec-btn-close-details" class="modal-close" type="button" (click)="vm.closeScenarioDetails()" aria-label="Cerrar">✕</button>
     </div>
     <div class="sd-body">
       <label class="sd-label" for="sd-title">Título</label>
-      <input id="sd-title" class="sd-input" type="text" [(ngModel)]="vm.scenarioDetailsDraft.title" />
+      <input data-testid="exec-input-details-title" id="sd-title" class="sd-input" type="text" [(ngModel)]="vm.scenarioDetailsDraft.title" />
       <label class="sd-label" for="sd-pre">Precondiciones / datos de prueba</label>
-      <textarea id="sd-pre" class="sd-textarea" rows="5" [(ngModel)]="vm.scenarioDetailsDraft.preconditions"></textarea>
+      <textarea data-testid="exec-input-details-preconditions" id="sd-pre" class="sd-textarea" rows="5" [(ngModel)]="vm.scenarioDetailsDraft.preconditions"></textarea>
       <label class="sd-label" for="sd-exp">Resultado esperado</label>
       <textarea
+        data-testid="exec-input-details-expected"
         id="sd-exp"
         class="sd-textarea"
         rows="5"
@@ -26,8 +27,8 @@
       </p>
     </div>
     <div class="sync-footer">
-      <button type="button" class="btn-tb-sec" (click)="vm.closeScenarioDetails()">Cancelar</button>
-      <button type="button" class="btn-save btn-primary-solid" (click)="vm.saveScenarioDetails()">Guardar</button>
+      <button data-testid="exec-btn-cancel-details" type="button" class="btn-tb-sec" (click)="vm.closeScenarioDetails()">Cancelar</button>
+      <button data-testid="exec-btn-save-details" type="button" class="btn-save btn-primary-solid" (click)="vm.saveScenarioDetails()">Guardar</button>
     </div>
   </div>
 </div>

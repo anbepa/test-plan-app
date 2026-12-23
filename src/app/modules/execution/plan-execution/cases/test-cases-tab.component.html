@@ -3,7 +3,7 @@
     <!-- Table header -->
     <div class="tc-table-head">
       <div class="tc-col-expander"></div>
-      <div class="tc-col-check"><input type="checkbox" class="tc-checkbox" /></div>
+      <div class="tc-col-check"><input data-testid="exec-check-all-cases" type="checkbox" class="tc-checkbox" /></div>
       <div class="tc-col-title">Título</div>
       <div class="tc-col-status">Estado</div>
       <div class="tc-col-actions">Acciones</div>
@@ -11,7 +11,7 @@
 
     <!-- Accordion rows -->
     @for (tc of vm.paginatedTestCases; track vm.trackByTestCaseId(i, tc); let i = $index) {
-      <div class="tc-row" [class.tc-row-expanded]="vm.expandedTestCaseIndex === vm.getOriginalIndex(tc)">
+      <div data-testid="exec-case-row" class="tc-row" [class.tc-row-expanded]="vm.expandedTestCaseIndex === vm.getOriginalIndex(tc)">
         <!-- Collapsed row header -->
         <div
           class="tc-row-header"
@@ -22,14 +22,14 @@
           role="button"
         >
           <div class="tc-col-expander">
-            <button class="tc-chevron" [class.tc-chevron-open]="vm.expandedTestCaseIndex === vm.getOriginalIndex(tc)">
+            <button data-testid="exec-btn-expand-case" class="tc-chevron" [class.tc-chevron-open]="vm.expandedTestCaseIndex === vm.getOriginalIndex(tc)">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <path d="M9 18l6-6-6-6" />
               </svg>
             </button>
           </div>
           <div class="tc-col-check">
-            <input type="checkbox" class="tc-checkbox" (click)="$event.stopPropagation()" />
+            <input data-testid="exec-check-case" type="checkbox" class="tc-checkbox" (click)="$event.stopPropagation()" />
           </div>
           <div class="tc-col-title">
             <div class="tc-title-wrapper">
@@ -58,6 +58,7 @@
           <div class="tc-col-actions" appClickBoundary>
             <!-- Menú contextual (⋮): agrupa todas las acciones de la fila -->
             <button
+              data-testid="exec-btn-case-menu"
               class="act-kebab-btn"
               type="button"
               title="Más acciones"
@@ -148,6 +149,7 @@
                         </div>
                         @if (vm.editingStepId !== step.stepId) {
                           <button
+                            data-testid="exec-btn-edit-step"
                             class="btn-edit-step-minimal"
                             (click)="vm.startEditingStepAction(step, $event, stepSpan); $event.stopPropagation()"
                             title="Editar paso"
@@ -179,6 +181,7 @@
                           {{ vm.getStatusDisplayLabel(step.status) }}
                         </span>
                         <select
+                          data-testid="exec-select-step-status"
                           class="step-status-overlay"
                           [ngModel]="step.status"
                           (ngModelChange)="vm.updateStepStatusInAccordion(vm.getOriginalIndex(tc), si, $event)"
@@ -191,6 +194,7 @@
                         </select>
                       </div>
                       <button
+                        data-testid="exec-btn-delete-step"
                         class="btn-delete-step-minimal"
                         (click)="vm.deleteStep(vm.getOriginalIndex(tc), si, $event)"
                         title="Eliminar paso"
@@ -220,7 +224,7 @@
 
               <!-- Botón: Agregar paso al escenario -->
               <div class="add-step-row">
-                <button type="button" class="btn-add-step" (click)="vm.addStep(vm.getOriginalIndex(tc), $event)">
+                <button data-testid="exec-btn-add-step" type="button" class="btn-add-step" (click)="vm.addStep(vm.getOriginalIndex(tc), $event)">
                   <svg
                     width="14"
                     height="14"
@@ -246,7 +250,7 @@
     <!-- /tc-row -->
 
     @if (vm.filteredTestCases.length === 0) {
-      <div class="tc-empty-state">
+      <div data-testid="exec-cases-empty" class="tc-empty-state">
         <p>No se encontraron casos de prueba con el filtro seleccionado.</p>
       </div>
     }
@@ -264,6 +268,7 @@
         @if (vm.totalPages > 1) {
           <div class="pagination-controls">
             <button
+              data-testid="exec-btn-cases-prev-page"
               class="pagination-button pagination-prev"
               [disabled]="vm.currentPage === 1"
               (click)="vm.previousPage()"
@@ -276,6 +281,7 @@
               @for (page of vm.visiblePages; track page) {
                 @if (page > 0) {
                   <button
+                    data-testid="exec-btn-cases-page"
                     class="pagination-number"
                     [class.active]="page === vm.currentPage"
                     (click)="vm.goToPage(page)"
@@ -289,6 +295,7 @@
               }
             </div>
             <button
+              data-testid="exec-btn-cases-next-page"
               class="pagination-button pagination-next"
               [disabled]="vm.currentPage === vm.totalPages"
               (click)="vm.nextPage()"

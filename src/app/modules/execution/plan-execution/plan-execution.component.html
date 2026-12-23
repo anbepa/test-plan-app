@@ -3,7 +3,7 @@
   <div class="exec-header">
     <div class="exec-header-inner">
       <div class="breadcrumb-row">
-        <button type="button" class="breadcrumb-button" (click)="goBack()">← Volver</button>
+        <button data-testid="exec-btn-back" type="button" class="breadcrumb-button" (click)="goBack()">← Volver</button>
         <span class="breadcrumb-sep">/</span>
         <span class="breadcrumb-current">Ejecutar Plan</span>
       </div>
@@ -25,7 +25,7 @@
         <!-- Title bar -->
         <div class="exec-titlebar">
           <div class="exec-title-left">
-            <h2 class="exec-title">{{ execution.huTitle }}</h2>
+            <h2 data-testid="exec-title" class="exec-title">{{ execution.huTitle }}</h2>
             @if (stats) {
               <div class="exec-meta">
                 <div class="stat-pill stat-pill-evidence" title="Evidencias adjuntas en el plan">
@@ -77,10 +77,10 @@
         <!-- Tab bar -->
         <div class="tab-bar-wrapper">
           <div class="tab-bar">
-            <button class="tab-btn" [class.active]="activeTab === 'test-cases'" (click)="activeTab = 'test-cases'">
+            <button data-testid="exec-btn-tab-cases" class="tab-btn" [class.active]="activeTab === 'test-cases'" (click)="activeTab = 'test-cases'">
               Casos de prueba
             </button>
-            <button class="tab-btn" [class.active]="activeTab === 'summary'" (click)="activeTab = 'summary'">
+            <button data-testid="exec-btn-tab-summary" class="tab-btn" [class.active]="activeTab === 'summary'" (click)="activeTab = 'summary'">
               Resumen
             </button>
           </div>
@@ -89,7 +89,7 @@
           @if (activeTab === 'test-cases') {
             <div class="tab-controls">
               <div class="filter-pills">
-                <select class="filter-select" [(ngModel)]="statusFilter" (ngModelChange)="onFilterChange()">
+                <select data-testid="exec-select-status" class="filter-select" [(ngModel)]="statusFilter" (ngModelChange)="onFilterChange()">
                   <option value="all">Todos ({{ execution.testCases.length }})</option>
                   <option value="completed">Completados ({{ getCountByStatus('completed') }})</option>
                   <option value="failed">Fallidos ({{ getCountByStatus('failed') }})</option>
@@ -110,6 +110,7 @@
                     <line x1="21" y1="21" x2="16.65" y2="16.65" />
                   </svg>
                   <input
+                    data-testid="exec-input-search"
                     class="search-input"
                     type="text"
                     placeholder="Buscar..."
@@ -118,6 +119,7 @@
                   />
                   @if (searchQuery) {
                     <button
+                      data-testid="exec-btn-clear-search"
                       class="search-clear-btn"
                       (click)="searchQuery = ''; onFilterChange()"
                       title="Limpiar búsqueda"
@@ -139,6 +141,7 @@
               </div>
               <div class="tab-actions-right">
                 <button
+                  data-testid="exec-btn-sync-plan"
                   type="button"
                   class="btn-add-testcase-top btn-sync-plan"
                   (click)="openPlanSync()"
@@ -161,6 +164,7 @@
                   Sincronizar con plan
                 </button>
                 <button
+                  data-testid="exec-btn-add-case"
                   type="button"
                   class="btn-add-testcase-top"
                   (click)="addTestCase($event)"
@@ -199,11 +203,11 @@
         <!-- /summary tab -->
       </div>
     } @else {
-      <div class="empty-state">
+      <div data-testid="exec-empty" class="empty-state">
         <p>No hay ejecución en progreso</p>
         <div class="empty-actions">
-          <button (click)="startFreshExecution()" class="btn-save">Iniciar Nueva Ejecución</button>
-          <button (click)="goBack()" class="btn-tb-sec">Volver</button>
+          <button data-testid="exec-btn-start-new" (click)="startFreshExecution()" class="btn-save">Iniciar Nueva Ejecución</button>
+          <button data-testid="exec-btn-back-empty" (click)="goBack()" class="btn-tb-sec">Volver</button>
         </div>
       </div>
     }
@@ -264,7 +268,7 @@
       <div class="modal-box" role="dialog" aria-modal="true" aria-label="Editor de imagen">
         <div class="modal-top">
           <span>{{ editingImageId ? 'Editar imagen' : 'Nueva imagen' }}</span>
-          <button class="modal-close" (click)="showImageEditor = false; pendingImageDescription = ''">&#x2715;</button>
+          <button data-testid="exec-btn-close-image-editor" class="modal-close" (click)="showImageEditor = false; pendingImageDescription = ''">&#x2715;</button>
         </div>
         <!-- Descripción de la imagen (campo sutil antes del canvas) -->
         <div class="img-editor-desc-bar">
@@ -281,6 +285,7 @@
             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
           </svg>
           <input
+            data-testid="exec-input-image-description"
             class="img-editor-desc-input"
             type="text"
             maxlength="120"
@@ -304,7 +309,7 @@
       <div class="modal-box viewer-modal" role="dialog" aria-modal="true" aria-label="Vista previa de evidencia">
         <div class="modal-top">
           <span>Vista Previa de Evidencia</span>
-          <button class="modal-close" (click)="showImageViewer = false">✕</button>
+          <button data-testid="exec-btn-close-image-viewer" class="modal-close" (click)="showImageViewer = false">✕</button>
         </div>
         <div class="viewer-body">
           @if (previewImage) {
@@ -337,7 +342,7 @@
             </svg>
             Editor de Datos
           </span>
-          <button class="modal-close" (click)="showDataEditor = false">✕</button>
+          <button data-testid="exec-btn-close-data-editor" class="modal-close" (click)="showDataEditor = false">✕</button>
         </div>
         <app-data-editor
           [data]="pendingTabularData"

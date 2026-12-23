@@ -23,6 +23,7 @@
       </span>
       <div class="modal-top-actions">
         <button
+          data-testid="serenity-btn-refresh"
           class="sh-refresh-btn"
           type="button"
           (click)="vm.refreshSerenityHistory()"
@@ -44,7 +45,7 @@
             <polyline points="21 3 21 9 15 9" />
           </svg>
         </button>
-        <button class="modal-close" (click)="vm.closeSerenityHistory()" type="button" aria-label="Cerrar">✕</button>
+        <button data-testid="serenity-btn-close" class="modal-close" (click)="vm.closeSerenityHistory()" type="button" aria-label="Cerrar">✕</button>
       </div>
     </div>
     <div class="serenity-history-body">
@@ -59,7 +60,7 @@
 
       <!-- Vacío -->
       @if (!vm.isLoadingSerenityHistory && vm.serenityHistory.length === 0) {
-        <div class="serenity-history-empty">
+        <div data-testid="serenity-empty" class="serenity-history-empty">
           <svg
             width="40"
             height="40"
@@ -137,6 +138,7 @@
               </span>
             }
             <button
+              data-testid="serenity-btn-remove"
               class="sh-btn sh-btn-del"
               type="button"
               title="Eliminar del historial"
@@ -161,6 +163,7 @@
             </button>
             @if (vm.lastAttachedReportId === r.id && vm.lastAttachedPlanUrl) {
               <button
+                data-testid="serenity-btn-open-devops"
                 class="sh-btn sh-btn-azure"
                 type="button"
                 title="Abrir el plan en Azure DevOps"
@@ -205,6 +208,7 @@
               }
               <label class="sh-field-label" for="sh-plan-id">ID del Plan de Pruebas</label>
               <input
+                data-testid="serenity-input-plan-id"
                 id="sh-plan-id"
                 type="text"
                 class="form-input"
@@ -217,6 +221,7 @@
               />
               <label class="sh-field-label" for="sh-file-name">Nombre del archivo</label>
               <input
+                data-testid="serenity-input-file-name"
                 id="sh-file-name"
                 type="text"
                 class="form-input"
@@ -229,6 +234,7 @@
               />
               <div class="sh-attach-form-buttons">
                 <button
+                  data-testid="serenity-btn-confirm-attach"
                   class="btn btn-primary btn-sm"
                   type="button"
                   (click)="vm.confirmAttachToPlan(vm.getAttachingReport())"
@@ -243,6 +249,7 @@
                   {{ vm.isAttaching ? 'Publicando...' : 'Publicar evidencia' }}
                 </button>
                 <button
+                  data-testid="serenity-btn-cancel-attach"
                   class="btn btn-secondary btn-sm"
                   type="button"
                   [disabled]="vm.isAttaching"

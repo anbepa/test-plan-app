@@ -1,17 +1,17 @@
 <div class="manual-exec-page">
   <div class="manual-exec-header">
     <div class="breadcrumb-row">
-      <button type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
+      <button data-testid="manual-btn-plans-list" type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
     </div>
   </div>
 
   <div class="manual-exec-content">
     <div class="title-bar">
       <div>
-        <h2 class="section-title">Ejecución Manual</h2>
+        <h2 data-testid="manual-title" class="section-title">Ejecución Manual</h2>
       </div>
       <div class="title-bar-actions">
-        <button type="button" class="button-primary" (click)="openCreateModal()">Nueva Ejecución</button>
+        <button data-testid="manual-btn-create" type="button" class="button-primary" (click)="openCreateModal()">Nueva Ejecución</button>
       </div>
     </div>
 
@@ -19,6 +19,7 @@
       <div class="search-box">
         <span class="search-icon">🔍</span>
         <input
+          data-testid="manual-input-search"
           type="text"
           class="search-input"
           placeholder="Buscar por nombre, HU o plan..."
@@ -27,13 +28,13 @@
         />
       </div>
       <div class="filter-group">
-        <select class="filter-select" [(ngModel)]="statusFilter" (change)="onStatusFilterChange()">
+        <select data-testid="manual-select-status" class="filter-select" [(ngModel)]="statusFilter" (change)="onStatusFilterChange()">
           <option value="all">Todos los estados</option>
           @for (s of statusOptions; track s) {
             <option [value]="s">{{ getStatusLabel(s) }}</option>
           }
         </select>
-        <select class="filter-select" [(ngModel)]="sortOrder" (change)="onSortChange()">
+        <select data-testid="manual-select-sort" class="filter-select" [(ngModel)]="sortOrder" (change)="onSortChange()">
           <option value="newest">Más recientes</option>
           <option value="oldest">Más antiguos</option>
         </select>
@@ -48,20 +49,21 @@
     }
 
     @if (!isLoading && loadError) {
-      <div class="load-error" role="alert">
+      <div data-testid="manual-error" class="load-error" role="alert">
         <p>{{ loadError }}</p>
-        <button type="button" class="load-error-retry" (click)="loadTestRuns()">Reintentar</button>
+        <button data-testid="manual-btn-retry" type="button" class="load-error-retry" (click)="loadTestRuns()">Reintentar</button>
       </div>
     }
 
     @if (!isLoading && paginatedRuns.length > 0) {
       <div class="table-results-wrapper">
         <div class="table-container">
-          <table class="plans-table">
+          <table data-testid="manual-table" class="plans-table">
             <thead>
               <tr>
                 <th class="check-col">
                   <input
+                    data-testid="manual-check-all"
                     type="checkbox"
                     [checked]="areAllVisibleSelected()"
                     (change)="onToggleSelectAll($any($event.target).checked)"
@@ -77,9 +79,10 @@
             </thead>
             <tbody>
               @for (run of paginatedRuns; track run) {
-                <tr [class.row-selected]="isRunSelected(run)">
+                <tr data-testid="manual-row" [class.row-selected]="isRunSelected(run)">
                   <td class="check-col" data-label="Seleccionar">
                     <input
+                      data-testid="manual-check-row"
                       type="checkbox"
                       [checked]="isRunSelected(run)"
                       (change)="onRunSelectionChange(run, $any($event.target).checked)"
@@ -87,6 +90,7 @@
                   </td>
                   <td data-label="Nombre">
                     <button
+                      data-testid="manual-btn-execute"
                       type="button"
                       class="plan-title-link"
                       (click)="executeRun(run)"
@@ -159,17 +163,17 @@
             selectedRunIds.length !== 1 ? 's' : ''
           }}</span
         >
-        <button class="bulk-delete-btn" (click)="deleteSelectedRuns()">
+        <button data-testid="manual-btn-delete-selected" class="bulk-delete-btn" (click)="deleteSelectedRuns()">
           <span class="icon-trash-white"></span>
           Eliminar seleccionadas
         </button>
-        <button class="bulk-cancel-btn" (click)="clearSelection()">Cancelar</button>
+        <button data-testid="manual-btn-clear-selection" class="bulk-cancel-btn" (click)="clearSelection()">Cancelar</button>
       </div>
     }
 
     @if (!isLoading && !loadError && testRuns.length === 0) {
-      <app-empty-state heading="No hay ejecuciones" text="Crea tu primera ejecución para comenzar a rastrear el progreso.">
-        <button type="button" class="button-primary" (click)="openCreateModal()">Nueva Ejecución</button>
+      <app-empty-state data-testid="manual-empty" heading="No hay ejecuciones" text="Crea tu primera ejecución para comenzar a rastrear el progreso.">
+        <button data-testid="manual-btn-create-empty" type="button" class="button-primary" (click)="openCreateModal()">Nueva Ejecución</button>
       </app-empty-state>
     }
 
@@ -190,13 +194,13 @@
         </div>
         @if (totalPages > 1) {
           <div class="pagination-controls">
-            <button class="pagination-button pagination-prev" [disabled]="currentPage === 1" (click)="previousPage()">
+            <button data-testid="manual-btn-prev-page" class="pagination-button pagination-prev" [disabled]="currentPage === 1" (click)="previousPage()">
               ‹ Anterior
             </button>
             <div class="pagination-numbers">
               @for (page of getPageNumbers(); track page) {
                 @if (page > 0) {
-                  <button class="pagination-number" [class.active]="page === currentPage" (click)="goToPage(page)">
+                  <button data-testid="manual-btn-page" class="pagination-number" [class.active]="page === currentPage" (click)="goToPage(page)">
                     {{ page }}
                   </button>
                 }
@@ -206,6 +210,7 @@
               }
             </div>
             <button
+              data-testid="manual-btn-next-page"
               class="pagination-button pagination-next"
               [disabled]="currentPage === totalPages"
               (click)="nextPage()"
@@ -228,7 +233,7 @@
           <h3 id="create-run-title">Nueva Ejecución</h3>
           <p class="modal-subtitle">Define el nombre, las etiquetas y elige los casos de prueba a ejecutar.</p>
         </div>
-        <button type="button" class="modal-close-btn" aria-label="Cerrar" title="Cerrar" (click)="closeCreateModal()">
+        <button data-testid="manual-btn-close-create" type="button" class="modal-close-btn" aria-label="Cerrar" title="Cerrar" (click)="closeCreateModal()">
           ✕
         </button>
       </div>
@@ -238,6 +243,7 @@
             <div class="form-group">
               <label class="form-label" for="run-name">Nombre <span class="required">*</span></label>
               <input
+                data-testid="manual-input-name"
                 id="run-name"
                 type="text"
                 class="form-input"
@@ -252,6 +258,7 @@
                 <div class="predefined-tags">
                   @for (pt of predefinedTags; track pt) {
                     <button
+                      data-testid="manual-btn-predefined-tag"
                       type="button"
                       class="predefined-tag-btn"
                       [class.active]="newRunTags.includes(pt)"
@@ -261,6 +268,7 @@
                     </button>
                   }
                   <button
+                    data-testid="manual-btn-toggle-tag-input"
                     type="button"
                     class="add-tag-btn"
                     (click)="toggleTagInput()"
@@ -272,20 +280,21 @@
                 @if (showTagInput) {
                   <div class="custom-tag-input-group">
                     <input
+                      data-testid="manual-input-tag"
                       type="text"
                       class="form-input custom-tag-input"
                       placeholder="Nueva etiqueta..."
                       [(ngModel)]="tagInput"
                       (keydown)="onTagKeydown($event)"
                     />
-                    <button type="button" class="btn-confirm-tag" (click)="addTag(); showTagInput = false">OK</button>
+                    <button data-testid="manual-btn-add-tag" type="button" class="btn-confirm-tag" (click)="addTag(); showTagInput = false">OK</button>
                   </div>
                 }
                 @if (newRunTags.length > 0) {
                   <div class="tags-chips-list">
                     @for (tag of newRunTags; track tag; let i = $index) {
                       <span class="tag-chip">
-                        {{ tag }} <button type="button" class="tag-remove" (click)="removeTag(i)">×</button>
+                        {{ tag }} <button data-testid="manual-btn-remove-tag" type="button" class="tag-remove" (click)="removeTag(i)">×</button>
                       </span>
                     }
                   </div>
@@ -294,7 +303,7 @@
             </div>
             <div class="form-group">
               <label class="form-label" for="run-status">Estado</label>
-              <select id="run-status" class="form-input form-select" [(ngModel)]="newRunStatus">
+              <select data-testid="manual-select-new-status" id="run-status" class="form-input form-select" [(ngModel)]="newRunStatus">
                 @for (s of statusOptions; track s) {
                   <option [value]="s">{{ getStatusLabel(s) }}</option>
                 }
@@ -314,6 +323,7 @@
                     <div class="picker-search">
                       <span class="search-icon-sm" aria-hidden="true">🔍</span>
                       <input
+                        data-testid="manual-input-plan-search"
                         type="search"
                         class="form-input search-tc-input"
                         placeholder="Buscar plan, ID o título de HU…"
@@ -341,6 +351,7 @@
                         @for (plan of planTree; track plan) {
                           <div class="tree-plan-node">
                             <button
+                              data-testid="manual-btn-toggle-plan"
                               type="button"
                               class="tree-plan-header"
                               (click)="togglePlanNode(plan)"
@@ -361,6 +372,7 @@
                               <div class="tree-hu-list">
                                 @for (hu of plan.hus; track hu) {
                                   <button
+                                    data-testid="manual-btn-select-hu"
                                     type="button"
                                     class="tree-hu-item"
                                     [class.selected]="!!selectedHuNode && selectedHuNode.dbUuid === hu.dbUuid"
@@ -393,7 +405,7 @@
                                 : 'No hay planes disponibles.'
                             }}
                             @if (planSearch.trim()) {
-                              <button type="button" class="tc-select-all-link" (click)="clearPlanSearch()">
+                              <button data-testid="manual-btn-clear-plan-search" type="button" class="tc-select-all-link" (click)="clearPlanSearch()">
                                 Limpiar búsqueda
                               </button>
                             }
@@ -402,6 +414,7 @@
 
                         @if (hasMorePlans) {
                           <button
+                            data-testid="manual-btn-load-more-plans"
                             type="button"
                             class="picker-load-more"
                             (click)="loadMorePlans()"
@@ -448,6 +461,7 @@
                           @if (selectedHuTestCases.length > 0) {
                             <label class="tc-select-all">
                               <input
+                                data-testid="manual-check-all-cases"
                                 type="checkbox"
                                 [checked]="selectAllState === 'all'"
                                 [indeterminate]="selectAllState === 'some'"
@@ -460,6 +474,7 @@
                             <div class="search-tc-wrapper">
                               <span class="search-icon-sm" aria-hidden="true">🔍</span>
                               <input
+                                data-testid="manual-input-case-search"
                                 type="search"
                                 class="form-input search-tc-input"
                                 placeholder="Filtrar casos…"
@@ -473,6 +488,7 @@
                           @for (tc of filteredTestCasesForSelector; track tc; let i = $index) {
                             <label class="tc-list-item" [class.checked]="isTestCaseSelected(tc)">
                               <input
+                                data-testid="manual-check-case"
                                 type="checkbox"
                                 class="tc-native-check"
                                 [checked]="isTestCaseSelected(tc)"
@@ -514,8 +530,9 @@
                   : newRunSelectedTestCaseIds.length + ' de ' + selectedHuTestCases.length + ' casos se ejecutarán'
           }}
         </span>
-        <button type="button" class="button-cancel" (click)="closeCreateModal()">Cancelar</button>
+        <button data-testid="manual-btn-cancel-create" type="button" class="button-cancel" (click)="closeCreateModal()">Cancelar</button>
         <button
+          data-testid="manual-btn-submit-create"
           type="button"
           class="button-primary"
           (click)="createTestRun()"

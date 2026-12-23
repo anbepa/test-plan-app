@@ -3,6 +3,7 @@
     <div class="modal-top">
       <span class="modal-title-strong" id="plan-sync-title">Sincronizar escenarios con el plan de pruebas</span>
       <button
+        data-testid="exec-btn-close-sync"
         class="modal-close"
         type="button"
         (click)="vm.closePlanSync()"
@@ -17,7 +18,7 @@
         <div class="sync-state">Comparando la ejecución con la HU del plan…</div>
       }
       @if (!vm.isLoadingPlanSync && vm.planSyncError) {
-        <div class="sync-state sync-error">{{ vm.planSyncError }}</div>
+        <div data-testid="exec-sync-error" class="sync-state sync-error">{{ vm.planSyncError }}</div>
       }
       @if (!vm.isLoadingPlanSync && !vm.planSyncError && vm.planSyncPreview) {
         <p class="sync-intro">
@@ -40,14 +41,15 @@
         }
         @if (vm.planSyncPreview.changes.length > 0) {
           <div class="sync-select-all">
-            <button type="button" class="sync-link" (click)="vm.setAllSyncChanges(true)">Seleccionar todo</button>
-            <button type="button" class="sync-link" (click)="vm.setAllSyncChanges(false)">Quitar selección</button>
+            <button data-testid="exec-btn-sync-select-all" type="button" class="sync-link" (click)="vm.setAllSyncChanges(true)">Seleccionar todo</button>
+            <button data-testid="exec-btn-sync-clear-selection" type="button" class="sync-link" (click)="vm.setAllSyncChanges(false)">Quitar selección</button>
           </div>
           <div class="sync-list">
             @for (change of vm.planSyncPreview.changes; track change) {
               <div class="sync-item" [ngClass]="'sync-item-' + change.kind">
                 <div class="sync-item-head">
                   <input
+                    data-testid="exec-check-sync-change"
                     type="checkbox"
                     class="tc-checkbox"
                     [(ngModel)]="change.selected"
@@ -72,7 +74,7 @@
                     }
                   </div>
                   @if (change.fields.length > 0) {
-                    <button type="button" class="sync-link" (click)="vm.toggleSyncChangeDetail(change)">
+                    <button data-testid="exec-btn-sync-change-detail" type="button" class="sync-link" (click)="vm.toggleSyncChangeDetail(change)">
                       {{ vm.expandedSyncChangeKey === vm.syncChangeKey(change) ? 'Ocultar' : 'Ver detalle' }}
                     </button>
                   }
@@ -110,11 +112,12 @@
       }
     </div>
     <div class="sync-footer">
-      <button type="button" class="btn-tb-sec" (click)="vm.closePlanSync()" [disabled]="vm.isApplyingPlanSync">
+      <button data-testid="exec-btn-cancel-sync" type="button" class="btn-tb-sec" (click)="vm.closePlanSync()" [disabled]="vm.isApplyingPlanSync">
         Cancelar
       </button>
       @if (vm.planSyncPreview && vm.planSyncPreview.changes.length > 0) {
         <button
+          data-testid="exec-btn-apply-sync"
           type="button"
           class="btn-save btn-primary-solid"
           [disabled]="vm.isApplyingPlanSync || vm.planSyncSelectedCount === 0"
