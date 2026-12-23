@@ -1,5 +1,5 @@
 import { Locator, Page } from '@playwright/test';
-import { PLANS_SERVICE, PLANS_TITLE } from '@resources/constants/plans.const';
+import { PLANS_SERVICE } from '@resources/constants/plans.const';
 import { PLANS_LIST } from '@resources/mocks/plans.mock';
 import { serviceInterceptor } from '@resources/utils/service-interceptor';
 
@@ -7,11 +7,13 @@ export class PlansPage {
   readonly heading: Locator;
   readonly search: Locator;
   readonly rows: Locator;
+  readonly retry: Locator;
 
   constructor(readonly page: Page) {
-    this.heading = page.getByRole('heading', { name: PLANS_TITLE });
-    this.search = page.getByPlaceholder('Buscar por nombre o HU...');
-    this.rows = page.locator('.plans-table tbody tr');
+    this.heading = page.getByTestId('plans-title');
+    this.search = page.getByTestId('plans-input-search');
+    this.rows = page.getByTestId('plans-row');
+    this.retry = page.getByTestId('plans-btn-retry');
   }
 
   async navigate(): Promise<void> {

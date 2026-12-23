@@ -8,11 +8,11 @@ export class LoginPage {
   readonly message: Locator;
 
   constructor(readonly page: Page) {
-    this.heading = page.getByRole('heading', { name: 'Iniciar sesión' });
-    this.username = page.getByLabel('Nombre de usuario');
-    this.password = page.getByLabel('Contraseña');
-    this.submit = page.getByRole('button', { name: 'Entrar al espacio de trabajo' });
-    this.message = page.locator('.message.error');
+    this.heading = page.getByTestId('auth-title');
+    this.username = page.getByTestId('auth-input-username');
+    this.password = page.getByTestId('auth-input-password');
+    this.submit = page.getByTestId('auth-btn-submit');
+    this.message = page.getByTestId('auth-error');
   }
 
   async navigate(): Promise<void> {

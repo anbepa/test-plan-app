@@ -1,7 +1,7 @@
 import { Page } from '@playwright/test';
 import { FAKE_SESSION, FAKE_USER } from '../mocks/session.mock';
 
-const CORS = {
+export const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': '*',
   'access-control-allow-methods': '*',
