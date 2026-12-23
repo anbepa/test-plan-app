@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
@@ -24,7 +25,7 @@ describe('AppComponent', () => {
       providers: [
         provideRouter([{ path: '**', children: [] }]),
         ...provideFakePorts(),
-        { provide: AuthService, useValue: { user$, loading$: of(true) } },
+        { provide: AuthService, useValue: { user$, loading$: of(true), sessionEnded: signal(false) } },
         { provide: GitHubModelsIntegrationService, useValue: github },
         { provide: AiProvidersService, useValue: providers },
       ],

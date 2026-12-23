@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { AuthGateway, type AuthSession, type AuthUser } from '@domain/models/auth/gateway/auth.gateway';
 
@@ -17,13 +17,18 @@ export class AuthService {
   private sessionReadInFlight: Promise<Session | null> | null = null;
   readonly user$ = this.userSubject.asObservable();
   readonly loading$ = this.loadingSubject.asObservable();
+  /** La sesión terminó sin que el usuario la cerrara (venció o fue revocada). */
+  readonly sessionEnded = signal(false);
 
   constructor() {
     this.initialize().catch((error) => {
       console.error('Error inicializando autenticación:', error);
       this.loadingSubject.next(false);
     });
-    this.gateway.onAuthStateChange((_event, session) => {
+    this.gateway.onAuthStateChange((event, session) => {
+      // `signOut()` limpia el estado antes de avisar: si aún hay sesión, no la cerró el usuario.
+      if (event === 'SIGNED_OUT' && this.sessionSubject.value) this.sessionEnded.set(true);
+      else if (session) this.sessionEnded.set(false);
       this.sessionSubject.next(session);
       this.userSubject.next(session?.user ?? null);
       this.loadingSubject.next(false);

@@ -277,7 +277,7 @@ describe('TestPlanViewerComponent (caracterización)', () => {
       expect(component.getFullDateTime('2026-03-15T12:00:00Z')).toContain('marzo de 2026');
       expect(component.toSentenceCase(undefined)).toBe('');
       // COMPORTAMIENTO ACTUAL: pese al nombre, deja la primera palabra en minúscula y capitaliza las demás.
-      expect(component.toSentenceCase('HOLA MUNDO-test')).toBe('hola Mundo-Test');
+      expect(component.toSentenceCase('HOLA MUNDO-test')).toBe('Hola Mundo-Test');
       expect(component.getHuTechnique(buildHuData())).toBe('Automática');
       expect(component.getHuTechnique(buildHuData({ originalInput: {} as any }))).toBe('N/A');
       expect(component.trackHuById(3, buildHuData({ id: 'HU-9' }))).toBe('HU-9-3');

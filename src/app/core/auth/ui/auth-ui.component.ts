@@ -83,6 +83,9 @@ import { errorMessage } from '@shared/utils/error-message';
             </button>
           </form>
 
+          @if (sessionEnded() && !errorMessage) {
+            <p class="message error" role="alert">Tu sesión terminó. Vuelve a ingresar para continuar.</p>
+          }
           @if (errorMessage) {
             <p class="message error">{{ errorMessage }}</p>
           }
@@ -103,6 +106,7 @@ export class AuthUiComponent {
 
   private readonly destroyRef = inject(DestroyRef);
 
+  protected readonly sessionEnded = this.authService.sessionEnded;
   loading = false;
   errorMessage = '';
   successMessage = '';

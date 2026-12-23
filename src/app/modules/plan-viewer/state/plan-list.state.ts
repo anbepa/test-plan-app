@@ -317,11 +317,11 @@ export abstract class PlanListState {
 
   toSentenceCase(text: string | undefined): string {
     if (!text) return '';
-    // Separar por espacios y caracteres especiales, convertir a minúsculas excepto la primera letra
+    // Separar por espacios y guiones: cada palabra en minúsculas, con la primera letra en mayúscula
     const words = text.toLowerCase().split(/(\s+|-)/);
     return words
-      .map((word, index) => {
-        if (index === 0 || !word.trim()) return word;
+      .map((word) => {
+        if (!word.trim()) return word;
         return word.charAt(0).toUpperCase() + word.slice(1);
       })
       .join('');
