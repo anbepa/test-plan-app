@@ -86,7 +86,10 @@ describe('Agente de QA · herramientas de Azure (R)', () => {
 
   it('search_work_items mapea los filtros y devuelve una tabla', async () => {
     const { ctx, azure } = context();
-    azure.searchWorkItems.and.resolveTo([{ id: 1, title: 'Login', type: 'Bug', state: 'Active' }]);
+    azure.searchWorkItems.and.resolveTo({
+      items: [{ id: 1, title: 'Login', type: 'Bug', state: 'Active' }],
+      total: 1,
+    });
     const result = await executeTool(searchWorkItems, { text: 'Login', assigned_to: 'Ana' }, ctx);
     expect(azure.searchWorkItems).toHaveBeenCalledWith(
       jasmine.objectContaining({ text: 'Login', assignedTo: 'Ana', top: 15 }),

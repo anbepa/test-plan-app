@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import type { QaToolContext } from '../qa-agent.models';
-import { numericId } from './azure.tools';
+import { listHeader, numericId, withNote } from './azure.tools';
 
 /**
  * Dominio `azure`, herramientas generales: leer cualquier API de Azure DevOps de la organización,
@@ -79,22 +79,34 @@ export const azureApiGet = defineTool({
 export const queryWorkItems = defineTool({
   name: 'query_work_items',
   description:
-    "Busca work items con una consulta WIQL libre (solo SELECT): cualquier combinación de campos, fechas, relaciones, tags, áreas, etc. Devuelve id, tipo, estado, título, asignado e iteración. Ej.: SELECT [System.Id] FROM WorkItems WHERE [System.WorkItemType] = 'Bug' AND [System.State] <> 'Closed' AND [System.ChangedDate] >= @Today - 7",
+    "Busca work items con una consulta WIQL libre (solo SELECT): cualquier combinación de campos, fechas, relaciones, tags, áreas, etc. Devuelve el TOTAL real, cuántos hay en cada estado y una tabla (id, tipo, estado, título, asignado, iteración) con los primeros. En [System.AreaPath] e [System.IterationPath] usa UNDER o = con la ruta completa o solo el nombre ('EQU0903 - BRAINSTORM', 'Sprint 260'): se completa sola. Ej.: SELECT [System.Id] FROM WorkItems WHERE [System.WorkItemType] = 'Bug' AND [System.State] <> 'Closed' AND [System.ChangedDate] >= @Today - 7",
   kind: 'read',
   domain: 'azure',
   schema: z.object({
     wiql: z.string().trim().min(10).max(4000).describe('Consulta WIQL que empieza con SELECT'),
-    top: z.number().int().min(1).max(25).optional().describe('Máximo de resultados (20 por defecto)'),
+    top: z
+      .number()
+      .int()
+      .min(1)
+      .max(50)
+      .optional()
+      .describe('Filas de la tabla (20 por defecto); el total siempre se cuenta completo'),
   }),
   run: async (args, ctx: QaToolContext) => {
-    const items = await ctx.azure.queryWorkItems(args.wiql, args.top);
-    if (!items.length) return { ok: true, data: 'La consulta no devolvió work items.' };
-    const rows = items.map(
+    const found = await ctx.azure.queryWorkItems(args.wiql, args.top);
+    if (!found.items.length) return { ok: true, data: withNote('La consulta no devolvió work items (0).', found.note) };
+    const rows = found.items.map(
       (w) => `| ${w.id} | ${w.type} | ${w.state} | ${w.title} | ${w.assignedTo || ''} | ${w.iteration || ''} |`,
     );
     return {
       ok: true,
-      data: ['| Id | Tipo | Estado | Título | Asignado | Iteración |', '|---|---|---|---|---|---|', ...rows].join('\n'),
+      data: [
+        listHeader(found),
+        '',
+        '| Id | Tipo | Estado | Título | Asignado | Iteración |',
+        '|---|---|---|---|---|---|',
+        ...rows,
+      ].join('\n'),
     };
   },
 });

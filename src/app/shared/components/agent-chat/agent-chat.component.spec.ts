@@ -104,7 +104,7 @@ describe('AgentMessageComponent', () => {
     const meta = (fixture.nativeElement as HTMLElement).querySelector('.msg-meta')?.textContent || '';
     expect(meta).toContain('A fondo');
     expect(meta).toContain('2 llamadas');
-    expect(meta).toContain('1 lectura de código');
+    expect(meta).toContain('1 consulta');
   });
 });
 
@@ -119,6 +119,9 @@ describe('agentStatsLabel', () => {
       durationMs: 0,
     });
     expect(label).toBe('Rápida · 1 llamada · 1 s');
+    const stats = { llmCalls: 2, promptTokens: 0, completionTokens: 0, durationMs: 0 };
+    expect(agentStatsLabel({ ...stats, toolCalls: 3 })).toContain('3 consultas');
+    expect(agentStatsLabel({ ...stats, toolCalls: 1 })).not.toContain('código');
   });
 });
 

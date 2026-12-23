@@ -38,6 +38,9 @@ export class CodeEvidenceLoader {
     private readonly tools: CodeAgentTools,
   ) {}
 
+  /** PRs omitidos y ramas sin código de la HU (para decirlo en la respuesta). */
+  notes: string[] = [];
+
   /** Máximo de archivos que se analizan de una rama elegida a mano (suele traer trabajo de otras HUs). */
   private static readonly MAX_BRANCH_FILES = 60;
 
@@ -46,10 +49,16 @@ export class CodeEvidenceLoader {
     emit: (event: CodeAgentEvent) => void,
     keywords: string[] = [],
   ): Promise<Workspace[]> {
+    this.notes = [];
     if (!workItemId || !Number.isInteger(workItemId) || workItemId <= 0) return [];
     emit({ type: 'progress', message: `Buscando PRs y commits vinculados a la HU ${workItemId}…` });
     try {
       const changes = await this.gateway.getWorkItemChanges(workItemId);
+      this.notes = [
+        ...(changes.limitedUntil ? ['GitHub limitó las consultas: la lista de cambios puede estar incompleta.'] : []),
+        ...(changes.omitted ?? []).map((pr) => `PR ${pr.prId} de ${pr.repositoryName} «${pr.title}»: ${pr.reason}`),
+        ...(changes.emptyBranches ?? []).map((b) => `Rama ${b.repositoryName}:${b.branch}: ${b.reason}`),
+      ];
       const workspaces = changes.groups.map((group: WorkItemChangeGroup) => ({
         name: group.repositoryName,
         ref: { project: group.projectId, repositoryId: group.repositoryId, commit: group.lastCommit },

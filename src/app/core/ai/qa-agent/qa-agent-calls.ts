@@ -10,11 +10,11 @@ import {
 } from '../agent-kit/tool-definition';
 import { WriteRateLimiter, checkApproval, pendingAction, requiresApproval } from '../agent-kit/approval';
 import type { ToolCall } from '../code-agent-runner';
-import { normalizeNote } from '../hu-agent-runner';
+import { normalizeNote, type HuCodeAccess } from '../hu-agent-runner';
 import type { QaAgentGraphState, QaAgentRunContext } from './qa-agent-graph';
 import type { QaActionOutcome, QaAgentEvent, QaPendingAction, QaToolContext } from './qa-agent.models';
-import { QA_DOMAINS, cleanDomains } from './qa-agent-tools';
-import { CODE_DOMAIN, OPEN_REPO, codeSources, isCodeTool } from './tools/code.tools';
+import { QA_DOMAINS, cleanDomains, isBroadQuestion } from './qa-agent-tools';
+import { CODE_DOMAIN, HU_CHANGES, OPEN_REPO, codeSources, isCodeTool } from './tools/code.tools';
 import { describeDraft, draftAfterValidation } from './qa-agent-draft';
 
 /** Ejecución de cada llamada del modelo dentro del nodo `tools` del Agente de QA. */
@@ -175,7 +175,7 @@ function runCommonTool(
 ): CallOutcome | null {
   switch (name) {
     case 'answer':
-      return answerOutcome(raw, state, ctx.question);
+      return answerOutcome(raw, state, ctx);
     case 'plan': {
       const steps = listOf(raw['steps']).slice(0, 4);
       emit({ type: 'plan', steps });
@@ -199,22 +199,60 @@ function runCommonTool(
       const requested = cleanDomains(listOf(raw['domains']));
       if (!requested.length) return { result: `Dominios no válidos. Usa: ${QA_DOMAINS.join(', ')}.` };
       // Agrega (los pedidos primero) sin perder los que ya estaban activos, hasta el máximo.
-      const domains = cleanDomains([...requested, ...state.domains]);
+      const domains = cleanDomains([...requested, ...state.domains], Math.max(3, state.domains.length));
       emit({ type: 'domains', domains });
       const workItemId = Number(raw['work_item_id']) || state.workItemId;
-      return { result: `Herramientas activas: ${domains.join(', ')}.`, update: { domains, workItemId } };
+      const hint = domains.includes(CODE_DOMAIN) && workItemId ? ` Empieza por hu_changes (HU ${workItemId}).` : '';
+      return { result: `Herramientas activas: ${domains.join(', ')}.${hint}`, update: { domains, workItemId } };
     }
     default:
       return null;
   }
 }
 
-function answerOutcome(raw: Record<string, unknown>, state: QaAgentGraphState, question: string): CallOutcome {
+function answerOutcome(raw: Record<string, unknown>, state: QaAgentGraphState, ctx: QaAgentRunContext): CallOutcome {
   const answer = String(raw['answer'] || '').trim();
   if (!answer) return { result: 'La respuesta llegó vacía: vuelve a llamar a answer con el texto.' };
-  if (needsFreshStatus(question, answer, state.messages)) return { result: QA_AGENT_PROMPTS.FRESH_STATUS };
+  const objection = state.overBudget ? null : answerObjection(answer, state, ctx);
+  if (objection) return { result: objection };
   const sources = Array.isArray(raw['sources']) ? raw['sources'].map(String) : [];
   return { result: '', sources, final: { answer, sources } };
+}
+
+/** Motivo para devolver una respuesta (una sola vez por motivo) antes de mostrarla, o null si está bien. */
+export function answerObjection(
+  answer: string,
+  state: Pick<QaAgentGraphState, 'messages' | 'workItemId'>,
+  ctx: Pick<QaAgentRunContext, 'question' | 'openCode'>,
+): string | null {
+  if (needsFreshStatus(ctx.question, answer, state.messages)) return QA_AGENT_PROMPTS.FRESH_STATUS;
+  // Sin una HU en la conversación, preguntar de cuál se trata es la respuesta correcta.
+  if (state.workItemId && isBroadQuestion(ctx.question)) {
+    const missing = uncheckedSources(state.messages, !!ctx.openCode);
+    if (missing.length) return QA_AGENT_PROMPTS.CHECK_SOURCES(missing);
+  }
+  return null;
+}
+
+/** Fuentes que sostienen una conclusión de calidad y herramientas que las consultan. */
+const BROAD_SOURCES: { label: string; needsCode?: boolean; used: (tool: string) => boolean }[] = [
+  {
+    label: 'la HU y sus bugs en Azure (get_work_item, query_work_items)',
+    used: (t) => /^(get_work_item|query_work_items|search_work_items|azure_api_get)$/.test(t),
+  },
+  {
+    label: 'los planes de la app y sus casos (search_plans, read_plan_scenarios)',
+    used: (t) => /^(search_plans|get_plan|read_plan_scenarios)$/.test(t),
+  },
+  { label: 'las ejecuciones (list_test_runs)', used: (t) => /^(list_test_runs|read_test_run)$/.test(t) },
+  { label: 'los cambios de código (hu_changes)', needsCode: true, used: isCodeTool },
+];
+
+/** Fuentes que no se han consultado en este turno; vacío si ya se pidió consultarlas. */
+export function uncheckedSources(messages: readonly BaseLike[], hasCode: boolean): string[] {
+  if (messages.some((m) => String(m.content ?? '').startsWith(QA_AGENT_PROMPTS.CHECK_SOURCES_MARK))) return [];
+  const called = messages.flatMap((m) => (m.tool_calls ?? []).map((c) => c.name ?? ''));
+  return BROAD_SOURCES.filter((s) => (!s.needsCode || hasCode) && !called.some(s.used)).map((s) => s.label);
 }
 
 /** Herramientas que no consultan nada afuera: no cuentan como dato fresco. */
@@ -257,44 +295,82 @@ function listOf(value: unknown): string[] {
   return (Array.isArray(value) ? value : []).map((item) => String(item).trim()).filter(Boolean);
 }
 
+/** La HU no tiene código vinculado: lo dice y ofrece el camino por nombre de repo. */
+function noChanges(huId: number | undefined): string {
+  return `La HU ${huId ?? ''} no tiene PRs, commits ni ramas con su id. Si sabes en qué repo está el tema, ábrelo con open_repo (rama principal) y aclara que no son los cambios de la HU.`;
+}
+
 /**
  * Lecturas de código: se abre una sola vez por pregunta el repo nombrado (open_repo o mencionado en el
  * pedido) o, si no hay, el código de la HU activa.
  */
-async function runCodeTool(
-  name: string,
-  args: Record<string, unknown>,
-  { state, ctx, emit }: CallScope,
-): Promise<CallOutcome> {
+async function runCodeTool(name: string, args: Record<string, unknown>, call: CallScope): Promise<CallOutcome> {
+  const { state, ctx } = call;
   if (!ctx.openCode || !state.domains.includes(CODE_DOMAIN)) return { result: QA_AGENT_PROMPTS.NO_CODE };
   if (state.overBudget) return { result: 'Presupuesto agotado. Llama a answer ahora.' };
-  const opening = name === OPEN_REPO;
-  const repo = opening ? String(args['repo'] ?? '').trim() : state.codeRepo;
-  const scope: number | string | undefined = repo || (opening ? undefined : state.workItemId);
-  if (scope === undefined || scope === '') return { result: QA_AGENT_PROMPTS.NO_CODE };
   try {
-    let access = ctx.code.get(scope);
-    if (!access) {
-      emit({
-        type: 'progress',
-        message: typeof scope === 'number' ? `Abriendo el código de la HU ${scope}…` : `Abriendo el repo ${scope}…`,
-      });
-      access = ctx.openCode(scope);
-      ctx.code.set(scope, access);
-      access.catch(() => ctx.code.delete(scope));
-    }
-    state.stats.toolCalls++;
-    const opened = await access;
-    if (opening) {
-      return {
-        result: `Repo abierto: ${opened.label}. Usa search_code, list_files y read_files sobre él; search_app busca en todos los repos del aplicativo.`,
-        update: { codeRepo: repo },
-        sources: [opened.label],
-      };
-    }
-    const result = await opened.runTool(name, args);
-    return { result, sources: codeSources(name, args) };
+    if (name === HU_CHANGES) return await listHuChanges(args, call);
+    if (name === OPEN_REPO) return await openRepo(String(args['repo'] ?? '').trim(), call);
+    return await readCode(name, args, call);
   } catch (error: unknown) {
-    return { result: `No se pudo ejecutar ${name}: ${error instanceof Error ? error.message : 'error'}.` };
+    const message = error instanceof Error ? error.message : 'error';
+    if (/no tiene PRs\/commits vinculados/i.test(message))
+      return { result: noChanges(Number(args['work_item_id']) || state.workItemId) };
+    return { result: `No se pudo ejecutar ${name}: ${message}.` };
   }
+}
+
+/** Abre (o reutiliza) el código de una HU o de un repo. */
+function codeAccess(scope: number | string, { state, ctx, emit }: CallScope): Promise<HuCodeAccess> {
+  state.stats.toolCalls++;
+  const open = ctx.code.get(scope);
+  if (open) return open;
+  emit({
+    type: 'progress',
+    message: typeof scope === 'number' ? `Abriendo el código de la HU ${scope}…` : `Abriendo el repo ${scope}…`,
+  });
+  const access = ctx.openCode!(scope);
+  ctx.code.set(scope, access);
+  access.catch(() => ctx.code.delete(scope));
+  return access;
+}
+
+/** Lo que cambió la HU. Desde aquí se lee su versión del código, no un repo abierto antes por nombre. */
+async function listHuChanges(args: Record<string, unknown>, call: CallScope): Promise<CallOutcome> {
+  const huId = Number(args['work_item_id']) || call.state.workItemId;
+  if (!huId) return { result: 'Falta el id de la HU: pídelo o pásalo en work_item_id.' };
+  const text = (key: string) => (args[key] ? String(args[key]) : undefined);
+  const access = await codeAccess(huId, call);
+  const summary = access.changes?.({ repo: text('repo'), contains: text('contains') });
+  return {
+    result: summary ?? noChanges(huId),
+    update: { codeRepo: undefined, workItemId: huId },
+    sources: summary ? [`Cambios de la HU ${huId}`] : [],
+  };
+}
+
+async function openRepo(repo: string, call: CallScope): Promise<CallOutcome> {
+  if (!repo) return { result: QA_AGENT_PROMPTS.NO_CODE };
+  const { label } = await codeAccess(repo, call);
+  const huId = call.state.workItemId;
+  const branchNote = huId ? ` Lees su rama principal: para la versión de la HU ${huId} usa hu_changes.` : '';
+  return {
+    result: `Repo abierto: ${label}. Usa search_code, list_files y read_files sobre él; search_app busca en todos los repos del aplicativo.${branchNote}`,
+    update: { codeRepo: repo },
+    sources: [label],
+  };
+}
+
+async function readCode(name: string, args: Record<string, unknown>, call: CallScope): Promise<CallOutcome> {
+  const scope = call.state.codeRepo || call.state.workItemId;
+  if (!scope) return { result: QA_AGENT_PROMPTS.NO_CODE };
+  const firstUse = !call.ctx.code.has(scope);
+  const access = await codeAccess(scope, call);
+  const result = await access.runTool(name, args);
+  // Si el modelo lee sin haber listado los cambios, van con la primera lectura para que no busque a ciegas.
+  const changes = firstUse ? access.changes?.({ maxFiles: 15 }) : undefined;
+  return {
+    result: changes ? `${changes}\n\nRESULTADO DE ${name}:\n${result}` : result,
+    sources: codeSources(name, args),
+  };
 }

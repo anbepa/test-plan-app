@@ -1,6 +1,8 @@
 import { routeDevops, type DevopsEnv, type FetchResponse } from '../../../../api/integrations/azure-devops/_devops';
 import {
   apiUrl,
+  matchPaths,
+  pathOperators,
   huTitleKey,
   planScopeFor,
   logDigest,
@@ -80,8 +82,124 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
       { method: 'POST', segments: ['wiql'], query: {}, body: { query: 'SELECT [System.Id] FROM WorkItems', top: 5 } },
       e2,
     )) as { items: { id: number; title: string }[] };
-    expect(calls[0].url).toContain('/_apis/wit/wiql?$top=5');
+    expect(calls[0].url).toBe('https://dev.azure.com/org/_apis/wit/wiql?api-version=7.1');
     expect(result.items[0]).toEqual(jasmine.objectContaining({ id: 7, title: 'Bug' }));
+  });
+
+  const wiqlPost = (query: string, top = 20) => ({
+    method: 'POST',
+    segments: ['wiql'],
+    query: {},
+    body: { query, top },
+  });
+  type Counted = { items: unknown[]; total?: number; byState?: Record<string, number>; note?: string };
+
+  it('WIQL: cuenta todos los resultados y por estado aunque solo liste los primeros', async () => {
+    const ids = Array.from({ length: 143 }, (_, i) => i + 1);
+    const { env: e2 } = env((url) => {
+      if (url.includes('/wiql')) return { body: { workItems: ids.map((id) => ({ id })) } };
+      const asked = (/ids=([\d,]+)/.exec(url)?.[1] ?? '').split(',').map(Number);
+      return {
+        body: { value: asked.map((id) => ({ id, fields: { 'System.State': id <= 100 ? 'Closed' : 'Resolved' } })) },
+      };
+    });
+    const result = (await routeDevops(wiqlPost('SELECT [System.Id] FROM WorkItems', 25), e2)) as Counted;
+    expect(result.items.length).toBe(25);
+    expect(result.total).toBe(143);
+    expect(result.byState).toEqual({ Closed: 100, Resolved: 43 });
+  });
+
+  it('WIQL: con más de 20.000 resultados lista los primeros y no inventa un total', async () => {
+    const { env: e2 } = env((url) => {
+      if (url.includes('/wiql') && !url.includes('$top'))
+        return { status: 400, body: { message: 'VS402337: The number of work items returned exceeds the size limit' } };
+      if (url.includes('/wiql')) return { body: { workItems: [{ id: 1 }] } };
+      return { body: { value: [{ id: 1, fields: { 'System.State': 'New' } }] } };
+    });
+    const result = (await routeDevops(wiqlPost('SELECT [System.Id] FROM WorkItems'), e2)) as Counted;
+    expect(result.items.length).toBe(1);
+    expect(result.total).toBeUndefined();
+    expect(result.byState).toBeUndefined();
+    expect(result.note).toContain('20.000');
+  });
+
+  const AREA = 'Proyecto\\Productos\\EVC\\EQU0903 - BRAINSTORM';
+  const pathEnv = (areas: string[]) =>
+    env((url) => {
+      if (url.includes('/_apis/projects')) return { body: { value: [{ name: 'Proyecto' }] } };
+      if (url.includes('classificationnodes')) {
+        const team = (name: string) => ({ name, children: areas.map((a) => ({ name: a })) });
+        return { body: { name: 'Proyecto', children: [{ name: 'Productos', children: [team('EVC')] }] } };
+      }
+      if (url.includes('/wiql')) return { body: { workItems: [{ id: 1 }] } };
+      return { body: { value: [{ id: 1, fields: {} }] } };
+    });
+
+  it('WIQL: completa el área escrita por su nombre corto y avisa la ruta usada', async () => {
+    const { calls, env: e2 } = pathEnv(['EQU0903 - BRAINSTORM']);
+    const ok = e2.fetch;
+    e2.fetch = async (url, init) => {
+      const query = init.body ? (JSON.parse(init.body).query as string) : '';
+      const response = await ok(url, init);
+      if (!url.includes('/wiql') || query.includes(AREA)) return response;
+      const body = { message: 'TF51011: The specified area path does not exist.' };
+      return { ok: false, status: 400, json: async () => body };
+    };
+    const result = (await routeDevops(
+      wiqlPost("SELECT [System.Id] FROM WorkItems WHERE [System.AreaPath] UNDER 'EQU0903 - BRAINSTORM'"),
+      e2,
+    )) as Counted;
+    expect(result.total).toBe(1);
+    expect(result.note).toContain(AREA);
+    expect(calls.filter((c) => c.url.includes('/wiql')).length).toBe(2);
+  });
+
+  it('matchPaths: ruta exacta, final de la ruta y proyecto sin niveles intermedios; todas si hay varias', () => {
+    const paths = ['P', 'P\\2025\\Sprint 260', 'P\\2026\\Sprint 260', 'P\\2026\\Sprint 261', AREA];
+    expect(matchPaths(paths, 'sprint 261')).toEqual(['P\\2026\\Sprint 261']);
+    expect(matchPaths(paths, 'P\\Sprint 261')).toEqual(['P\\2026\\Sprint 261']);
+    expect(matchPaths(paths, '2026\\Sprint 260')).toEqual(['P\\2026\\Sprint 260']);
+    expect(matchPaths(paths, 'Sprint 260').length).toBe(2);
+    expect(matchPaths(paths, 'print 261')).toEqual([]);
+    expect(matchPaths(paths, 'No existe')).toEqual([]);
+  });
+
+  it('pathOperators cambia CONTAINS por UNDER solo en área e iteración', () => {
+    expect(pathOperators("[System.AreaPath] CONTAINS 'X' AND [System.Title] CONTAINS 'Y'")).toBe(
+      "[System.AreaPath] UNDER 'X' AND [System.Title] CONTAINS 'Y'",
+    );
+  });
+
+  it('comentarios: agrega el proyecto del work item y repite en versión preliminar', async () => {
+    const { calls, env: e2 } = env((url) => {
+      if (url.includes('fields=System.TeamProject'))
+        return { body: { fields: { 'System.TeamProject': 'Mi Proyecto' } } };
+      return url.includes('-preview')
+        ? { body: { totalCount: 1 } }
+        : { status: 400, body: { message: 'The -preview flag must be supplied in the api-version' } };
+    });
+    const result = await routeDevops(get(['api'], { route: '_apis/wit/workItems/7/comments' }), e2);
+    expect(result).toEqual({ data: { totalCount: 1 } });
+    expect(calls[calls.length - 1].url).toBe(
+      'https://dev.azure.com/org/Mi%20Proyecto/_apis/wit/workItems/7/comments?api-version=7.1-preview',
+    );
+  });
+
+  it('una lectura que falla se repite una vez; una escritura no se repite', async () => {
+    let failures = 1;
+    const { calls, env: e2 } = env(() => (failures-- > 0 ? { status: 503, body: {} } : { body: { count: 1 } }));
+    expect(await routeDevops(get(['api'], { route: 'P/_apis/git/repositories' }), e2)).toEqual({ data: { count: 1 } });
+    expect(calls.length).toBe(2);
+    failures = 9;
+    calls.length = 0;
+    const write = {
+      method: 'PATCH',
+      segments: ['work-items', '7'],
+      query: {},
+      body: { fields: { 'System.Title': 'x' } },
+    };
+    await expectAsync(routeDevops(write, e2)).toBeRejected();
+    expect(calls.filter((c) => c.method !== 'GET').length).toBeLessThanOrEqual(1);
   });
 
   it('GET builds/{id}: resume la ejecución, los pasos fallidos con errores y el final del log', async () => {

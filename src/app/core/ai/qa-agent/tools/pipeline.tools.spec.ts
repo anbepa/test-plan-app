@@ -284,9 +284,17 @@ describe('azure · herramientas generales', () => {
 
   it('query_work_items muestra una tabla', async () => {
     const { azure, c } = ctx();
-    azure.queryWorkItems.and.resolveTo([{ id: 7, title: 'Bug login', type: 'Bug', state: 'Active' }]);
+    azure.queryWorkItems.and.resolveTo({
+      items: [{ id: 7, title: 'Bug login', type: 'Bug', state: 'Active' }],
+      total: 143,
+      byState: { Resolved: 43, Closed: 100 },
+      note: 'Ruta usada: X.',
+    });
     const result = await executeTool(queryWorkItems, { wiql: 'SELECT [System.Id] FROM WorkItems' }, c);
     expect(result.ok && String(result.data)).toContain('| 7 | Bug | Active | Bug login |');
+    expect(result.ok && String(result.data)).toContain(
+      'TOTAL: 143 (Closed: 100, Resolved: 43). La tabla muestra solo 1: para contar usa el TOTAL. Ruta usada: X.',
+    );
   });
 
   it('add_comment escribe en la discusión (System.History)', async () => {

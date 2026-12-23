@@ -171,4 +171,6 @@ export interface CodeSession {
   source: CodeEvidenceSource;
   versionKey: string;
   appScope: AppScope | null;
+  /** Lo que se dejó por fuera de los cambios de la HU y por qué. */
+  changeNotes: string[];
 }

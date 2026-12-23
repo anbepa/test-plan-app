@@ -13,6 +13,7 @@ import {
 
 export {
   type QaWorkItemQuery,
+  type QaWorkItemList,
   type QaWorkItemSummary,
   type QaWorkItemRelation,
   type QaWorkItemDetail,

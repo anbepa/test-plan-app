@@ -27,7 +27,7 @@ import type {
   QaTestPlanSummary,
   QaWorkItemDetail,
   QaWorkItemQuery,
-  QaWorkItemSummary,
+  QaWorkItemList,
 } from '@core/ai/qa-agent/qa-agent.models';
 
 /**
@@ -46,12 +46,9 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAu
     return this.get<{ data: unknown }>('api', toParams({ route })).then((r) => r.data);
   }
 
-  async queryWorkItems(query: string, top?: number): Promise<QaWorkItemSummary[]> {
+  async queryWorkItems(query: string, top?: number): Promise<QaWorkItemList> {
     try {
-      const result = await firstValueFrom(
-        this.http.post<{ items: QaWorkItemSummary[] }>(`${this.baseUrl}/wiql`, { query, top }),
-      );
-      return result.items;
+      return await firstValueFrom(this.http.post<QaWorkItemList>(`${this.baseUrl}/wiql`, { query, top }));
     } catch (error: unknown) {
       throw new Error(backendMessage(error));
     }
@@ -89,8 +86,8 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAu
     return this.get('releases', toParams(filter));
   }
 
-  searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemSummary[]> {
-    return this.get<{ items: QaWorkItemSummary[] }>('work-items', toParams({ ...query })).then((r) => r.items);
+  searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemList> {
+    return this.get<QaWorkItemList>('work-items', toParams({ ...query }));
   }
 
   getWorkItem(id: number): Promise<QaWorkItemDetail> {

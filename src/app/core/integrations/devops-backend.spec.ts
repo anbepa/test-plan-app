@@ -44,7 +44,7 @@ describe('Backend devops/[...path] · lecturas de Azure DevOps', () => {
           },
     );
     const result = (await routeDevops(get(['work-items'], { text: "O'Brien", top: '5' }), e)) as { items: unknown[] };
-    expect(calls[0].url).toBe('https://dev.azure.com/mi%20org/_apis/wit/wiql?$top=5&api-version=7.1');
+    expect(calls[0].url).toBe('https://dev.azure.com/mi%20org/_apis/wit/wiql?api-version=7.1');
     expect(calls[0].method).toBe('POST');
     expect(JSON.parse(calls[0].body!).query).toContain("[System.Title] CONTAINS 'O''Brien'");
     expect(calls[1].url).toContain('/_apis/wit/workitems?ids=11,12&fields=');

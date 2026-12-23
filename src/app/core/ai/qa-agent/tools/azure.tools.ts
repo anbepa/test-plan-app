@@ -7,6 +7,7 @@ import type {
   QaTestPlanDetail,
   QaToolContext,
   QaWorkItemDetail,
+  QaWorkItemList,
 } from '../qa-agent.models';
 
 /** Dominio `azure` (solo lectura en la Fase 2): work items y Test Plans de Azure DevOps. */
@@ -31,34 +32,61 @@ const projectArg = z
   .optional()
   .describe('Proyecto de Azure DevOps (solo si la herramienta lo pide)');
 
+export function withNote(text: string, note?: string): string {
+  return note ? `${text} ${note}` : text;
+}
+
+/** Encabezado de una lista: total real, cuántos por estado y cuántos se muestran. */
+export function listHeader({ items, total, byState, note }: QaWorkItemList): string {
+  const states = Object.entries(byState ?? {})
+    .sort((a, b) => b[1] - a[1])
+    .map(([state, count]) => `${state}: ${count}`)
+    .join(', ');
+  const shown =
+    total === undefined
+      ? `Se muestran ${items.length}; puede haber más (Azure no dio el total).`
+      : total > items.length
+        ? `TOTAL: ${total}${states ? ` (${states})` : ''}. La tabla muestra solo ${items.length}: para contar usa el TOTAL.`
+        : `TOTAL: ${total}${states ? ` (${states})` : ''}.`;
+  return [shown, note].filter(Boolean).join(' ');
+}
+
 export const searchWorkItems = defineTool({
   name: 'search_work_items',
   description:
-    'Busca work items de Azure DevOps (HU, bugs, tareas) por texto del título, tipo, estado, iteración o asignado. Devuelve id, tipo, estado y título.',
+    'Busca work items de Azure DevOps (HU, bugs, tareas) por texto del título, tipo, estado, iteración, área o asignado. Devuelve el total, cuántos hay en cada estado y la lista (id, tipo, estado y título).',
   kind: 'read',
   domain: 'azure',
   schema: z.object({
     text: shortText(200).optional().describe('Texto que debe contener el título'),
     type: shortText(60).optional().describe('Tipo: "User Story", "Bug", "Task", "Test Plan"…'),
     state: shortText(60).optional().describe('Estado: "Active", "Closed"…'),
-    iteration: shortText(200).optional().describe('Ruta o parte de la iteración (sprint)'),
+    iteration: shortText(200).optional().describe('Iteración: ruta completa o solo el nombre («Sprint 260»)'),
+    area: shortText(200).optional().describe('Área: ruta completa o solo el nombre («EQU0903 - BRAINSTORM»)'),
     assigned_to: shortText(120).optional().describe('Nombre o correo de la persona asignada'),
     top: z.number().int().min(1).max(QA_AGENT_BUDGET.maxListItems).optional().describe('Máximo de resultados'),
   }),
   run: async (args, ctx: QaToolContext) => {
-    const items = await ctx.azure.searchWorkItems({
+    const found = await ctx.azure.searchWorkItems({
       text: args.text,
       type: args.type,
       state: args.state,
       iteration: args.iteration,
+      area: args.area,
       assignedTo: args.assigned_to,
       top: args.top ?? 15,
     });
-    if (!items.length) return { ok: true, data: 'Sin resultados para esos filtros.' };
-    const rows = items.map((w) => `| ${w.id} | ${w.type} | ${w.state} | ${w.title} | ${w.assignedTo || ''} |`);
+    if (!found.items.length) return { ok: true, data: withNote('Sin resultados para esos filtros.', found.note) };
+    const rows = found.items.map((w) => `| ${w.id} | ${w.type} | ${w.state} | ${w.title} | ${w.assignedTo || ''} |`);
     return {
       ok: true,
-      data: ['| Id | Tipo | Estado | Título | Asignado |', '|---|---|---|---|---|', ...rows].join('\n'),
+      data: [
+        listHeader(found),
+        '',
+        '| Id | Tipo | Estado | Título | Asignado |',
+        '|---|---|---|---|---|',
+        ...rows,
+      ].join('\n'),
     };
   },
 });

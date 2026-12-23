@@ -8,11 +8,11 @@ import { parseToolArgs, toModelTool } from '../agent-kit/tool-definition';
 import { PROVIDER_TOOL_CALLS } from '../gateway-chat-model';
 import { clip, joinContinuation, looksLikeIntent } from '../hu-agent-runner';
 import { cleanDomains, mentionedWorkItemId, routeByKeywords } from './qa-agent-tools';
-import { CODE_DOMAIN, CODE_MODEL_TOOLS, OPEN_REPO_TOOL } from './tools/code.tools';
+import { CODE_DOMAIN, CODE_MODEL_TOOLS, HU_CHANGES_TOOL, OPEN_REPO_TOOL } from './tools/code.tools';
 import { mentionedRepo } from './code-repo';
 import { selectDomainsTool } from './tools/common.tools';
 import { partialJsonString } from '../chat-stream';
-import { freshStatusTool, needsFreshStatus, pendingActionsFor, runCall } from './qa-agent-calls';
+import { answerObjection, freshStatusTool, pendingActionsFor, runCall } from './qa-agent-calls';
 import { withDraftCalls } from './qa-agent-draft';
 import { AUTOMATION_DOMAIN } from './tools/automation.tools';
 import {
@@ -28,7 +28,9 @@ import {
 /** Herramientas que ve el modelo: comunes + las de los dominios elegidos (+ código si aplica). */
 export function toolsFor(ctx: QaAgentRunContext, domains: readonly string[]): unknown[] {
   const tools: unknown[] = ctx.registry.modelTools(domains);
-  return domains.includes(CODE_DOMAIN) && ctx.openCode ? [...tools, OPEN_REPO_TOOL, ...CODE_MODEL_TOOLS] : tools;
+  return domains.includes(CODE_DOMAIN) && ctx.openCode
+    ? [...tools, HU_CHANGES_TOOL, OPEN_REPO_TOOL, ...CODE_MODEL_TOOLS]
+    : tools;
 }
 
 export function stepsFor(domains: readonly string[]): number {
@@ -160,12 +162,10 @@ export async function agentNode(state: QaAgentGraphState, config: LangGraphRunna
 
 export function textNode(state: QaAgentGraphState, config: LangGraphRunnableConfig): Update {
   const answer = replyText(state.reply!).trim();
-  // Igual que con answer: un estado de build/release sin consultarlo en el turno se devuelve una vez.
-  if (answer && !state.overBudget && needsFreshStatus(runContext(config).question, answer, state.messages)) {
-    return {
-      reply: null,
-      messages: [new AIMessage(answer), new HumanMessage(QA_AGENT_PROMPTS.FRESH_STATUS)],
-    };
+  // Igual que con answer: un estado de memoria o una conclusión sin consultar las fuentes se devuelve una vez.
+  const objection = answer && !state.overBudget ? answerObjection(answer, state, runContext(config)) : null;
+  if (objection) {
+    return { reply: null, messages: [new AIMessage(answer), new HumanMessage(objection)] };
   }
   if (answer && (state.overBudget || state.textNudged || !looksLikeIntent(answer))) {
     return { reply: null, final: { answer, sources: [] } };

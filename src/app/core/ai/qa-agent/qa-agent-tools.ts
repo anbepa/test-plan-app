@@ -67,11 +67,24 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
   },
 ];
 
+/** Preguntas que piden una conclusión (qué falta probar, riesgo de salir): ninguna fuente sola la responde. */
+const BROAD_QUESTION =
+  /(\bfaltan? (por |de )?(probar|validar|cubrir|ejecutar)|\bqu[eé] (me |nos |le )?falta\b|\briesgos? (de|al|para|que|tiene|hay)\b(?!.*\bmatriz)|\bsalir a (producci[oó]n|prod|pdn)\b|\blist[ao]s? para (producci[oó]n|salir|liberar|pasar|cerrar)\b|\bsin (probar|cubrir)\b)/i;
+const RISK_DOCUMENT = /\b(matriz|estrategia) de riesgos?\b/i;
+
+export function isBroadQuestion(question: string): boolean {
+  return BROAD_QUESTION.test(question) && !RISK_DOCUMENT.test(question);
+}
+
+/** Dominios de una pregunta amplia: la HU, los planes de la app, las ejecuciones y el código. */
+const BROAD_DOMAINS = ['azure', 'plan', EXECUTION_DOMAIN, CODE_DOMAIN];
+
 /**
  * Elige dominios sin llamar al modelo. Devuelve null si no hay ninguna pista (entonces el nodo
  * route hace una llamada corta con select_domains).
  */
 export function routeByKeywords(question: string): string[] | null {
+  if (isBroadQuestion(question)) return BROAD_DOMAINS;
   const found = KEYWORD_RULES.filter((rule) => rule.pattern.test(question)).map((rule) => rule.domain);
   // "plan" a secas suele ser el de la app; si además nombra Azure/Test Plan, ambos dominios.
   return found.length ? found.slice(0, QA_AGENT_BUDGET.maxDomains) : null;

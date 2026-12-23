@@ -31,12 +31,12 @@ export interface AgentChatRun {
 }
 
 /** Texto de la línea de estadísticas bajo una respuesta. */
-export function agentStatsLabel(stats?: AgentChatStats, toolLabel = 'lectura'): string {
+export function agentStatsLabel(stats?: AgentChatStats): string {
   if (!stats) return '';
   const secs = Math.max(1, Math.round((stats.durationMs || 0) / 1000));
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const parts = [stats.deep ? 'A fondo' : 'Rápida', plural(stats.llmCalls, 'llamada')];
-  if (stats.toolCalls) parts.push(`${plural(stats.toolCalls, toolLabel)} de código`);
+  if (stats.toolCalls) parts.push(plural(stats.toolCalls, 'consulta'));
   const tokens = (stats.promptTokens || 0) + (stats.completionTokens || 0);
   if (tokens) {
     const cached = stats.cachedTokens ? ` (${stats.cachedTokens.toLocaleString('es-CO')} en caché)` : '';

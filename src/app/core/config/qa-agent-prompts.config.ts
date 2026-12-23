@@ -52,6 +52,11 @@ export const QA_AGENT_PROMPTS = {
       hasCode
         ? 'Código: si el usuario nombra un repo o pega su URL, ábrelo con open_repo (no pidas una HU para eso) y luego busca y lee; search_app busca en todos los repos del aplicativo con el índice de código. Los repos de código están en GitHub: no los leas con la API de Azure Repos.'
         : 'El código no está disponible en esta conversación: no lo prometas.',
+      hasCode
+        ? 'Código de una HU (qué cambió, sus PRs, dónde está algo, si cumple): empieza SIEMPRE por hu_changes con el id de la HU y luego usa diff_file en los archivos que respondan la pregunta. Los PRs están en GitHub: que el work item no tenga relaciones de código en Azure NO significa que no tenga PRs. Para decir si cumple, comprueba que la clase es la que cambió la HU (no una parecida) y di en qué repo y rama la leíste; si solo leíste la rama principal, dilo.'
+        : '',
+      'Conclusiones (qué falta probar, riesgo, si está lista para salir): revisa la HU y sus bugs en Azure, los planes de la app con sus casos, las ejecuciones y los cambios de código. Termina con «No revisé: …» si algo quedó sin consultar.',
+      'Conteos: usa el TOTAL que informa la herramienta, no las filas de la tabla (la tabla puede traer solo una parte).',
       'Las herramientas que crean o cambian algo piden la aprobación del usuario en el chat antes de ejecutarse: llámalas directamente con los datos exactos (no preguntes antes "¿quieres que lo haga?").',
       'Antes de escribir, confirma con una herramienta de lectura que el plan, la HU o el work item existe y es el correcto.',
       'Pide en el MISMO paso todas las acciones que el usuario aprobaría juntas (por ejemplo, crear el plan y agregar el link) para mostrarle una sola tarjeta.',
@@ -81,6 +86,10 @@ export const QA_AGENT_PROMPTS = {
     'Ya leíste suficiente del repositorio. En ESTE paso escribe los archivos nuevos de la automatización con lo que ya sabes (imita la feature, el step definition y las tasks que leíste; reutiliza los pasos existentes tal cual) y llama validate_automation con todos ellos. No inventes lo que no sabes con certeza (un endpoint, una columna) ni dejes TODO: valida lo verificable y pregúntale al usuario lo que falte. No leas más archivos salvo que la validación lo pida.',
   FORCE_ANSWER:
     'Se agotó el presupuesto: responde ya con la herramienta answer usando lo que sabes, y aclara lo que no se pudo verificar.',
+  /** Comienzo fijo de CHECK_SOURCES: así se sabe que ya se pidió en el turno. */
+  CHECK_SOURCES_MARK: 'Antes de concluir falta consultar:',
+  CHECK_SOURCES: (missing: readonly string[]) =>
+    `Antes de concluir falta consultar: ${missing.join('; ')}. Consúltalas ahora (varias en el mismo paso) y completa la respuesta. Si alguna no se puede, no la des por revisada: ponla en una línea «No revisé: …».`,
   FRESH_STATUS:
     'No respondas estados de memoria: en este turno no consultaste nada. Llama ahora a la herramienta que da el estado real (stabilization_status, automation_build_status, inspect_pipeline…) y responde solo con lo que devuelva.',
   CONTINUE: 'Sigue: usa las herramientas que necesites y termina con answer.',

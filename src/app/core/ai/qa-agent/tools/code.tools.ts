@@ -32,8 +32,28 @@ export const OPEN_REPO_TOOL: ModelTool = {
   },
 } as unknown as ModelTool;
 
+/** Qué cambió una HU: PRs, ramas y archivos. Es el punto de partida de cualquier pregunta de código de una HU. */
+export const HU_CHANGES = 'hu_changes';
+
+export const HU_CHANGES_TOOL: ModelTool = {
+  type: 'function',
+  function: {
+    name: HU_CHANGES,
+    description:
+      'Lista lo que cambió una HU en el código: repositorios, PRs (con su estado y rama destino), ramas sin PR y archivos modificados. Úsala PRIMERO en toda pregunta de código, PRs o cumplimiento de una HU; los PRs están en GitHub y no aparecen como relaciones del work item. Con repo y contains filtra los archivos cuando son muchos.',
+    parameters: {
+      type: 'object',
+      properties: {
+        work_item_id: { type: 'string', description: 'Id de la HU (por defecto, la de la conversación).' },
+        repo: { type: 'string', description: 'Solo este repositorio (nombre o parte).' },
+        contains: { type: 'string', description: 'Solo archivos cuya ruta tenga este texto.' },
+      },
+    },
+  },
+} as unknown as ModelTool;
+
 export function isCodeTool(name: string): boolean {
-  return name === OPEN_REPO || HU_AGENT_CODE_TOOL_NAMES.has(name);
+  return name === OPEN_REPO || name === HU_CHANGES || HU_AGENT_CODE_TOOL_NAMES.has(name);
 }
 
 /** Archivos leídos por una herramienta de código (para las fuentes de la respuesta). */

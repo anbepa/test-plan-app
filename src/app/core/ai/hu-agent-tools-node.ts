@@ -173,6 +173,7 @@ function runCodeTools(
       call,
       (async () => {
         let access: HuCodeAccess;
+        const firstUse = !ctx.code;
         try {
           if (!ctx.code) {
             emit({ type: 'progress', message: 'Abriendo el código de la HU…' });
@@ -187,7 +188,9 @@ function runCodeTools(
           stats.toolCalls++;
           const result = await access.runTool(name, args);
           collectSources(name, args).forEach((source) => sources.add(source));
-          return result;
+          // La primera lectura lleva la lista de cambios de la HU: sin ella buscaría a ciegas.
+          const changes = firstUse ? access.changes?.({ maxFiles: 15 }) : undefined;
+          return changes ? `${changes}\n\nRESULTADO DE ${name}:\n${result}` : result;
         } catch (error: unknown) {
           return `No se pudo ejecutar ${name}: ${errorText(error)}.`;
         } finally {

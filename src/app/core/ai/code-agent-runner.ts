@@ -69,8 +69,14 @@ export class CodeAgentRunner {
   /**
    * Prepara el acceso al código de la HU (PRs/commits vinculados, ramas o rama manual) sin llamar a la IA.
    * Lo usan la exploración del generador y el agente de preguntas de la HU (que llama a las mismas herramientas).
+   * Con `preloadDiffs: false` (agentes de preguntas) no baja los diffs de todos los archivos: el agente
+   * pide solo los que necesita con diff_file.
    */
-  async openSession(input: CodeExplorationInput, emit: (event: CodeAgentEvent) => void): Promise<CodeSession> {
+  async openSession(
+    input: CodeExplorationInput,
+    emit: (event: CodeAgentEvent) => void,
+    { preloadDiffs = true }: { preloadDiffs?: boolean } = {},
+  ): Promise<CodeSession> {
     const keywords = extractKeywords(`${input.description}\n${input.acceptanceCriteria}\n${input.userRequest}`);
 
     // 1) Fuente de evidencia más precisa disponible: PRs/commits de la HU → diff de rama → rama completa.
@@ -87,7 +93,9 @@ export class CodeAgentRunner {
       primaryRef = workspaces[0].ref;
       repoLabel = workspaces.map((ws) => ws.name).join(', ');
       versionKey = workspaces.map((ws) => ws.ref.commit).join(',');
-      const evidence = await this.evidence.buildChangesetBlock(workspaces, keywords, emit);
+      const evidence = preloadDiffs
+        ? await this.evidence.buildChangesetBlock(workspaces, keywords, emit)
+        : { block: '', frontScreenPaths: [], frontScreenRepo: new Map<string, string>() };
       changesBlock = evidence.block;
       this.frontScreenPaths = evidence.frontScreenPaths;
       this.frontScreenRepo = evidence.frontScreenRepo;
@@ -154,6 +162,7 @@ export class CodeAgentRunner {
       source,
       versionKey,
       appScope,
+      changeNotes: this.evidence.notes,
     };
   }
 
