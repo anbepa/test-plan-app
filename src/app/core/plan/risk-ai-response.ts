@@ -14,7 +14,8 @@ export function createEmptyRisk(): RiskStrategyData {
 }
 
 /** Convierte la respuesta de la IA en el formulario del riesgo, sin repetir escenarios. */
-export function riskFromAiResponse(r: any, scenarioOptions: string[]): RiskStrategyData {
+export function riskFromAiResponse(response: unknown, scenarioOptions: string[]): RiskStrategyData {
+  const r = response as Record<string, unknown> | null | undefined;
   const impactMap: Record<number, string> = {
     1: '1 - Ninguno',
     2: '2 - Bajo',
@@ -31,7 +32,7 @@ export function riskFromAiResponse(r: any, scenarioOptions: string[]): RiskStrat
 
   // Los escenarios ya usados (en cualquiera de las dos listas) no se repiten.
   const used = new Set<string>();
-  const normScenarios = (raw: any[], min: number) => {
+  const normScenarios = (raw: unknown, min: number) => {
     const arr = (Array.isArray(raw) ? raw : []).map((s) => (s ?? '').toString().trim()).filter(Boolean);
     const resolved: string[] = [];
 
@@ -60,8 +61,8 @@ export function riskFromAiResponse(r: any, scenarioOptions: string[]): RiskStrat
     loQuePodriaOcasionar: pickAiField(r, ['loQuePodriaOcasionar', 'consecuencia', 'impacto']),
     impacto: impactMap[Number(pickAiField(r, ['impactLevel', 'impacto_nivel']))] || '',
     probabilidad: probMap[Number(pickAiField(r, ['probabilityLevel', 'probabilidad']))] || '',
-    positiveScenarios: normScenarios(r?.positiveScenarios ?? r?.escenariosPositivos, 2),
-    alternateScenarios: normScenarios(r?.alternateScenarios ?? r?.escenariosAlternos, 1),
+    positiveScenarios: normScenarios(r?.['positiveScenarios'] ?? r?.['escenariosPositivos'], 2),
+    alternateScenarios: normScenarios(r?.['alternateScenarios'] ?? r?.['escenariosAlternos'], 1),
   };
 }
 
@@ -69,7 +70,7 @@ export function riskFromAiResponse(r: any, scenarioOptions: string[]): RiskStrat
  * Lee un campo del JSON de la IA tolerando variantes del nombre
  * (tildes, mayúsculas, guiones bajos) o un sinónimo.
  */
-function pickAiField(r: any, names: string[]): string {
+function pickAiField(r: unknown, names: string[]): string {
   if (!r || typeof r !== 'object') return '';
   const norm = (k: string) =>
     k
@@ -77,7 +78,7 @@ function pickAiField(r: any, names: string[]): string {
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]/g, '');
-  const byKey = new Map(Object.keys(r).map((k) => [norm(k), r[k]]));
+  const byKey = new Map(Object.entries(r).map(([k, v]) => [norm(k), v] as const));
   for (const n of names) {
     const v = byKey.get(norm(n));
     if (v !== undefined && v !== null && typeof v !== 'object' && `${v}`.trim()) return `${v}`.trim();
