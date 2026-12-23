@@ -5,6 +5,7 @@
       <div class="code-coverage-chips" aria-label="Resumen de cobertura">
         @for (item of vm.codeCoverageSummary; track vm.trackByLabel($index, item)) {
           <button
+            data-testid="generator-btn-coverage-filter"
             type="button"
             class="code-coverage-chip"
             [ngClass]="item.css"
@@ -17,7 +18,7 @@
           </button>
         }
         @if (vm.coverageFilter) {
-          <button type="button" class="code-link-btn coverage-filter-clear" (click)="vm.coverageFilter = null">
+          <button data-testid="generator-btn-coverage-clear" type="button" class="code-link-btn coverage-filter-clear" (click)="vm.coverageFilter = null">
             Ver todos
           </button>
         }
@@ -26,7 +27,7 @@
   </div>
   <p class="coverage-editor-hint">Si no estás de acuerdo con un estado, cámbialo: se usa al generar.</p>
   <div class="md-table-wrap">
-    <table class="md-table coverage-table">
+    <table data-testid="generator-table-coverage" class="md-table coverage-table">
       <thead>
         <tr>
           <th>CA</th>
@@ -42,6 +43,7 @@
             <td>{{ row.criterion }}</td>
             <td>
               <select
+                data-testid="generator-select-coverage-status"
                 class="coverage-status-select"
                 [ngClass]="vm.coverageStatusCss(row.status)"
                 [ngModel]="row.status"

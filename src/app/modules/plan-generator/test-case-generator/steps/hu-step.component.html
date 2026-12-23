@@ -21,6 +21,7 @@
           <label for="tcCurrentHuIdText">ID de la HU:<span class="required-indicator">*</span></label>
           <div class="id-hybrid-field" [class.is-loading]="vm.azureImportLoading">
             <input
+              data-testid="generator-input-hu-id"
               id="tcCurrentHuIdText"
               type="text"
               name="currentHuId"
@@ -31,6 +32,7 @@
               [disabled]="vm.azureImportLoading"
             />
             <button
+              data-testid="generator-btn-import-azure"
               type="button"
               class="id-hybrid-import-btn"
               (click)="vm.importFromAzureDevOps()"
@@ -64,10 +66,10 @@
             </button>
           </div>
           @if (vm.showFieldError(huForm, 'currentHuId')) {
-            <div class="validation-error" role="alert">ID de la HU es requerido.</div>
+            <div data-testid="generator-error-hu-id" class="validation-error" role="alert">ID de la HU es requerido.</div>
           }
           @if (vm.azureImportErrorMessage) {
-            <div class="import-feedback import-error" role="alert">
+            <div data-testid="generator-error-import" class="import-feedback import-error" role="alert">
               {{ vm.azureImportErrorMessage }}
               @if (vm.isPatError(vm.azureImportErrorMessage)) {
                 <a routerLink="/configuracion" class="import-error-link">Actualizar el PAT en Configuración</a>
@@ -83,6 +85,7 @@
         <div class="form-group metadata-title-group">
           <label for="tcCurrentHuTitleText">Título de la HU:<span class="required-indicator">*</span></label>
           <input
+            data-testid="generator-input-hu-title"
             id="tcCurrentHuTitleText"
             type="text"
             name="currentHuTitle"
@@ -92,12 +95,13 @@
             class="form-control"
           />
           @if (vm.showFieldError(huForm, 'currentHuTitle')) {
-            <div class="validation-error" role="alert">Título de la HU es requerido.</div>
+            <div data-testid="generator-error-hu-title" class="validation-error" role="alert">Título de la HU es requerido.</div>
           }
         </div>
         <div class="form-group">
           <label for="tcCellName">Nombre Célula:<span class="required-indicator">*</span></label>
           <select
+            data-testid="generator-select-cell"
             id="tcCellName"
             name="cellName"
             [(ngModel)]="vm.cellName"
@@ -111,12 +115,13 @@
             }
           </select>
           @if (vm.showFieldError(huForm, 'cellName')) {
-            <div class="validation-error" role="alert">Nombre de Célula es requerido.</div>
+            <div data-testid="generator-error-cell" class="validation-error" role="alert">Nombre de Célula es requerido.</div>
           }
         </div>
         <div class="form-group">
           <label for="tcCurrentSprint">Sprint:<span class="required-indicator">*</span></label>
           <input
+            data-testid="generator-input-sprint"
             id="tcCurrentSprint"
             type="text"
             name="currentSprint"
@@ -126,7 +131,7 @@
             class="form-control"
           />
           @if (vm.showFieldError(huForm, 'currentSprint')) {
-            <div class="validation-error" role="alert">Sprint es requerido.</div>
+            <div data-testid="generator-error-sprint" class="validation-error" role="alert">Sprint es requerido.</div>
           }
         </div>
       </div>
@@ -135,6 +140,7 @@
     <div class="form-group full-width">
       <label for="tcCurrentDescription">Descripción de la HU:<span class="required-indicator">*</span></label>
       <textarea
+        data-testid="generator-input-description"
         id="tcCurrentDescription"
         name="currentDescription"
         [(ngModel)]="vm.currentDescription"
@@ -145,7 +151,7 @@
         (input)="vm.autoGrowTextarea($event.target)"
       ></textarea>
       @if (vm.showFieldError(huForm, 'currentDescription')) {
-        <div class="validation-error" role="alert">Descripción de la HU es requerida.</div>
+        <div data-testid="generator-error-description" class="validation-error" role="alert">Descripción de la HU es requerida.</div>
       }
     </div>
   </div>

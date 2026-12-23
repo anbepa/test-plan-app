@@ -41,6 +41,7 @@
               <span aria-hidden="true"> · </span>
             }
             <button
+              data-testid="generator-btn-agent-log"
               type="button"
               class="code-link-btn"
               (click)="vm.showAgentLog = !vm.showAgentLog"
@@ -54,6 +55,7 @@
       <div class="code-agent-actions">
         @if (!vm.codeExploring && (vm.codeContextText || vm.codeAgentError)) {
           <button
+            data-testid="generator-btn-explore-code"
             type="button"
             class="btn-flow-secondary"
             (click)="vm.exploreCode()"
@@ -64,7 +66,7 @@
           </button>
         }
         @if (vm.codeExploring) {
-          <button type="button" class="btn-flow-secondary" (click)="vm.cancelCodeExploration()">
+          <button data-testid="generator-btn-cancel-exploration" type="button" class="btn-flow-secondary" (click)="vm.cancelCodeExploration()">
             Cancelar exploración
           </button>
         }
@@ -92,7 +94,7 @@
     }
 
     @if (vm.codeAgentError) {
-      <div class="import-feedback import-error" role="alert">
+      <div data-testid="generator-error-code-context" class="import-feedback import-error" role="alert">
         {{ vm.codeAgentError }}
         @if (vm.isPatError(vm.codeAgentError)) {
           <a routerLink="/configuracion" class="import-error-link">Actualizar el PAT en Configuración</a>
@@ -109,6 +111,7 @@
         <div class="code-context-head">
           @if (vm.codeCoverageRows.length && !vm.codeContextEditing) {
             <button
+              data-testid="generator-btn-toggle-code-summary"
               type="button"
               class="criteria-original-toggle"
               (click)="vm.showCodeContextText = !vm.showCodeContextText"
@@ -126,10 +129,10 @@
             >Se envía como {{ vm.contextSource === 'code' ? 'fuente principal' : 'complemento de los criterios' }}</span
           >
           <div class="md-toggle" role="group" aria-label="Modo de visualización del contexto técnico">
-            <button type="button" [class.is-active]="!vm.codeContextEditing" (click)="vm.codeContextEditing = false">
+            <button data-testid="generator-btn-context-view" type="button" [class.is-active]="!vm.codeContextEditing" (click)="vm.codeContextEditing = false">
               Vista
             </button>
-            <button type="button" [class.is-active]="vm.codeContextEditing" (click)="vm.editCodeContext()">
+            <button data-testid="generator-btn-context-edit" type="button" [class.is-active]="vm.codeContextEditing" (click)="vm.editCodeContext()">
               Editar
             </button>
           </div>
@@ -145,6 +148,7 @@
           </div>
         }
         <textarea
+          data-testid="generator-input-code-context"
           [hidden]="!vm.codeContextEditing"
           id="tcCodeContext"
           name="codeContextText"

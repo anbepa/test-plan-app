@@ -74,6 +74,7 @@
         </div>
       }
       <button
+        data-testid="generator-btn-save-hu"
         type="button"
         (click)="vm.saveCurrentHU()"
         class="btn-preview-action btn-preview-secondary has-tooltip"
@@ -88,6 +89,7 @@
         Guardar HU
       </button>
       <button
+        data-testid="generator-btn-preview-confirm"
         type="button"
         (click)="vm.confirmAndEmitHUDataToPlan()"
         class="btn-preview-action btn-preview-primary has-tooltip"
@@ -108,7 +110,7 @@
   @if (!vm.loadingScenarios && hu.detailedTestCases && hu.detailedTestCases.length > 0 && !vm.errorScenarios) {
     <div class="preview-table-container">
       <h4>Casos de Prueba Generados ({{ hu.detailedTestCases.length }})</h4>
-      <table class="detailed-test-cases-table preview-only-table">
+      <table data-testid="generator-table-preview" class="detailed-test-cases-table preview-only-table">
         <thead>
           <tr>
             <th>ID Caso</th>
@@ -151,7 +153,7 @@
     <div class="loading-message-full-editor"><span class="spinner"></span> Cargando Casos...</div>
   }
   @if (!vm.loadingScenarios && (!hu.detailedTestCases || hu.detailedTestCases.length === 0 || vm.errorScenarios)) {
-    <div class="no-content-message">
+    <div data-testid="generator-preview-empty" class="no-content-message">
       <p>{{ vm.errorScenarios || 'No se generaron casos de prueba o la respuesta fue vacía.' }}</p>
     </div>
   }

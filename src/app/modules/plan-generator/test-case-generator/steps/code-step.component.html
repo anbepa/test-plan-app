@@ -37,6 +37,7 @@
                   <span class="code-change-meta">
                     agregada por ti
                     <button
+                      data-testid="generator-btn-remove-branch"
                       type="button"
                       class="code-link-btn"
                       (click)="vm.removeExtraTarget(i)"
@@ -69,6 +70,7 @@
               <span class="code-target-card-title">Código de la HU {{ vm.codeHuChanges?.workItemId }}</span>
               <span class="code-target-card-actions">
                 <button
+                  data-testid="generator-btn-start-add-branch"
                   type="button"
                   class="code-link-btn"
                   (click)="vm.startAddingTarget()"
@@ -77,6 +79,7 @@
                   + Agregar otra rama
                 </button>
                 <button
+                  data-testid="generator-btn-use-other-branch"
                   type="button"
                   class="code-link-btn"
                   (click)="vm.useManualCodeTarget()"
@@ -95,6 +98,7 @@
                 <li [class.is-excluded]="!vm.isChangeGroupSelected(group)">
                   <label class="code-change-toggle">
                     <input
+                      data-testid="generator-check-change-group"
                       type="checkbox"
                       [checked]="vm.isChangeGroupSelected(group)"
                       (change)="vm.toggleChangeGroup(group)"
@@ -150,6 +154,7 @@
                 }
                 <div class="code-add-target-actions">
                   <button
+                    data-testid="generator-btn-add-branch"
                     type="button"
                     class="button-primary compact-action"
                     (click)="vm.addExtraTarget()"
@@ -157,7 +162,7 @@
                   >
                     Agregar
                   </button>
-                  <button type="button" class="code-link-btn" (click)="vm.cancelAddingTarget()">Cancelar</button>
+                  <button data-testid="generator-btn-cancel-add-branch" type="button" class="code-link-btn" (click)="vm.cancelAddingTarget()">Cancelar</button>
                 </div>
               </div>
             }
@@ -212,6 +217,7 @@
           @if (vm.isManualCodeTargetReady) {
             <div class="code-add-target-actions">
               <button
+                data-testid="generator-btn-add-another-branch"
                 type="button"
                 class="code-link-btn"
                 (click)="vm.addExtraTarget()"
@@ -232,6 +238,7 @@
           }
           @if (vm.hasHuChangeset) {
             <button
+              data-testid="generator-btn-use-hu-changes"
               type="button"
               class="code-link-btn code-link-back"
               (click)="vm.useHuChangeset()"
@@ -244,13 +251,13 @@
       </div>
     }
     @if (vm.usesCodeContext && vm.codeTargetError) {
-      <div class="import-feedback import-error" role="alert">
+      <div data-testid="generator-error-code" class="import-feedback import-error" role="alert">
         {{ vm.codeTargetError }}
         <span class="import-error-actions">
           @if (vm.isPatError(vm.codeTargetError)) {
             <a routerLink="/configuracion" class="import-error-link">Actualizar el PAT en Configuración</a>
           }
-          <button type="button" class="code-link-btn" (click)="vm.loadCodeProjects()">Reintentar</button>
+          <button data-testid="generator-btn-retry-projects" type="button" class="code-link-btn" (click)="vm.loadCodeProjects()">Reintentar</button>
         </span>
       </div>
     }

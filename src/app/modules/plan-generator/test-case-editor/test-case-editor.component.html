@@ -24,6 +24,7 @@
             <label for="userRefinementContext"> Contexto adicional (opcional): </label>
             <div class="context-textarea-wrapper">
               <textarea
+                data-testid="case-input-refinement-context"
                 id="userRefinementContext"
                 class="enhanced-context-textarea"
                 [(ngModel)]="userRefinementContext"
@@ -40,6 +41,7 @@
         <div class="refinement-actions aligned-actions-center">
           <!-- Enhanced AI Button with Animation -->
           <button
+            data-testid="case-btn-refine-ai"
             type="button"
             class="btn-refine-ai prominent-ai-btn animated-ai-btn"
             (click)="onRefineWithAI()"
@@ -87,10 +89,11 @@
     <div class="section-divider"></div>
 
     <div class="test-cases-header">
-      <h4 class="test-cases-title">Casos de Prueba ({{ testCases().length }})</h4>
+      <h4 data-testid="case-title" class="test-cases-title">Casos de Prueba ({{ testCases().length }})</h4>
       <div class="header-actions">
         @if (testCases().length > 0) {
           <button
+            data-testid="case-btn-delete-all"
             type="button"
             class="btn-delete-all"
             (click)="deleteAllTestCases()"
@@ -107,7 +110,7 @@
             Eliminar todos
           </button>
         }
-        <button type="button" class="btn-add-test-case" (click)="addTestCase()" [disabled]="isLoading()">
+        <button data-testid="case-btn-add" type="button" class="btn-add-test-case" (click)="addTestCase()" [disabled]="isLoading()">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="btn-icon">
             <path
               d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z"
@@ -120,11 +123,11 @@
 
     <!-- 10. Smart Empty State -->
     @if (testCases().length === 0) {
-      <div class="empty-test-cases smart-empty-state">
+      <div data-testid="case-empty" class="empty-test-cases smart-empty-state">
         <div class="empty-icon"></div>
         <p class="empty-title">No hay casos de prueba aún</p>
         <p class="empty-description">Crea tu primer caso para comenzar</p>
-        <button type="button" class="btn-empty-action" (click)="addTestCase()">
+        <button data-testid="case-btn-add-empty" type="button" class="btn-empty-action" (click)="addTestCase()">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
             <path
               d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z"
@@ -163,6 +166,7 @@
               </div>
               <div class="mini-card-actions" appClickBoundary>
                 <button
+                  data-testid="case-btn-delete"
                   type="button"
                   class="btn-delete-mini"
                   (click)="deleteTestCase(tcIndex)"
@@ -198,6 +202,7 @@
                   <div class="form-group">
                     <label [for]="'testCaseTitle-' + tcIndex">Título del Caso de Prueba:</label>
                     <input
+                      data-testid="case-input-title"
                       [id]="'testCaseTitle-' + tcIndex"
                       type="text"
                       [(ngModel)]="tc.title"
@@ -213,6 +218,7 @@
                   <div class="form-group">
                     <label [for]="'testCasePreconditions-' + tcIndex">Prefacio:</label>
                     <textarea
+                      data-testid="case-input-preconditions"
                       [id]="'testCasePreconditions-' + tcIndex"
                       [(ngModel)]="tc.preconditions"
                       (ngModelChange)="onTestCaseChange()"
@@ -227,7 +233,7 @@
                   <div class="steps-section">
                     <div class="steps-header">
                       <h5>Pasos de Ejecución:</h5>
-                      <button type="button" class="btn-add-step" (click)="addStep(tc)" [disabled]="isLoading()">
+                      <button data-testid="case-btn-add-step" type="button" class="btn-add-step" (click)="addStep(tc)" [disabled]="isLoading()">
                         <svg
                           xmlns="http://www.w3.org/2000/svg"
                           viewBox="0 0 20 20"
@@ -244,10 +250,11 @@
 
                     <!-- 10. Smart Empty State for Steps -->
                     @if (!tc.steps || tc.steps.length === 0) {
-                      <div class="no-steps smart-empty-state-small">
+                      <div data-testid="case-steps-empty" class="no-steps smart-empty-state-small">
                         <span class="empty-icon-small"></span>
                         <p>Este caso aún no tiene pasos.</p>
                         <button
+                          data-testid="case-btn-add-step-empty"
                           type="button"
                           class="btn-empty-action-small"
                           (click)="addStep(tc)"
@@ -291,6 +298,7 @@
 
                             <div class="step-content">
                               <textarea
+                                data-testid="case-input-step-action"
                                 [(ngModel)]="step.accion"
                                 (ngModelChange)="onTestCaseChange()"
                                 [name]="'stepAction-tc' + tcIndex + '-step' + stepIndex"
@@ -302,6 +310,7 @@
 
                             <div class="step-actions">
                               <button
+                                data-testid="case-btn-delete-step"
                                 type="button"
                                 class="btn-delete-step"
                                 (click)="requestDeleteStep(tc, stepIndex)"
@@ -332,6 +341,7 @@
                   <div class="form-group">
                     <label [for]="'testCaseExpectedResults-' + tcIndex">Resultados esperados:</label>
                     <textarea
+                      data-testid="case-input-expected-results"
                       [id]="'testCaseExpectedResults-' + tcIndex"
                       [(ngModel)]="tc.expectedResults"
                       (ngModelChange)="onTestCaseChange()"

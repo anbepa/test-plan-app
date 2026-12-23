@@ -2,6 +2,7 @@
   <div class="form-group">
     <label for="tcCodeProject">{{ vm.codeProjectLabel }}:<span class="required-indicator">*</span></label>
     <select
+      data-testid="generator-select-project"
       id="tcCodeProject"
       name="codeProject"
       class="form-control"
@@ -20,6 +21,7 @@
   <div class="form-group">
     <label for="tcCodeRepository">Repositorio:<span class="required-indicator">*</span></label>
     <select
+      data-testid="generator-select-repository"
       id="tcCodeRepository"
       name="codeRepositoryId"
       class="form-control"
@@ -42,6 +44,7 @@
   <div class="form-group">
     <label for="tcCodeBranch">Rama:<span class="required-indicator">*</span></label>
     <select
+      data-testid="generator-select-branch"
       id="tcCodeBranch"
       name="codeBranch"
       class="form-control"
@@ -64,6 +67,7 @@
   <div class="form-group code-base-branch">
     <label for="tcCodeBaseBranch">Comparar contra:</label>
     <select
+      data-testid="generator-select-base-branch"
       id="tcCodeBaseBranch"
       name="codeBaseBranch"
       class="form-control"

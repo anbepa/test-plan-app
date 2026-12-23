@@ -26,10 +26,10 @@
       @if (vm.currentAcceptanceCriteria.trim()) {
         <div class="md-box-header">
           <div class="md-toggle" role="group" aria-label="Modo de visualización de criterios">
-            <button type="button" [class.is-active]="!vm.criteriaEditing" (click)="vm.criteriaEditing = false">
+            <button data-testid="generator-btn-criteria-view" type="button" [class.is-active]="!vm.criteriaEditing" (click)="vm.criteriaEditing = false">
               Vista
             </button>
-            <button type="button" [class.is-active]="vm.criteriaEditing" (click)="vm.editCriteria()">Editar</button>
+            <button data-testid="generator-btn-criteria-edit" type="button" [class.is-active]="vm.criteriaEditing" (click)="vm.editCriteria()">Editar</button>
           </div>
         </div>
       }
@@ -43,6 +43,7 @@
         ></div>
       }
       <textarea
+        data-testid="generator-input-criteria"
         [hidden]="!vm.criteriaEditing && !!vm.currentAcceptanceCriteria.trim()"
         id="tcCurrentAcceptanceCriteria"
         name="currentAcceptanceCriteria"
@@ -57,7 +58,7 @@
         (blur)="vm.refreshNormalizedCriteria()"
       ></textarea>
       @if (vm.showFieldError(huForm, 'currentAcceptanceCriteria')) {
-        <div class="validation-error" role="alert">Criterios de Aceptación son requeridos.</div>
+        <div data-testid="generator-error-criteria" class="validation-error" role="alert">Criterios de Aceptación son requeridos.</div>
       }
     </div>
   </div>

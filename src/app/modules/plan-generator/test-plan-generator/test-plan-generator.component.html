@@ -1,13 +1,13 @@
 <div class="container">
   @if (isAppendMode) {
     <div class="subpage-breadcrumb">
-      <button type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
+      <button data-testid="generator-btn-plans-list" type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
       <span class="breadcrumb-separator">/</span>
-      <button type="button" class="breadcrumb-button breadcrumb-link" (click)="goToPlanDetail()">
+      <button data-testid="generator-btn-plan-detail" type="button" class="breadcrumb-button breadcrumb-link" (click)="goToPlanDetail()">
         Detalle del Plan
       </button>
       <span class="breadcrumb-separator">/</span>
-      <button type="button" class="breadcrumb-button breadcrumb-current" (click)="goToCurrentPage()">
+      <button data-testid="generator-title" type="button" class="breadcrumb-button breadcrumb-current" (click)="goToCurrentPage()">
         Añadir nueva HU
       </button>
     </div>
