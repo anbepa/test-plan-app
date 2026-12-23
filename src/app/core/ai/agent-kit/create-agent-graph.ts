@@ -127,6 +127,8 @@ export function addUsage<T extends AgentStats>(stats: T, reply: AIMessage): T {
     promptTokens: stats.promptTokens + (usage?.input_tokens || 0),
     completionTokens: stats.completionTokens + (usage?.output_tokens || 0),
     cachedTokens: (stats.cachedTokens || 0) + (usage?.input_token_details?.cache_read || 0),
+    // Lo que de verdad hizo el modelo, no lo que pidió el interruptor.
+    ...(reply.response_metadata?.['reasoned'] ? { deep: true } : {}),
   };
 }
 

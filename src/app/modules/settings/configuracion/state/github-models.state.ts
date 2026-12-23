@@ -77,6 +77,15 @@ export abstract class GithubModelsState extends GithubCodeState {
     );
   }
 
+  /** Si «Profundo» tendrá efecto en los agentes con el modelo elegido. */
+  get githubReasoningHint(): string {
+    const reasoning = this.githubModels.find((model) => model.id === this.githubSelectedModel)?.reasoning;
+    if (reasoning === undefined) return '';
+    return reasoning
+      ? 'Este modelo puede razonar: enciende «Profundo» en los agentes.'
+      : 'Este modelo no razona: «Profundo» no tendrá efecto.';
+  }
+
   protected fetchGithubConnection(): void {
     this.loadingGithub = true;
     this.githubModelsService

@@ -125,7 +125,7 @@ export class HuAgentService {
    * Responde una pregunta. Emite el plan, las herramientas que usa y el resultado final.
    * Al terminar guarda la conversación y los hechos nuevos en la memoria de la HU.
    */
-  /** deep = "Pensar a fondo": plan obligatorio y, con DeepSeek, razonamiento del modelo. */
+  /** deep = "Pensar a fondo": plan obligatorio y razonamiento del modelo. */
   ask(question: string, hu: HuAgentHu, record: HuAgentRecord, deep = false): Observable<HuAgentStreamEvent> {
     return new Observable<HuAgentStreamEvent>((observer) => {
       let cancelled = false;
@@ -227,15 +227,14 @@ export class HuAgentService {
   /**
    * Llamada del agente: en streaming (la respuesta aparece mientras se escribe) y, si falla, la llamada
    * normal, que reintenta y se adapta (modelo que no acepta forzar herramienta, timeout con razonamiento).
-   * En "Pensar a fondo" DeepSeek razona; si una llamada excede el tiempo, se repite sin razonamiento.
+   * En "Pensar a fondo" el modelo razona; si una llamada excede el tiempo, se repite sin razonamiento.
    */
   private async callLlm(
     providerId: string,
-    deep: boolean,
+    thinking: boolean,
     messages: ChatMessage[],
     options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
   ) {
-    const thinking = deep && providerId === 'deepseek';
     if (options.onText && this.streaming) {
       try {
         return await this.codeAgent.streamAgentLlm(

@@ -99,6 +99,9 @@
             ? vm.githubModels.length + ' modelos disponibles en tu cuenta.'
             : 'Usa el ícono ↻ para cargar la lista.'
         }}
+        @if (vm.githubReasoningHint) {
+          <span data-testid="settings-hint-github-reasoning">{{ vm.githubReasoningHint }}</span>
+        }
       </p>
     </div>
   </div>

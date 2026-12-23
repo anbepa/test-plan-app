@@ -118,7 +118,7 @@ export function fromChatMessage(message: ChatMessage): BaseMessage {
   }
 }
 
-/** Respuesta del proveedor → AIMessage con llamadas a herramientas, uso de tokens y si se cortó. */
+/** Respuesta del proveedor → AIMessage con llamadas a herramientas, uso de tokens, si se cortó y si razonó. */
 export function fromProviderMessage(message: ChatMessage, usage?: LlmUsage, truncated?: boolean): AIMessage {
   const ai = assistantMessage(message);
   const cached = usage?.prompt_cache_hit_tokens ?? usage?.prompt_tokens_details?.cached_tokens ?? 0;
@@ -130,7 +130,12 @@ export function fromProviderMessage(message: ChatMessage, usage?: LlmUsage, trun
       input_token_details: { cache_read: cached },
     };
   }
-  ai.response_metadata = { ...ai.response_metadata, finish_reason: truncated ? 'length' : 'stop' };
+  ai.response_metadata = {
+    ...ai.response_metadata,
+    finish_reason: truncated ? 'length' : 'stop',
+    // DeepSeek devuelve lo que pensó; Copilot, el nivel que aplicó.
+    reasoned: !!(message.reasoning_content || usage?.reasoning_effort),
+  };
   return ai;
 }
 

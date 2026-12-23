@@ -17,6 +17,8 @@ export interface GithubModelInfo {
   streaming?: boolean;
   tools?: boolean;
   maxOutputTokens?: number;
+  /** Puede razonar antes de responder («Profundo»). */
+  reasoning?: boolean;
 }
 
 export interface GithubModelsListing {
@@ -231,6 +233,8 @@ export interface GithubChatRequest {
   tools?: unknown[];
   tool_choice?: unknown;
   stream_options?: { include_usage?: boolean };
+  /** «Profundo»: cuánto debe razonar el modelo. Solo lo aplica el SDK. */
+  reasoning_effort?: string;
 }
 
 /** Modelos que rechazaron `tool_choice` forzado en esta instancia: no se vuelve a gastar una petición. */

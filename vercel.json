@@ -3,8 +3,8 @@
   "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist/test-plan-app/browser",
   "functions": {
-    "api/integrations/copilot-sdk.ts": {
-      "maxDuration": 60,
+    "api/integrations/github-models/*.ts": {
+      "maxDuration": 300,
       "memory": 1024,
       "includeFiles": "node_modules/{@microsoft/copilot-sdk-linux-x64/{package.json,prebuilds/**},@koromix/koffi-linux-x64/**}"
     },

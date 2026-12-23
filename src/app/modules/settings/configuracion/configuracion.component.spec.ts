@@ -303,6 +303,19 @@ describe('ConfiguracionComponent (caracterización)', () => {
       expect([component.githubStatusLabel, component.githubStatusTone]).toEqual(['Inactivo', 'warning']);
     }));
 
+    it('dice si «Profundo» tendrá efecto con el modelo elegido', fakeAsync(() => {
+      copilot.getConnection.and.returnValue(of(COPILOT));
+      open();
+      const model = { id: 'modelo-a', displayName: 'A' };
+      const hintFor = (reasoning?: boolean) => {
+        component.githubModels = [{ ...model, reasoning }];
+        return component.githubReasoningHint;
+      };
+      expect(hintFor(true)).toContain('puede razonar');
+      expect(hintFor(false)).toContain('no razona');
+      expect(hintFor()).toBe('');
+    }));
+
     it('si el modelo guardado ya no existe elige el primero', fakeAsync(() => {
       copilot.getConnection.and.returnValue(of({ ...COPILOT, selectedModel: 'retirado' }));
       open();

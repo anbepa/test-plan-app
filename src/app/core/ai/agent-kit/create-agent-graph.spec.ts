@@ -1,6 +1,7 @@
 import { Annotation, END } from '@langchain/langgraph';
 import { AIMessage } from '@langchain/core/messages';
-import { PROVIDER_TOOL_CALLS } from '../gateway-chat-model';
+import type { ChatMessage, LlmUsage } from '../code-agent-runner';
+import { fromProviderMessage, PROVIDER_TOOL_CALLS } from '../gateway-chat-model';
 import {
   addUsage,
   createAgentGraph,
@@ -119,6 +120,16 @@ describe('agent-kit / utilidades', () => {
     expect(replyText(new AIMessage('texto'))).toBe('texto');
     expect(partialAnswer(new AIMessage('  solo texto '))).toBe('solo texto');
     expect(isTruncated(new AIMessage('x'))).toBeFalse();
+  });
+
+  it('addUsage marca «A fondo» solo si el modelo razonó de verdad', () => {
+    const answer = (usage?: LlmUsage, reasoning?: string) =>
+      fromProviderMessage({ role: 'assistant', content: 'ok', reasoning_content: reasoning } as ChatMessage, usage);
+    expect(addUsage(emptyStats(), answer({ prompt_tokens: 1 })).deep).toBeUndefined();
+    expect(addUsage(emptyStats(), answer({ reasoning_effort: 'high' })).deep).toBeTrue();
+    expect(addUsage(emptyStats(), answer(undefined, 'pienso')).deep).toBeTrue();
+    // Un paso que solo redacta no borra que antes razonó.
+    expect(addUsage({ ...emptyStats(), deep: true }, answer({ prompt_tokens: 1 })).deep).toBeTrue();
   });
 
   it('addUsage suma llamadas y tokens', () => {

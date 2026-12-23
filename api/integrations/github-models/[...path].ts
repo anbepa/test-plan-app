@@ -8,9 +8,6 @@ import {
   getAuthenticatedUser,
   getGithubConnection,
   getGithubConnectionWithSecret,
-  isModelUnavailableError,
-  githubModelsChatCompletion,
-  githubModelsChatCompletionStream,
   listGithubModels,
   toConnectionView,
   toErrorResponse,
@@ -18,6 +15,8 @@ import {
   upsertGithubConnection,
   validateGithubToken,
 } from './_shared';
+import { answerChat, withDirectFallback } from './_chat';
+import { listSdkModels, sdkChat } from './_sdk-engine';
 
 /**
  * Router catch-all consolidado para GitHub Models.
@@ -154,8 +153,17 @@ async function handleModels(req: VercelRequest, res: VercelResponse): Promise<vo
   if (!secret || !secret.token) {
     throw new ApiError(404, 'Conecta primero con GitHub para listar los modelos.');
   }
-  const listing = await listGithubModels(secret.token);
-  res.status(200).json({ models: listing.models, source: listing.source, error: listing.error, selectedModel: secret.selected_model || null });
+  const { token } = secret;
+  const listing = await withDirectFallback(
+    () => listSdkModels(token),
+    () => listGithubModels(token),
+  );
+  res.status(200).json({
+    models: listing.models,
+    source: listing.source,
+    error: listing.error,
+    selectedModel: secret.selected_model || null,
+  });
 }
 
 // ---- /device/start --------------------------------------------------------
@@ -239,75 +247,24 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
     throw new ApiError(400, 'Faltan los mensajes para la inferencia.');
   }
 
-  // El modelo efectivo: el que mande el cliente o el seleccionado en la conexión.
-  const chain = buildModelChain(body.model, secret.selected_model);
-
-  // Modo STREAM (SSE): igual que deepseek-proxy. Se envían los headers de
-  // inmediato y se hace pipe del stream de Copilot al cliente. Esto evita el
-  // 504 de Vercel en respuestas largas (max_tokens alto).
-  if (body.stream === true) {
-    // Los errores de modelo llegan antes de enviar headers: se prueba el siguiente de la cadena.
-    const upstream = await withModelFallback(chain, (model) => githubModelsChatCompletionStream(secret.token, {
-      model,
-      messages,
-      temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
-      max_tokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
-      response_format: body.response_format,
-      tools: Array.isArray(body.tools) ? body.tools : undefined,
-      tool_choice: body.tool_choice,
-      stream_options: body.stream_options && typeof body.stream_options === 'object' ? { include_usage: !!body.stream_options.include_usage } : undefined,
-    }));
-
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    (res as any).flushHeaders?.();
-
-    let bytes = 0;
-    try {
-      for await (const chunk of upstream.body as any) {
-        bytes += chunk?.length ?? 0;
-        res.write(chunk);
-        (res as any).flush?.();
-      }
-    } catch (streamError: any) {
-      console.error('[GITHUB_MODELS][CHAT][STREAM_ERROR]', streamError?.message || streamError);
-      res.write(`data: ${JSON.stringify({ error: true, message: streamError?.message || 'Stream interrumpido' })}\n\n`);
-    }
-    res.write('data: [DONE]\n\n');
-    res.end();
-    console.log(`[GITHUB_MODELS][CHAT][STREAM] completado (${bytes} bytes)`);
-    return;
-  }
-
-  const completion = await withModelFallback(chain, (model) => githubModelsChatCompletion(secret.token, {
-    model,
-    messages,
-    temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
-    max_tokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
-    response_format: body.response_format,
-    tools: Array.isArray(body.tools) ? body.tools : undefined,
-    tool_choice: body.tool_choice,
-  }));
-
-  res.status(200).json(completion);
-}
-
-/** Prueba cada modelo de la cadena; pasa al siguiente solo si el error dice que ese modelo no está disponible. */
-async function withModelFallback<T>(chain: string[], call: (model: string) => Promise<T>): Promise<T> {
-  let lastError: unknown;
-  for (let i = 0; i < chain.length; i++) {
-    try {
-      const result = await call(chain[i]);
-      if (i > 0) console.warn(`[GITHUB_MODELS][CHAT] modelo ${chain[0]} no disponible; se usó ${chain[i]}`);
-      return result;
-    } catch (error: any) {
-      lastError = error;
-      const status = Number(error?.status) || 0;
-      if (i < chain.length - 1 && isModelUnavailableError(status, String(error?.message || ''))) continue;
-      throw error;
-    }
-  }
-  throw lastError;
+  await answerChat(
+    {
+      token: secret.token,
+      // El modelo efectivo: el que mande el cliente o el seleccionado en la conexión.
+      chain: buildModelChain(body.model, secret.selected_model),
+      stream: body.stream === true,
+      request: {
+        messages,
+        temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
+        max_tokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
+        response_format: body.response_format,
+        tools: Array.isArray(body.tools) ? body.tools : undefined,
+        tool_choice: body.tool_choice,
+        stream_options: body.stream_options?.include_usage ? { include_usage: true } : undefined,
+        reasoning_effort: typeof body.reasoning_effort === 'string' ? body.reasoning_effort : undefined,
+      },
+    },
+    res,
+    sdkChat,
+  );
 }

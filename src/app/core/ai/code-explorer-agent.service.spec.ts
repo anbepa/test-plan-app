@@ -95,6 +95,25 @@ describe('CodeExplorerAgentService: límite de uso y herramienta forzada', () =>
     expect(bodies().map((b) => b.tool_choice)).toEqual(['auto']);
   });
 
+  it('«Profundo» pide razonamiento a Copilot, en streaming y en la llamada normal', async () => {
+    const question = [{ role: 'user' as const, content: 'hola' }];
+    request.and.callFake(async () => streamed('listo'));
+    for (const thinking of [true, false]) {
+      await service.streamAgentLlm('github-models', question, TOOLS, undefined, { thinking }, () => {});
+    }
+    expect(bodies().map((b) => b.reasoning_effort)).toEqual(['high', undefined]);
+
+    const normal = service.callAgentLlm('github-models', question, TOOLS, undefined, { thinking: true });
+    await settle();
+    const call = http.expectOne((r) => r.url.includes('github-models/chat'));
+    expect(call.request.body.reasoning_effort).toBe('high');
+    call.flush({
+      choices: [{ message: { role: 'assistant', content: 'listo' } }],
+      usage: { reasoning_effort: 'high' },
+    });
+    expect((await normal).usage?.reasoning_effort).toBe('high');
+  });
+
   it('lo olvida a los 7 días e ignora datos dañados', async () => {
     const eightDays = Date.now() - 8 * 24 * 60 * 60 * 1000;
     for (const saved of [JSON.stringify({ 'github-models': eightDays }), 'no es json', 'null']) {

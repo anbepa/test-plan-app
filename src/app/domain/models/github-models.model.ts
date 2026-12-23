@@ -29,6 +29,8 @@ export interface GitHubModel {
   streaming?: boolean;
   tools?: boolean;
   maxOutputTokens?: number;
+  /** Puede razonar antes de responder («Profundo»). No viene si el catálogo no lo informa. */
+  reasoning?: boolean;
 }
 
 export interface GitHubModelsListResponse {

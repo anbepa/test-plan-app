@@ -286,7 +286,7 @@ export class CodeExplorerAgentService {
     };
     const github = providerId === 'github-models';
     const body: unknown = github
-      ? common
+      ? withReasoning(common, options.thinking)
       : {
           action: 'codeAgent',
           payload: {
@@ -362,7 +362,11 @@ export class CodeExplorerAgentService {
         if (providerId === 'github-models') {
           const headers = await this.buildAuthHeaders();
           response = await firstValueFrom(
-            this.http.post<ChatCompletionResponse>(apiUrl(API.ai.githubModelsChat), common, { headers }),
+            this.http.post<ChatCompletionResponse>(
+              apiUrl(API.ai.githubModelsChat),
+              withReasoning(common, options.thinking),
+              { headers },
+            ),
           );
           this.usageMeter.recordResponse(tools.length ? 'code-agent' : 'complete', response?.model, response?.usage, {
             promptText: messages.map((m) => String(m.content || '')).join('\n'),
@@ -407,8 +411,8 @@ export class CodeExplorerAgentService {
           );
         }
         // Con razonamiento, un timeout no se arregla reintentando igual: quien llama repite sin thinking.
-        if (options.thinking && providerId !== 'github-models' && isTimeoutError(error)) {
-          throw Object.assign(new Error('DeepSeek con razonamiento excedió el tiempo de la función.'), {
+        if (options.thinking && isTimeoutError(error)) {
+          throw Object.assign(new Error('El modelo con razonamiento excedió el tiempo de la función.'), {
             thinkingTimeout: true,
           });
         }
@@ -436,6 +440,11 @@ export class CodeExplorerAgentService {
   private async buildAuthHeaders(): Promise<HttpHeaders> {
     return this.session.authHeaders();
   }
+}
+
+/** «Profundo» con GitHub Copilot: el servidor lo aplica si el modelo elegido puede razonar. */
+function withReasoning<T extends object>(body: T, thinking?: boolean): T & { reasoning_effort?: string } {
+  return thinking ? { ...body, reasoning_effort: 'high' } : body;
 }
 
 /** La función de Vercel o el proveedor cortaron por tiempo. */

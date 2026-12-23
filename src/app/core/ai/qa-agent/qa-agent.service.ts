@@ -317,16 +317,15 @@ export class QaAgentService {
 
   /**
    * Streaming si el proveedor lo permite; si falla, la llamada normal (con reintentos). Con
-   * razonamiento (Profundo, o automatización/pipelines) DeepSeek piensa antes de responder; si una
+   * razonamiento (Profundo, o automatización/pipelines) el modelo piensa antes de responder; si una
    * llamada excede el tiempo, se repite sin razonamiento (igual que el agente de HU).
    */
   private async callLlm(
     providerId: string,
-    wantsThinking: boolean,
+    thinking: boolean,
     messages: ChatMessage[],
     options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
   ) {
-    const thinking = wantsThinking && providerId === 'deepseek';
     if (options.onText && this.streaming) {
       try {
         return await this.codeAgent.streamAgentLlm(
