@@ -61,13 +61,13 @@ No cambian `csv-table.ts` (usa `en-US` a propósito) ni los formatos de Word, PD
 - Fase 5: no se crearon los 4 contratos de la 5.3. Al medirlo, la carga inicial subía de 634 a 686 kB. `qa-plan-desk`, `qa-scenario-workbench`, `risk-matrix-upload` y `qa-execution-desk` quedan como excepción escrita en `eslint.config.js`.
 - Fase 5: el guion se guardó en `$TMPDIR` y no en `/tmp`, porque el sandbox del agente solo permite escribir ahí. Sigue fuera del repositorio.
 - Fase 5: la primera ejecución del guion se detuvo en un `git mv` porque otro proceso de git (el editor) tenía `.git/index.lock`. Se hizo `git reset --hard && git clean -fd src` (el árbol estaba limpio) y la segunda ejecución terminó bien.
+- Push: GitHub rechazó con 403 el push de la parte 1 (la cuenta aún no tenía permiso de escritura). Con aprobación del usuario se siguió con commits locales y todos se subieron juntos al final.
 - Limpieza: en `modal.component.spec.ts` el contador no se convirtió en signal; la prueba lo lee desde el componente y no desde la pantalla, así que sigue funcionando con `OnPush`.
 - Fase 6: `@HostListener` estaba en 10 archivos, no en 11 (en `flow-steps.state.ts` solo aparece en un comentario).
 - Fase 7: `app-empty-state` y `app-modal` reciben el título en `heading`, no en `title`, para no poner un tooltip en el elemento. La salida de `app-modal` se llama `closed`, no `close`, para no chocar con el evento nativo.
 
 ## Lo que no se pudo hacer y por qué
 
-- **Subir los commits de esta tarea.** GitHub rechazó el push con 403: la cuenta del agente no tiene permiso de escritura en el repositorio. Los commits desde `efea89e` están solo en el equipo local; el push lo hace el usuario. Los commits anteriores, hasta `a447763`, sí están en la rama remota.
 - **Contratos de la 5.3.** No se crearon a propósito (ver arriba).
 - **Fase 9.** Es opcional y no entra en esta tarea.
 
