@@ -161,11 +161,9 @@
     }
 
     @if (!isLoading && !loadError && testRuns.length === 0) {
-      <div class="empty-state">
-        <h3>No hay ejecuciones</h3>
-        <p>Crea tu primera ejecución para comenzar a rastrear el progreso.</p>
+      <app-empty-state heading="No hay ejecuciones" text="Crea tu primera ejecución para comenzar a rastrear el progreso.">
         <button type="button" class="button-primary" (click)="openCreateModal()">Crear Ejecución</button>
-      </div>
+      </app-empty-state>
     }
 
     @if (!isLoading && testRuns.length > 0 && filteredRuns.length === 0) {

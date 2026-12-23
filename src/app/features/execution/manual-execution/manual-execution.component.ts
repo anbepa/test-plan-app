@@ -8,10 +8,11 @@ import { ConfirmationModalComponent } from '@shared/components/confirmation-moda
 import { RunSelectionState } from './state/run-selection.state';
 
 import { LoaderComponent } from '@ui/widgets/loader/loader.component';
+import { EmptyStateComponent } from '@ui/widgets/empty-state/empty-state.component';
 @Component({
   selector: 'app-manual-execution',
   standalone: true,
-  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent],
+  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent, EmptyStateComponent],
   templateUrl: './manual-execution.component.html',
   styleUrls: [
     './styles/header-filters.scss',

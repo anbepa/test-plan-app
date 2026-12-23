@@ -178,16 +178,8 @@
   }
 }
 
-.empty-state,
 .no-results {
   text-align: center;
   padding: 3rem 1.5rem;
   color: var(--color-muted);
-}
-.empty-state h3 {
-  color: var(--text-primary);
-  margin-bottom: 0.5rem;
-}
-.empty-state .button-primary {
-  margin-top: 1rem;
 }
