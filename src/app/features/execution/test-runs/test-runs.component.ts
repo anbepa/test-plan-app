@@ -8,11 +8,12 @@ import { ConfirmationModalComponent } from '@shared/components/confirmation-moda
 import { Subscription } from 'rxjs';
 import { TestRunCreateState } from './state/test-run-create.state';
 
+import { LoaderComponent } from '@ui/widgets/loader/loader.component';
 @Component({
   selector: 'app-test-runs',
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent],
+  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent],
   templateUrl: './test-runs.component.html',
   styleUrls: [
     './styles/header-table.scss',

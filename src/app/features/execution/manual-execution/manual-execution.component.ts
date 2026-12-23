@@ -7,10 +7,11 @@ import { HUData, TestRun } from '@shared/models/hu-data.model';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
 import { RunSelectionState } from './state/run-selection.state';
 
+import { LoaderComponent } from '@ui/widgets/loader/loader.component';
 @Component({
   selector: 'app-manual-execution',
   standalone: true,
-  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent],
+  imports: [BackdropDirective, CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent],
   templateUrl: './manual-execution.component.html',
   styleUrls: [
     './styles/header-filters.scss',

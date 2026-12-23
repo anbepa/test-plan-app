@@ -42,7 +42,7 @@
 
     @if (isLoading) {
       <div class="loading-state">
-        <div class="spinner"></div>
+        <app-loader />
         <p>Cargando ejecuciones...</p>
       </div>
     }
@@ -333,7 +333,7 @@
 
                     @if (isLoadingPlans) {
                       <div class="tree-loading">
-                        <div class="spinner-sm"></div>
+                        <app-loader size="sm" />
                         <span>{{ planSearch.trim() ? 'Buscando…' : 'Cargando planes…' }}</span>
                       </div>
                     }
@@ -424,7 +424,7 @@
                   <div class="plan-tree-main">
                     @if (isLoadingTestCases) {
                       <div class="tree-main-placeholder">
-                        <div class="spinner-sm"></div>
+                        <app-loader size="sm" />
                         <p>Cargando casos de prueba…</p>
                       </div>
                     }
