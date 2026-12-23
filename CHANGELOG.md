@@ -3,6 +3,22 @@
 Preparación para la migración al proyecto corporativo (Angular 20, carpetas por capas).
 Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente a la más antigua.
 
+## Buenas prácticas que faltaban
+
+### Agregado
+- `data-testid` en los 534 controles de `src/app` (botones, campos, listas, áreas de texto y tablas), y en títulos, errores, listas vacías y filas. Nombre: `<pantalla>-<tipo>-<qué es>`, en inglés.
+- Pruebas de aceptación en `deployment/` (Playwright, con su propio `package.json`): ingreso, lista de planes, corridas, secciones generales y Configuración. La sesión y los servicios son simulados. Tarea **Aceptación** en GitHub Actions.
+- Contratos `ScenarioExportGateway`, `WorkItemGateway`, `RiskMatrixGateway` y `SerenityReportGateway`, registrados en la ruta del Agente de QA.
+
+### Cambiado
+- Los servicios del Agente de QA dejan de ser `providedIn: 'root'`: viajan con su ruta y no suben la carga inicial. El dominio ya no tiene excepciones de ESLint.
+- `overrides` con versiones seguras de las herramientas de desarrollo: 0 alertas críticas y 0 en las dependencias de la app publicada.
+- `index.html` declara `lang="es"`.
+
+### Corregido
+- Si la sesión termina sola, el ingreso muestra "Tu sesión terminó. Vuelve a ingresar para continuar.". Si el usuario la cierra, no muestra nada.
+- La lista de planes muestra el título con la primera letra en mayúscula ("Consulta De Saldos").
+
 ## Fase 5 · Carpetas por capas
 
 ### Cambiado
