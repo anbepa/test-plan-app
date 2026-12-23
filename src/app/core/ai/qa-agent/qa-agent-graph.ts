@@ -1,3 +1,4 @@
+import { isQuotaError } from '../ai-quota';
 import { Annotation, END, MemorySaver, type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { QA_AGENT_BUDGET, QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
@@ -204,7 +205,8 @@ async function routeNode(state: QaAgentGraphState, config: LangGraphRunnableConf
       const call = rawCalls(reply).find((c) => c.function.name === selectDomainsTool.name);
       const parsed = call ? parseToolArgs(selectDomainsTool, parseArgs(call.function.arguments)) : null;
       domains = parsed?.ok ? cleanDomains(parsed.args.domains) : null;
-    } catch {
+    } catch (error: unknown) {
+      if (isQuotaError(error)) throw error;
       domains = null;
     }
   }

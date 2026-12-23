@@ -188,10 +188,21 @@ export class QaAgentStore {
     this.handoff.set(null);
     this.live.set({ question, plan: [], domains: [], activity: [QA_AGENT_TEXTS.progress.start], notes: [], draft: '' });
     await this.consume(question, QA_AGENT_TEXTS.errors.run, async (signal) => {
-      const conversation = this.conversation() ?? (await this.agent.createConversation(question));
-      if (!this.conversation()) this.conversation.set(conversation);
+      const conversation = this.conversation() ?? (await this.startConversation(question));
       return { conversation, stream: this.agent.ask(question, conversation, signal, this.deep()) };
     });
+  }
+
+  /** Entra a la lista al crearse: si la IA falla, ya está guardada y debe poder abrirse o borrarse. */
+  private async startConversation(question: string): Promise<QaConversation> {
+    const conversation = await this.agent.createConversation(question);
+    this.conversation.set(conversation);
+    this.listFirst(conversation);
+    return conversation;
+  }
+
+  private listFirst({ id, title, updatedAt }: QaConversation): void {
+    this.conversations.update((list) => [{ id, title, updatedAt }, ...list.filter((c) => c.id !== id)]);
   }
 
   /** Decisiones de la tarjeta → se reanuda la pregunta detenida. */
@@ -313,10 +324,7 @@ export class QaAgentStore {
   ): Promise<void> {
     const updated = this.agent.applyAnswer(conversation, question, result);
     this.conversation.set(updated);
-    this.conversations.update((list) => [
-      { id: updated.id, title: updated.title, updatedAt: updated.updatedAt },
-      ...list.filter((c) => c.id !== updated.id),
-    ]);
+    this.listFirst(updated);
     try {
       await this.agent.saveConversation(updated);
     } catch (error: unknown) {

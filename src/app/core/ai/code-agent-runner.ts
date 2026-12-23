@@ -1,3 +1,4 @@
+import { isQuotaError } from './ai-quota';
 import { CODE_AGENT_PROMPTS, CODE_AGENT_TOOLS, type CodeEvidenceSource } from '../config/code-agent-prompts.config';
 import type {
   AzureBranchDiff,
@@ -384,9 +385,13 @@ export class CodeAgentRunner {
           content: CODE_AGENT_PROMPTS.JUDGE_USER(input.description, input.acceptanceCriteria, judgeFacts(context)),
         },
       ];
+      let quotaReached = false;
       const verdicts = await Promise.all(
         Array.from({ length: CODE_AGENT_BUDGET.judgeVotes }, () =>
-          this.gateway.llm(judgeMessages, { tools: [], forceFinish: false }).catch(() => null),
+          this.gateway.llm(judgeMessages, { tools: [], forceFinish: false }).catch((error: unknown) => {
+            quotaReached ||= isQuotaError(error);
+            return null;
+          }),
         ),
       );
       const outputs: string[] = [];
@@ -399,7 +404,7 @@ export class CodeAgentRunner {
         outputs.push(verdict.message.content || '');
       }
       if (isCancelled()) return null;
-      if (!outputs.length) {
+      if (!outputs.length && !quotaReached) {
         // Con muchos criterios la respuesta completa (Análisis + Cobertura) no alcanza a llegar antes del
         // límite de tiempo: un intento compacto, solo con la cobertura.
         emit({ type: 'progress', message: 'El contraste no respondió a tiempo: se repite en formato compacto…' });

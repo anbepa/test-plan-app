@@ -9,6 +9,7 @@ import { GeneralSectionsConfig, GeneralSectionsConfigService } from '@core/servi
 import { LocalStorageService } from '@core/services/local-storage.service';
 import { ToastService } from '@core/services/toast.service';
 import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
+import type { HUData } from '@shared/models/hu-data.model';
 import { TestCaseGeneratorComponent } from '../test-case-generator/test-case-generator.component';
 import { TestPlanGeneratorComponent } from './test-plan-generator.component';
 import { provideFakePorts } from '../../../../testing/fake-ports';
@@ -22,7 +23,7 @@ class GeneratorStubComponent {
   accumulatedHUsCount = input<unknown>();
   huSaved = output<unknown>();
   huGenerated = output<unknown>();
-  generationCancelled = output<void>();
+  generationCancelled = output<{ huSaved: boolean }>();
   cellNameChanged = output<string>();
 }
 
@@ -151,7 +152,7 @@ describe('TestPlanGeneratorComponent (caracterización)', () => {
     expect(navigate).toHaveBeenCalledWith(['/generator'], {
       state: jasmine.objectContaining({ appendToTestPlanId: 'plan-1', cellName: 'FURY' }),
     });
-    component.onGenerationCancelledFromChild();
+    void component.onGenerationCancelledFromChild({ huSaved: false });
     expect(navigate.calls.mostRecent().args).toEqual([['/viewer'], { queryParams: { id: 'plan-1' } }]);
   });
 
@@ -190,6 +191,44 @@ describe('TestPlanGeneratorComponent (caracterización)', () => {
     expect(component.huList.length).toBe(2);
     tick(2000);
   }));
+
+  it('en un plan existente, "Guardar HU" al salir la guarda en el plan', fakeAsync(() => {
+    append();
+    component.onHuSavedFromChild(buildHuData({ id: '2' }));
+    expect(toast.success).toHaveBeenCalledWith(jasmine.stringContaining('(1 HU sin añadir al plan)'), 4000);
+    void component.onGenerationCancelledFromChild({ huSaved: true });
+    flushMicrotasks();
+    expect(creation.update).toHaveBeenCalledOnceWith(
+      'plan-1',
+      jasmine.objectContaining({
+        userStories: [jasmine.objectContaining({ id: '7632264' }), jasmine.objectContaining({ id: '2' })],
+      }),
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    tick(2000);
+    expect(navigate).toHaveBeenCalledOnceWith(['/viewer']);
+  }));
+
+  it('descartar no saca de la pantalla si quedan HUs guardadas sin añadir al plan', async () => {
+    append();
+    component.onHuSavedFromChild(buildHuData({ id: '2' }));
+    await component.onGenerationCancelledFromChild({ huSaved: false });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(creation.update).not.toHaveBeenCalled();
+    expect(component.showTestCaseGenerator).toBeTrue();
+  });
+
+  it('si falla el guardado, vuelve al formulario y se puede confirmar sin repetir la HU', async () => {
+    append();
+    creation.update.and.rejectWith(new Error('sin red'));
+    await component.onHuGeneratedFromChild(buildHuData({ id: '2' }));
+    expect(component.showTestCaseGenerator).toBeTrue();
+    expect(component.savedUserStoryIds).toEqual(['2']);
+    creation.update.and.resolveTo('plan-1');
+    await component.onHuGeneratedFromChild({} as HUData);
+    expect(component.huList.map((hu) => hu.id)).toEqual(['7632264', '2']);
+    expect(component.savedUserStoryIds).toEqual([]);
+  });
 
   it('muestra el motivo si no se puede guardar', async () => {
     open();

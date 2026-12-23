@@ -15,6 +15,7 @@ import {
 } from './hu-agent-runner';
 import { CodeAgentEvent, CodeExplorationInput } from '@shared/models/code-agent.model';
 import { SessionService } from '@core/auth/session.service';
+import { isQuotaError } from './ai-quota';
 import { errorMessage } from '@shared/utils/error-message';
 
 /** Cómo el generador llegó al código de la HU: se reutiliza para leerlo en vivo desde el chat. */
@@ -239,6 +240,7 @@ export class HuAgentService {
           options.onText,
         );
       } catch (error) {
+        if (isQuotaError(error)) throw error;
         console.warn('[HU_AGENT] Streaming no disponible, se usa la llamada normal:', errorMessage(error) || error);
         options.onText('');
       }
