@@ -15,6 +15,7 @@
   <section class="chat" [attr.aria-label]="texts.title">
     <header class="chat-header">
       <button
+        data-testid="qa-agent-btn-toggle-list"
         type="button"
         class="list-toggle"
         aria-controls="qa-conversations"
@@ -28,10 +29,11 @@
         }
       </button>
       <div class="titles">
-        <h1>{{ texts.title }}</h1>
+        <h1 data-testid="qa-agent-title">{{ texts.title }}</h1>
         <p class="subtitle">{{ texts.subtitle }} {{ texts.approvalNote }}</p>
       </div>
       <button
+        data-testid="qa-agent-btn-deep"
         type="button"
         class="deep-toggle"
         role="switch"
@@ -71,13 +73,13 @@
           </ul>
         }
       </ng-template>
-      <div agentChatEmpty class="empty">
+      <div data-testid="qa-agent-empty" agentChatEmpty class="empty">
         <p class="empty-title">{{ texts.emptyTitle }}</p>
         <p class="muted">{{ texts.emptyHint }}</p>
         <ul class="examples">
           @for (example of texts.examples; track example) {
             <li>
-              <button type="button" class="example" (click)="useExample(example)">{{ example }}</button>
+              <button data-testid="qa-agent-btn-example" type="button" class="example" (click)="useExample(example)">{{ example }}</button>
             </li>
           }
         </ul>
@@ -97,7 +99,7 @@
     @if (store.handoff(); as handoff) {
       <div class="handoff" role="status">
         <span class="muted">{{ texts.handoffHint }}</span>
-        <button type="button" class="handoff-button" (click)="openHandoff(handoff)">{{ handoff.label }}</button>
+        <button data-testid="qa-agent-btn-handoff" type="button" class="handoff-button" (click)="openHandoff(handoff)">{{ handoff.label }}</button>
       </div>
     }
 
@@ -105,6 +107,7 @@
       <label class="attach" [attr.title]="texts.files.attach" [attr.aria-label]="texts.files.attach">
         📎
         <input
+          data-testid="qa-agent-input-files"
           type="file"
           class="file-input"
           multiple
@@ -119,6 +122,7 @@
             <li class="file">
               <span>{{ file.name }} · {{ sizeLabel(file.size) }}</span>
               <button
+                data-testid="qa-agent-btn-remove-attachment"
                 type="button"
                 class="file-remove"
                 [attr.aria-label]="texts.files.remove + ' ' + file.name"

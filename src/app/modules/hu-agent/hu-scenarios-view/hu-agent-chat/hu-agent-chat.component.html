@@ -1,5 +1,6 @@
 @if (!open) {
   <button
+    data-testid="hu-agent-btn-open"
     type="button"
     class="agent-launcher"
     (click)="toggle()"
@@ -36,13 +37,14 @@
       <div class="agent-title">
         <span class="agent-avatar" aria-hidden="true">✦</span>
         <div>
-          <h2>Agente de la HU</h2>
+          <h2 data-testid="hu-agent-title">Agente de la HU</h2>
           <p>HU {{ hu()?.id }} · responde con el código en vivo</p>
         </div>
       </div>
       <div class="agent-header-actions">
         @if (history.length) {
           <button
+            data-testid="hu-agent-btn-clear"
             type="button"
             class="agent-icon-btn"
             (click)="clearConversation()"
@@ -53,6 +55,7 @@
           </button>
         }
         <button
+          data-testid="hu-agent-btn-wide"
           type="button"
           class="agent-icon-btn agent-wide-btn"
           (click)="toggleWide()"
@@ -61,7 +64,7 @@
         >
           <span aria-hidden="true">{{ wide ? '⇥' : '⇤' }}</span>{{ wide ? 'Reducir' : 'Ampliar' }}
         </button>
-        <button type="button" class="agent-icon-btn agent-close" (click)="toggle()" aria-label="Cerrar">✕</button>
+        <button data-testid="hu-agent-btn-close" type="button" class="agent-icon-btn agent-close" (click)="toggle()" aria-label="Cerrar">✕</button>
       </div>
     </header>
 
@@ -71,6 +74,7 @@
           <span class="memory-dot"></span>{{ memoryLabel }}
         </span>
         <button
+          data-testid="hu-agent-btn-deep"
           type="button"
           class="deep-toggle"
           role="switch"
@@ -86,7 +90,7 @@
           <span class="deep-track"><span class="deep-thumb"></span></span>Pensar a fondo
         </button>
         @if (record.notes.length) {
-          <button type="button" class="memory-link" (click)="showNotes = !showNotes" [attr.aria-expanded]="showNotes">
+          <button data-testid="hu-agent-btn-notes" type="button" class="memory-link" (click)="showNotes = !showNotes" [attr.aria-expanded]="showNotes">
             {{ record.notes.length }} hecho(s) aprendido(s)
           </button>
         }
@@ -97,7 +101,7 @@
             <li>{{ note }}</li>
           }
           <li class="memory-forget">
-            <button type="button" class="memory-link" (click)="forgetNotes()" [disabled]="running">
+            <button data-testid="hu-agent-btn-forget-notes" type="button" class="memory-link" (click)="forgetNotes()" [disabled]="running">
               Olvidar lo aprendido de esta HU
             </button>
           </li>
@@ -113,7 +117,7 @@
       [errors]="[runError]"
       [diagramPrefix]="'diagrama-hu-' + (hu()?.id || 'agente')"
     >
-      <div agentChatEmpty class="agent-empty">
+      <div data-testid="hu-agent-empty" agentChatEmpty class="agent-empty">
         <p class="agent-empty-title">Pregunta lo que necesites sobre esta HU</p>
         <p class="agent-muted">
           El agente parte del contexto técnico del generador y revisa el código en vivo cuando hace falta: de dónde
@@ -155,6 +159,7 @@
                 </p>
                 <div class="proposal-actions">
                   <button
+                    data-testid="hu-agent-btn-confirm-apply"
                     type="button"
                     class="proposal-btn is-danger"
                     (click)="applyProposal(index, true)"
@@ -167,6 +172,7 @@
                     }
                   </button>
                   <button
+                    data-testid="hu-agent-btn-cancel-confirm"
                     type="button"
                     class="proposal-btn"
                     (click)="cancelConfirm()"
@@ -179,6 +185,7 @@
             } @else if (proposal.status === 'pending') {
               <div class="proposal-actions">
                 <button
+                  data-testid="hu-agent-btn-apply"
                   type="button"
                   class="proposal-btn is-primary"
                   (click)="applyProposal(index)"
@@ -191,6 +198,7 @@
                   }
                 </button>
                 <button
+                  data-testid="hu-agent-btn-discard"
                   type="button"
                   class="proposal-btn"
                   (click)="discardProposal(index)"
@@ -209,6 +217,7 @@
       <div class="agent-favorites" aria-label="Prompts frecuentes">
         @for (favorite of favorites; track favorite.id) {
           <button
+            data-testid="hu-agent-btn-favorite"
             type="button"
             class="favorite-chip"
             (click)="useFavorite(favorite)"

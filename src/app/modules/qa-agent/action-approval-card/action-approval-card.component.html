@@ -19,7 +19,7 @@
               @if (d.editable) {
                 <label class="row" [class.row-block]="d.block">
                   <span class="label">{{ d.label }}</span>
-                  <input class="value-input" type="text" [formControlName]="d.key" />
+                  <input data-testid="qa-agent-input-action-detail" class="value-input" type="text" [formControlName]="d.key" />
                 </label>
               } @else {
                 <div class="row" [class.row-block]="d.block">
@@ -43,6 +43,7 @@
         <div class="action-controls" role="group" [attr.aria-label]="texts.decisionFor + ' ' + action.title">
           <label class="choice choice-approve" [class.selected]="s?.approved">
             <input
+              data-testid="qa-agent-radio-approve"
               type="radio"
               [name]="'decision-' + action.id"
               [checked]="s?.approved"
@@ -53,6 +54,7 @@
           </label>
           <label class="choice choice-reject" [class.selected]="s && !s.approved">
             <input
+              data-testid="qa-agent-radio-reject"
               type="radio"
               [name]="'decision-' + action.id"
               [checked]="s && !s.approved"
@@ -62,7 +64,7 @@
             {{ texts.reject }}
           </label>
           @if (hasEditable(action)) {
-            <button type="button" class="link" (click)="toggleEdit(action.id)" [disabled]="busy() || !s?.approved">
+            <button data-testid="qa-agent-btn-edit-action" type="button" class="link" (click)="toggleEdit(action.id)" [disabled]="busy() || !s?.approved">
               {{ s?.editing ? texts.doneEditing : texts.edit }}
             </button>
           }
@@ -71,6 +73,7 @@
         @if (action.kind === 'danger' && s?.approved) {
           <label class="confirm">
             <input
+              data-testid="qa-agent-check-confirm-danger"
               type="checkbox"
               [checked]="s.confirmed"
               (change)="setConfirmed(action.id, $any($event.target).checked)"
@@ -87,8 +90,8 @@
     @if (missingConfirmation()) {
       <p class="warning" role="status">{{ texts.needsConfirmation }}</p>
     }
-    <button type="button" class="secondary" (click)="rejectAll()" [disabled]="busy()">{{ texts.rejectAll }}</button>
-    <button #primary type="button" class="primary" (click)="submit()" [disabled]="busy() || missingConfirmation()">
+    <button data-testid="qa-agent-btn-reject-all" type="button" class="secondary" (click)="rejectAll()" [disabled]="busy()">{{ texts.rejectAll }}</button>
+    <button data-testid="qa-agent-btn-submit-actions" #primary type="button" class="primary" (click)="submit()" [disabled]="busy() || missingConfirmation()">
       {{ approvedCount() ? texts.submit(approvedCount(), actions().length) : texts.submitNone }}
     </button>
   </footer>
