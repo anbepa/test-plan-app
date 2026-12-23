@@ -55,7 +55,7 @@ module.exports = tseslint.config(
             {
               group: ['@supabase/*', '@infrastructure/driven-adapters/supabase/*'],
               message:
-                'Las features no usan Supabase directo: usa un repositorio de @core/database/repositories o SessionService (preparación migración BFF).',
+                'Las features no usan Supabase directo: usa un contrato de @domain/models (gateway) o SessionService (preparación migración BFF).',
             },
           ],
         },
@@ -63,11 +63,36 @@ module.exports = tseslint.config(
     },
   },
   {
-    files: ['src/app/shared/**/*.ts', 'src/app/core/**/*.ts'],
+    files: ['src/app/{shared,core,infrastructure,ui}/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         { patterns: [{ group: ['@modules/*'], message: 'shared/core no dependen de features.' }] },
+      ],
+    },
+  },
+  {
+    // El dominio no conoce pantallas, infraestructura ni componentes visuales.
+    files: ['src/app/domain/**/*.ts'],
+    ignores: [
+      'src/**/*.spec.ts',
+      // Orquestan exportación, Azure y Serenity. Pasan a contratos cuando exista el backend nuevo.
+      'src/app/domain/usecases/plan/qa-plan-desk.service.ts',
+      'src/app/domain/usecases/plan/qa-scenario-workbench.service.ts',
+      'src/app/domain/usecases/plan/risk-matrix-upload.service.ts',
+      'src/app/domain/usecases/execution/qa-execution-desk.service.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@infrastructure/*', '@modules/*', '@ui/*', '@supabase/*', '**/infrastructure/**'],
+              message: 'El dominio no depende de infraestructura ni de pantallas: usa un contrato de domain/models.',
+            },
+          ],
+        },
       ],
     },
   },
@@ -131,13 +156,14 @@ module.exports = tseslint.config(
           paths: [
             {
               name: '@supabase/supabase-js',
-              message: 'Supabase solo se usa en core/data/supabase o core/auth/supabase: inyecta un puerto.',
+              message:
+                'Supabase solo se usa en infrastructure/driven-adapters/supabase o infrastructure/driven-adapters/supabase-auth: inyecta un gateway.',
             },
           ],
           patterns: [
             {
               group: ['**/supabase-client.service'],
-              message: 'SupabaseClientService solo se usa en los adaptadores: inyecta un puerto o AuthGateway.',
+              message: 'SupabaseClientService solo se usa en los adaptadores: inyecta un gateway o AuthGateway.',
             },
           ],
         },
@@ -146,7 +172,7 @@ module.exports = tseslint.config(
   },
   {
     // core y shared quedaron sin `any` (fase B): no se admite de nuevo.
-    files: ['src/app/core/**/*.ts', 'src/app/shared/**/*.ts'],
+    files: ['src/app/{core,shared,domain,infrastructure,ui}/**/*.ts'],
     ignores: ['src/**/*.spec.ts', 'src/app/shared/components/image-editor/**'],
     rules: { '@typescript-eslint/no-explicit-any': 'error' },
   },

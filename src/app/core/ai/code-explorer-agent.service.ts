@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, firstValueFrom } from 'rxjs';
 import { AiProvidersService } from './ai-providers.service';
-import { AzureReposService } from '../../infrastructure/driven-adapters/integrations/azure-repos.service';
+import { AzureReposService } from '@infrastructure/driven-adapters/integrations/azure-repos.service';
 import { SessionService } from '@core/auth/session.service';
 import { TRANSIENT_RETRY_DELAYS_MS, isTransientError } from '../services/transient-retry';
 import { readChatStream, streamText } from './chat-stream';
