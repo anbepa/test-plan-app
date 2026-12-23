@@ -10,6 +10,8 @@ export interface QaWorkItemQuery {
   state?: string;
   iteration?: string;
   assignedTo?: string;
+  /** Área (ruta completa o su nombre). */
+  area?: string;
   top?: number;
 }
 
@@ -20,6 +22,15 @@ export interface QaWorkItemSummary {
   state: string;
   assignedTo?: string;
   iteration?: string;
+}
+
+/** Resultado de una búsqueda: los listados y cuántos hay en total. */
+export interface QaWorkItemList {
+  items: QaWorkItemSummary[];
+  /** Falta si Azure no pudo contarlos. */
+  total?: number;
+  byState?: Record<string, number>;
+  note?: string;
 }
 
 export interface QaWorkItemRelation {
@@ -180,7 +191,7 @@ export interface QaAzureReader {
   /** Cualquier API de lectura (GET) de la organización: ruta con "_apis/" o URL de la organización. */
   apiGet(route: string): Promise<unknown>;
   /** Consulta WIQL libre (solo SELECT). */
-  queryWorkItems(query: string, top?: number): Promise<QaWorkItemSummary[]>;
+  queryWorkItems(query: string, top?: number): Promise<QaWorkItemList>;
   pipelineRun(buildId: number, project?: string): Promise<QaPipelineDiagnosis>;
   pipelineRuns(filter: {
     definitionId?: number;
@@ -196,7 +207,7 @@ export interface QaAzureReader {
     project: string;
     releases: QaReleaseRun[];
   }>;
-  searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemSummary[]>;
+  searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemList>;
   getWorkItem(id: number): Promise<QaWorkItemDetail>;
   searchTestPlans(filter: { name?: string; top?: number; project?: string }): Promise<QaTestPlanSummary[]>;
   getTestPlan(id: number, options: { includeCases: boolean; project?: string }): Promise<QaTestPlanDetail>;

@@ -30,6 +30,7 @@ function setup(hitPath: string | null, appHit = false) {
     treeTruncated: false,
     repoTrees: [{ name: 'APP_ms', ref, files }],
     rankedFiles: files,
+    changeNotes: [],
     changesBlock: '',
     repoLabel: 'APP_ms',
     source: 'azure' as any,

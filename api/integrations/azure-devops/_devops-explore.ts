@@ -9,23 +9,16 @@
  * - Se bloquean las APIs que exponen credenciales o permisos (service endpoints, secure files,
  *   tokens, seguridad).
  */
-import {
-  DevopsError,
-  MAX_ITEMS,
-  azure,
-  parseId,
-  resolveProject,
-  runWiql,
-  type DevopsEnv,
-  type DevopsRequest,
-} from './_devops';
+import { DevopsError, azure, orgUrl, parseId, resolveProject, type DevopsEnv, type DevopsRequest } from './_devops';
 import { diagnoseBuild, recentBuilds } from './_devops-builds';
 import { huTestPlans } from './_devops-hu-plans';
 import { diagnoseRelease, recentReleases, releaseTaskLog } from './_devops-releases';
 import { apiUrl } from './_devops-urls';
+import { MAX_WIQL_ITEMS, runWiql } from './_devops-wiql';
 
 export { apiUrl, vsrmUrl } from './_devops-urls';
 export { logLines, logHighlights, logDigest, releaseLogText } from './_devops-logs';
+export { matchPaths, pathOperators } from './_devops-wiql';
 export { PLAN_WORK_ITEM_TYPES, huTitleKey, planScopeFor } from './_devops-hu-plans';
 
 export const NOT_HANDLED = Symbol('not-handled');
@@ -55,7 +48,17 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
 }
 
 async function apiGet(env: DevopsEnv, raw: string | undefined): Promise<unknown> {
-  return { data: await azure(env, apiUrl(env, raw)) };
+  return { data: await azure(env, apiUrl(env, await withCommentsProject(env, raw))) };
+}
+
+/** Los comentarios solo se leen con el proyecto delante: si la ruta no lo trae, se toma del work item. */
+async function withCommentsProject(env: DevopsEnv, raw: string | undefined): Promise<string | undefined> {
+  const match = /^\/?(_apis\/wit\/workitems\/(\d{1,10})\/comments.*)$/i.exec((raw || '').trim());
+  if (!match) return raw;
+  const url = `${orgUrl(env)}/_apis/wit/workitems/${match[2]}?fields=System.TeamProject`;
+  const item = (await azure(env, url)) as { fields?: Record<string, unknown> };
+  const project = String(item.fields?.['System.TeamProject'] ?? '');
+  return project ? `${encodeURIComponent(project)}/${match[1]}` : raw;
 }
 
 // ─── WIQL ───────────────────────────────────────────────────────────────────
@@ -70,6 +73,6 @@ export function validWiql(raw: unknown): string {
 
 async function wiql(env: DevopsEnv, body: unknown): Promise<unknown> {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-  const top = Math.min(Math.max(Number(b['top']) || 20, 1), MAX_ITEMS);
+  const top = Math.min(Math.max(Number(b['top']) || 20, 1), MAX_WIQL_ITEMS);
   return runWiql(env, validWiql(b['query']), top);
 }

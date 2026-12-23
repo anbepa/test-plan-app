@@ -6,6 +6,7 @@
  * longitud y caracteres limitados). Nunca se reenvía una URL que venga del cliente o del modelo.
  */
 
+import { runWiql, type WiqlResult } from './_devops-wiql';
 import { NOT_HANDLED, routeExplore } from './_devops-explore';
 import { routeGit } from './_devops-git';
 import { NOT_AUTOMATION, routeAutomation } from './_devops-automation';
@@ -20,7 +21,7 @@ export interface FetchResponse {
 
 export type Fetcher = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body?: string },
+  init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal },
 ) => Promise<FetchResponse>;
 
 export interface DevopsEnv {
@@ -60,7 +61,7 @@ const API_VERSION = '7.1';
 const MAX_TEXT = 4_000;
 export const MAX_ITEMS = 25;
 const MAX_SUITES = 30;
-const WORK_ITEM_FIELDS = [
+export const WORK_ITEM_FIELDS = [
   'System.Id',
   'System.Title',
   'System.WorkItemType',
@@ -138,43 +139,31 @@ export function buildWiql(query: DevopsRequest['query']): string {
   const type = safeText(query['type'], 60);
   const state = safeText(query['state'], 60);
   const iteration = safeText(query['iteration']);
+  const area = safeText(query['area']);
   const assignedTo = safeText(query['assignedTo'], 120);
   if (text) filters.push(/^\d{1,10}$/.test(text) ? `[System.Id] = ${text}` : `[System.Title] CONTAINS ${quote(text)}`);
   if (type) filters.push(`[System.WorkItemType] = ${quote(type)}`);
   if (state) filters.push(`[System.State] = ${quote(state)}`);
   if (iteration) filters.push(`[System.IterationPath] UNDER ${quote(iteration)}`);
+  if (area) filters.push(`[System.AreaPath] UNDER ${quote(area)}`);
   if (assignedTo) filters.push(`[System.AssignedTo] CONTAINS ${quote(assignedTo)}`);
   if (!filters.length)
-    throw new DevopsError(400, 'Indica al menos un filtro (texto, tipo, estado, iteración o asignado).');
+    throw new DevopsError(400, 'Indica al menos un filtro (texto, tipo, estado, iteración, área o asignado).');
   return `SELECT [System.Id] FROM WorkItems WHERE ${filters.join(' AND ')} ORDER BY [System.ChangedDate] DESC`;
 }
 
-async function searchWorkItems(env: DevopsEnv, query: DevopsRequest['query']): Promise<{ items: unknown[] }> {
+async function searchWorkItems(env: DevopsEnv, query: DevopsRequest['query']): Promise<WiqlResult> {
   return runWiql(env, buildWiql(query), safeTop(query['top']));
 }
 
-/** Ejecuta una consulta WIQL y devuelve el resumen de los work items encontrados. */
-export async function runWiql(env: DevopsEnv, wiql: string, top: number): Promise<{ items: unknown[] }> {
-  const result = (await azure(env, `${orgUrl(env)}/_apis/wit/wiql?$top=${top}`, 'POST', {
-    query: wiql,
-  })) as { workItems?: { id: number }[] };
-  const ids = (result.workItems ?? []).slice(0, top).map((w) => w.id);
-  if (!ids.length) return { items: [] };
-  const data = (await azure(
-    env,
-    `${orgUrl(env)}/_apis/wit/workitems?ids=${ids.join(',')}&fields=${WORK_ITEM_FIELDS.join(',')}`,
-  )) as { value?: AzureWorkItem[] };
-  return { items: (data.value ?? []).map(toSummary) };
-}
-
-interface AzureWorkItem {
+export interface AzureWorkItem {
   id: number;
   fields?: Record<string, unknown>;
   relations?: { rel?: string; url?: string; attributes?: { name?: string; comment?: string } }[];
   _links?: { html?: { href?: string } };
 }
 
-function toSummary(w: AzureWorkItem) {
+export function toSummary(w: AzureWorkItem) {
   const f = w.fields ?? {};
   return {
     id: w.id,
@@ -446,6 +435,9 @@ function projectUrl(env: DevopsEnv, project: string): string {
   return `${orgUrl(env)}/${encodeURIComponent(project)}`;
 }
 
+/** Espera máxima de una lectura; si Azure no contesta o falla, se repite una vez. */
+const READ_TIMEOUT_MS = 20_000;
+
 export async function azure(
   env: DevopsEnv,
   url: string,
@@ -453,16 +445,12 @@ export async function azure(
   body?: unknown,
   contentType = 'application/json',
 ): Promise<unknown> {
-  const full = /[?&]api-version=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}api-version=${API_VERSION}`;
-  const response = await env.fetch(full, {
-    method,
-    headers: {
-      Authorization: env.authorization,
-      Accept: 'application/json',
-      ...(body ? { 'Content-Type': contentType } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
+  const withVersion = (version: string) => `${url}${url.includes('?') ? '&' : '?'}api-version=${version}`;
+  const ownVersion = /[?&]api-version=/.test(url);
+  // WIQL es una consulta aunque vaya por POST: se puede repetir sin riesgo.
+  const isRead = method === 'GET' || /\/_apis\/wit\/wiql(\?|$)/.test(url);
+  const send = (full: string) => request(env, full, { method, body, contentType, isRead });
+  let response = await send(ownVersion ? url : withVersion(API_VERSION));
   if (response.ok) return response.json();
   if (response.status === 401 || response.status === 403) {
     throw new DevopsError(424, 'Azure DevOps rechazó el PAT.', response.status);
@@ -470,9 +458,47 @@ export async function azure(
   if (response.status === 404) throw new DevopsError(404, 'No existe en Azure DevOps o no tienes acceso.');
   if (response.status === 400) {
     const detail = await azureMessage(response);
+    // Algunas API (p. ej. comentarios) solo existen en versión preliminar.
+    if (isRead && !ownVersion && /-preview/.test(detail)) {
+      response = await send(withVersion(`${API_VERSION}-preview`));
+      if (response.ok) return response.json();
+    }
     throw new DevopsError(400, `Azure DevOps rechazó el pedido${detail ? `: ${detail}` : ' (revisa los datos).'}`);
   }
   throw new DevopsError(502, 'No fue posible consultar Azure DevOps en este momento.');
+}
+
+interface AzureCall {
+  method: string;
+  body?: unknown;
+  contentType: string;
+  isRead: boolean;
+}
+
+async function request(env: DevopsEnv, url: string, call: AzureCall): Promise<FetchResponse> {
+  const once = () =>
+    env.fetch(url, {
+      method: call.method,
+      headers: {
+        Authorization: env.authorization,
+        Accept: 'application/json',
+        ...(call.body ? { 'Content-Type': call.contentType } : {}),
+      },
+      ...(call.body ? { body: JSON.stringify(call.body) } : {}),
+      ...(call.isRead ? { signal: AbortSignal.timeout(READ_TIMEOUT_MS) } : {}),
+    });
+  if (!call.isRead) return once();
+  try {
+    const response = await once();
+    if (response.status < 500) return response;
+  } catch {
+    // Sin respuesta o fuera de tiempo: se repite abajo.
+  }
+  try {
+    return await once();
+  } catch {
+    throw new DevopsError(504, 'Azure DevOps no respondió a tiempo. Intenta de nuevo en un momento.');
+  }
 }
 
 /** Mensaje de error de Azure (recortado), si viene. */

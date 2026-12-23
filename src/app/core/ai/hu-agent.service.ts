@@ -1,3 +1,4 @@
+import { describeChanges, type ChangesFilter } from './code-agent-changes';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { HuAgentMemoryPort } from '@core/data/ports/hu-agent-memory.port';
@@ -209,11 +210,17 @@ export class HuAgentService {
     // El chat responde una pregunta concreta: vale más encontrar el archivo que ahorrar lecturas.
     // Los flujos cruzan microservicios: más búsquedas en el aplicativo que el generador (4).
     runner.searchOptions = { thorough: true, maxFiles: 900, fallbackToApp: true, maxAppSearches: 8 };
-    const session: CodeSession = await runner.openSession(input, codeEmit);
+    const session: CodeSession = await runner.openSession(input, codeEmit, { preloadDiffs: false });
     const filesReviewed = new Set<string>();
     return {
       label: session.repoLabel,
       runTool: (name, args) => runner.runTool(session, name, args, filesReviewed, codeEmit),
+      ...(session.workspaces.length
+        ? {
+            changes: (filter?: ChangesFilter) =>
+              describeChanges(input.workItemId, session.workspaces, session.changeNotes, filter),
+          }
+        : {}),
     };
   }
 

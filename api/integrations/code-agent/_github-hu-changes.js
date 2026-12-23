@@ -124,6 +124,7 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLin
         status: pr.merged_at ? 'completed' : pr.state === 'open' ? 'active' : 'abandoned',
         sourceBranch: pr.head && pr.head.ref,
         targetBranch: pr.base && pr.base.ref,
+        ...(pr.merged_at && pr.merge_commit_sha ? { mergeCommit: pr.merge_commit_sha } : {}),
       };
       const otherIds = (String(pr.title || '') + ' ' + String(pr.body || '')).match(/(?:^|\D)(\d{6,8})(?!\d)/g) || [];
       const linkedWorkItems = Math.max(1, new Set(otherIds.map((item) => item.replace(/\D/g, ''))).size);
@@ -187,6 +188,7 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLin
   // Un token rechazado no es "la HU no tiene código": se informa para que lo actualicen.
   if (authFailed && !segments.length) throw new CodeAgentError(401, 'Token de GitHub inválido, vencido o revocado.');
   const result = await finalizeWorkItemChanges(source, id, segments, omitted, emptyBranches);
+  await markDefaultBranch(token, owner, result.groups);
   if (limits.length) {
     const resetAt = Math.max(...limits) || null;
     // Sin nada encontrado no se puede afirmar que la HU no tenga código: se informa el límite.
@@ -194,6 +196,27 @@ async function getWorkItemChanges(token, owner, repoFilter, workItemId, azureLin
     return { ...result, limitedUntil: resetAt ? new Date(resetAt).toISOString() : 'pronto' };
   }
   return result;
+}
+
+/**
+ * Marca si lo último de cada grupo ya llegó a la rama principal de su repo. Es informativo: si GitHub
+ * no responde, el grupo queda sin la marca.
+ */
+async function markDefaultBranch(token, owner, groups) {
+  await mapLimit(groups, 6, async (group) => {
+    try {
+      const path = repoPath(owner, group.repositoryId);
+      const { default_branch: branch } = await githubRequest(token, path);
+      if (!branch) return;
+      // Con «squash» el commit que queda en la rama es el del merge, no el de la rama del PR.
+      const merged = group.prs.filter((pr) => pr.mergeCommit).sort((a, b) => b.id - a.id)[0];
+      const commit = (merged && merged.mergeCommit) || group.lastCommit;
+      const diff = await githubRequest(token, `${path}/compare/${enc(branch)}...${enc(commit)}?per_page=1`);
+      group.defaultBranch = { name: branch, included: Number(diff.ahead_by) === 0 };
+    } catch (error) {
+      console.warn('[CODE_AGENT][GITHUB][WORK_ITEM_CHANGES] rama principal sin comprobar:', group.repositoryName, error && error.message);
+    }
+  });
 }
 
 /** Error para la pantalla cuando GitHub limitó las consultas: hasta cuándo, en hora de Colombia. */

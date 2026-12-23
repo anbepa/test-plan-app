@@ -1,3 +1,4 @@
+import { describeChanges, type ChangesFilter } from '../code-agent-changes';
 import { QaScenarioWorkbenchService } from '@core/plan/qa-scenario-workbench.service';
 import { Injectable, inject, signal } from '@angular/core';
 import { QaExecutionDeskService } from '@core/execution/qa-execution-desk.service';
@@ -271,11 +272,17 @@ export class QaAgentService {
     };
     const runner = new CodeAgentRunner(this.codeAgent.createGateway(input, codeEmit, providerId));
     runner.searchOptions = { thorough: true, maxFiles: 900, fallbackToApp: true, maxAppSearches: 8 };
-    const session: CodeSession = await runner.openSession(input, codeEmit);
+    const session: CodeSession = await runner.openSession(input, codeEmit, { preloadDiffs: false });
     const filesReviewed = new Set<string>();
     return {
       label: session.repoLabel,
       runTool: (name, args) => runner.runTool(session, name, args, filesReviewed, codeEmit),
+      ...(session.workspaces.length
+        ? {
+            changes: (filter?: ChangesFilter) =>
+              describeChanges(input.workItemId, session.workspaces, session.changeNotes, filter),
+          }
+        : {}),
     };
   }
 

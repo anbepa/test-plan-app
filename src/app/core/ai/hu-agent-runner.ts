@@ -1,3 +1,4 @@
+import type { ChangesFilter } from './code-agent-changes';
 import { HU_AGENT_BUDGET } from '../config/hu-agent-prompts.config';
 import { ChatMessage, LlmUsage } from './code-agent-runner';
 import { DetailedTestCase } from '@shared/models/hu-data.model';
@@ -54,6 +55,8 @@ export interface HuAgentMemory {
 export interface HuCodeAccess {
   label: string;
   runTool(name: string, args: unknown): Promise<string>;
+  /** Qué cambió la HU (PRs, ramas y archivos). Falta si se abrió un repo por su nombre. */
+  changes?(filter?: ChangesFilter): string;
 }
 
 export interface HuAgentGateway {

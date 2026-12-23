@@ -167,6 +167,8 @@ export interface WorkItemChangeGroup {
   alsoMergedInto: string[];
   /** El grupo es otra rama destino del mismo trabajo y solo trae lo adicional a esta rama. */
   extraOver?: string;
+  /** Rama principal del repo y si lo último de este grupo ya está en ella (falta si no se pudo comprobar). */
+  defaultBranch?: { name: string; included: boolean };
 }
 
 export interface WorkItemChanges {
