@@ -1,0 +1,112 @@
+<h3 class="card-title">Prompts del {{ list.agentName }}</h3>
+<p class="card-description">
+  Son los botones que aparecen sobre la caja de texto del chat en <strong>{{ place }}</strong>. Al tocarlos llenan la
+  pregunta (no la envían). Escribe entre corchetes lo que cambia cada vez, por ejemplo <strong>[número de HU]</strong>:
+  el chat te lo deja seleccionado para completarlo. Se guardan para tu usuario.
+</p>
+@if (list.loading) {
+  <p class="prompts-empty">Cargando…</p>
+} @else {
+  @if (!list.rows.length) {
+    <p class="prompts-empty">No tienes prompts. Agrega uno o restaura los predeterminados.</p>
+  }
+  <ol class="prompt-list">
+    @for (prompt of list.rows; track prompt.id; let i = $index; let first = $first; let last = $last) {
+      <li class="prompt-item">
+        <div class="prompt-head">
+          <span class="prompt-number">{{ i + 1 }}</span>
+          <input
+            data-testid="settings-input-prompt-label"
+            class="form-control prompt-label"
+            type="text"
+            [name]="'promptLabel' + i"
+            [(ngModel)]="prompt.label"
+            [maxlength]="list.limits.maxLabel"
+            placeholder="Nombre del botón (ej: Flujo E2E)"
+            [attr.aria-label]="'Nombre del botón del prompt ' + (i + 1)"
+          />
+          <div class="prompt-actions">
+            <button
+              data-testid="settings-btn-prompt-up"
+              type="button"
+              class="prompt-icon-btn"
+              (click)="list.move(i, -1)"
+              [disabled]="first"
+              [attr.aria-label]="'Subir prompt ' + (i + 1)"
+              title="Subir"
+            >
+              ↑
+            </button>
+            <button
+              data-testid="settings-btn-prompt-down"
+              type="button"
+              class="prompt-icon-btn"
+              (click)="list.move(i, 1)"
+              [disabled]="last"
+              [attr.aria-label]="'Bajar prompt ' + (i + 1)"
+              title="Bajar"
+            >
+              ↓
+            </button>
+            <button
+              data-testid="settings-btn-prompt-remove"
+              type="button"
+              class="prompt-icon-btn is-danger"
+              (click)="list.removeAt(i)"
+              [attr.aria-label]="'Eliminar prompt ' + (i + 1)"
+              title="Eliminar"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+        <textarea
+          data-testid="settings-input-prompt-text"
+          class="form-control prompt-text"
+          [name]="'promptText' + i"
+          [(ngModel)]="prompt.text"
+          rows="5"
+          [maxlength]="list.limits.maxText"
+          placeholder="Texto que se escribe en el chat"
+          [attr.aria-label]="'Texto del prompt ' + (i + 1)"
+        ></textarea>
+        <span class="prompt-count">{{ prompt.text.length }} / {{ list.limits.maxText }}</span>
+      </li>
+    }
+  </ol>
+}
+<div class="actions-row">
+  <button
+    data-testid="settings-btn-add-prompt"
+    class="btn-secondary"
+    type="button"
+    (click)="list.add()"
+    [disabled]="list.saving || list.loading || list.rows.length >= list.limits.maxPrompts"
+  >
+    + Agregar prompt
+  </button>
+  <button
+    data-testid="settings-btn-reset-prompts"
+    class="btn-secondary"
+    type="button"
+    (click)="list.isResetConfirmOpen = true"
+    [disabled]="list.saving || list.loading"
+  >
+    Restaurar predeterminados
+  </button>
+  <button
+    data-testid="settings-btn-save-prompts"
+    class="btn-primary"
+    type="button"
+    (click)="list.save()"
+    [disabled]="list.saving || list.loading"
+  >
+    {{ list.saving ? 'Guardando...' : 'Guardar' }}
+  </button>
+</div>
+@if (list.infoMessage) {
+  <p class="message success" role="status" aria-live="polite">{{ list.infoMessage }}</p>
+}
+@if (list.errorMessage) {
+  <p data-testid="settings-prompts-error" class="message error" role="alert">{{ list.errorMessage }}</p>
+}

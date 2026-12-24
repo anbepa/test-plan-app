@@ -10,10 +10,11 @@ export const HU_AGENT_BUDGET = {
   maxSteps: 8,
   maxDurationMs: 180_000,
   maxToolResultChars: 12_000,
+  /**
+   * Tope de lo leído en una pregunta. Los resultados anteriores no se recortan entre pasos: el proveedor
+   * cobra 10-20 veces menos lo que llega idéntico al paso anterior, y un recorte obliga a pagarlo todo otra vez.
+   */
   maxToolOutputChars: 50_000,
-  /** Resultados de herramientas que viajan completos; los anteriores se recortan (cada paso reenvía todo). */
-  keepRecentToolResults: 3,
-  oldToolResultChars: 800,
   /** Turnos anteriores de la conversación que viajan en el prompt (pregunta + respuesta). */
   historyTurns: 4,
   /** Recorte de cada turno anterior: la respuesta completa ya se mostró; el modelo solo necesita el hilo. */
@@ -41,8 +42,8 @@ export const HU_AGENT_PROMPTS = {
 
 ${
   deep
-    ? `MODO "PENSAR A FONDO" (lo activó el QA): tu PRIMERA llamada es siempre "plan" (todas las demás herramientas siguen disponibles en cada paso) y verifica en el código lo que vayas a afirmar con detalle, aunque la memoria ya lo traiga. Máximo ${maxSteps} pasos.`
-    : `MODO RÁPIDO — usa solo el esfuerzo que la pregunta necesita (cada llamada cuesta tokens):
+    ? `PIENSA A FONDO: tu PRIMERA llamada es siempre "plan" (todas las demás herramientas siguen disponibles en cada paso) y verifica en el código lo que vayas a afirmar con detalle, aunque la memoria ya lo traiga. Máximo ${maxSteps} pasos.`
+    : `ESFUERZO SEGÚN LA PREGUNTA — usa solo el que la pregunta necesita (cada llamada cuesta tokens):
 - RESPUESTA DIRECTA (lo normal en preguntas simples): si la HU, el resumen de la matriz, la memoria o la conversación ya la responden (resumir la HU, explicar un escenario o un criterio, aclarar algo ya dicho, saludar), llama de inmediato a "answer". Sin plan y sin herramientas.
 - INVESTIGACIÓN (máximo ${maxSteps} pasos): solo si hay que revisar código, encontrar una consulta, un valor o una validación que la memoria no trae con certeza, o editar la matriz. No vuelvas a leer en el código lo que la memoria ya confirma con archivo y línea.`
 }

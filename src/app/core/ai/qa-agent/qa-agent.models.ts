@@ -14,19 +14,15 @@ import {
 export {
   type QaWorkItemQuery,
   type QaWorkItemList,
-  type QaWorkItemSummary,
-  type QaWorkItemRelation,
   type QaWorkItemDetail,
   type QaTestPlanSummary,
   type QaHuPlanItem,
   type QaHuTestPlans,
-  type QaTestSuite,
   type QaTestPlanDetail,
   type QaPipelineRun,
   type QaPipelineDiagnosis,
   type QaReleaseRun,
   type QaReleaseDiagnosis,
-  type QaReleaseTaskRef,
   type QaReleaseLogQuery,
   type QaReleaseLog,
   type QaAzureReader,
@@ -37,7 +33,6 @@ export {
 } from './qa-azure.models';
 export {
   type QaAppPlanSummary,
-  type QaAppTestCase,
   type QaAppUserStory,
   type QaAppPlanDetail,
   type QaPlanReader,
@@ -60,7 +55,6 @@ export {
   type QaAutomationValidation,
   type QaAutomationBuild,
   type QaStabilizationRun,
-  type QaStabilizationTests,
   type QaStabilizationResult,
   type QaAutomationDesk,
 } from './qa-automation.models';
@@ -117,6 +111,8 @@ export interface QaAgentGateway {
   /** Abre el código de una HU (id del work item) o de un repo por su nombre. null si no hay acceso a código. */
   openCode: ((scope: number | string) => Promise<HuCodeAccess>) | null;
   tools: QaToolContext;
+  /** Errores con los que no tiene sentido seguir la pregunta (cupo, tiempo agotado de Copilot). */
+  isFinalError?: (error: unknown) => boolean;
 }
 
 export type QaAgentEvent =

@@ -11,18 +11,24 @@ if [ ! -f dist/test-plan-app/browser/index.html ]; then
   bash build-vercel.sh || exit 1
 fi
 
-node local-api-server.js > /tmp/e2e-api.log 2>&1 &
+npm run build:api || exit 1
+PORT="${E2E_API_PORT:-3000}" node -r dotenv/config dist-api/server/index.js dotenv_config_path=.env.local > /tmp/e2e-api.log 2>&1 &
 API_PID=$!
 node e2e/serve.js > /tmp/e2e-web.log 2>&1 &
 WEB_PID=$!
 trap 'kill $API_PID $WEB_PID 2>/dev/null' EXIT
 
 for i in $(seq 1 30); do
-  curl -fs "http://localhost:${E2E_PORT:-4300}/" >/dev/null && break
+  curl -fs "http://localhost:${E2E_API_PORT:-3000}/health" >/dev/null &&
+    curl -fs "http://localhost:${E2E_PORT:-4300}/" >/dev/null && break
   sleep 1
 done
 
-node e2e/run.js "http://localhost:${E2E_PORT:-4300}"
+node e2e/contrato.js "http://localhost:${E2E_API_PORT:-3000}"
 STATUS=$?
+if [ $STATUS -eq 0 ]; then
+  node e2e/run.js "http://localhost:${E2E_PORT:-4300}"
+  STATUS=$?
+fi
 echo "Logs: /tmp/e2e-api.log y /tmp/e2e-web.log"
 exit $STATUS

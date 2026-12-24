@@ -17,6 +17,7 @@
  */
 import { END, MemorySaver } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage } from '@langchain/core/messages';
+import { isQuotaError } from '../ai-quota';
 import { QA_AGENT_BUDGET, QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
 import {
   createAgentGraph,
@@ -42,17 +43,8 @@ import { draftContext } from './qa-agent-draft';
 import { agentNode, approvalNode, continueAnswer, routeNode, textNode, toolsNode } from './qa-agent-nodes';
 import { type QaAgentGraphState, type QaAgentRunContext, QaAgentState } from './qa-agent-state';
 
-export {
-  budgetFor,
-  type QaAgentRunContext,
-  QaAgentState,
-  type QaAgentGraphState,
-  runContext,
-  emitter,
-  compact,
-  type QaTurnBudget,
-} from './qa-agent-state';
-export { toolsFor, stepsFor, systemFor, needsWriteNudge, THINKING_DOMAINS, thinkingFor } from './qa-agent-nodes';
+export { budgetFor, type QaAgentRunContext, type QaAgentGraphState } from './qa-agent-state';
+export { needsWriteNudge } from './qa-agent-nodes';
 
 // ─── Grafo ────────────────────────────────────────────────────────────────────
 
@@ -123,17 +115,6 @@ interface RunHooks {
   isCancelled: () => boolean;
 }
 
-/** Responde un pedido con el grafo. Devuelve null si se cancela o si quedó esperando una aprobación. */
-export async function runQaAgentGraph(
-  gateway: QaAgentGateway,
-  question: string,
-  conversation: { id?: string; messages: readonly QaAgentTurn[]; context: QaConversationContext },
-  hooks: RunHooks,
-): Promise<QaAgentAnswer | null> {
-  const outcome = await startQaAgentGraph(gateway, question, conversation, hooks);
-  return outcome?.kind === 'answer' ? outcome.answer : null;
-}
-
 /** Empieza una pregunta: termina con la respuesta, con una pausa para aprobar o null si se cancela. */
 export async function startQaAgentGraph(
   gateway: QaAgentGateway,
@@ -157,7 +138,9 @@ export async function startQaAgentGraph(
     toolCtx: gateway.tools,
     question,
     startedAt: Date.now(),
+    unmeteredMs: 0,
     openCode: gateway.openCode,
+    isFinalError: gateway.isFinalError ?? isQuotaError,
     code: new Map(),
     isCancelled: hooks.isCancelled,
     threadId,
@@ -198,12 +181,6 @@ export async function resumeQaAgentGraph(
 export async function discardQaAgentThread(threadId: string): Promise<void> {
   paused.delete(threadId);
   await forget(threadId);
-}
-
-/** ¿Sigue disponible la pausa? (para mostrar la tarjeta como vencida si no). */
-export function isQaAgentThreadPaused(threadId: string): boolean {
-  const run = paused.get(threadId);
-  return !!run && Date.now() - run.pausedAt <= APPROVAL_TTL_MS;
 }
 
 async function execute(

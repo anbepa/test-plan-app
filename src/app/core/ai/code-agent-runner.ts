@@ -1,9 +1,8 @@
 import { isQuotaError } from './ai-quota';
-import { CODE_AGENT_PROMPTS, CODE_AGENT_TOOLS, type CodeEvidenceSource } from '../config/code-agent-prompts.config';
+import { CODE_AGENT_PROMPTS, type CodeEvidenceSource } from '../config/code-agent-prompts.config';
 import type { AzureBranchDiff, CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.model';
 import {
   buildCriteriaContext,
-  compactOldToolResults,
   judgeFacts,
   mergeJudgeVotes,
   reconcileChangeLabels,
@@ -14,7 +13,6 @@ import {
   buildBranchChangesSummary,
   buildTreeSummary,
   extractKeywords,
-  parseArgs,
   rankFiles,
   resolveAppScope,
 } from './code-agent-files.utils';
@@ -38,12 +36,11 @@ export * from './code-agent-files.utils';
 export * from './code-agent-types';
 
 /**
- * Ciclo del Agente de exploración de código, sin dependencias de Angular.
+ * Agente de exploración de código, sin dependencias de Angular.
  * Lo usa CodeExplorerAgentService en la app y el arnés de pruebas en Node,
- * así ambos ejecutan exactamente la misma lógica.
+ * así ambos ejecutan exactamente la misma lógica. La exploración corre en un
+ * grafo de LangGraph.js (code-context-graph), como los dos chats.
  */
-
-const CODE_AGENT_PROMPTS_NO_RULES = `Aún no terminas: tu contexto técnico no trae ninguna regla en "## Reglas del código" y la HU sí tiene cambios de código (los DIFFS precargados). Revisa los diffs (usa diff_file en los archivos de casos de uso, validaciones, mensajes y consultas) y extrae para cada criterio la regla con su fragmento literal y su ruta:línea ([RT-01], [RT-02]…). Luego llama a finish con el contexto completo, con todas las secciones.`;
 export class CodeAgentRunner {
   private changedPaths: string[] = [];
   /** Archivos de pantalla (front) que cambió la HU: el agente debe revisarlos antes de terminar. */
@@ -184,7 +181,6 @@ export class CodeAgentRunner {
   ): Promise<CodeAgentResult | null> {
     const startedAt = Date.now();
     this.tools.reset();
-    const stats = { llmCalls: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, durationMs: 0 };
     const session = await this.openSession(input, emit);
     if (isCancelled()) return null;
     const {
@@ -224,109 +220,45 @@ export class CodeAgentRunner {
     );
     // Los diffs precargados ya van en el prompt: no consumen el cupo de archivos que el agente lee con herramientas.
     const preloadedCount = filesReviewed.size;
-    let toolOutputChars = 0;
 
-    for (let step = 1; step <= CODE_AGENT_BUDGET.maxSteps + 1; step++) {
-      if (isCancelled()) return null;
+    const { runCodeContextGraph } = await import('./code-context-graph');
+    const explored = await runCodeContextGraph(messages, {
+      llm: (sent, options) => this.gateway.llm(sent, options),
+      startedAt,
+      filesReviewed,
+      preloadedCount,
+      runTool: (name, args) =>
+        this.executeTool(name, args, {
+          primaryRef,
+          workspaces,
+          branchDiff,
+          treeFiles: tree.files,
+          rankedFiles,
+          repoTrees,
+          filesReviewed,
+          emit,
+          appScope,
+        }),
+      frontReminder: () => {
+        const pendingScreens = this.pendingFrontScreens(filesReviewed);
+        if (!pendingScreens.length || this.frontReminderSent) return null;
+        // Una sola vez: la HU cambió la pantalla y el agente no la revisó (los pasos E2E salen de ahí).
+        this.frontReminderSent = true;
+        return CODE_AGENT_PROMPTS.FRONT_PENDING(
+          pendingScreens.map((path) =>
+            this.frontScreenRepo.get(path) ? `${path} (repo ${this.frontScreenRepo.get(path)})` : path,
+          ),
+        );
+      },
+      rulesReminder: (context) => (this.needsRulesReminder(context) ? CODE_AGENT_PROMPTS.NO_RULES : null),
+      emit,
+      isCancelled,
+    });
+    if (!explored || isCancelled()) return null;
 
-      const overBudget =
-        step > CODE_AGENT_BUDGET.maxSteps ||
-        Date.now() - startedAt > CODE_AGENT_BUDGET.maxDurationMs ||
-        toolOutputChars > CODE_AGENT_BUDGET.maxToolOutputChars ||
-        filesReviewed.size - preloadedCount >= CODE_AGENT_BUDGET.maxFilesRead;
-
-      if (overBudget) {
-        messages.push({ role: 'user', content: CODE_AGENT_PROMPTS.FORCE_FINISH });
-      }
-
-      emit({ type: 'progress', message: overBudget ? 'Sintetizando contexto técnico…' : `Paso ${step}: analizando…` });
-      const { message: reply, usage } = await this.gateway.llm(compactOldToolResults(messages), {
-        tools: CODE_AGENT_TOOLS,
-        forceFinish: overBudget,
-      });
-      stats.llmCalls++;
-      stats.promptTokens += usage?.prompt_tokens || 0;
-      stats.completionTokens += usage?.completion_tokens || 0;
-      stats.cachedTokens += usage?.prompt_cache_hit_tokens || 0;
-
-      const toolCalls = (reply.tool_calls || []).filter((call) => call?.function?.name);
-
-      // Sin herramientas: el modelo respondió en texto → se toma como contexto final.
-      if (toolCalls.length === 0) {
-        const text = (reply.content || '').trim();
-        if (!text) throw new Error('El agente no devolvió contexto técnico. Intenta de nuevo.');
-        if (!overBudget && this.needsRulesReminder(text)) {
-          messages.push({ role: 'assistant', content: text });
-          messages.push({ role: 'user', content: CODE_AGENT_PROMPTS_NO_RULES });
-          continue;
-        }
-        return this.finalize(text, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
-      }
-
-      messages.push({
-        role: 'assistant',
-        content: reply.content || '',
-        tool_calls: toolCalls,
-        ...(reply.reasoning_content ? { reasoning_content: reply.reasoning_content } : {}),
-      });
-
-      for (const call of toolCalls) {
-        const args = parseArgs(call.function.arguments);
-
-        if (call.function.name === 'finish') {
-          const context = String(args.technical_context || '').trim();
-          const pendingScreens = this.pendingFrontScreens(filesReviewed);
-          if (context && !overBudget && pendingScreens.length && !this.frontReminderSent) {
-            // Una sola vez: la HU cambió la pantalla y el agente no la revisó (los pasos E2E salen de ahí).
-            this.frontReminderSent = true;
-            emit({ type: 'tool', message: '🖥️ Revisando la pantalla de la HU antes de terminar…' });
-            messages.push({
-              role: 'tool',
-              tool_call_id: call.id,
-              content: CODE_AGENT_PROMPTS.FRONT_PENDING(
-                pendingScreens.map((path) =>
-                  this.frontScreenRepo.get(path) ? `${path} (repo ${this.frontScreenRepo.get(path)})` : path,
-                ),
-              ),
-            });
-            continue;
-          }
-          if (context && !overBudget && this.needsRulesReminder(context)) {
-            emit({
-              type: 'tool',
-              message: '🔁 El contexto no trae reglas del código: se pide revisar los diffs antes de terminar…',
-            });
-            messages.push({ role: 'tool', tool_call_id: call.id, content: CODE_AGENT_PROMPTS_NO_RULES });
-            continue;
-          }
-          if (context)
-            return this.finalize(context, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
-        }
-
-        const result = overBudget
-          ? 'Presupuesto agotado. Llama a finish ahora.'
-          : await this.executeTool(call.function.name, args, {
-              primaryRef,
-              workspaces,
-              branchDiff,
-              treeFiles: tree.files,
-              rankedFiles,
-              repoTrees,
-              filesReviewed,
-              emit,
-              appScope,
-            });
-
-        const clipped =
-          result.length > CODE_AGENT_BUDGET.maxToolResultChars
-            ? `${result.slice(0, CODE_AGENT_BUDGET.maxToolResultChars)}\n…[resultado truncado]`
-            : result;
-        toolOutputChars += clipped.length;
-        messages.push({ role: 'tool', tool_call_id: call.id, content: clipped });
-      }
-    }
-
-    throw new Error('El agente no logró completar la exploración dentro del presupuesto.');
+    const { llmCalls, promptTokens, completionTokens, cachedTokens = 0 } = explored.stats;
+    const stats = { llmCalls, promptTokens, completionTokens, cachedTokens, durationMs: 0 };
+    return this.finalize(explored.context, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
   }
 
   /**

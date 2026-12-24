@@ -98,3 +98,11 @@ Reglas de ESLint: `domain` no importa `@infrastructure`, `@modules`, `@ui` ni `@
 Los 4 servicios del dominio que eran excepción (`qa-plan-desk`, `qa-scenario-workbench`, `risk-matrix-upload` y `qa-execution-desk`) ya usan contratos: `ScenarioExportGateway`, `WorkItemGateway`, `RiskMatrixGateway` y `SerenityReportGateway`, en `domain/models/<x>/gateway/`. Se registran en `modules/qa-agent/qa-agent.providers.ts`, en la ruta del Agente de QA, y no en `app.config.ts`: así viajan con esa pantalla y la carga inicial no crece. El dominio ya no tiene excepciones en `eslint.config.js`.
 
 **Regla:** un contrato que solo usa un módulo se registra en los `providers` de la ruta de ese módulo, no en `app.config.ts`. Solo van en `app.config.ts` los que usan varias pantallas o el arranque.
+
+## Back separado de Vercel
+
+`api/` corre igual en Vercel, en local y en Docker (`server/app.ts`). Las rutas leen la petición y responden; las reglas están en `api/_usecases/` y el acceso a Supabase en `api/_adapters/supabase/`.
+
+### Pendiente para cuando el back salga de Vercel
+
+- **`GET work-items/{id}/get-upload-config` devuelve la credencial del propio usuario** (`authHeader`, su PAT de Azure DevOps en Basic) para que el navegador suba archivos grandes directo a Azure. Es a propósito, por el límite de 4,5 MB del cuerpo en Vercel. Fuera de Vercel, el archivo debe pasar por el back y esta ruta debe dejar de entregar la credencial.

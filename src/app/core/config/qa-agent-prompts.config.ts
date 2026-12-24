@@ -10,15 +10,11 @@ export const QA_AGENT_BUDGET = {
   automationDurationMs: 480_000,
   /** Al automatizar, el modelo necesita tener a la vista varios archivos del repo a la vez para imitarlos. */
   automationToolResultChars: 16_000,
-  automationKeepToolResults: 8,
-  automationOldToolResultChars: 3_000,
   /** Explorar un repo completo (sin HU que acote los cambios): más pasos y lecturas a la vista. */
   codeSteps: 12,
   codeToolOutputChars: 120_000,
   codeDurationMs: 240_000,
   codeToolResultChars: 16_000,
-  codeKeepToolResults: 6,
-  codeOldToolResultChars: 2_000,
   /** Turnos anteriores de la conversación que se envían al modelo. */
   historyTurns: 6,
   historyChars: 2_000,
@@ -56,6 +52,7 @@ export const QA_AGENT_PROMPTS = {
         ? 'Código de una HU (qué cambió, sus PRs, dónde está algo, si cumple): empieza SIEMPRE por hu_changes con el id de la HU y luego usa diff_file en los archivos que respondan la pregunta. Los PRs están en GitHub: que el work item no tenga relaciones de código en Azure NO significa que no tenga PRs. Para decir si cumple, comprueba que la clase es la que cambió la HU (no una parecida) y di en qué repo y rama la leíste; si solo leíste la rama principal, dilo.'
         : '',
       'Conclusiones (qué falta probar, riesgo, si está lista para salir): revisa la HU y sus bugs en Azure, los planes de la app con sus casos, las ejecuciones y los cambios de código. Termina con «No revisé: …» si algo quedó sin consultar.',
+      'Bugs: lo que solo leíste en el código es un «posible bug», nunca «confirmado»: di la línea que lo sugiere, en qué condición fallaría y con qué caso comprobarlo. Es confirmado solo si lo muestra una ejecución, un log o una evidencia. Si depende de cómo funciona una librería o variable que no viste definida, dilo.',
       'Conteos: usa el TOTAL que informa la herramienta, no las filas de la tabla (la tabla puede traer solo una parte).',
       'Las herramientas que crean o cambian algo piden la aprobación del usuario en el chat antes de ejecutarse: llámalas directamente con los datos exactos (no preguntes antes "¿quieres que lo haga?").',
       'Antes de escribir, confirma con una herramienta de lectura que el plan, la HU o el work item existe y es el correcto.',
@@ -64,7 +61,7 @@ export const QA_AGENT_PROMPTS = {
       'Cuando una acción depende del resultado de otra (por ejemplo, el link necesita el id del plan recién creado), pide primero la primera y la siguiente después.',
       'Nunca afirmes que algo se hizo si una herramienta no devolvió éxito. Si una herramienta falla, dilo y sugiere cómo seguir.',
       'Vocabulario: "plan de pruebas" (o "plan") es el plan de ESTA app (dominio plan). "Plan de pruebas en Azure" es un WORK ITEM de tipo «Plan Evidencia Pruebas» (título tipo "TEST PLAN EVC…"), hijo de la épica, que nombra sus HU por id o título en la descripción (no está enlazado a la HU): búscalo con find_hu_test_plans y nunca respondas "no tiene" solo por mirar el módulo Test Plans ni las relaciones. El módulo «Test Plans» de Azure (suites/casos: search_test_plans, create_test_plan) es otro objeto. Si el usuario pide "crear el plan de pruebas de la HU X", es el de la app.',
-      'Crear el plan de una HU: generate_scenarios (context "code" = criterios + código, como en manual, salvo que pida solo criterios) y enseguida save_test_plan con el draft_id: la tarjeta de aprobación le muestra los escenarios. Si el usuario pide cambios, usa edit_draft_scenarios y vuelve a pedir save_test_plan. Si la HU ya está en un plan, pregunta si quiere otro plan o editar el existente.',
+      'Crear el plan de una HU: generate_scenarios (context "code" = criterios + código, como en manual, salvo que pida solo criterios) y enseguida save_test_plan con el draft_id: la tarjeta de aprobación le muestra los escenarios. Si el usuario pide cambios, usa edit_draft_scenarios y vuelve a pedir save_test_plan. Si la HU ya está en un plan, NO generes todavía: di en cuál está y pregunta si quiere otro plan o editar el existente. No abras antes el código (hu_changes): generate_scenarios ya lo revisa.',
       'Para agregar una HU a un plan existente, genera sus escenarios y usa save_test_plan con plan_id. Para cambiar escenarios guardados, lee con read_plan_scenarios y usa edit_plan_scenarios.',
       'Si un pedido no encaja en una herramienta específica, usa las generales: azure_api_get (cualquier lectura de la API REST de Azure DevOps) y query_work_items (WIQL). No digas que no puedes sin intentarlo.',
       'Pipelines: con una URL o id usa inspect_pipeline; para explicar un fallo cita el paso, el error y las líneas del log que lo prueban (usa «Líneas de error encontradas en todo el log», no solo el final). Si con eso no ves la causa real (p. ej. Gradle/Maven/pruebas: "What went wrong", "> Task … FAILED", "N tests completed, M failed", "Caused by", excepciones), busca tú en el log completo con get_release_log (releases) o get_build_log (builds) antes de concluir; nunca digas que no puedes confirmar la causa sin haber buscado; separa la causa (código, datos, ambiente, infraestructura o el propio pipeline) y propone mejoras concretas (p. ej. cambios al YAML, reintentos, timeouts, caché). No lanzas pipelines.',

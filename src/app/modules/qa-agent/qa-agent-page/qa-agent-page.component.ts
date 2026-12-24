@@ -1,12 +1,15 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AgentChatComponent } from '@shared/components/agent-chat/agent-chat.component';
 import { AgentInputComponent } from '@shared/components/agent-chat/agent-input/agent-input.component';
+import { AgentModelPickerComponent } from '@shared/components/agent-chat/agent-model-picker/agent-model-picker.component';
 import { ConversationListComponent } from '../conversation-list/conversation-list.component';
 import { ActionApprovalCardComponent } from '../action-approval-card/action-approval-card.component';
 import { QaAgentStore, type QaChatTurn } from '../state/qa-agent.store';
 import type { AgentChatTurn } from '@shared/components/agent-chat/agent-chat.models';
 import type { QaActionOutcome, QaHandoff } from '@core/ai/qa-agent/qa-agent.models';
+import { QaAgentPromptsService } from '@core/ai/qa-agent/qa-agent-prompts.service';
 import { QA_MAX_CHAT_FILE_BYTES } from '@core/ai/qa-agent/qa-agent.service';
 import { ToastService } from '@core/services/toast.service';
 import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
@@ -15,7 +18,13 @@ import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
 @Component({
   selector: 'app-qa-agent-page',
   standalone: true,
-  imports: [AgentChatComponent, AgentInputComponent, ConversationListComponent, ActionApprovalCardComponent],
+  imports: [
+    AgentChatComponent,
+    AgentInputComponent,
+    AgentModelPickerComponent,
+    ConversationListComponent,
+    ActionApprovalCardComponent,
+  ],
   providers: [QaAgentStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './qa-agent-page.component.html',
@@ -25,7 +34,9 @@ export class QaAgentPageComponent implements OnInit {
   protected readonly store = inject(QaAgentStore);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly promptsService = inject(QaAgentPromptsService);
   protected readonly texts = QA_AGENT_TEXTS;
+  protected readonly prompts = toSignal(this.promptsService.prompts$, { initialValue: [] });
   protected readonly domainLabels = computed(() =>
     this.store.domains().map((domain) => QA_DOMAIN_LABELS[domain] ?? domain),
   );
@@ -39,6 +50,7 @@ export class QaAgentPageComponent implements OnInit {
 
   ngOnInit(): void {
     void this.store.loadConversations();
+    void this.promptsService.load();
   }
 
   protected openConversation(id: string): void {
@@ -54,10 +66,6 @@ export class QaAgentPageComponent implements OnInit {
   /** Acciones de escritura de un turno guardado (para mostrarlas bajo la respuesta). */
   protected turnActions(turn: AgentChatTurn): QaActionOutcome[] {
     return (turn as QaChatTurn).actions ?? [];
-  }
-
-  protected useExample(example: string): void {
-    this.store.question.set(example);
   }
 
   protected openHandoff(handoff: QaHandoff): void {

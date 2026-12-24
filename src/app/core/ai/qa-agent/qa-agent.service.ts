@@ -3,8 +3,9 @@ import { QaScenarioWorkbenchService } from '@domain/usecases/plan/qa-scenario-wo
 import { Injectable, inject, signal } from '@angular/core';
 import { QaExecutionDeskService } from '@domain/usecases/execution/qa-execution-desk.service';
 import { QaPlanDeskService } from '@domain/usecases/plan/qa-plan-desk.service';
-import { CodeExplorerAgentService } from '../code-explorer-agent.service';
+import { CodeExplorerAgentService, isCopilotTimeout } from '../code-explorer-agent.service';
 import { CodeAgentRunner, type ChatMessage, type CodeSession } from '../code-agent-runner';
+import type { AutoChoice } from '../code-agent-types';
 import type { HuCodeAccess } from '../hu-agent-runner';
 import {
   QaAgentConversationGateway,
@@ -117,14 +118,8 @@ export class QaAgentService {
    * Responde un pedido: eventos del grafo y, al final, `done` con la respuesta o `approval` si
    * quedó esperando que el usuario apruebe acciones de escritura.
    */
-  ask(
-    question: string,
-    conversation: QaConversation,
-    signal: AbortSignal,
-    deep = false,
-  ): AsyncGenerator<QaAgentStreamEvent> {
+  ask(question: string, conversation: QaConversation, signal: AbortSignal): AsyncGenerator<QaAgentStreamEvent> {
     const providerId = this.codeAgent.agentProviderId();
-    this.deep = deep;
     return this.pump(conversation.id, signal, null, (hooks) =>
       import('./qa-agent-graph').then(({ startQaAgentGraph }) =>
         startQaAgentGraph(
@@ -143,10 +138,7 @@ export class QaAgentService {
     pause: QaAgentPause,
     decisions: QaApprovalDecision[],
     signal: AbortSignal,
-    deep = false,
   ): AsyncGenerator<QaAgentStreamEvent> {
-    // El hilo reanudado usa el modelo de la pregunta original; «Profundo» se lee al llamar.
-    this.deep = deep;
     void this.audit(() => this.repository.recordDecisions(conversation.id, auditDecisions(pause, decisions)));
     return this.pump(conversation.id, signal, pause.threadId, (hooks) =>
       import('./qa-agent-graph').then(({ resumeQaAgentGraph }) => resumeQaAgentGraph(pause.threadId, decisions, hooks)),
@@ -213,8 +205,10 @@ export class QaAgentService {
   }
 
   private gateway(providerId: string, emit: (event: QaAgentEvent) => void): QaAgentGateway {
+    const auto: AutoChoice = {};
     return {
-      llm: (messages, options) => this.callLlm(providerId, this.deep || !!options.thinking, messages, options),
+      llm: (messages, options) => this.callLlm(providerId, { thinking: !!options.thinking, auto }, messages, options),
+      isFinalError: (error) => isFinalError(providerId, error),
       openCode: (scope) => this.openCode(scope, providerId, emit),
       tools: {
         azure: this.azure,
@@ -312,21 +306,17 @@ export class QaAgentService {
     );
   }
 
-  /** «Profundo» de la pregunta en curso (razonamiento en todos los pasos). */
-  private deep = false;
-
   /**
-   * Streaming si el proveedor lo permite; si falla, la llamada normal (con reintentos). Con
-   * razonamiento (Profundo, o automatización/pipelines) DeepSeek piensa antes de responder; si una
-   * llamada excede el tiempo, se repite sin razonamiento (igual que el agente de HU).
+   * Streaming si el proveedor lo permite; si falla, la llamada normal (con reintentos). DeepSeek razona
+   * en cada paso; si una llamada excede el tiempo, se repite sin razonamiento (igual que el agente de HU).
+   * En Copilot manda el esfuerzo elegido en el chat.
    */
   private async callLlm(
     providerId: string,
-    wantsThinking: boolean,
+    mode: { thinking: boolean; auto: AutoChoice },
     messages: ChatMessage[],
     options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
   ) {
-    const thinking = wantsThinking && providerId === 'deepseek';
     if (options.onText && this.streaming) {
       try {
         return await this.codeAgent.streamAgentLlm(
@@ -334,22 +324,28 @@ export class QaAgentService {
           messages,
           options.tools,
           options.forceTool,
-          { thinking },
+          mode,
           options.onText,
         );
       } catch (error) {
-        if (isQuotaError(error)) throw error;
+        if (isFinalError(providerId, error)) throw error;
         console.warn('[QA_AGENT] Streaming no disponible, se usa la llamada normal:', errorMessage(error) || error);
         options.onText('');
       }
     }
-    return this.codeAgent
-      .callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking })
-      .catch((error) => {
-        if (!error?.thinkingTimeout) throw error;
-        return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: false });
+    return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, mode).catch((error) => {
+      if (!error?.thinkingTimeout) throw error;
+      return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, {
+        ...mode,
+        thinking: false,
       });
+    });
   }
+}
+
+/** Seguir preguntando gastaría cupo para fallar igual. */
+function isFinalError(providerId: string, error: unknown): boolean {
+  return isQuotaError(error) || isCopilotTimeout(providerId, error);
 }
 
 export const QA_MAX_CHAT_FILE_BYTES = 3 * 1024 * 1024;

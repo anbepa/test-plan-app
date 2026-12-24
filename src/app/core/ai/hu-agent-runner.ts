@@ -94,7 +94,9 @@ export interface HuAgentStats {
   completionTokens: number;
   durationMs: number;
   deep?: boolean;
+  effort?: string;
   cachedTokens?: number;
+  autoModel?: string;
 }
 
 /**
@@ -111,7 +113,7 @@ export class HuAgentRunner {
     memory: HuAgentMemory,
     emit: (event: HuAgentEvent) => void = () => {},
     isCancelled: () => boolean = () => false,
-    /** deep: "Pensar a fondo" (plan obligatorio y verificación). Sin él, el modelo elige el esfuerzo. */
+    /** deep: plan obligatorio y verificación (DeepSeek). Sin él, el modelo investiga solo si hace falta. */
     options: { deep?: boolean } = {},
   ): Promise<HuAgentAnswer | null> {
     const { runHuAgentGraph } = await import('./hu-agent-graph');
@@ -133,25 +135,6 @@ export function recentHistory(history: HuChatTurn[], turns: number): ChatMessage
           ? HU_AGENT_BUDGET.historyLastQuestionChars
           : HU_AGENT_BUDGET.historyQuestionChars;
     return { role: turn.role, content: clip(turn.content, max) + proposalNote(turn.proposal) };
-  });
-}
-
-/** Cada paso reenvía la conversación: solo los últimos resultados de herramientas viajan completos. */
-export function compactToolResults(
-  messages: ChatMessage[],
-  keep: number = HU_AGENT_BUDGET.keepRecentToolResults,
-  oldChars: number = HU_AGENT_BUDGET.oldToolResultChars,
-): ChatMessage[] {
-  const toolIndexes = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter((i) => i >= 0);
-  const old = new Set(toolIndexes.slice(0, Math.max(0, toolIndexes.length - keep)));
-  if (!old.size) return messages;
-  return messages.map((m, i) => {
-    const content = typeof m.content === 'string' ? m.content : '';
-    if (!old.has(i) || content.length <= oldChars) return m;
-    return {
-      ...m,
-      content: `${content.slice(0, oldChars)}\n…[resultado anterior recortado; si lo necesitas, vuelve a pedirlo o guarda lo útil con remember]`,
-    };
   });
 }
 

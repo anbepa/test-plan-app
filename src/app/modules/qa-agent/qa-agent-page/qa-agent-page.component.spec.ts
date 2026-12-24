@@ -1,8 +1,12 @@
-import { QA_AGENT_TEXTS } from '../qa-agent.texts';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
+import { CopilotModelService } from '@core/ai/copilot-model.service';
+import { DEFAULT_QA_AGENT_PROMPTS, QaAgentPromptsService } from '@core/ai/qa-agent/qa-agent-prompts.service';
 import { QaAgentService } from '@core/ai/qa-agent/qa-agent.service';
-import type { QaAgentStreamEvent } from '@core/ai/qa-agent/qa-agent.models';
+import type { QaAgentPause, QaAgentStreamEvent } from '@core/ai/qa-agent/qa-agent.models';
+import { QaAgentStore } from '../state/qa-agent.store';
 import { QaAgentPageComponent } from './qa-agent-page.component';
 
 describe('QaAgentPageComponent', () => {
@@ -23,26 +27,43 @@ describe('QaAgentPageComponent', () => {
         ],
         context: { facts: [], domains: ['plan'] },
       }),
-      async *ask(): AsyncGenerator<QaAgentStreamEvent> {
+      createConversation: jasmine.createSpy('create').and.resolveTo({
+        id: 'c2',
+        title: '',
+        messages: [],
+        context: { facts: [], domains: [] },
+      }),
+      ask: jasmine.createSpy('ask').and.callFake(async function* (): AsyncGenerator<QaAgentStreamEvent> {
         /* sin eventos */
-      },
+      }),
+    };
+    const prompts = {
+      prompts$: new BehaviorSubject(DEFAULT_QA_AGENT_PROMPTS),
+      load: jasmine.createSpy('load').and.resolveTo(DEFAULT_QA_AGENT_PROMPTS),
     };
     TestBed.configureTestingModule({
       imports: [QaAgentPageComponent],
-      providers: [{ provide: QaAgentService, useValue: service }],
+      providers: [
+        provideRouter([]),
+        { provide: QaAgentService, useValue: service },
+        { provide: QaAgentPromptsService, useValue: prompts },
+        { provide: CopilotModelService, useValue: { active: signal(false) } },
+      ],
     });
     const fixture = TestBed.createComponent(QaAgentPageComponent);
-    return { fixture, service, el: fixture.nativeElement as HTMLElement };
+    return { fixture, service, prompts, el: fixture.nativeElement as HTMLElement };
   }
 
-  it('carga la lista, muestra los ejemplos y abre una conversación', async () => {
-    const { fixture, service, el } = setup();
+  it('carga la lista, muestra los prompts del usuario y abre una conversación', async () => {
+    const { fixture, service, prompts, el } = setup();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(service.listConversations).toHaveBeenCalled();
     expect(el.querySelector('h1')?.textContent).toContain('Agente de QA');
-    expect(el.querySelectorAll('.example').length).toBe(QA_AGENT_TEXTS.examples.length);
+    expect(prompts.load).toHaveBeenCalled();
+    expect(el.querySelectorAll('.prompt-chip').length).toBe(10);
+    expect(el.querySelector('.prompt-manage')?.getAttribute('href')).toBe('/configuracion?seccion=qaPrompts');
 
     (el.querySelector('.open') as HTMLButtonElement).click();
     await fixture.whenStable();
@@ -52,14 +73,34 @@ describe('QaAgentPageComponent', () => {
     expect(el.querySelector('.domain')?.textContent).toContain('Planes de la app');
   });
 
-  it('un ejemplo llena la caja de texto', async () => {
-    const { fixture, el } = setup();
+  it('un prompt llena la caja, deja seleccionado lo que falta y no se envía hasta completarlo', async () => {
+    const { fixture, service, el } = setup();
+    document.body.appendChild(el);
     fixture.detectChanges();
-    (el.querySelector('.example') as HTMLButtonElement).click();
+    const chip = Array.from(el.querySelectorAll<HTMLButtonElement>('.prompt-chip'));
+    chip.find((button) => button.textContent?.includes('Planes de una HU'))!.click();
     fixture.detectChanges();
     await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    const box = el.querySelector('textarea') as HTMLTextAreaElement;
+    const selected = () => box.value.slice(box.selectionStart, box.selectionEnd);
+    expect(selected()).toBe('[número de HU]');
+
+    box.setSelectionRange(0, 0);
+    (el.querySelector('.agent-send') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect((el.querySelector('textarea') as HTMLTextAreaElement).value).toContain('8104789');
+    expect(service.ask).not.toHaveBeenCalled();
+    expect(el.querySelector('.agent-missing')?.textContent).toContain('Completa [número de HU] antes de enviar.');
+    expect(selected()).toBe('[número de HU]');
+
+    box.value = box.value.replace('[número de HU]', '8104789');
+    box.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el.querySelector('.agent-missing')).toBeNull();
+    (el.querySelector('.agent-send') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(service.ask).toHaveBeenCalledTimes(1);
+    el.remove();
   });
 
   it('el botón Conversaciones pliega la lista y elegir una conversación la cierra', async () => {
@@ -79,15 +120,22 @@ describe('QaAgentPageComponent', () => {
     expect(root.classList).not.toContain('list-open');
   });
 
-  it('el interruptor Profundo cambia de estado', () => {
-    localStorage.removeItem('qa-agent-deep');
-    const { fixture, el } = setup();
+  it('con una tarjeta por aprobar oculta los prompts: ahí no se puede escribir', async () => {
+    const { fixture, service, el } = setup();
+    const pause = {
+      threadId: 't1',
+      actions: [{ id: 'a1', tool: 'add_comment', kind: 'write', title: 'Comentar', args: {}, details: [] }],
+    } as unknown as QaAgentPause;
+    service.ask.and.callFake(async function* (): AsyncGenerator<QaAgentStreamEvent> {
+      yield { type: 'approval', pause };
+    });
     fixture.detectChanges();
-    const toggle = el.querySelector('.deep-toggle') as HTMLButtonElement;
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    toggle.click();
+    await fixture.whenStable();
     fixture.detectChanges();
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    localStorage.removeItem('qa-agent-deep');
+    expect(el.querySelector('app-agent-prompt-bar')).not.toBeNull();
+    await fixture.debugElement.injector.get(QaAgentStore).send('Comenta el work item');
+    fixture.detectChanges();
+    expect(el.querySelector('app-action-approval-card')).not.toBeNull();
+    expect(el.querySelector('app-agent-prompt-bar')).toBeNull();
   });
 });

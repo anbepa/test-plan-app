@@ -8,16 +8,14 @@ import { ApiError } from '../../_session';
 const GH_DEVICE_CODE_URL = 'https://github.com/login/device/code';
 const GH_ACCESS_TOKEN_URL = 'https://github.com/login/oauth/access_token';
 
-// Client ID oficial de GitHub Copilot para editores (el mismo que usan
-// VS Code / DBeaver / Copilot CLI). Es imprescindible usar este client_id
-// en el Device Flow porque el endpoint /copilot_internal/v2/token SOLO acepta
-// tokens emitidos por las OAuth Apps aprobadas de Copilot. Un OAuth App propio
-// produce un token gho_ valido para api.github.com/user, pero Copilot lo rechaza
-// con 401 aunque el usuario tenga suscripcion activa.
-const GH_COPILOT_CLIENT_ID = 'Iv1.b507a08c87ecfe98';
+// Client ID de la OAuth App propia, «Test plan» (con Device Flow activo). No es secreto. El SDK
+// oficial de Copilot acepta los permisos que da esta app; la conexión directa
+// (/copilot_internal/v2/token) solo acepta los de las apps de GitHub para editores. Si se apaga el
+// SDK hay que poner en GITHUB_OAUTH_CLIENT_ID el de VS Code (Iv1.b507a08c87ecfe98) y reconectar.
+const APP_CLIENT_ID = 'Ov23liN7wcSKasPqR2ds';
 
 function ghClientId(): string {
-  return process.env['GITHUB_OAUTH_CLIENT_ID'] || GH_COPILOT_CLIENT_ID;
+  return process.env['GITHUB_OAUTH_CLIENT_ID'] || APP_CLIENT_ID;
 }
 function ghScopes(): string {
   return process.env['GITHUB_MODELS_SCOPES'] || 'read:user';

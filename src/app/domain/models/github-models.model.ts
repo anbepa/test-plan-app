@@ -29,6 +29,10 @@ export interface GitHubModel {
   streaming?: boolean;
   tools?: boolean;
   maxOutputTokens?: number;
+  /** Niveles de esfuerzo que admite el modelo; no viene si no deja elegirlo. */
+  efforts?: string[];
+  /** El nivel que usa el modelo si el usuario no elige otro. */
+  defaultEffort?: string;
 }
 
 export interface GitHubModelsListResponse {
@@ -37,6 +41,23 @@ export interface GitHubModelsListResponse {
   source?: 'copilot' | 'catalog' | 'fallback';
   error?: string;
   selectedModel?: string | null;
+  /** Nivel de esfuerzo que el usuario guardó para cada modelo. */
+  efforts?: Record<string, string>;
+}
+
+const EFFORT_LABELS: Record<string, string> = {
+  none: 'Ninguno',
+  minimal: 'Mínimo',
+  low: 'Bajo',
+  medium: 'Medio',
+  high: 'Alto',
+  xhigh: 'Muy alto',
+  max: 'Máximo',
+};
+
+/** Nombre en español de un nivel de esfuerzo de Copilot. */
+export function effortLabel(level: string): string {
+  return EFFORT_LABELS[level] ?? level;
 }
 
 // ── Device Flow OAuth de GitHub ─────────────────────────────────────────────

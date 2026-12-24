@@ -1,0 +1,3609 @@
+openapi: 3.1.0
+info:
+  title: API de Test Plan App
+  version: 1.0.0
+  description: |
+    Funciones del backend que usa el front. Todas cuelgan de `/api` y exigen la sesión de la app:
+    `Authorization: Bearer <token>` (token de acceso de Supabase Auth).
+
+    - El cuerpo de error cambia según el grupo de rutas: ver `docs/api/respuesta-estandar.md`.
+    - `debug` solo aparece fuera de producción, en algunos errores `{ message }`.
+    - 424 indica que falló una credencial externa (PAT de Azure DevOps o token de GitHub), no la sesión de la app.
+    - Lo que viene de Azure DevOps o GitHub y se devuelve tal cual se describe con `additionalProperties: true`.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: IA
+    description: Proxies a DeepSeek y Gemini con la clave del servidor. Solo aceptan `POST`; el 405 se responde sin validar la sesión.
+  - name: Copilot
+    description: |
+      Conexión de GitHub Copilot (GitHub Models) por usuario y chat. El 405 se responde antes de validar la sesión.
+      Cualquier otra ruta bajo `/integrations/github-models` responde 404 `{ message: 'Recurso de GitHub Models no encontrado.' }`, aun sin sesión.
+      Ojo: aquí un 401 también puede ser el token de GitHub del usuario (vencido o sin Copilot), no solo la sesión de la app.
+  - name: Azure
+    description: |
+      Conexión con Azure DevOps, importación de HU y evidencias de un plan (work item).
+      Las rutas `/work-items/{id}/...` también se pueden llamar como `/work-items?workItemId={id}&action=...`.
+  - name: Agente de QA
+    description: |
+      Lecturas y escrituras de Azure DevOps (y del repositorio de automatización en GitHub) para el Agente de QA.
+      Orden: sesión (401) → conexión de Azure (424 `NO_CONNECTION`) → ruta. Ruta desconocida: 404 `{ message: 'Ruta no encontrada.' }`;
+      método no soportado: 405 `{ message: 'Método no permitido.' }`. Todos los errores propios usan `{ message }`, salvo el PAT
+      rechazado por Azure (424 `{ error, message, code }`). Además de los listados, cualquier ruta puede responder
+      502 `{ message: 'No fue posible consultar Azure DevOps en este momento.' }` o
+      504 `{ message: 'Azure DevOps no respondió a tiempo. Intenta de nuevo en un momento.' }`.
+      Respuesta con `Cache-Control: no-store`.
+  - name: Lectura de código
+    description: |
+      Lectura de repositorios (solo lectura) para el agente de código. Con la cabecera `X-Code-Provider: github` responde desde
+      GitHub (conexión de Configuración → GitHub); sin ella, o con otro valor, desde Azure Repos (conexión de Azure DevOps).
+      Métodos: GET y POST (y DELETE solo en `/github/connection`); otro método responde 405 antes de validar la sesión.
+      Ruta desconocida: 404 `{ message: 'Recurso del agente de código no encontrado.' }`.
+      Además de los listados, todas pueden responder con `{ message }`: 403 (PAT sin alcance «Code (Read)» o token de GitHub
+      sin autorización SSO), 429 (límite de consultas de GitHub), 502 (proveedor caído) y 504 (tiempo agotado).
+  - name: Serenity
+    description: Reporte Serenity generado por un release de Azure DevOps. Errores con `{ error }`.
+paths:
+  # ─── IA ─────────────────────────────────────────────────────────────────────
+  /deepseek-proxy:
+    post:
+      tags: [IA]
+      summary: Chat con DeepSeek
+      description: |
+        Reenvía la petición a DeepSeek. Acepta `{ action, payload }` (lo que envía la app) o el cuerpo de DeepSeek directo.
+        Sin `model` usa `DEEPSEEK_MODEL`. Reintenta los 429 y 500 del proveedor (hasta 3 intentos).
+        Con `stream: true` responde por SSE; si DeepSeek rechaza esa petición se devuelve su código y su cuerpo,
+        con `userMessage` cuando la causa es conocida.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeticionDeepseek'
+      responses:
+        '200':
+          description: 'Respuesta de DeepSeek tal cual o, con `stream: true`, el flujo SSE del proveedor.'
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+            text/event-stream:
+              schema: { type: string }
+              example: |
+                data: {"choices":[{"delta":{"content":"Hola"}}]}
+
+                data: [DONE]
+        '400':
+          description: Falta `messages`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorIA' }
+              example:
+                error: Bad Request
+                userMessage: La solicitud no contiene "messages".
+                technicalDetails: 'Missing required field: messages'
+        '401': { $ref: '#/components/responses/NoAutorizadoIA' }
+        '402':
+          description: La cuenta de DeepSeek no tiene saldo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorIA' }
+              example:
+                error: La cuenta de DeepSeek no tiene saldo. Recárgala para volver a usar la IA.
+                userMessage: La cuenta de DeepSeek no tiene saldo. Recárgala para volver a usar la IA.
+                technicalDetails: 'Error 402: Insufficient Balance'
+                timestamp: '2026-12-24T17:00:00.000Z'
+        '405': { $ref: '#/components/responses/MetodoNoPermitidoIA' }
+        '500':
+          description: |
+            Clave no configurada, sesión no verificable o error del proveedor (429 y 401 de DeepSeek también llegan como 500).
+            En los errores del proveedor `error` repite `userMessage` y se agrega `timestamp`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorIA' }
+              examples:
+                sinClave:
+                  value:
+                    error: DEEPSEEK_API_KEY not configured
+                    userMessage: La API key de DeepSeek no está configurada.
+                    technicalDetails: Variable de entorno DEEPSEEK_API_KEY no encontrada
+                ocupado:
+                  value:
+                    error: El servicio de DeepSeek está ocupado. Por favor, espera unos segundos.
+                    userMessage: El servicio de DeepSeek está ocupado. Por favor, espera unos segundos.
+                    technicalDetails: 'Error 429: Rate limit excedido'
+                    timestamp: '2026-12-24T17:00:00.000Z'
+                sesionNoVerificada:
+                  value:
+                    error: Internal Server Error
+                    userMessage: No se pudo validar la sesión. Intenta nuevamente.
+
+  /gemini-proxy:
+    post:
+      tags: [IA]
+      summary: Generación con Gemini
+      description: |
+        Reenvía la petición a Gemini. Acepta `{ action, payload }` o el cuerpo de Gemini directo.
+        Las partes con `image_url` (solo imágenes del almacenamiento de la app, https, hasta 10 MB) se cambian por la imagen
+        en base64; las demás se quitan. Reintenta los 429 y 500 (hasta 3 intentos). Todo error del proveedor llega como 500.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeticionGemini'
+      responses:
+        '200':
+          description: Respuesta de Gemini tal cual.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400':
+          description: Faltan `contents` o `generationConfig`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorIA' }
+              example:
+                error: Bad Request
+                userMessage: La solicitud no contiene los datos necesarios (contents y generationConfig).
+                technicalDetails: 'Missing required fields: contents or generationConfig'
+        '401': { $ref: '#/components/responses/NoAutorizadoIA' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitidoIA' }
+        '500':
+          description: Clave no configurada, sesión no verificable o error de Gemini (429, clave inválida, 403, 500 u otro).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorIA' }
+              examples:
+                sinClave:
+                  value:
+                    error: GEMINI_API_KEY not configured
+                    userMessage: La API key de Gemini no está configurada. Contacta al administrador.
+                    technicalDetails: Variable de entorno GEMINI_API_KEY no encontrada
+                limite:
+                  value:
+                    error: El servicio de IA está experimentando un alto volumen de solicitudes. Por favor, espera unos segundos e intenta nuevamente.
+                    userMessage: El servicio de IA está experimentando un alto volumen de solicitudes. Por favor, espera unos segundos e intenta nuevamente.
+                    technicalDetails: 'Error 429: Rate limit excedido'
+                    timestamp: '2026-12-24T17:00:00.000Z'
+                sesionNoVerificada:
+                  value:
+                    error: Internal Server Error
+                    userMessage: No se pudo validar la sesión. Intenta nuevamente.
+
+  # ─── Copilot ────────────────────────────────────────────────────────────────
+  /integrations/github-models/connections:
+    get:
+      tags: [Copilot]
+      summary: Conexión de Copilot del usuario
+      responses:
+        '200':
+          description: La conexión (sin token) o `null` si no hay.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ConexionCopilot'
+                  - type: 'null'
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+    post:
+      tags: [Copilot]
+      summary: Guarda preferencias o valida (según `action`)
+      description: |
+        Sin `action` equivale a `POST /connections/preferences`. Con `?action=validate` equivale a `POST /connections/validate`
+        (cuerpo y respuestas de esa ruta).
+      parameters:
+        - name: action
+          in: query
+          schema: { type: string, enum: [validate] }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreferenciasCopilot' }
+      responses:
+        '200':
+          description: Conexión actualizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConexionCopilot' }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+        '502': { $ref: '#/components/responses/ErrorProveedor' }
+        '504': { $ref: '#/components/responses/TiempoAgotado' }
+    delete:
+      tags: [Copilot]
+      summary: Desconecta Copilot
+      responses:
+        '200': { $ref: '#/components/responses/Exito' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+
+  /integrations/github-models/connections/validate:
+    post:
+      tags: [Copilot]
+      summary: Revalida el token de GitHub guardado
+      description: Consulta GitHub con el token guardado. Si falla, la conexión queda `invalid` (401) o `expired` (otros).
+      responses:
+        '200':
+          description: Conexión válida (queda `connected`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConexionCopilot' }
+        '401':
+          description: Sesión de la app o token de GitHub rechazado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                sesion: { value: { message: 'Sesión inválida o expirada. Inicia sesión nuevamente.' } }
+                tokenGithub: { value: { message: 'Token de GitHub inválido o expirado.' } }
+        '404':
+          description: No hay conexión.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'GitHub Models no está configurado para tu usuario.' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+        '502':
+          description: GitHub no respondió bien.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                validacion: { value: { message: 'No se pudo validar el token con GitHub.' } }
+                red: { value: { message: 'Error de conexión con GitHub.' } }
+        '504': { $ref: '#/components/responses/TiempoAgotado' }
+
+  /integrations/github-models/connections/preferences:
+    post:
+      tags: [Copilot]
+      summary: Guarda proveedor activo, modelo y esfuerzo
+      description: '`effort` se guarda solo si viene con `selectedModel`.'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreferenciasCopilot' }
+      responses:
+        '200':
+          description: Conexión actualizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConexionCopilot' }
+        '400':
+          description: Nivel de esfuerzo desconocido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'El nivel de esfuerzo no es válido.' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '500':
+          description: Error al guardar (con `debug` fuera de producción).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Error al crear o actualizar la conexión de GitHub Models.' }
+
+  /integrations/github-models/models:
+    get:
+      tags: [Copilot]
+      summary: Modelos de Copilot de la cuenta
+      description: |
+        Lista los modelos con el SDK de Copilot (incluye `auto` si la cuenta lo ofrece) o, si el SDK no arranca, por conexión directa.
+        Si no hay catálogo real, `source: fallback` con una lista genérica y el motivo en `error`.
+      responses:
+        '200':
+          description: Modelos, origen, modelo elegido y esfuerzo guardado por modelo.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  models:
+                    type: array
+                    items: { $ref: '#/components/schemas/ModeloCopilot' }
+                  source: { type: string, enum: [copilot, catalog, fallback] }
+                  error: { type: string, description: 'Motivo del respaldo, si lo hubo.' }
+                  selectedModel: { type: [string, 'null'] }
+                  efforts:
+                    type: object
+                    description: Id del modelo → nivel elegido.
+                    additionalProperties: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404':
+          description: No hay conexión.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Conecta primero con GitHub para listar los modelos.' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+        '502':
+          description: El catálogo de Copilot falló.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No se pudo consultar el catálogo de Copilot: <detalle>' }
+
+  /integrations/github-models/device/start:
+    post:
+      tags: [Copilot]
+      summary: Inicia el ingreso a GitHub con código de dispositivo
+      responses:
+        '200':
+          description: Código para que el usuario autorice en GitHub.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deviceCode: { type: string }
+                  userCode: { type: string }
+                  verificationUri: { type: string, format: uri }
+                  expiresIn: { type: integer }
+                  interval: { type: integer, description: Segundos entre consultas a `/device/poll`. }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '502':
+          description: GitHub no devolvió el código.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'GitHub no devolvió un device_code válido: <detalle>' }
+        '504': { $ref: '#/components/responses/TiempoAgotado' }
+
+  /integrations/github-models/device/poll:
+    post:
+      tags: [Copilot]
+      summary: Consulta si el usuario ya autorizó
+      description: |
+        Cuando GitHub entrega el token se valida, se comprueba que Copilot acepte la conexión y solo entonces se guarda
+        (reemplaza la anterior).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceCode]
+              properties:
+                deviceCode: { type: string }
+                enabled: { type: boolean, default: true }
+                selectedModel: { type: string }
+      responses:
+        '200':
+          description: Autorizado y guardado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pending: { type: boolean, const: false }
+                  connection: { $ref: '#/components/schemas/ConexionCopilot' }
+        '202':
+          description: El usuario aún no autoriza. `slowDown` pide esperar más entre consultas.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pending: { type: boolean, const: true }
+                  slowDown: { type: boolean }
+        '400':
+          description: Falta el código.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Falta el deviceCode.' }
+        '401':
+          description: Sesión de la app o token de GitHub rechazado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                sesion: { value: { message: 'Sesión inválida o expirada. Inicia sesión nuevamente.' } }
+                tokenGithub: { value: { message: 'Token de GitHub inválido o expirado.' } }
+        '403':
+          description: El usuario canceló o Copilot no aceptó la conexión (la anterior no cambia).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                cancelado: { value: { message: 'Autorización cancelada en GitHub.' } }
+                sinCopilot: { value: { message: 'GitHub autorizó la app, pero Copilot no aceptó la conexión. No se cambió la que tenías. <detalle>' } }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '410':
+          description: El código venció.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'El código expiró. Vuelve a iniciar la conexión con GitHub.' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+        '502': { $ref: '#/components/responses/ErrorProveedor' }
+        '504': { $ref: '#/components/responses/TiempoAgotado' }
+
+  /integrations/github-models/chat:
+    post:
+      tags: [Copilot]
+      summary: Chat con Copilot (JSON o SSE)
+      description: |
+        Usa el token guardado del usuario. Prueba el modelo pedido (`model`) y luego el de la conexión; si ninguno, `gpt-4o`.
+        Pasa al siguiente solo si el error dice que el modelo no está disponible. Con `model: auto` Copilot elige
+        (`auto_model` fija el elegido en los pasos siguientes). El esfuerzo de razonamiento es el guardado para ese modelo.
+
+        Con `stream: true` responde `text/event-stream`:
+        - `data: {"choices":[{"index":0,"delta":{...}}]}` por cada fragmento.
+        - `: razonando` (comentario) mientras el modelo razona.
+        - Un último `data:` con `model`, `finish_reason` y `usage`.
+        - Si falla después del primer dato: `data: {"error":true,"status":504,"message":"..."}`.
+        - Cierra con `data: [DONE]`.
+        Si falla antes del primer dato, responde con el código HTTP y `{ message }`, igual que sin stream.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PeticionChatCopilot' }
+      responses:
+        '200':
+          description: Respuesta completa (JSON) o flujo SSE si `stream` es `true`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RespuestaChatCopilot' }
+            text/event-stream:
+              schema: { type: string }
+              example: |
+                data: {"choices":[{"index":0,"delta":{"content":"Hola"}}]}
+
+                : razonando
+
+                data: {"model":"gpt-4o","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}
+
+                data: [DONE]
+        '400':
+          description: Sin mensajes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Faltan los mensajes para la inferencia.' }
+        '401':
+          description: Sesión de la app, token de GitHub rechazado o cuenta sin Copilot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                sesion: { value: { message: 'Sesión inválida o expirada. Inicia sesión nuevamente.' } }
+                tokenGithub: { value: { message: 'Token de GitHub inválido o expirado para inferencia.' } }
+                sinCopilot: { value: { message: 'Tu cuenta de GitHub no tiene una suscripcion de Copilot activa o el token no es valido.' } }
+        '404':
+          description: Sin conexión, o ningún modelo de la cadena está disponible.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                sinConexion: { value: { message: 'GitHub Models no está configurado para tu usuario.' } }
+                modelo: { value: { message: 'El modelo o el endpoint de GitHub Models no está disponible para tu cuenta.' } }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '409':
+          description: Copilot apagado como proveedor, o «Automático» no disponible por conexión directa.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                deshabilitado: { value: { message: 'GitHub Models está deshabilitado como proveedor.' } }
+                automatico: { value: { message: 'Elige otro modelo en el chat del agente: «Automático» no está disponible ahora.' } }
+        '429':
+          description: Cupo de Copilot agotado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Se alcanzó el límite de uso de GitHub Models. Intenta más tarde.' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+        '502':
+          description: Error de Copilot o de red (con `debug` fuera de producción).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                proveedor: { value: { message: 'GitHub Models devolvió un error: <detalle>' } }
+                red: { value: { message: 'Error de conexión con GitHub Models.' } }
+        '504':
+          description: Copilot tardó demasiado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                sdk: { value: { message: 'Copilot tardó más de lo que permite el servidor. Baja el esfuerzo bajo la caja de texto del agente o pide menos a la vez.' } }
+                directa: { value: { message: 'La inferencia con GitHub Models excedió el tiempo de espera.' } }
+
+  # ─── Azure: conexión e importación ──────────────────────────────────────────
+  /integrations/azure-devops/connections:
+    get:
+      tags: [Azure]
+      summary: Conexión de Azure DevOps del usuario
+      parameters:
+        - name: organization
+          in: query
+          description: Organización (nombre o URL). Sin ella, la conexión predeterminada.
+          schema: { type: string, example: mi-organizacion }
+      responses:
+        '200':
+          description: La conexión (sin PAT) o `null`.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ConexionAzure'
+                  - type: 'null'
+        '400': { $ref: '#/components/responses/Invalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+    post:
+      tags: [Azure]
+      summary: Guarda la conexión (valida el PAT antes)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organization, personalAccessToken]
+              properties:
+                organization: { type: string, description: 'Nombre o URL (`https://dev.azure.com/mi-organizacion`).' }
+                personalAccessToken: { type: string }
+      responses:
+        '200':
+          description: Conexión guardada como `connected`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConexionAzure' }
+        '400':
+          description: Faltan datos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                organizacion: { value: { message: 'La organización de Azure DevOps es obligatoria.' } }
+                pat: { value: { message: 'El PAT es obligatorio para guardar la conexión.' } }
+        '401':
+          description: Sesión de la app o PAT rechazado por Azure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                sesion: { value: { message: 'Sesión inválida o expirada. Inicia sesión nuevamente.' } }
+                pat: { value: { message: 'PAT inválido, vencido o revocado.' } }
+        '403':
+          description: El PAT no puede leer proyectos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No tienes permisos para consultar Azure DevOps.' }
+        '404':
+          description: Azure responde 404 (p. ej. organización inexistente). El mensaje es el de la importación de HU.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'La Historia de Usuario no existe en Azure DevOps.' }
+        '500':
+          description: Error al guardar el secreto (con `debug` fuera de producción).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Error al crear o actualizar el secreto de Azure DevOps.' }
+        '502': { $ref: '#/components/responses/ErrorProveedor' }
+        '504': { $ref: '#/components/responses/TiempoAgotado' }
+    delete:
+      tags: [Azure]
+      summary: Desconecta una organización
+      parameters:
+        - name: organization
+          in: query
+          required: true
+          schema: { type: string, example: mi-organizacion }
+      responses:
+        '200': { $ref: '#/components/responses/Exito' }
+        '400':
+          description: Falta la organización.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Debes indicar la organización para desconectar.' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+
+  /integrations/azure-devops/connections/validate:
+    post:
+      tags: [Azure]
+      summary: Revalida el PAT guardado
+      description: Si falla, la conexión queda `invalid` (401 de Azure) o `expired` (otros).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                organization: { type: string, description: 'Sin ella, la conexión predeterminada.' }
+      responses:
+        '200':
+          description: Conexión válida.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConexionAzure' }
+        '401':
+          description: Sesión de la app o PAT rechazado por Azure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                sesion: { value: { message: 'Sesión inválida o expirada. Inicia sesión nuevamente.' } }
+                pat: { value: { message: 'PAT inválido, vencido o revocado.' } }
+        '403':
+          description: El PAT no puede leer proyectos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No tienes permisos para consultar Azure DevOps.' }
+        '404':
+          description: No hay conexión.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Azure DevOps no está configurado para tu usuario.' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+        '502': { $ref: '#/components/responses/ErrorProveedor' }
+        '504': { $ref: '#/components/responses/TiempoAgotado' }
+
+  /integrations/azure-devops/work-items/import:
+    post:
+      tags: [Azure]
+      summary: Importa una HU (título, descripción y criterios en texto)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userStoryId]
+              properties:
+                userStoryId: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: HU importada; el HTML se convierte a texto (listas, tablas en markdown e imágenes como marcador).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HuImportada' }
+        '400':
+          description: Id inválido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'ID de HU inválido. Debe ser un número entero positivo.' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403':
+          description: Azure niega el acceso (no se convierte en 424).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No tienes permisos para consultar Azure DevOps.' }
+        '404':
+          description: Sin conexión o la HU no existe.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                sinConexion: { value: { message: 'Azure DevOps no está configurado para este usuario.' } }
+                hu: { value: { message: 'La Historia de Usuario no existe en Azure DevOps.' } }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '422':
+          description: La HU no tiene descripción o criterios de aceptación.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                descripcion: { value: { message: 'La HU importada no contiene descripción válida.' } }
+                criterios: { value: { message: 'La HU importada no contiene criterios de aceptación válidos.' } }
+        '424': { $ref: '#/components/responses/PatAzureRechazado' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+        '502': { $ref: '#/components/responses/ErrorProveedor' }
+        '504': { $ref: '#/components/responses/TiempoAgotado' }
+
+  # ─── Azure: evidencias de un plan (work item) ───────────────────────────────
+  /integrations/azure-devops/work-items:
+    parameters:
+      - name: workItemId
+        in: query
+        required: true
+        description: Id del work item (plan).
+        schema: { type: string, example: '123456' }
+      - name: action
+        in: query
+        description: Acción; mismas reglas que la ruta `/work-items/{id}/{action}`.
+        schema:
+          type: string
+          enum: [get-upload-config, attachments, upload-evidence, risk-matrix, update-fields, link-attachment]
+    get:
+      tags: [Azure]
+      summary: Forma con query de las rutas GET de `/work-items/{id}`
+      description: |
+        `action=get-upload-config` equivale a `GET /work-items/{id}/get-upload-config` (con sus query `projectId`, `areaPath`, `fileName`);
+        sin `action`, a `GET /work-items/{id}`. Con `action=attachments` o `link-attachment` responde 405.
+        Sin `workItemId` (y sin ruta) responde 400 `{ error: 'workItemId requerido' }` tras validar la sesión.
+      responses:
+        '200':
+          description: Igual que la ruta equivalente.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/InvalidoLegado' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+    post:
+      tags: [Azure]
+      summary: Forma con query de las rutas POST de `/work-items/{id}`
+      description: '`action` = `attachments`, `upload-evidence` o `risk-matrix`; cuerpo y respuestas de la ruta equivalente. Otra acción: 405.'
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: Igual que la ruta equivalente (`attachments` responde 201).
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/InvalidoLegado' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+    patch:
+      tags: [Azure]
+      summary: Forma con query de las rutas PATCH de `/work-items/{id}`
+      description: '`action=update-fields` o `action=link-attachment` (sin `action` también es `link-attachment`). Otra acción: 405.'
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: Igual que la ruta equivalente.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/InvalidoLegado' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '500': { $ref: '#/components/responses/ErrorLegadoInterno' }
+
+  /integrations/azure-devops/work-items/{id}:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    get:
+      tags: [Azure]
+      summary: Work item completo ($expand=all)
+      description: '`PATCH` a esta ruta (sin acción) equivale a `PATCH /work-items/{id}/link-attachment`. Otros métodos: 405.'
+      responses:
+        '200':
+          description: Work item de Azure tal cual.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/InvalidoLegado' }
+        '401':
+          description: 'Sin sesión `{ message }`, o sin conexión de Azure `{ error, code: NO_CONNECTION }`.'
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/ErrorMessage'
+                  - $ref: '#/components/schemas/ErrorLegado'
+              examples:
+                sinToken: { value: { message: 'No autorizado. Inicia sesión nuevamente.' } }
+                sinConexion: { value: { error: 'No hay conexión configurada con Azure DevOps', code: NO_CONNECTION } }
+        '404':
+          description: No existe.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              example: { error: 'Work Item no encontrado' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitido' }
+        '424': { $ref: '#/components/responses/PatAzureRechazado' }
+        '500':
+          description: Otro error de Azure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              example: { error: 'Error consultando plan en Azure DevOps' }
+
+  /integrations/azure-devops/work-items/{id}/get-upload-config:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    get:
+      tags: [Azure]
+      summary: Datos para subir un archivo directo a Azure
+      description: |
+        Devuelve la URL de carga de adjuntos de Azure y la cabecera `Authorization` (Basic con el PAT del usuario) para que el
+        navegador suba el archivo sin pasar por el backend. La conexión se revisa antes que `projectId`.
+      parameters:
+        - name: projectId
+          in: query
+          required: true
+          schema: { type: string }
+        - name: areaPath
+          in: query
+          schema: { type: string }
+        - name: fileName
+          in: query
+          schema: { type: string, default: Evidencia.zip }
+      responses:
+        '200':
+          description: Configuración de carga.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  uploadUrl: { type: string, format: uri }
+                  authHeader: { type: string, description: '`Basic <PAT en base64>`.' }
+                  organization: { type: string }
+                  workItemId: { type: string }
+        '400':
+          description: Falta el proyecto.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              example: { error: 'projectId requerido para construir la URL de carga', code: MISSING_PROJECT_ID }
+        '401':
+          description: 'Sin sesión `{ message }`, o sin conexión de Azure `{ error, code: NO_CONNECTION }`.'
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/ErrorMessage'
+                  - $ref: '#/components/schemas/ErrorLegado'
+              examples:
+                sinToken: { value: { message: 'No autorizado. Inicia sesión nuevamente.' } }
+                sinConexion: { value: { error: 'No hay conexión configurada con Azure DevOps', code: NO_CONNECTION } }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+
+  /integrations/azure-devops/work-items/{id}/attachments:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Azure]
+      summary: Sube un archivo como adjunto de Azure (sin vincularlo)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileName, fileBlob]
+              properties:
+                fileName: { type: string }
+                fileBlob: { type: string, contentEncoding: base64 }
+                areaPath: { type: string }
+      responses:
+        '201':
+          description: Adjunto creado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  url: { type: string, format: uri }
+                  size: { type: integer }
+        '400':
+          description: Faltan datos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              examples:
+                id: { value: { error: 'workItemId requerido' } }
+                archivo: { value: { error: 'fileName y fileBlob requeridos' } }
+        '401': { $ref: '#/components/responses/NoAutorizadoSinConexion' }
+        '424': { $ref: '#/components/responses/PatAzureRechazado' }
+        '500':
+          description: "Error de Azure. Sin cuerpo JSON responde `{ message: 'Error interno del servidor.' }`."
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/ErrorLegado'
+                  - $ref: '#/components/schemas/ErrorMessage'
+              example: { error: 'Error cargando archivo a Azure DevOps' }
+
+  /integrations/azure-devops/work-items/{id}/upload-evidence:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Azure]
+      summary: Empaqueta las evidencias en un ZIP, lo sube y lo vincula al plan
+      description: |
+        Descarga el reporte Serenity de `artifactDownloadUrl` (queda como `target.zip`), agrega `extraFiles` (DOCX/PDF en base64),
+        sube el ZIP al proyecto y lo vincula al work item como `AttachedFile`. Agrega `.zip` al nombre si falta.
+        `artifactDownloadUrl` debe ser `https` del almacenamiento de la app; se descarga sin seguir redirecciones.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId]
+              properties:
+                projectId: { type: string }
+                artifactDownloadUrl: { type: string, format: uri }
+                extraFiles:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name: { type: string }
+                      base64: { type: string, contentEncoding: base64 }
+                areaPath: { type: string }
+                planTitle: { type: string }
+                fileName: { type: string, default: Evidencia.zip }
+      responses:
+        '200':
+          description: Evidencia cargada y vinculada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, const: true }
+                  attachmentId: { type: string }
+                  attachmentUrl: { type: string, format: uri }
+                  fileName: { type: string }
+                  workItemId: { type: integer }
+                  message: { type: string, example: 'Evidencia "Evidencia.zip" cargada y vinculada al plan 123456' }
+        '400':
+          description: Faltan datos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              examples:
+                id: { value: { error: 'workItemId requerido' } }
+                proyecto: { value: { error: 'projectId requerido' } }
+                vacio: { value: { error: 'No hay evidencias para cargar' } }
+                direccion: { value: { error: 'La dirección del reporte no es válida.' } }
+        '401': { $ref: '#/components/responses/NoAutorizadoSinConexion' }
+        '424': { $ref: '#/components/responses/PatAzureRechazado' }
+        '500':
+          description: Falla la descarga, la carga o el vínculo; `error` trae el motivo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              examples:
+                descarga: { value: { error: 'No fue posible descargar el reporte de Serenity (404).' } }
+                generico: { value: { error: 'Error cargando evidencias a Azure DevOps' } }
+
+  /integrations/azure-devops/work-items/{id}/risk-matrix:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Azure]
+      summary: Crea riesgos del plan en la Matriz de Riesgos
+      description: |
+        Crea solo los riesgos cuya descripción no exista ya en el plan. Necesita `RISK_MATRIX_API_KEY` en el servidor.
+        A diferencia del resto de rutas de evidencias, los errores usan `{ message }`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [risks]
+              properties:
+                risks:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { $ref: '#/components/schemas/RiesgoMatriz' }
+      responses:
+        '200':
+          description: Ids de riesgo creados y omitidos (ya existían).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created: { type: array, items: { type: string } }
+                  skipped: { type: array, items: { type: string } }
+        '400':
+          description: Datos inválidos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                plan: { value: { message: 'El ID del plan debe ser numérico.' } }
+                cantidad: { value: { message: 'Envía entre 1 y 10 riesgos.' } }
+                datos: { value: { message: 'Hay riesgos con datos incompletos o inválidos.' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424':
+          description: La Matriz de Riesgos rechazó la clave del servidor.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'La Matriz de Riesgos rechazó la clave configurada.' }
+        '500':
+          description: Configuración inválida.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'RISK_MATRIX_BASE_URL debe usar https.' }
+        '501':
+          description: Integración no configurada; la app usa el respaldo de copiar y pegar.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessageConCodigo' }
+              example:
+                code: RISK_MATRIX_NOT_CONFIGURED
+                message: La integración con la Matriz de Riesgos no está configurada (falta RISK_MATRIX_API_KEY en Vercel).
+        '502':
+          description: El servicio de la matriz falló o no responde.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                caido: { value: { message: 'El servicio de la Matriz de Riesgos no respondió a tiempo.' } }
+                rechazo: { value: { message: 'La Matriz de Riesgos respondió 500 al asociar el riesgo al plan.' } }
+
+  /integrations/azure-devops/work-items/{id}/update-fields:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    patch:
+      tags: [Azure]
+      summary: Actualiza título, descripción y campos extra del plan
+      description: |
+        Las HU marcadas en la descripción (`<span data-azure-hu="ID">`) se convierten en menciones `#ID` si existen en Azure.
+        `fields` admite hasta 20 campos con prefijo `Custom.`, `Microsoft.VSTS.` o el del proceso de la organización (los `System.*` no).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                description: { type: string, description: HTML. }
+                fields:
+                  type: object
+                  maxProperties: 20
+                  additionalProperties:
+                    type: [string, number, boolean]
+                  example: { Custom.CodigoAplicacion: APP001 }
+      responses:
+        '200':
+          description: Plan actualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, const: true }
+                  id: { type: integer }
+                  rev: { type: integer }
+                  message: { type: string, example: Plan 123456 actualizado correctamente en Azure DevOps }
+        '400':
+          description: Sin campos o campos extra inválidos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              examples:
+                extra: { value: { error: 'Campos adicionales inválidos' } }
+                vacio: { value: { error: 'No se proporcionaron campos para actualizar' } }
+        '404':
+          description: Sin conexión de Azure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              example: { error: 'Azure DevOps no configurado' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/PatAzureRechazado' }
+        '500': { $ref: '#/components/responses/ErrorLegadoInterno' }
+
+  /integrations/azure-devops/work-items/{id}/link-attachment:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    patch:
+      tags: [Azure]
+      summary: Vincula un adjunto ya subido al plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attachmentUrl]
+              properties:
+                attachmentUrl: { type: string, format: uri }
+                planTitle: { type: string }
+      responses:
+        '200':
+          description: Vinculado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, const: true }
+                  workItemId: { type: integer }
+                  message: { type: string, example: Evidencia vinculada al plan 123456 }
+        '400':
+          description: Faltan datos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              examples:
+                id: { value: { error: 'workItemId requerido' } }
+                url: { value: { error: 'attachmentUrl requerido' } }
+        '401': { $ref: '#/components/responses/NoAutorizadoSinConexion' }
+        '424': { $ref: '#/components/responses/PatAzureRechazado' }
+        '500':
+          description: Error de Azure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              example: { error: 'Error vinculando archivo a plan' }
+
+  # ─── Agente de QA ───────────────────────────────────────────────────────────
+  /integrations/azure-devops/devops/work-items:
+    get:
+      tags: [Agente de QA]
+      summary: Busca work items (WIQL armado con filtros)
+      description: Al menos un filtro. `text` numérico busca por id; si no, por título. Orden por fecha de cambio.
+      parameters:
+        - { name: text, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: type, in: query, schema: { type: string, maxLength: 60 } }
+        - { name: state, in: query, schema: { type: string, maxLength: 60 } }
+        - { name: iteration, in: query, description: 'Ruta o macro `@CurrentIteration[±n]`.', schema: { type: string, maxLength: 200 } }
+        - { name: area, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: assignedTo, in: query, description: '`@me` o parte del nombre.', schema: { type: string, maxLength: 120 } }
+        - { name: top, in: query, schema: { type: integer, minimum: 1, maximum: 25, default: 15 } }
+      responses:
+        '200':
+          description: Resultado de la consulta.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoWiql' }
+        '400':
+          description: Sin filtros o texto demasiado largo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Indica al menos un filtro (texto, tipo, estado, iteración, área o asignado).' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/work-items/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdNumerico'
+    get:
+      tags: [Agente de QA]
+      summary: Detalle de un work item (texto plano y relaciones)
+      responses:
+        '200':
+          description: Work item resumido.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ResumenWorkItem'
+                  - type: object
+                    properties:
+                      areaPath: { type: string }
+                      description: { type: string, description: 'Texto plano, hasta 4000 caracteres.' }
+                      acceptanceCriteria: { type: string }
+                      relations:
+                        type: array
+                        maxItems: 50
+                        items:
+                          type: object
+                          properties:
+                            rel: { type: string, example: Padre }
+                            url: { type: string }
+                            name: { type: string }
+                      url: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/IdNoNumerico' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/work-items/{id}/test-plans:
+    parameters:
+      - $ref: '#/components/parameters/IdNumerico'
+    get:
+      tags: [Agente de QA]
+      summary: Planes de prueba (work items) de una HU
+      description: Busca por id y título de la HU, entre los hijos de sus ancestros (hasta la épica) y entre sus relacionados.
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+      responses:
+        '200':
+          description: HU, ancestros y planes candidatos con el motivo de cada uno.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  hu:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      title: { type: string }
+                      type: { type: string }
+                      project: { type: string }
+                  ancestors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        type: { type: string }
+                        title: { type: string }
+                  plans:
+                    type: array
+                    items: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/IdNoNumerico' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/work-items/{id}/links:
+    parameters:
+      - $ref: '#/components/parameters/IdNumerico'
+    post:
+      tags: [Agente de QA]
+      summary: Agrega un enlace (Hyperlink) al work item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, format: uri, pattern: '^https://', maxLength: 2048 }
+                comment: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Enlace agregado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workItemId: { type: integer }
+        '400':
+          description: Datos inválidos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                falta: { value: { message: 'Falta url.' } }
+                https: { value: { message: 'El enlace debe ser https.' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/work-items/{id}/attachments:
+    parameters:
+      - $ref: '#/components/parameters/IdNumerico'
+    post:
+      tags: [Agente de QA]
+      summary: Sube un archivo (hasta 3 MB) y lo adjunta al work item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileName, base64]
+              properties:
+                fileName: { type: string, maxLength: 130, example: evidencia.pdf }
+                base64: { type: string, contentEncoding: base64 }
+                comment: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Adjunto subido y vinculado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workItemId: { type: integer }
+                  url: { type: string, format: uri }
+        '400':
+          description: Datos inválidos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                nombre: { value: { message: 'Nombre de archivo no válido.' } }
+                contenido: { value: { message: 'Falta el contenido del archivo.' } }
+                vacio: { value: { message: 'El archivo está vacío.' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '413':
+          description: Archivo demasiado grande.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'El archivo supera 3 MB.' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+        '502':
+          description: Azure no aceptó el archivo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Azure DevOps no aceptó el archivo.' }
+
+  /integrations/azure-devops/devops/work-items/{id}/fields:
+    parameters:
+      - $ref: '#/components/parameters/IdNumerico'
+    patch:
+      tags: [Agente de QA]
+      summary: Cambia campos permitidos del work item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fields]
+              properties:
+                fields:
+                  type: object
+                  description: 'Solo `System.Title`, `System.State`, `System.Tags`, `System.AssignedTo`, `System.IterationPath` y `System.History`; valores de texto (hasta 4000).'
+                  additionalProperties: { type: string }
+      responses:
+        '200':
+          description: Campos actualizados.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workItemId: { type: integer }
+                  updated: { type: array, items: { type: string } }
+        '400':
+          description: Sin campos o campo no permitido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                vacio: { value: { message: 'Indica al menos un campo.' } }
+                campo: { value: { message: 'No se permite cambiar System.Description.' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/test-plans:
+    get:
+      tags: [Agente de QA]
+      summary: Busca Test Plans por nombre
+      description: Sin `project` busca en todos los proyectos (hasta 8).
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+        - { name: name, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: top, in: query, schema: { type: integer, minimum: 1, maximum: 25, default: 15 } }
+      responses:
+        '200':
+          description: Planes encontrados.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plans:
+                    type: array
+                    items: { $ref: '#/components/schemas/TestPlan' }
+        '400': { $ref: '#/components/responses/ProyectoRequerido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+    post:
+      tags: [Agente de QA]
+      summary: Crea un Test Plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                project: { type: string, maxLength: 64 }
+                name: { type: string, maxLength: 256 }
+                areaPath: { type: string, maxLength: 256 }
+                iteration: { type: string, maxLength: 256 }
+      responses:
+        '200':
+          description: Plan creado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+                  name: { type: string }
+                  rootSuiteId: { type: integer }
+                  url: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/ProyectoRequerido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/test-plans/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdNumerico'
+    get:
+      tags: [Agente de QA]
+      summary: Test Plan con suites (hasta 30) y casos (hasta 100 por suite)
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+        - { name: includeCases, in: query, schema: { type: string, enum: ['true', 'false'], default: 'true' } }
+      responses:
+        '200':
+          description: Plan con sus suites.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/TestPlan'
+                  - type: object
+                    properties:
+                      suites:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer }
+                            name: { type: string }
+                            parentId: { type: integer }
+                            testCases:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  id: { type: integer }
+                                  title: { type: string }
+        '400': { $ref: '#/components/responses/IdNoNumerico' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/test-plans/{id}/suites:
+    parameters:
+      - $ref: '#/components/parameters/IdNumerico'
+    post:
+      tags: [Agente de QA]
+      summary: Crea una suite estática en el plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                project: { type: string, maxLength: 64 }
+                name: { type: string, maxLength: 256 }
+                parentSuiteId: { type: integer, description: 'Sin él, la suite raíz del plan.' }
+      responses:
+        '200':
+          description: Suite creada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+                  name: { type: string }
+        '400':
+          description: Proyecto ambiguo, datos inválidos o plan sin suite raíz.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                falta: { value: { message: 'Falta name.' } }
+                raiz: { value: { message: 'El Test Plan no tiene suite raíz.' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/releases:
+    get:
+      tags: [Agente de QA]
+      summary: Releases recientes (pipelines clásicos)
+      description: Sin `definitionId` el proyecto es obligatorio (si hay varios); con él, busca en todos los proyectos.
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+        - { name: definitionId, in: query, schema: { type: string, pattern: '^\d{1,10}$' } }
+        - { name: top, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 5 } }
+      responses:
+        '200':
+          description: Releases del proyecto.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project: { type: string }
+                  releases: { type: array, items: { type: object, additionalProperties: true } }
+        '400': { $ref: '#/components/responses/ProyectoRequerido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/releases/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdNumerico'
+    get:
+      tags: [Agente de QA]
+      summary: Diagnóstico de un release (ambientes, tareas fallidas y resumen de logs)
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+        - { name: environmentId, in: query, description: Solo ese ambiente., schema: { type: string, pattern: '^\d{1,10}$' } }
+      responses:
+        '200':
+          description: Diagnóstico.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project: { type: string }
+                  release: { type: object, additionalProperties: true }
+                  environments: { type: array, items: { type: object, additionalProperties: true } }
+                  focusEnvironmentId: { type: integer }
+                  failedSteps: { type: array, items: { type: object, additionalProperties: true } }
+                  tasks: { type: array, maxItems: 40, items: { type: object, additionalProperties: true } }
+        '400': { $ref: '#/components/responses/IdNoNumerico' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/releases/{id}/log:
+    parameters:
+      - $ref: '#/components/parameters/IdNumerico'
+    get:
+      tags: [Agente de QA]
+      summary: Log de una tarea de un release
+      description: Con `grep` (texto o regex) devuelve coincidencias con contexto; con `start`/`end`, un rango (hasta 400 líneas); sin nada, las líneas de error y el final.
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+        - { name: environmentId, in: query, required: true, schema: { type: string, pattern: '^\d{1,10}$' } }
+        - { name: phaseId, in: query, required: true, schema: { type: string, pattern: '^\d{1,10}$' } }
+        - { name: taskId, in: query, required: true, schema: { type: string, pattern: '^\d{1,10}$' } }
+        - { name: grep, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: start, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: end, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Texto del log.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project: { type: string }
+                  totalLines: { type: integer }
+                  grep: { type: string }
+                  range: { type: array, items: { type: integer }, minItems: 2, maxItems: 2 }
+                  text: { type: string }
+                  tail: { type: string }
+        '400': { $ref: '#/components/responses/IdNoNumerico' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/builds:
+    get:
+      tags: [Agente de QA]
+      summary: Ejecuciones recientes de pipelines (builds)
+      description: Sin `definitionId` el proyecto es obligatorio (si hay varios); con él, busca en todos los proyectos.
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+        - { name: definitionId, in: query, schema: { type: string, pattern: '^\d{1,10}$' } }
+        - { name: branch, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: top, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 5 } }
+      responses:
+        '200':
+          description: Builds del proyecto.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project: { type: string }
+                  builds: { type: array, items: { $ref: '#/components/schemas/ResumenBuild' } }
+        '400': { $ref: '#/components/responses/ProyectoRequerido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/builds/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdNumerico'
+    get:
+      tags: [Agente de QA]
+      summary: Diagnóstico de un build (etapas, pasos fallidos, avisos y archivo YAML)
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+      responses:
+        '200':
+          description: Diagnóstico.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project: { type: string }
+                  build: { $ref: '#/components/schemas/ResumenBuild' }
+                  yamlFile: { type: string }
+                  stages: { type: array, items: { type: object, additionalProperties: true } }
+                  failedSteps: { type: array, items: { type: object, additionalProperties: true } }
+                  warnings: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/IdNoNumerico' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/api:
+    get:
+      tags: [Agente de QA]
+      summary: Lectura general de cualquier API de la organización
+      description: |
+        Solo GET y solo la organización configurada (ruta relativa o URL completa de la organización). Las APIs de Release van
+        al host de Release. Se bloquean las APIs de credenciales y permisos (service endpoints, secure files, tokens, seguridad, etc.).
+      parameters:
+        - name: route
+          in: query
+          required: true
+          description: Ruta de la API, p. ej. `Proyecto/_apis/build/builds/123`.
+          schema: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: Respuesta de Azure dentro de `data`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, additionalProperties: true }
+        '400':
+          description: Ruta inválida o fuera de la organización.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                falta: { value: { message: 'Falta route (ruta de la API, p. ej. "Proyecto/_apis/build/builds/123").' } }
+                otraOrg: { value: { message: 'Solo se pueden leer URLs de la organización de Azure DevOps configurada.' } }
+                noApi: { value: { message: 'La ruta debe ser de la API (contener "_apis/"). Para pipelines usa inspect_pipeline.' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403':
+          description: API bloqueada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Esa API no está permitida para el agente (credenciales o permisos).' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/wiql:
+    post:
+      tags: [Agente de QA]
+      summary: Consulta WIQL libre (solo SELECT)
+      description: Devuelve los primeros `top` con el total real y, si son 1000 o menos, el conteo por estado.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string, maxLength: 4000, example: "SELECT [System.Id] FROM WorkItems WHERE [System.State] = 'Active'" }
+                top: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Resultado de la consulta.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoWiql' }
+        '400':
+          description: Consulta inválida o rechazada por Azure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                falta: { value: { message: 'Falta query (WIQL).' } }
+                select: { value: { message: 'La consulta WIQL debe empezar con SELECT.' } }
+                azure: { value: { message: 'Azure DevOps rechazó el pedido: <detalle>' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/git/{repo}/branches:
+    parameters:
+      - $ref: '#/components/parameters/Repo'
+    post:
+      tags: [Agente de QA]
+      summary: Crea una rama `feature/*` en Azure Repos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                project: { type: string, maxLength: 64 }
+                name: { type: string, example: feature/12345_ajuste-pipeline }
+                from: { type: string, description: 'Rama base; sin ella, la principal del repositorio.' }
+      responses:
+        '200':
+          description: Rama creada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branch: { type: string }
+                  from: { type: string }
+                  commit: { type: string }
+        '400': { $ref: '#/components/responses/GitInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404':
+          description: No existe la rama base o el repositorio.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No existe la rama base develop.' }
+        '409':
+          description: La rama ya existe.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'La rama feature/12345_ajuste-pipeline ya existe.' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/git/{repo}/pushes:
+    parameters:
+      - $ref: '#/components/parameters/Repo'
+    post:
+      tags: [Agente de QA]
+      summary: Commit en una rama `feature/*`
+      description: Hasta 20 archivos, 200 KB por archivo y 1 MB en total. Rutas absolutas del repositorio, sin `..` ni `.git`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch, message, changes]
+              properties:
+                project: { type: string, maxLength: 64 }
+                branch: { type: string, example: feature/12345_ajuste-pipeline }
+                message: { type: string, maxLength: 1000 }
+                changes:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [path, changeType]
+                    properties:
+                      path: { type: string, example: /pipelines/azure-pipelines.yml }
+                      changeType: { type: string, enum: [add, edit, delete] }
+                      content: { type: string, description: Obligatorio salvo en `delete`. }
+      responses:
+        '200':
+          description: Commit hecho.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branch: { type: string }
+                  commit: { type: string }
+                  files: { type: integer }
+                  pushId: { type: integer }
+        '400': { $ref: '#/components/responses/GitInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404':
+          description: No existe la rama.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No existe la rama feature/12345_ajuste-pipeline: créala primero.' }
+        '413':
+          description: Supera los límites de tamaño.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                archivo: { value: { message: '/ruta/archivo.yml supera 200 KB.' } }
+                total: { value: { message: 'El commit supera 1 MB.' } }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/git/{repo}/pullrequests:
+    parameters:
+      - $ref: '#/components/parameters/Repo'
+    post:
+      tags: [Agente de QA]
+      summary: Abre un pull request desde una rama `feature/*`
+      description: 'Se crea en borrador salvo `draft: false`. Nunca se aprueba ni se completa.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, title]
+              properties:
+                project: { type: string, maxLength: 64 }
+                source: { type: string, example: feature/12345_ajuste-pipeline }
+                target: { type: string, description: 'Sin ella, la rama principal.' }
+                title: { type: string, maxLength: 400 }
+                description: { type: string, maxLength: 4000 }
+                draft: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Pull request creado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+                  source: { type: string }
+                  target: { type: string }
+                  draft: { type: boolean }
+                  url: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/GitInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  # ─── Agente de QA: automatización (repositorio de GitHub configurado) ───────
+  /integrations/azure-devops/devops/automation/config:
+    get:
+      tags: [Agente de QA]
+      summary: Configuración del repositorio y pipelines de automatización
+      description: Valores de las variables `AUTOMATION_*` del servidor (con valores por defecto del despliegue).
+      responses:
+        '200':
+          description: Configuración.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigAutomatizacion' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/automation/github:
+    get:
+      tags: [Agente de QA]
+      summary: Diagnóstico del token de GitHub (no escribe nada)
+      description: Usa la conexión de GitHub del usuario o, si no hay, la variable de entorno. Un fallo de GitHub va en `problem`, no como error.
+      responses:
+        '200':
+          description: Estado del acceso al repositorio.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  configured: { type: boolean }
+                  repo: { type: string, example: mi-organizacion/mi-repositorio }
+                  defaultBranch: { type: string }
+                  canRead: { type: boolean }
+                  canWrite: { type: boolean }
+                  problem: { type: string }
+                  tokenSource: { type: string }
+                  runtimeEnv: { type: string }
+                  envNamesFound: { type: array, items: { type: string }, description: Nombres (sin valores) de variables parecidas a un token. }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/automation/tree:
+    get:
+      tags: [Agente de QA]
+      summary: Carpetas y archivos del proyecto de automatización
+      description: Se lee por la conexión de servicio del build configurado. Rutas cortas (`src/...`) son relativas a la raíz del proyecto.
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+        - { name: ref, in: query, description: Rama o commit; por defecto la rama base., schema: { type: string } }
+        - { name: dir, in: query, schema: { type: string } }
+        - { name: recursive, in: query, description: Recorre subcarpetas (hasta 600 entradas)., schema: { type: string, enum: ['true', 'false'] } }
+      responses:
+        '200':
+          description: Contenido de la carpeta.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  repo: { type: string }
+                  ref: { type: string }
+                  path: { type: string }
+                  files: { type: array, items: { type: string } }
+                  dirs: { type: array, items: { type: string } }
+                  truncated: { type: boolean }
+        '400': { $ref: '#/components/responses/AutomatizacionInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoExisteEnAzure' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/automation/file:
+    get:
+      tags: [Agente de QA]
+      summary: Contenido de un archivo del proyecto de automatización
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+        - { name: ref, in: query, schema: { type: string } }
+        - { name: file, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Archivo (recortado a 300.000 caracteres).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  repo: { type: string }
+                  ref: { type: string }
+                  path: { type: string }
+                  lines: { type: integer }
+                  content: { type: string }
+        '400': { $ref: '#/components/responses/AutomatizacionInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404':
+          description: No existe el archivo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No existe src/test/resources/features/ejemplo.feature en trunk.' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+        '502':
+          description: No se pudo leer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No fue posible leer src/ejemplo.java.' }
+
+  /integrations/azure-devops/devops/automation/index:
+    get:
+      tags: [Agente de QA]
+      summary: Índice del proyecto (pasos Gherkin, clases Screenplay, features, runners e imports)
+      parameters:
+        - $ref: '#/components/parameters/Proyecto'
+        - { name: ref, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Índice.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  repo: { type: string }
+                  ref: { type: string }
+                  root: { type: string }
+                  files: { type: array, items: { type: string } }
+                  steps: { type: array, items: { type: object, additionalProperties: true } }
+                  classes: { type: array, items: { type: object, additionalProperties: true } }
+                  features: { type: array, items: { type: object, additionalProperties: true } }
+                  runners: { type: array, items: { type: object, additionalProperties: true } }
+                  imports: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/AutomatizacionInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/automation/builds:
+    get:
+      tags: [Agente de QA]
+      summary: Builds recientes de una rama de automatización
+      parameters:
+        - { name: branch, in: query, required: true, schema: { $ref: '#/components/schemas/RamaAutomatizacion' } }
+      responses:
+        '200':
+          description: Builds de la rama.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project: { type: string }
+                  branch: { type: string }
+                  builds: { type: array, items: { $ref: '#/components/schemas/ResumenBuild' } }
+        '400': { $ref: '#/components/responses/AutomatizacionInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/automation/result:
+    get:
+      tags: [Agente de QA]
+      summary: Resultado de la estabilización y comparación con la corrida anterior
+      description: Sin `releaseId`, la corrida más reciente del ambiente de estabilización.
+      parameters:
+        - { name: releaseId, in: query, schema: { type: string, pattern: '^\d{1,10}$' } }
+      responses:
+        '200':
+          description: Estado, pruebas fallidas y, si terminó, la comparación (`newFailures`, `alreadyFailing`, `fixed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project: { type: string }
+                  releaseId: { type: integer }
+                  releaseName: { type: string }
+                  description: { type: string }
+                  url: { type: string, format: uri }
+                  status: { type: string }
+                  finished: { type: boolean }
+                  current: { type: object, additionalProperties: true }
+                  previous: { type: object, additionalProperties: true }
+                  comparison:
+                    type: object
+                    properties:
+                      newFailures: { type: array, items: { type: string } }
+                      alreadyFailing: { type: array, items: { type: string } }
+                      fixed: { type: array, items: { type: string } }
+        '400':
+          description: El release no es del ambiente de estabilización.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'El release 123 no es del ambiente de estabilización.' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404':
+          description: No hay corridas.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No hay corridas recientes en el ambiente de estabilización.' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/automation/validate:
+    post:
+      tags: [Agente de QA]
+      summary: Valida archivos de automatización contra la rama base
+      description: 'Revisa rutas, solo archivos nuevos, credenciales escritas, TODO, sintaxis Java y reglas Screenplay. Un fallo va en `ok: false`, no como error.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files: { type: array, maxItems: 26, items: { $ref: '#/components/schemas/ArchivoAutomatizacion' } }
+                huId: { type: integer }
+      responses:
+        '200':
+          description: Resultado de la validación.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  base: { type: string }
+                  ok: { type: boolean }
+                  errors: { type: array, items: { type: string } }
+                  warnings: { type: array, items: { type: string } }
+                  summary: { type: object, additionalProperties: { type: integer } }
+        '400': { $ref: '#/components/responses/AutomatizacionInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+
+  /integrations/azure-devops/devops/automation/branch:
+    post:
+      tags: [Agente de QA]
+      summary: Crea la rama `feature/<idHU>_<Funcion>` desde la rama base (si existe, la devuelve)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [branch]
+                  properties:
+                    branch: { $ref: '#/components/schemas/RamaAutomatizacion' }
+                - type: object
+                  required: [huId, function]
+                  properties:
+                    huId: { type: integer, minimum: 10000 }
+                    function: { type: string, minLength: 3, example: validación carga masiva }
+      responses:
+        '200':
+          description: Rama creada o existente.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branch: { type: string }
+                  created: { type: boolean }
+                  sha: { type: string }
+                  base: { type: string }
+                  url: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/AutomatizacionInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/GithubNoEncontrado' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+        '502': { $ref: '#/components/responses/ErrorProveedor' }
+
+  /integrations/azure-devops/devops/automation/commit:
+    post:
+      tags: [Agente de QA]
+      summary: Un commit con los archivos nuevos (se validan otra vez en el servidor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch, files]
+              properties:
+                branch: { $ref: '#/components/schemas/RamaAutomatizacion' }
+                files: { type: array, maxItems: 26, items: { $ref: '#/components/schemas/ArchivoAutomatizacion' } }
+                huId: { type: integer }
+                message: { type: string, maxLength: 300 }
+      responses:
+        '200':
+          description: Commit hecho.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branch: { type: string }
+                  commit: { type: string }
+                  files: { type: array, items: { type: string } }
+                  url: { type: string, format: uri }
+                  warnings: { type: array, items: { type: string } }
+        '400':
+          description: Rama o archivos inválidos, o no pasa la validación.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: "La automatización no pasa la validación:\n- <error>" }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/GithubNoEncontrado' }
+        '409':
+          description: GitHub rechazó el pedido (422).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'GitHub: <detalle>.' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+        '502': { $ref: '#/components/responses/ErrorProveedor' }
+
+  /integrations/azure-devops/devops/automation/pull-request:
+    post:
+      tags: [Agente de QA]
+      summary: Pull request en borrador hacia la rama base (nunca se hace merge)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch]
+              properties:
+                branch: { $ref: '#/components/schemas/RamaAutomatizacion' }
+                title: { type: string, maxLength: 200 }
+                description: { type: string, maxLength: 6000 }
+      responses:
+        '200':
+          description: Pull request creado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  number: { type: integer }
+                  url: { type: string, format: uri }
+                  draft: { type: boolean, const: true }
+                  base: { type: string }
+                  branch: { type: string }
+        '400': { $ref: '#/components/responses/AutomatizacionInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/GithubNoEncontrado' }
+        '409':
+          description: GitHub rechazó el pedido (p. ej. ya hay un PR de esa rama).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'GitHub: Validation Failed.' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+        '502': { $ref: '#/components/responses/ErrorProveedor' }
+
+  /integrations/azure-devops/devops/automation/stabilize:
+    post:
+      tags: [Agente de QA]
+      summary: Lanza la estabilización (release) con el último build bueno de la rama
+      description: |
+        Fija el build en la definición del release, crea el release, restaura la definición y despliega el ambiente de estabilización.
+        Con `onlyTag` corre solo esa etiqueta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch]
+              properties:
+                branch: { $ref: '#/components/schemas/RamaAutomatizacion' }
+                buildId: { type: integer, description: 'Sin él, el último build de la rama.' }
+                onlyTag: { type: string, example: '@HU12345' }
+      responses:
+        '200':
+          description: Release lanzado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project: { type: string }
+                  releaseId: { type: integer }
+                  releaseName: { type: string }
+                  environmentId: { type: integer }
+                  releaseEnvironmentId: { type: integer }
+                  build:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      number: { type: string }
+                      commit: { type: string }
+                  previousBuildId: { type: string }
+                  onlyTag: { type: string }
+                  definitionRestored: { type: boolean }
+                  url: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/AutomatizacionInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404':
+          description: La rama no tiene builds.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No hay builds del pipeline 100 para feature/12345_ValidacionCargaMasiva.' }
+        '409':
+          description: El build no terminó bien, o el ambiente ya define la variable de la corrida rápida.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'El build 20261224.1 de la rama está completed/failed; espera a que compile bien.' }
+        '424': { $ref: '#/components/responses/DependenciaAgenteQa' }
+        '502':
+          description: El release se creó sin el ambiente esperado, u otro error de Azure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'El release se creó pero no trae el ambiente a desplegar.' }
+
+  # ─── Lectura de código ──────────────────────────────────────────────────────
+  /integrations/code-agent/projects:
+    get:
+      tags: [Lectura de código]
+      summary: Proyectos (Azure) o el dueño de la conexión (GitHub)
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+      responses:
+        '200':
+          description: Lista ordenada por nombre. En GitHub, un solo elemento con el dueño (organización o usuario).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/repositories:
+    get:
+      tags: [Lectura de código]
+      summary: Repositorios habilitados
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+        - { name: project, in: query, description: 'Obligatorio en Azure; en GitHub, por defecto el dueño de la conexión.', schema: { type: string } }
+        - { name: search, in: query, description: 'Solo GitHub: busca por nombre (mín. 2 caracteres).', schema: { type: string } }
+      responses:
+        '200':
+          description: Repositorios.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RepositorioCodigo' }
+        '400': { $ref: '#/components/responses/CodigoInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/branches:
+    get:
+      tags: [Lectura de código]
+      summary: Ramas de un repositorio
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+        - { name: project, in: query, description: Obligatorio en Azure., schema: { type: string } }
+        - { name: repositoryId, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Ramas ordenadas por nombre.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name: { type: string }
+                    commitId: { type: string }
+        '400': { $ref: '#/components/responses/CodigoInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/work-item-links:
+    get:
+      tags: [Lectura de código]
+      summary: Ramas vinculadas a una HU
+      description: En Azure, los enlaces «Development → Branch» de la HU; en GitHub, ramas con el id de la HU en el nombre.
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+        - { name: workItemId, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Ramas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    projectId: { type: string }
+                    repositoryId: { type: string }
+                    branch: { type: string }
+        '400': { $ref: '#/components/responses/HuInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/work-item-changes:
+    get:
+      tags: [Lectura de código]
+      summary: Cambios de código de una HU (PRs, commits y ramas)
+      description: Agrupa los tramos de la HU por repositorio y rama destino, sin lo de otras HUs. En GitHub, con límite de consultas puede traer `limitedUntil`.
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+        - { name: workItemId, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Grupos de cambios.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workItemId: { type: integer }
+                  groups: { type: array, items: { type: object, additionalProperties: true } }
+                  omitted: { type: array, items: { type: object, additionalProperties: true } }
+                  emptyBranches: { type: array, items: { type: object, additionalProperties: true } }
+                  limitedUntil: { type: string }
+        '400': { $ref: '#/components/responses/HuInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/tree:
+    post:
+      tags: [Lectura de código]
+      summary: Archivos legibles de una rama o commit
+      description: Sin carpetas excluidas (`node_modules`, `dist`...), archivos generados ni posibles secretos. Hasta 4000 rutas.
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/VersionCodigo'
+                - type: object
+                  properties:
+                    scopePath: { type: string, default: / }
+      responses:
+        '200':
+          description: Árbol.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  scopePath: { type: string }
+                  totalFiles: { type: integer }
+                  readableFiles: { type: integer }
+                  truncated: { type: boolean }
+                  files: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/CodigoInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/files:
+    post:
+      tags: [Lectura de código]
+      summary: Lee hasta 6 archivos (con rango de líneas)
+      description: Contenido numerado (`n| línea`), hasta 14.000 caracteres por archivo y con secretos enmascarados. Un archivo que no se puede leer trae `error` y no corta los demás.
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/VersionCodigo'
+                - type: object
+                  required: [files]
+                  properties:
+                    files:
+                      type: array
+                      minItems: 1
+                      maxItems: 6
+                      items:
+                        type: object
+                        required: [path]
+                        properties:
+                          path: { type: string }
+                          startLine: { type: integer }
+                          endLine: { type: integer }
+      responses:
+        '200':
+          description: Un resultado por archivo.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    path: { type: string }
+                    totalLines: { type: integer }
+                    startLine: { type: integer }
+                    endLine: { type: integer }
+                    truncated: { type: boolean }
+                    content: { type: string }
+                    error: { type: string, example: 'Archivo no permitido (binario, generado o potencialmente con secretos).' }
+        '400': { $ref: '#/components/responses/CodigoInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/search:
+    post:
+      tags: [Lectura de código]
+      summary: Busca términos en un conjunto de archivos (hasta 30)
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/VersionCodigo'
+                - type: object
+                  required: [terms, paths]
+                  properties:
+                    terms: { type: array, maxItems: 8, items: { type: string, minLength: 2 } }
+                    paths: { type: array, maxItems: 30, items: { type: string } }
+      responses:
+        '200':
+          description: Coincidencias (hasta 60).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  searchedFiles: { type: integer }
+                  matches:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path: { type: string }
+                        line: { type: integer }
+                        text: { type: string }
+        '400': { $ref: '#/components/responses/CodigoInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/app-search:
+    post:
+      tags: [Lectura de código]
+      summary: Busca en todos los repositorios del aplicativo (por prefijo)
+      description: En Azure usa Code Search; en GitHub, el índice de código si tiene esos repositorios y si no, la búsqueda de GitHub.
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repoPrefixes, terms]
+              properties:
+                projectId: { type: string, description: Obligatorio en Azure. }
+                repoPrefixes: { type: array, minItems: 1, maxItems: 5, items: { type: string } }
+                terms: { type: array, minItems: 1, maxItems: 4, items: { type: string, minLength: 3 } }
+      responses:
+        '200':
+          description: Coincidencias con una línea de contexto.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalCount: { type: integer }
+                  matches:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        repositoryName: { type: string }
+                        branch: { type: string }
+                        path: { type: string }
+                        line: { type: integer }
+                        text: { type: string }
+                  limitedTerms: { type: array, items: { type: string }, description: Solo GitHub. }
+                  source: { type: string, enum: [index, github], description: Solo GitHub. }
+        '400':
+          description: Faltan prefijos o términos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Indica prefijos de repositorio y términos (mín. 3 caracteres).' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/branch-diff:
+    post:
+      tags: [Lectura de código]
+      summary: Archivos cambiados de una rama frente a su base (ancestro común)
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repositoryId, baseBranch, branch]
+              properties:
+                project: { type: string, description: Obligatorio en Azure. }
+                repositoryId: { type: string }
+                baseBranch: { type: string }
+                branch: { type: string }
+      responses:
+        '200':
+          description: Resumen del diff.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  baseBranch: { type: string }
+                  branch: { type: string }
+                  commonCommit: { type: [string, 'null'] }
+                  targetCommit: { type: [string, 'null'] }
+                  aheadCount: { type: integer }
+                  behindCount: { type: integer }
+                  totalChangedFiles: { type: integer }
+                  allChangesIncluded: { type: boolean }
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path: { type: string }
+                        changeType: { type: string }
+                        originalPath: { type: string }
+        '400': { $ref: '#/components/responses/CodigoInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/file-diff:
+    post:
+      tags: [Lectura de código]
+      summary: Diff de un archivo entre dos commits (o por tramos de la HU)
+      description: Con `segments` muestra solo los cambios propios de la HU; con `exclude`, solo lo que no está ya en otra rama destino. Commits de 40 caracteres hex.
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repositoryId, path]
+              properties:
+                project: { type: string, description: Obligatorio en Azure. }
+                repositoryId: { type: string }
+                path: { type: string }
+                changeType: { type: string, default: edit }
+                originalPath: { type: string }
+                baseCommit: { type: string, pattern: '^[0-9a-fA-F]{40}$', description: Obligatorio sin `segments`. }
+                targetCommit: { type: string, pattern: '^[0-9a-fA-F]{40}$', description: Obligatorio sin `segments`. }
+                segments: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/TramoDiff' } }
+                exclude: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/TramoDiff' } }
+      responses:
+        '200':
+          description: Diff en texto, o `error` si el archivo no se puede mostrar.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  path: { type: string }
+                  changeType: { type: string }
+                  added: { type: integer }
+                  removed: { type: integer }
+                  diff: { type: string }
+                  error: { type: string }
+        '400': { $ref: '#/components/responses/CodigoInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+
+  /integrations/code-agent/index/plan:
+    post:
+      tags: [Lectura de código]
+      summary: Repositorios del aplicativo que faltan o cambiaron en el índice (solo GitHub)
+      description: 'Requiere `X-Code-Provider: github`; sin ella responde 404 `Recurso del agente de código no encontrado.`'
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prefixes]
+              properties:
+                prefixes: { type: array, minItems: 1, maxItems: 5, items: { type: string } }
+      responses:
+        '200':
+          description: Estado del índice.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  indexedRepos: { type: integer }
+                  files: { type: integer }
+                  lastIndexedAt: { type: [string, 'null'], format: date-time }
+                  pending:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        repo: { type: string }
+                        reason: { type: string, example: sin indexar }
+                  repos: { type: integer }
+        '400':
+          description: Sin prefijos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'Indica el prefijo de los repos del aplicativo.' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+        '500':
+          description: Índice no disponible o error de base de datos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'El índice no está disponible.' }
+
+  /integrations/code-agent/index/refresh:
+    post:
+      tags: [Lectura de código]
+      summary: Indexa un repositorio (su rama principal) (solo GitHub)
+      description: 'Un repositorio por llamada. Requiere `X-Code-Provider: github`; sin ella responde 404.'
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo]
+              properties:
+                repo: { type: string }
+      responses:
+        '200':
+          description: Resultado de la indexación.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        repo: { type: string }
+                        branch: { type: string }
+                        sha: { type: string }
+                        files: { type: integer }
+                        lines: { type: integer }
+                        compressedBytes: { type: integer }
+                        ms: { type: integer }
+                        skipped: { type: string, example: sin rama principal }
+        '400': { $ref: '#/components/responses/CodigoInvalido' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/CodigoSinConexion' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+        '500':
+          description: Índice no disponible o error de base de datos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'El índice no está disponible.' }
+
+  /integrations/code-agent/github/connection:
+    get:
+      tags: [Lectura de código]
+      summary: Conexión de GitHub (código) del usuario
+      description: Siempre es GitHub; no depende de `X-Code-Provider`.
+      responses:
+        '200':
+          description: La conexión (sin token) o `null`.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ConexionGithubCodigo'
+                  - type: 'null'
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '500': { $ref: '#/components/responses/ErrorInterno' }
+    post:
+      tags: [Lectura de código]
+      summary: Valida y guarda la conexión de GitHub
+      description: |
+        Sin `token` reutiliza el guardado. Valida que el token vea repositorios del dueño (y del filtro).
+        Si GitHub rechaza el token (401) y la petición no trae `X-Code-Provider: github`, hoy se trata como un PAT de Azure
+        vencido: 424 `{ message, code: 'AZURE_PAT_INVALID' }` y la conexión de Azure queda vencida.
+      parameters:
+        - $ref: '#/components/parameters/CodeProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [owner]
+              properties:
+                owner: { type: string, description: 'Organización o usuario de GitHub, o URL de un repositorio.', example: mi-organizacion }
+                repoFilter: { type: string, description: Prefijos de repositorio separados por coma. }
+                token: { type: string }
+                enabled: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Conexión guardada con un resumen de lo que ve el token.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ConexionGithubCodigo'
+                  - type: object
+                    properties:
+                      login: { type: string }
+                      repositories: { type: integer }
+                      sample: { type: array, maxItems: 5, items: { type: string } }
+        '400':
+          description: Datos inválidos o el token no ve repositorios.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              examples:
+                token: { value: { message: 'El token de GitHub es obligatorio.' } }
+                owner: { value: { message: 'Indica la organización o el usuario de GitHub (p. ej. mi-organizacion) o la URL de un repositorio.' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '424': { $ref: '#/components/responses/DependenciaCodigo' }
+        '500':
+          description: Error de base de datos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No se pudo guardar la conexión de GitHub en la BD: <detalle>.' }
+    delete:
+      tags: [Lectura de código]
+      summary: Desconecta GitHub
+      responses:
+        '200': { $ref: '#/components/responses/Exito' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '500':
+          description: No se pudo desconectar.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorMessage' }
+              example: { message: 'No se pudo desconectar GitHub.' }
+
+  # ─── Serenity ───────────────────────────────────────────────────────────────
+  /serenity-report-azure:
+    get:
+      tags: [Serenity]
+      summary: Estado del release o enlace vigente al reporte
+      description: |
+        - `?action=sign&reportId=`: vuelve a firmar el enlace del reporte (1 h) del usuario.
+        - `?releaseId=&jobId=`: estado del release; al terminar borra el bundle temporal de `jobId`.
+
+        Las dos validan primero la sesión (401). Si el usuario no tiene configuración propia de Serenity, se usa la del
+        servidor (variables `AZURE_SERENITY_*`); si tampoco existe, responde 400.
+      parameters:
+        - { name: action, in: query, schema: { type: string, enum: [sign] } }
+        - { name: reportId, in: query, description: Con `action=sign`., schema: { type: string } }
+        - { name: releaseId, in: query, description: Sin `action`; obligatorio., schema: { type: string } }
+        - { name: jobId, in: query, description: Sin `action`; id que devolvió el POST., schema: { type: string } }
+      responses:
+        '200':
+          description: Enlace (`sign`) o estado del release.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    description: Respuesta de `action=sign`.
+                    properties:
+                      url: { type: string, format: uri }
+                  - $ref: '#/components/schemas/EstadoSerenity'
+              examples:
+                enlace: { value: { url: 'https://<almacenamiento>/reporte.zip?token=...' } }
+                enCurso: { value: { status: running, phase: inProgress, result: null } }
+                completado:
+                  value:
+                    status: done
+                    phase: completed
+                    result: succeeded
+                    artifactDownloadUrl: https://<almacenamiento>/reporte.zip
+                    releaseUrl: https://dev.azure.com/mi-organizacion/mi-proyecto/_releaseProgress?_a=release-pipeline-progress&releaseId=123
+                    message: Release completado exitosamente.
+                fallido: { value: { status: done, phase: failed, result: rejected } }
+        '400':
+          description: Faltan datos o no hay configuración de Serenity.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              examples:
+                reportId: { value: { error: 'Falta reportId.' } }
+                releaseId: { value: { error: 'Falta releaseId.' } }
+                config: { value: { error: 'No hay configuración de Serenity Azure para este usuario.' } }
+        '401': { $ref: '#/components/responses/NoAutorizadoSerenity' }
+        '404':
+          description: El reporte no existe o no es del usuario (`sign`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              example: { error: 'No se encontró el reporte Serenity.', code: REPORT_NOT_FOUND }
+        '410':
+          description: El archivo ya no está en el almacenamiento (`sign`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              example: { error: 'El reporte Serenity ya no está disponible en el almacenamiento. Vuelve a generarlo.', code: REPORT_GONE }
+        '500':
+          description: Error interno.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              examples:
+                sign: { value: { error: 'No fue posible obtener el enlace del reporte.' } }
+                estado: { value: { error: 'Error interno del servidor' } }
+        '502':
+          description: Azure no respondió bien al consultar el release.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: error }
+                  message: { type: string }
+              example: { status: error, message: 'Error consultando release: 401' }
+    post:
+      tags: [Serenity]
+      summary: Inicia la generación del reporte (crea un release)
+      description: |
+        Valida primero la sesión (401). El bundle llega por `bundlePath` (ya subido al almacenamiento; el servidor firma la URL
+        por 6 h) o `bundle` en línea (el servidor lo sube). `bundlePath` debe empezar por `<id del usuario>/serenity-bundles/` y no
+        contener `..`. Conserva solo el último reporte del usuario y la ejecución. Sin configuración propia de Serenity usa la
+        del servidor (variables `AZURE_SERENITY_*`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bundlePath: { type: string, example: '<id del usuario>/serenity-bundles/archivo.json' }
+                bundle: { type: object, additionalProperties: true }
+                executionId: { type: string }
+      responses:
+        '200':
+          description: Release creado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, const: true }
+                  phase: { type: string, const: running }
+                  jobId: { type: string }
+                  releaseId: { type: integer }
+                  message: { type: string, example: Release de Azure DevOps creado. }
+        '400':
+          description: Sin configuración, sin PAT o sin bundle.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              examples:
+                config: { value: { error: 'No hay configuración de Serenity Azure para este usuario.' } }
+                bundle: { value: { error: 'Se requiere un bundle' } }
+                ajeno: { value: { error: 'El bundle no pertenece a tu usuario.' } }
+        '401': { $ref: '#/components/responses/NoAutorizadoSerenity' }
+        '405': { $ref: '#/components/responses/MetodoNoPermitidoSerenity' }
+        '424':
+          description: Azure rechazó el PAT (401 marca la conexión como vencida) o no tiene permiso de Release.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              example:
+                error: El PAT de Azure DevOps está vencido o fue revocado. Genera uno nuevo con permiso Release (Read, write & execute) y actualízalo en Configuración > Azure DevOps.
+                code: AZURE_PAT_INVALID
+        '500':
+          description: Error interno.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              example: { error: 'Error interno del servidor' }
+        '502':
+          description: Falló el almacenamiento o la creación del release.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLegado' }
+              examples:
+                firma: { value: { error: 'Error al firmar el bundle en Storage.' } }
+                subida: { value: { error: 'Error al almacenar el bundle.' } }
+                release: { value: { error: 'Azure DevOps no pudo crear el release (HTTP 400): <detalle>' } }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token de acceso de la sesión de la app (Supabase Auth).
+
+  parameters:
+    WorkItemId:
+      name: id
+      in: path
+      required: true
+      description: Id del work item (plan) en Azure DevOps.
+      schema: { type: string, example: '123456' }
+    IdNumerico:
+      name: id
+      in: path
+      required: true
+      description: Id numérico (hasta 10 dígitos). Otro valor responde 400 `El id debe ser numérico.`
+      schema: { type: string, pattern: '^\d{1,10}$' }
+    Proyecto:
+      name: project
+      in: query
+      description: |
+        Proyecto de Azure DevOps. Sin él se usa `AZURE_DEVOPS_DEFAULT_PROJECT` o se revisan todos (hasta 8);
+        si la ruta necesita uno solo y hay varios, responde 400 con los disponibles.
+      schema: { type: string, maxLength: 64 }
+    Repo:
+      name: repo
+      in: path
+      required: true
+      description: Nombre del repositorio de Azure Repos.
+      schema: { type: string, pattern: '^[\p{L}\p{N}_.\-]{1,100}$' }
+    CodeProvider:
+      name: X-Code-Provider
+      in: header
+      required: false
+      description: '`github` responde desde GitHub; sin la cabecera o con otro valor, desde Azure Repos.'
+      schema: { type: string, enum: [github, azure] }
+
+  schemas:
+    # ─── Errores ──────────────────────────────────────────────────────────────
+    ErrorMessage:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+        debug:
+          type: object
+          additionalProperties: true
+          description: Solo fuera de producción y en algunos 500 (p. ej. error de la base de datos).
+    ErrorMessageConCodigo:
+      allOf:
+        - $ref: '#/components/schemas/ErrorMessage'
+        - type: object
+          required: [code]
+          properties:
+            code: { type: string, enum: [NO_CONNECTION, AZURE_PAT_INVALID, RISK_MATRIX_NOT_CONFIGURED] }
+    ErrorLegado:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        code:
+          type: string
+          description: Solo en algunos casos.
+          enum: [NO_CONNECTION, MISSING_PROJECT_ID, REPORT_NOT_FOUND, REPORT_GONE, AZURE_PAT_INVALID, AZURE_PAT_FORBIDDEN]
+    ErrorIA:
+      type: object
+      required: [error, userMessage]
+      properties:
+        error: { type: string }
+        userMessage: { type: string, description: Texto para mostrar al usuario. }
+        technicalDetails: { type: string }
+        timestamp: { type: string, format: date-time, description: Solo en errores del proveedor. }
+    ErrorPatAzure:
+      type: object
+      description: PAT de Azure rechazado (401 de Azure → `AZURE_PAT_INVALID` y la conexión queda vencida; 403 → `AZURE_PAT_FORBIDDEN`).
+      required: [error, message, code]
+      properties:
+        error: { type: string }
+        message: { type: string, description: Igual a `error`. }
+        code: { type: string, enum: [AZURE_PAT_INVALID, AZURE_PAT_FORBIDDEN] }
+
+    # ─── IA ───────────────────────────────────────────────────────────────────
+    PeticionDeepseek:
+      anyOf:
+        - type: object
+          required: [payload]
+          properties:
+            action: { type: string }
+            payload: { $ref: '#/components/schemas/CuerpoDeepseek' }
+        - $ref: '#/components/schemas/CuerpoDeepseek'
+    CuerpoDeepseek:
+      type: object
+      required: [messages]
+      properties:
+        model: { type: string, description: Por defecto `DEEPSEEK_MODEL`. }
+        messages: { type: array, items: { type: object, additionalProperties: true } }
+        stream: { type: boolean }
+      additionalProperties: true
+    PeticionGemini:
+      anyOf:
+        - type: object
+          required: [payload]
+          properties:
+            action: { type: string }
+            payload: { $ref: '#/components/schemas/CuerpoGemini' }
+        - $ref: '#/components/schemas/CuerpoGemini'
+    CuerpoGemini:
+      type: object
+      required: [contents, generationConfig]
+      properties:
+        contents:
+          type: array
+          items:
+            type: object
+            properties:
+              parts:
+                type: array
+                description: 'Partes de Gemini; además acepta `{ image_url }` con una imagen del almacenamiento de la app.'
+                items: { type: object, additionalProperties: true }
+            additionalProperties: true
+        generationConfig: { type: object, additionalProperties: true }
+      additionalProperties: true
+
+    # ─── Copilot ──────────────────────────────────────────────────────────────
+    ConexionCopilot:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [connected, invalid, expired, disconnected] }
+        enabled: { type: boolean, description: Copilot es el proveedor de IA activo. }
+        selectedModel: { type: [string, 'null'] }
+        tokenHint: { type: string, example: '••••AB12' }
+        lastValidatedAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    PreferenciasCopilot:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        selectedModel: { type: string }
+        effort: { type: string, enum: [none, minimal, low, medium, high, xhigh, max] }
+    ModeloCopilot:
+      type: object
+      properties:
+        id: { type: string, example: auto }
+        displayName: { type: string }
+        publisher: { type: string }
+        family: { type: string }
+        category: { type: string, enum: [lightweight, versatile, powerful] }
+        multiplier: { type: number, description: Multiplicador de solicitudes premium (0 = incluido). }
+        preview: { type: boolean }
+        streaming: { type: boolean }
+        tools: { type: boolean }
+        maxOutputTokens: { type: integer }
+        efforts: { type: array, items: { type: string } }
+        defaultEffort: { type: string }
+    PeticionChatCopilot:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            properties:
+              role: { type: string, enum: [system, user, assistant, tool] }
+              content: { type: [string, 'null'] }
+              tool_calls: { type: array, items: { type: object, additionalProperties: true } }
+              tool_call_id: { type: string }
+        model: { type: string, description: 'Id del modelo o `auto`; sin él, el de la conexión.' }
+        auto_model: { type: string, description: 'Con `auto`: modelo que Copilot eligió en el paso anterior.' }
+        temperature: { type: number }
+        max_tokens: { type: integer }
+        response_format:
+          type: object
+          properties:
+            type: { type: string, enum: [json_object, text] }
+        tools: { type: array, items: { type: object, additionalProperties: true } }
+        tool_choice: {}
+        stream: { type: boolean, default: false }
+        stream_options:
+          type: object
+          properties:
+            include_usage: { type: boolean }
+    RespuestaChatCopilot:
+      type: object
+      description: Formato compatible con OpenAI. Por la conexión directa llega tal cual de Copilot.
+      properties:
+        model: { type: string }
+        choices:
+          type: array
+          items:
+            type: object
+            properties:
+              index: { type: integer }
+              message:
+                type: object
+                properties:
+                  role: { type: string, const: assistant }
+                  content: { type: [string, 'null'] }
+                  tool_calls: { type: array, items: { type: object, additionalProperties: true } }
+              finish_reason: { type: string }
+        usage:
+          type: object
+          properties:
+            prompt_tokens: { type: integer }
+            completion_tokens: { type: integer }
+            total_tokens: { type: integer }
+            reasoning_effort: { type: string }
+            auto_model: { type: string, description: 'Modelo que eligió Copilot con `auto`.' }
+          additionalProperties: true
+      additionalProperties: true
+
+    # ─── Azure ────────────────────────────────────────────────────────────────
+    ConexionAzure:
+      type: object
+      properties:
+        id: { type: string }
+        organization: { type: string, example: mi-organizacion }
+        status: { type: string, enum: [connected, invalid, expired, disconnected] }
+        tokenHint: { type: string, example: '••••AB12' }
+        lastValidatedAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: [string, 'null'], format: date-time, description: Solo en `GET`. }
+    HuImportada:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        nodeName: { type: string }
+        sprint: { type: string }
+        description: { type: string }
+        acceptanceCriteria: { type: string }
+    EscenarioRiesgo:
+      type: object
+      required: [uid, description]
+      properties:
+        uid: { type: string, maxLength: 64 }
+        description: { type: string, maxLength: 1000 }
+        type_of_scenario: { type: string, maxLength: 40, default: Manual }
+    RiesgoMatriz:
+      type: object
+      description: Textos recortados en el servidor. Si un riesgo no cumple los requisitos, se rechaza todo el pedido.
+      required: [id_riesgo, fecha_identificacion_riesgo, nombre_responsable, descripcion, codigo_aplicacion, id_testplan, clasificacion_riesgo]
+      properties:
+        id_riesgo: { type: string, pattern: '^\d{1,20}$' }
+        fecha_identificacion_riesgo: { type: string, pattern: '^\d{1,2}/\d{1,2}/\d{4}$', example: 24/12/2026 }
+        nombre_responsable: { type: string, maxLength: 120 }
+        descripcion: { type: string, maxLength: 4000 }
+        escenarios_positivos_unidos: { type: string }
+        escenarios_negativos_unidos: { type: string }
+        codigo_aplicacion: { type: string, maxLength: 40 }
+        repository_name: { type: string, maxLength: 120 }
+        id_testplan: { type: string, description: 'Debe ser igual al `id` de la ruta.' }
+        escenarios_positivos: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/EscenarioRiesgo' } }
+        escenarios_negativos: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/EscenarioRiesgo' } }
+        clasificacion_riesgo: { type: string, enum: [Alto, Medio, Bajo] }
+        repository_table: { type: string, maxLength: 120 }
+
+    # ─── Agente de QA ─────────────────────────────────────────────────────────
+    ResumenWorkItem:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        type: { type: string }
+        state: { type: string }
+        assignedTo: { type: string }
+        iteration: { type: string }
+    ResultadoWiql:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ResumenWorkItem' } }
+        total: { type: integer, description: Falta si Azure no permite contarlos (más de 20.000). }
+        byState: { type: object, additionalProperties: { type: integer } }
+        note: { type: string, description: Aclaraciones (p. ej. la ruta de área o el sprint que se usó). }
+    TestPlan:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        state: { type: string }
+        iteration: { type: string }
+        areaPath: { type: string }
+        owner: { type: string }
+        project: { type: string }
+    ResumenBuild:
+      type: object
+      properties:
+        id: { type: integer }
+        number: { type: string }
+        status: { type: string }
+        result: { type: string }
+        branch: { type: string }
+        commit: { type: string }
+        finished: { type: string, format: date-time }
+        url: { type: string, format: uri }
+      additionalProperties: true
+    ConfigAutomatizacion:
+      type: object
+      properties:
+        project: { type: string }
+        repo: { type: string, example: mi-organizacion/mi-repositorio }
+        baseBranch: { type: string }
+        root: { type: string }
+        buildDefinitionId: { type: integer }
+        releaseDefinitionId: { type: integer }
+        environmentId: { type: integer }
+    ArchivoAutomatizacion:
+      type: object
+      required: [path, content]
+      properties:
+        path: { type: string, description: 'Rutas `src/...` se ubican bajo la raíz del proyecto de automatización.' }
+        content: { type: string }
+    RamaAutomatizacion:
+      type: string
+      pattern: '^feature/\d{5,10}_[A-Z][A-Za-z0-9]{2,60}$'
+      example: feature/12345_ValidacionCargaMasiva
+
+    # ─── Lectura de código ────────────────────────────────────────────────────
+    RepositorioCodigo:
+      type: object
+      properties:
+        id: { type: string, description: Id en Azure; nombre en GitHub. }
+        name: { type: string }
+        defaultBranch: { type: string }
+        projectId: { type: string }
+    VersionCodigo:
+      type: object
+      description: 'Rama (`branch`) o commit exacto (`commit`, 40 caracteres hex; tiene prioridad).'
+      required: [repositoryId]
+      properties:
+        project: { type: string, description: 'Obligatorio en Azure; en GitHub, por defecto el dueño de la conexión.' }
+        repositoryId: { type: string }
+        branch: { type: string }
+        commit: { type: string, pattern: '^[0-9a-fA-F]{40}$' }
+    TramoDiff:
+      type: object
+      required: [baseCommit, targetCommit]
+      properties:
+        label: { type: string, maxLength: 120 }
+        baseCommit: { type: string, pattern: '^[0-9a-fA-F]{40}$' }
+        targetCommit: { type: string, pattern: '^[0-9a-fA-F]{40}$' }
+        changeType: { type: string, default: edit }
+        originalPath: { type: string }
+    ConexionGithubCodigo:
+      type: object
+      properties:
+        id: { type: string }
+        owner: { type: string, example: mi-organizacion }
+        repoFilter: { type: string }
+        enabled: { type: boolean }
+        status: { type: string, enum: [connected, invalid, expired, disconnected] }
+        tokenHint: { type: string }
+        lastValidatedAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: [string, 'null'], format: date-time }
+
+    # ─── Serenity ─────────────────────────────────────────────────────────────
+    EstadoSerenity:
+      type: object
+      properties:
+        status: { type: string, enum: [running, done] }
+        phase: { type: string, description: '`completed`, `failed`, `inProgress` u otro estado del ambiente.' }
+        result: { type: [string, 'null'], enum: [succeeded, rejected, null] }
+        artifactDownloadUrl: { type: [string, 'null'], format: uri }
+        releaseUrl: { type: string, format: uri }
+        message: { type: string }
+
+  responses:
+    # ─── Comunes ──────────────────────────────────────────────────────────────
+    NoAutorizado:
+      description: Sin sesión, cabecera mal formada o sesión vencida.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          examples:
+            sinToken: { value: { message: 'No autorizado. Inicia sesión nuevamente.' } }
+            tokenMalo: { value: { message: 'Sesión inválida o expirada. Inicia sesión nuevamente.' } }
+            sinBearer: { value: { message: 'Token de autorización inválido.' } }
+    MetodoNoPermitido:
+      description: Método no soportado en la ruta.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          example: { message: 'Método no permitido.' }
+    ErrorInterno:
+      description: Error interno o de la base de datos (con `debug` fuera de producción cuando aplica).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          example: { message: 'Error interno del servidor.' }
+    Invalido:
+      description: Datos inválidos.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          example: { message: 'La organización de Azure DevOps no es válida.' }
+    NoEncontrado:
+      description: No existe el recurso o no hay conexión configurada.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          example: { message: 'GitHub Models no está configurado para tu usuario.' }
+    ErrorProveedor:
+      description: El proveedor externo falló o no se pudo conectar.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          examples:
+            azure: { value: { message: 'No fue posible consultar Azure DevOps en este momento.' } }
+            github: { value: { message: 'Error de conexión con GitHub.' } }
+    TiempoAgotado:
+      description: El proveedor externo no respondió a tiempo.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          examples:
+            azure: { value: { message: 'La consulta a Azure DevOps excedió el tiempo de espera.' } }
+            github: { value: { message: 'La conexión con GitHub excedió el tiempo de espera.' } }
+    Exito:
+      description: Operación hecha.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean, const: true }
+
+    # ─── IA ───────────────────────────────────────────────────────────────────
+    NoAutorizadoIA:
+      description: Sin sesión o sesión inválida (mismo cuerpo en ambos casos).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorIA' }
+          example: { error: Unauthorized, userMessage: 'Sesión inválida o expirada. Inicia sesión nuevamente.' }
+    MetodoNoPermitidoIA:
+      description: Método distinto de POST (incluido OPTIONS).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorIA' }
+          example: { error: 'Método no permitido. Solo se aceptan peticiones POST.', userMessage: 'Método no permitido' }
+
+    # ─── Azure ────────────────────────────────────────────────────────────────
+    PatAzureRechazado:
+      description: Azure DevOps rechazó el PAT del usuario.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorPatAzure' }
+          examples:
+            vencido:
+              value:
+                error: El PAT de Azure DevOps está vencido o fue revocado. Genera uno nuevo y actualízalo en Configuración > Azure DevOps.
+                message: El PAT de Azure DevOps está vencido o fue revocado. Genera uno nuevo y actualízalo en Configuración > Azure DevOps.
+                code: AZURE_PAT_INVALID
+            sinPermiso:
+              value:
+                error: El PAT de Azure DevOps no tiene permiso para esta acción. Revisa sus permisos y actualízalo en Configuración > Azure DevOps.
+                message: El PAT de Azure DevOps no tiene permiso para esta acción. Revisa sus permisos y actualízalo en Configuración > Azure DevOps.
+                code: AZURE_PAT_FORBIDDEN
+    InvalidoLegado:
+      description: Datos inválidos (cuerpo `{ error }`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorLegado' }
+          example: { error: 'workItemId requerido' }
+    NoAutorizadoSinConexion:
+      description: Sin sesión `{ message }`, o sin conexión de Azure `{ error }`.
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/ErrorMessage'
+              - $ref: '#/components/schemas/ErrorLegado'
+          examples:
+            sinToken: { value: { message: 'No autorizado. Inicia sesión nuevamente.' } }
+            sinConexion: { value: { error: 'No hay conexión configurada' } }
+    ErrorLegadoInterno:
+      description: Error al actualizar en Azure.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorLegado' }
+          example: { error: 'Error actualizando campos en Azure DevOps' }
+
+    # ─── Agente de QA ─────────────────────────────────────────────────────────
+    DependenciaAgenteQa:
+      description: |
+        Falla una credencial externa. Sin conexión de Azure: `{ message, code: NO_CONNECTION }`. PAT rechazado por Azure:
+        `{ error, message, code }`. En `/automation/*`, sin token de GitHub o con el token rechazado: `{ message }`.
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/ErrorMessageConCodigo'
+              - $ref: '#/components/schemas/ErrorPatAzure'
+              - $ref: '#/components/schemas/ErrorMessage'
+          examples:
+            sinConexion: { value: { message: 'No hay conexión configurada con Azure DevOps.', code: NO_CONNECTION } }
+            patVencido:
+              value:
+                error: El PAT de Azure DevOps está vencido o fue revocado. Genera uno nuevo y actualízalo en Configuración > Azure DevOps.
+                message: El PAT de Azure DevOps está vencido o fue revocado. Genera uno nuevo y actualízalo en Configuración > Azure DevOps.
+                code: AZURE_PAT_INVALID
+            tokenGithub: { value: { message: 'GitHub rechazó el token (GITHUB_TOKEN inválido o vencido).' } }
+    IdNoNumerico:
+      description: Id no numérico u otro dato inválido.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          example: { message: 'El id debe ser numérico.' }
+    NoExisteEnAzure:
+      description: No existe en Azure DevOps o el PAT no lo ve.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          example: { message: 'No existe en Azure DevOps o no tienes acceso.' }
+    ProyectoRequerido:
+      description: Proyecto ambiguo o inválido, u otro dato inválido.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          examples:
+            ambiguo: { value: { message: 'Indica el proyecto de Azure DevOps (project). Disponibles: Proyecto A, Proyecto B' } }
+            nombre: { value: { message: 'Nombre de proyecto no válido.' } }
+    GitInvalido:
+      description: Rama, repositorio o cambios inválidos (solo se escribe en ramas `feature/*`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          examples:
+            rama: { value: { message: 'Solo se puede escribir en ramas feature/* (por ejemplo feature/12345_ajuste-pipeline).' } }
+            repo: { value: { message: 'Repositorio no válido.' } }
+            cambios: { value: { message: 'Faltan los cambios del commit.' } }
+            misma: { value: { message: 'La rama origen y destino son la misma.' } }
+    AutomatizacionInvalida:
+      description: Rama, ruta o archivos inválidos.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          examples:
+            rama: { value: { message: 'La rama debe ser feature/<idHU>_<FuncionEnCamelCase> (p. ej. feature/12345_ValidacionCargaMasiva).' } }
+            ruta: { value: { message: 'Ruta del repositorio no válida.' } }
+            ref: { value: { message: 'Rama o commit no válido.' } }
+            archivos: { value: { message: 'Falta files: [{ path, content }].' } }
+    GithubNoEncontrado:
+      description: No existe el repositorio o la rama en GitHub, o el token no los ve.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          example: { message: 'GitHub: no existe o el token no tiene acceso al repositorio.' }
+
+    # ─── Lectura de código ────────────────────────────────────────────────────
+    CodigoInvalido:
+      description: Falta un dato o no es válido.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          examples:
+            campo: { value: { message: 'El campo "repositoryId" es obligatorio.' } }
+            commit: { value: { message: 'El campo "commit" no es un commit válido.' } }
+            ruta: { value: { message: 'Ruta inválida.' } }
+    HuInvalida:
+      description: Id de HU inválido.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          example: { message: 'ID de HU inválido.' }
+    CodigoSinConexion:
+      description: Sin conexión del origen elegido, ruta desconocida o recurso inexistente en el proveedor.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorMessage' }
+          examples:
+            azure: { value: { message: 'Azure DevOps no está configurado para este usuario.' } }
+            github: { value: { message: 'GitHub no está configurado: agrega la conexión en Configuración → GitHub (código).' } }
+            ruta: { value: { message: 'Recurso del agente de código no encontrado.' } }
+            recurso: { value: { message: 'No se encontró el recurso en Azure Repos (proyecto, repositorio, rama o archivo).' } }
+    DependenciaCodigo:
+      description: |
+        Credencial rechazada. Azure (PAT vencido; la conexión queda vencida): `{ message, code: AZURE_PAT_INVALID }`, sin `error`.
+        GitHub (token vencido; la conexión queda vencida): `{ message }`.
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/ErrorMessageConCodigo'
+              - $ref: '#/components/schemas/ErrorMessage'
+          examples:
+            azure:
+              value:
+                message: El PAT de Azure DevOps está vencido o fue revocado. Genera uno nuevo y actualízalo en Configuración > Azure DevOps.
+                code: AZURE_PAT_INVALID
+            github: { value: { message: 'El token de GitHub fue rechazado (vencido o revocado). Actualízalo en Configuración → GitHub (código).' } }
+
+    # ─── Serenity ─────────────────────────────────────────────────────────────
+    NoAutorizadoSerenity:
+      description: Sin sesión o sesión vencida. Hoy solo con `action=sign` (ver la descripción de la operación).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorLegado' }
+          examples:
+            sinToken: { value: { error: 'No autorizado. Inicia sesión nuevamente.' } }
+            tokenMalo: { value: { error: 'Sesión inválida o expirada. Inicia sesión nuevamente.' } }
+    MetodoNoPermitidoSerenity:
+      description: Método distinto de GET y POST.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorLegado' }
+          example: { error: 'Method not allowed.' }

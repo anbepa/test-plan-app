@@ -11,7 +11,6 @@
   /* Colors - Apple Palette */
   --primary-color: #007aff;
   /* iOS Blue */
-  --secondary-color: #5856d6;
   /* iOS Purple */
   --accent-color: #34c759;
   /* iOS Green */
@@ -56,18 +55,13 @@
 
   /* Font Weights */
   --font-weight-regular: 400;
-  --font-weight-medium: 500;
   --font-weight-semibold: 600;
-  --font-weight-bold: 700;
 
   /* Spacing - Apple 8px Grid System */
   --spacing-xs: 4px;
   --spacing-sm: 8px;
   --spacing-md: 16px;
   --spacing-lg: 24px;
-  --spacing-xl: 32px;
-  --spacing-2xl: 48px;
-  --spacing-3xl: 64px;
 
   /* Border Radius - Apple Rounded Corners */
   --radius-sm: 6px;
@@ -79,13 +73,10 @@
   /* Shadows - Apple Subtle Shadows */
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.12);
-  --shadow-xl: 0 8px 32px rgba(0, 0, 0, 0.16);
 
   /* Transitions - Apple Smooth Animations */
   --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
   --transition-base: 250ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-slow: 350ms cubic-bezier(0.4, 0, 0.2, 1);
 
   /* Unified Button Tokens */
   --btn-height: 46px;
@@ -267,26 +258,15 @@ button:disabled,
 :where(
   .btn-secondary,
   .button-secondary,
-  .button-edit,
   .btn-action,
   .button-create,
   .button-retry,
-  .button-secondary-action,
   .btn-cancel,
-  .btn-modal-cancel,
   .action-btn-cancel,
   .logout-btn,
-  .onboarding-skip,
-  .onboarding-btn-secondary,
   .breadcrumb-button,
-  .copy-btn,
-  .copy-field-btn,
-  .button-icon,
   .btn-icon:not(svg),
   .step-btn,
-  .button-save-individual,
-  .row-actions-item,
-  .menu-option,
   .toast-action
 ) {
   background: var(--btn-outline-bg) !important;
@@ -303,26 +283,15 @@ button:disabled,
 :where(
     .btn-secondary,
     .button-secondary,
-    .button-edit,
     .btn-action,
     .button-create,
     .button-retry,
-    .button-secondary-action,
     .btn-cancel,
-    .btn-modal-cancel,
     .action-btn-cancel,
     .logout-btn,
-    .onboarding-skip,
-    .onboarding-btn-secondary,
     .breadcrumb-button,
-    .copy-btn,
-    .copy-field-btn,
-    .button-icon,
     .btn-icon:not(svg),
     .step-btn,
-    .button-save-individual,
-    .row-actions-item,
-    .menu-option,
     .toast-action
   ):hover:not(:disabled) {
   background: var(--btn-outline-hover-bg) !important;
@@ -332,16 +301,7 @@ button:disabled,
   transform: translateY(-1px);
 }
 
-:where(
-  .btn-primary,
-  .button-primary,
-  .button-primary-action,
-  .primary-btn,
-  .onboarding-btn-primary,
-  .btn-confirm,
-  .btn-modal-confirm,
-  .action-btn-save
-) {
+:where(.btn-primary, .button-primary, .primary-btn, .btn-confirm, .action-btn-save) {
   background: var(--btn-solid-bg) !important;
   color: var(--btn-solid-text) !important;
   border: 1px solid var(--btn-solid-border) !important;
@@ -353,23 +313,14 @@ button:disabled,
   box-shadow: var(--btn-solid-shadow) !important;
 }
 
-:where(
-    .btn-primary,
-    .button-primary,
-    .button-primary-action,
-    .primary-btn,
-    .onboarding-btn-primary,
-    .btn-confirm,
-    .btn-modal-confirm,
-    .action-btn-save
-  ):hover:not(:disabled) {
+:where(.btn-primary, .button-primary, .primary-btn, .btn-confirm, .action-btn-save):hover:not(:disabled) {
   background: var(--btn-solid-hover-bg) !important;
   border-color: var(--btn-solid-hover-bg) !important;
   box-shadow: 0 10px 22px rgba(37, 99, 235, 0.22) !important;
   transform: translateY(-1px);
 }
 
-:where(.btn-ai, .button-generate, .btn-generate, .btn-refine-ai, .btn-regenerate) {
+:where(.btn-ai, .btn-refine-ai) {
   background: var(--btn-ai-bg) !important;
   color: var(--btn-ai-text) !important;
   border: 1px solid var(--btn-ai-border) !important;
@@ -381,7 +332,7 @@ button:disabled,
   box-shadow: 0 4px 12px rgba(124, 58, 237, 0.12) !important;
 }
 
-:where(.btn-ai, .button-generate, .btn-generate, .btn-refine-ai, .btn-regenerate):hover:not(:disabled) {
+:where(.btn-ai, .btn-refine-ai):hover:not(:disabled) {
   background: var(--btn-ai-hover-bg) !important;
   color: var(--btn-ai-hover-text) !important;
   border-color: var(--btn-ai-hover-border) !important;
@@ -389,7 +340,7 @@ button:disabled,
   transform: translateY(-1px);
 }
 
-:where(.button-danger, .btn-delete-all, .btn-delete-mini, .btn-delete-step, .step-btn.danger, .menu-option.danger) {
+:where(.btn-delete-all, .btn-delete-mini, .btn-delete-step, .step-btn.danger) {
   background: var(--btn-danger-bg) !important;
   color: var(--btn-danger-text) !important;
   border: 1px solid var(--btn-danger-border) !important;
@@ -401,21 +352,14 @@ button:disabled,
   box-shadow: 0 4px 12px rgba(220, 38, 38, 0.08) !important;
 }
 
-:where(
-    .button-danger,
-    .btn-delete-all,
-    .btn-delete-mini,
-    .btn-delete-step,
-    .step-btn.danger,
-    .menu-option.danger
-  ):hover:not(:disabled) {
+:where(.btn-delete-all, .btn-delete-mini, .btn-delete-step, .step-btn.danger):hover:not(:disabled) {
   background: var(--btn-danger-hover-bg) !important;
   border-color: var(--btn-danger-hover-border) !important;
   box-shadow: 0 8px 18px rgba(220, 38, 38, 0.12) !important;
   transform: translateY(-1px);
 }
 
-:where(.copy-btn, .copy-field-btn, .button-icon, .btn-icon:not(svg), .step-btn, .toast-action, .onboarding-skip) {
+:where(.btn-icon:not(svg), .step-btn, .toast-action) {
   min-height: 38px !important;
   padding: 0.5rem 0.85rem !important;
   font-size: 0.8125rem !important;
@@ -436,7 +380,7 @@ button:disabled,
   font-weight: 700 !important;
 }
 
-:where(.btn-link-add, .button-link-add) {
+:where(.btn-link-add) {
   background: transparent !important;
   border: none !important;
   color: var(--btn-outline-text) !important;
@@ -447,25 +391,16 @@ button:disabled,
   font-weight: 600 !important;
 }
 
-:where(.btn-link-add, .button-link-add):hover:not(:disabled) {
+:where(.btn-link-add):hover:not(:disabled) {
   color: var(--btn-outline-hover-text) !important;
   transform: none;
 }
 
-:where(.btn-link-add, .button-link-add)::before {
+:where(.btn-link-add)::before {
   box-shadow: var(--btn-outline-shadow);
 }
 
-:where(
-    .topbar-actions,
-    .actions,
-    .table-actions-bar,
-    .hu-table-actions,
-    .action-bar,
-    .header-actions,
-    .welcome-actions,
-    .final-actions-group
-  )
+:where(.topbar-actions, .actions, .hu-table-actions, .header-actions, .welcome-actions)
   > button:not(.clear-search):not(.menu-toggle):not(.row-actions-trigger):not(.actions-menu-trigger) {
   background: var(--btn-outline-bg);
   color: var(--btn-outline-text);
@@ -473,16 +408,7 @@ button:disabled,
   border-radius: var(--btn-radius);
 }
 
-:where(
-    .topbar-actions,
-    .actions,
-    .table-actions-bar,
-    .hu-table-actions,
-    .action-bar,
-    .header-actions,
-    .welcome-actions,
-    .final-actions-group
-  )
+:where(.topbar-actions, .actions, .hu-table-actions, .header-actions, .welcome-actions)
   > button:not(.clear-search):not(.menu-toggle):not(.row-actions-trigger):not(.actions-menu-trigger):hover:not(
     :disabled
   ) {
@@ -496,41 +422,23 @@ button:disabled,
   .btn-secondary,
   .button-primary,
   .button-secondary,
-  .button-danger,
-  .button-generate,
   .btn-action,
   .btn-ai,
-  .button-primary-action,
-  .button-secondary-action,
   .primary-btn,
-  .onboarding-btn-primary,
-  .onboarding-btn-secondary,
-  .onboarding-skip,
   .logout-btn,
   .btn-confirm,
-  .btn-modal-confirm,
-  .btn-modal-cancel,
   .action-btn-save,
   .action-btn-cancel,
-  .button-edit,
   .button-create,
   .button-retry,
-  .btn-regenerate,
   .btn-refine-ai,
-  .button-save-individual,
   .btn-delete-all,
   .btn-delete-mini,
   .btn-delete-step,
-  .copy-btn,
-  .copy-field-btn,
-  .button-icon,
   .btn-icon,
   .step-btn,
   .btn-link-add,
-  .button-link-add,
   .breadcrumb-button,
-  .row-actions-item,
-  .menu-option,
   .toast-action
 ):disabled {
   opacity: 0.5 !important;
@@ -586,7 +494,7 @@ textarea::placeholder {
    Shared Action Areas
    ===================================================== */
 
-:where(.table-actions, .table-actions-bar, .action-bar, .topbar-actions, .header-actions, .welcome-actions) {
+:where(.table-actions, .topbar-actions, .header-actions, .welcome-actions) {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
@@ -602,26 +510,6 @@ textarea::placeholder {
    Utilities
    ===================================================== */
 
-.text-sm {
-  font-size: var(--font-size-sm);
-}
-
-.text-md {
-  font-size: var(--font-size-md);
-}
-
-.text-lg {
-  font-size: var(--font-size-lg);
-}
-
-.text-xl {
-  font-size: var(--font-size-xl);
-}
-
-.text-primary {
-  color: var(--text-primary);
-}
-
 @media (max-width: 768px) {
   button,
   .btn {
@@ -629,7 +517,7 @@ textarea::placeholder {
   }
 
   /* Mobile select controls: compact, avoid oversized dropdown look */
-  :where(select, .form-select, .filter-select, .rf-control, .field-input, .field-control, .form-group select) {
+  :where(select, .form-select, .filter-select, .field-input, .form-group select) {
     font-size: 0.9375rem !important;
     min-height: 40px;
     line-height: 1.25;
@@ -645,31 +533,15 @@ textarea::placeholder {
 
   /* iOS Safari: keep select text >=16px to avoid auto-zoom */
   @supports (-webkit-touch-callout: none) {
-    :where(select, .form-select, .filter-select, .rf-control, .field-input, .field-control, .form-group select) {
+    :where(select, .form-select, .filter-select, .field-input, .form-group select) {
       font-size: 16px !important;
     }
-  }
-
-  /* Keep custom dropdown menus within viewport on small screens */
-  :where(.row-actions-menu, .actions-menu) {
-    max-width: min(88vw, 300px);
-    max-height: 42vh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
   /* Barras de acciones compactas globales en móvil */
   /* Las acciones se reparten en varias filas: en móvil un scroll horizontal
      escondía botones (p. ej. "Crear plan", "Ver riesgos del plan"). */
-  :where(
-    .table-actions,
-    .table-actions-bar,
-    .action-bar,
-    .topbar-actions,
-    .header-actions,
-    .hu-table-actions,
-    .actions
-  ) {
+  :where(.table-actions, .topbar-actions, .header-actions, .hu-table-actions, .actions) {
     display: flex;
     flex-direction: row !important;
     flex-wrap: wrap !important;
@@ -686,32 +558,8 @@ textarea::placeholder {
     gap: 0.6rem;
   }
 
-  :where(
-      .table-actions,
-      .table-actions-bar,
-      .action-bar,
-      .topbar-actions,
-      .header-actions,
-      .welcome-actions,
-      .hu-table-actions,
-      .actions
-    )
-    :where(
-      button,
-      .btn,
-      .btn-primary,
-      .btn-secondary,
-      .btn-generate,
-      .button-primary,
-      .button-secondary,
-      .button-generate,
-      .button-edit,
-      .button-danger,
-      .button-primary-action,
-      .button-secondary-action,
-      .btn-action,
-      .btn-ai
-    ) {
+  :where(.table-actions, .topbar-actions, .header-actions, .welcome-actions, .hu-table-actions, .actions)
+    :where(button, .btn, .btn-primary, .btn-secondary, .button-primary, .button-secondary, .btn-action, .btn-ai) {
     width: auto !important;
     flex: 0 0 auto !important;
     min-height: 36px !important;
@@ -722,19 +570,8 @@ textarea::placeholder {
   }
 
   /* Refuerzo global: evita botones de ancho completo dentro de barras de acciones */
-  :where(.topbar-actions, .actions, .header-actions, .hu-table-actions, .table-actions, .table-actions-bar, .action-bar)
-    > :where(
-      .btn-action,
-      .button-secondary,
-      .button-primary,
-      .button-danger,
-      .button-edit,
-      .btn-primary,
-      .btn-secondary,
-      .btn-ai,
-      .button-primary-action,
-      .button-secondary-action
-    ) {
+  :where(.topbar-actions, .actions, .header-actions, .hu-table-actions, .table-actions)
+    > :where(.btn-action, .button-secondary, .button-primary, .btn-primary, .btn-secondary, .btn-ai) {
     width: auto !important;
     flex: 0 0 auto !important;
   }
@@ -770,45 +607,12 @@ textarea::placeholder {
 }
 
 @media (max-width: 480px) {
-  :where(
-    .table-actions,
-    .table-actions-bar,
-    .action-bar,
-    .topbar-actions,
-    .header-actions,
-    .welcome-actions,
-    .hu-table-actions,
-    .actions
-  ) {
+  :where(.table-actions, .topbar-actions, .header-actions, .welcome-actions, .hu-table-actions, .actions) {
     gap: 0.35rem;
   }
 
-  :where(
-      .table-actions,
-      .table-actions-bar,
-      .action-bar,
-      .topbar-actions,
-      .header-actions,
-      .welcome-actions,
-      .hu-table-actions,
-      .actions
-    )
-    :where(
-      button,
-      .btn,
-      .btn-primary,
-      .btn-secondary,
-      .btn-generate,
-      .button-primary,
-      .button-secondary,
-      .button-generate,
-      .button-edit,
-      .button-danger,
-      .button-primary-action,
-      .button-secondary-action,
-      .btn-action,
-      .btn-ai
-    ) {
+  :where(.table-actions, .topbar-actions, .header-actions, .welcome-actions, .hu-table-actions, .actions)
+    :where(button, .btn, .btn-primary, .btn-secondary, .button-primary, .button-secondary, .btn-action, .btn-ai) {
     min-height: 34px !important;
     padding: 0.32rem 0.62rem !important;
     font-size: 0.8rem !important;
@@ -826,50 +630,6 @@ textarea::placeholder {
     font-size: 0.8rem !important;
     border-radius: 9px !important;
   }
-}
-
-.text-secondary {
-  color: var(--text-secondary);
-}
-
-.text-tertiary {
-  color: var(--text-tertiary);
-}
-
-.font-medium {
-  font-weight: var(--font-weight-medium);
-}
-
-.font-semibold {
-  font-weight: var(--font-weight-semibold);
-}
-
-.font-bold {
-  font-weight: var(--font-weight-bold);
-}
-
-.mt-sm {
-  margin-top: var(--spacing-sm);
-}
-
-.mt-md {
-  margin-top: var(--spacing-md);
-}
-
-.mt-lg {
-  margin-top: var(--spacing-lg);
-}
-
-.mb-sm {
-  margin-bottom: var(--spacing-sm);
-}
-
-.mb-md {
-  margin-bottom: var(--spacing-md);
-}
-
-.mb-lg {
-  margin-bottom: var(--spacing-lg);
 }
 
 .p-sm {
@@ -1084,29 +844,17 @@ textarea::placeholder {
   color: #b45309;
 }
 
-.code-agent-log-details {
-  margin-top: 0.5rem;
-  font-size: 0.8rem;
-  color: #475569;
-}
-
-.code-agent-log-details summary {
-  cursor: pointer;
-}
-
 /* =====================================================
    Dispositivos táctiles (sin hover)
    Varias acciones solo aparecían al pasar el ratón; en móvil/tablet
    nunca se veían. Se muestran siempre.
    ===================================================== */
 @media (hover: none) {
-  .btn-edit-title-minimal,
   .btn-edit-step-minimal,
   .step-item-actions,
   .ev-thumb-actions,
   .step-tools,
   .row-trash-btn,
-  .plans-table .actions-group,
   .card-actions-overlay {
     opacity: 1 !important;
     visibility: visible !important;
@@ -1151,7 +899,7 @@ textarea::placeholder {
 /* Móvil: las barras superiores fijas (sticky) de cada página van debajo del
    header fijo de 56px en lugar de quedar ocultas tras él. */
 @media (max-width: 767px) {
-  :where(.page-topbar, .exec-header, .sprint-header, .plans-table thead th, .detailed-test-cases-table thead th) {
+  :where(.page-topbar, .exec-header, .plans-table thead th, .detailed-test-cases-table thead th) {
     top: calc(56px + env(safe-area-inset-top)) !important;
   }
 }

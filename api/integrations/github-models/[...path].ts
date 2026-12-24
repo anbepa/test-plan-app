@@ -1,23 +1,30 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
+import { copilotConnections } from '../../_adapters/supabase/copilot-connections';
+import { modelEfforts } from '../../_adapters/supabase/model-efforts';
+import {
+  chatAccess,
+  completeDeviceLogin,
+  type CopilotConnectionDeps,
+  getConnection,
+  listModels as listModelsFor,
+  removeConnection,
+  savePreferences,
+  validateConnection,
+} from '../../_usecases/copilot-connection';
 import {
   ApiError,
+  assertCopilotAccess,
   buildModelChain,
   deviceStart,
   devicePoll,
-  disconnectGithubConnection,
   getAuthenticatedUser,
-  getGithubConnection,
-  getGithubConnectionWithSecret,
-  isModelUnavailableError,
-  githubModelsChatCompletion,
-  githubModelsChatCompletionStream,
   listGithubModels,
-  toConnectionView,
+  pinAutoChoice,
   toErrorResponse,
-  updateGithubConnectionStatus,
-  upsertGithubConnection,
   validateGithubToken,
 } from './_shared';
+import { answerChat, withDirectFallback } from './_chat';
+import { listSdkModels, sdkChat } from './_sdk-engine';
 
 /**
  * Router catch-all consolidado para GitHub Models.
@@ -79,12 +86,25 @@ function normalizePath(raw: unknown): string[] {
   return [];
 }
 
+const listModels = (token: string) =>
+  withDirectFallback(
+    () => listSdkModels(token),
+    () => listGithubModels(token),
+  );
+
+const deps: CopilotConnectionDeps = {
+  connections: copilotConnections,
+  efforts: modelEfforts,
+  validateToken: validateGithubToken,
+  assertAccess: (token) => assertCopilotAccess(() => listModels(token)),
+  listModels,
+};
+
 // ---- /connections ---------------------------------------------------------
 async function handleConnections(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method === 'GET') {
     const user = await getAuthenticatedUser(req.headers);
-    const row = await getGithubConnection(user.id);
-    res.status(200).json(toConnectionView(row));
+    res.status(200).json(await getConnection(deps, user.id));
     return;
   }
   // POST directo a /connections también gestiona preferencias (retrocompatible),
@@ -100,8 +120,7 @@ async function handleConnections(req: VercelRequest, res: VercelResponse): Promi
   }
   if (req.method === 'DELETE') {
     const user = await getAuthenticatedUser(req.headers);
-    await disconnectGithubConnection(user.id);
-    res.status(200).json({ success: true });
+    res.status(200).json(await removeConnection(deps, user.id));
     return;
   }
   res.status(405).json({ message: 'Método no permitido.' });
@@ -114,11 +133,12 @@ async function handlePreferences(req: VercelRequest, res: VercelResponse): Promi
   }
   const user = await getAuthenticatedUser(req.headers);
   const body = req.body || {};
-  const enabled = typeof body.enabled === 'boolean' ? body.enabled : null;
-  const selectedModel = body.selectedModel ? String(body.selectedModel) : null;
-
-  const row = await upsertGithubConnection(user.id, { token: null, enabled, selectedModel, status: null });
-  res.status(200).json(toConnectionView(row));
+  const view = await savePreferences(deps, user, {
+    enabled: typeof body.enabled === 'boolean' ? body.enabled : null,
+    selectedModel: body.selectedModel ? String(body.selectedModel) : null,
+    effort: body.effort ? String(body.effort) : null,
+  });
+  res.status(200).json(view);
 }
 
 async function handleValidate(req: VercelRequest, res: VercelResponse): Promise<void> {
@@ -127,35 +147,18 @@ async function handleValidate(req: VercelRequest, res: VercelResponse): Promise<
     return;
   }
   const user = await getAuthenticatedUser(req.headers);
-  const secret = await getGithubConnectionWithSecret(user.id);
-  if (!secret || !secret.token) {
-    throw new ApiError(404, 'GitHub Models no está configurado para tu usuario.');
-  }
-  try {
-    await validateGithubToken(secret.token);
-    await updateGithubConnectionStatus(user.id, 'connected');
-    const row = await getGithubConnection(user.id);
-    res.status(200).json(toConnectionView(row));
-  } catch (validationError: any) {
-    const status = validationError?.status === 401 ? 'invalid' : 'expired';
-    await updateGithubConnectionStatus(user.id, status);
-    throw validationError;
-  }
+  res.status(200).json(await validateConnection(deps, user.id));
 }
 
 // ---- /models --------------------------------------------------------------
+
 async function handleModels(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'GET') {
     res.status(405).json({ message: 'Método no permitido.' });
     return;
   }
   const user = await getAuthenticatedUser(req.headers);
-  const secret = await getGithubConnectionWithSecret(user.id);
-  if (!secret || !secret.token) {
-    throw new ApiError(404, 'Conecta primero con GitHub para listar los modelos.');
-  }
-  const listing = await listGithubModels(secret.token);
-  res.status(200).json({ models: listing.models, source: listing.source, error: listing.error, selectedModel: secret.selected_model || null });
+  res.status(200).json(await listModelsFor(deps, user));
 }
 
 // ---- /device/start --------------------------------------------------------
@@ -198,18 +201,11 @@ async function handleDevicePoll(req: VercelRequest, res: VercelResponse): Promis
   }
 
   // Autorizado: validar y persistir el token del usuario.
-  await validateGithubToken(result.accessToken as string);
-  const enabled = typeof body.enabled === 'boolean' ? body.enabled : true;
-  const selectedModel = body.selectedModel ? String(body.selectedModel) : null;
-
-  const row = await upsertGithubConnection(user.id, {
-    token: result.accessToken,
-    enabled,
-    selectedModel,
-    status: 'connected',
+  const login = await completeDeviceLogin(deps, user.id, result.accessToken as string, {
+    enabled: typeof body.enabled === 'boolean' ? body.enabled : true,
+    selectedModel: body.selectedModel ? String(body.selectedModel) : null,
   });
-
-  res.status(200).json({ pending: false, connection: toConnectionView(row) });
+  res.status(200).json(login);
 }
 
 // ---- /chat ----------------------------------------------------------------
@@ -223,15 +219,8 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
   }
 
   const user = await getAuthenticatedUser(req.headers);
-  const secret = await getGithubConnectionWithSecret(user.id);
-
-  if (!secret || !secret.token) {
-    throw new ApiError(404, 'GitHub Models no está configurado para tu usuario.');
-  }
-  // Respetar el toggle "Usar GitHub Models como proveedor".
-  if (!secret.enabled) {
-    throw new ApiError(409, 'GitHub Models está deshabilitado como proveedor.');
-  }
+  // Respeta el interruptor "Usar GitHub Models como proveedor".
+  const access = await chatAccess(deps, user);
 
   const body = req.body || {};
   const messages = Array.isArray(body.messages) ? body.messages : null;
@@ -240,74 +229,25 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
   }
 
   // El modelo efectivo: el que mande el cliente o el seleccionado en la conexión.
-  const chain = buildModelChain(body.model, secret.selected_model);
-
-  // Modo STREAM (SSE): igual que deepseek-proxy. Se envían los headers de
-  // inmediato y se hace pipe del stream de Copilot al cliente. Esto evita el
-  // 504 de Vercel en respuestas largas (max_tokens alto).
-  if (body.stream === true) {
-    // Los errores de modelo llegan antes de enviar headers: se prueba el siguiente de la cadena.
-    const upstream = await withModelFallback(chain, (model) => githubModelsChatCompletionStream(secret.token, {
-      model,
-      messages,
-      temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
-      max_tokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
-      response_format: body.response_format,
-      tools: Array.isArray(body.tools) ? body.tools : undefined,
-      tool_choice: body.tool_choice,
-      stream_options: body.stream_options && typeof body.stream_options === 'object' ? { include_usage: !!body.stream_options.include_usage } : undefined,
-    }));
-
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    (res as any).flushHeaders?.();
-
-    let bytes = 0;
-    try {
-      for await (const chunk of upstream.body as any) {
-        bytes += chunk?.length ?? 0;
-        res.write(chunk);
-        (res as any).flush?.();
-      }
-    } catch (streamError: any) {
-      console.error('[GITHUB_MODELS][CHAT][STREAM_ERROR]', streamError?.message || streamError);
-      res.write(`data: ${JSON.stringify({ error: true, message: streamError?.message || 'Stream interrumpido' })}\n\n`);
-    }
-    res.write('data: [DONE]\n\n');
-    res.end();
-    console.log(`[GITHUB_MODELS][CHAT][STREAM] completado (${bytes} bytes)`);
-    return;
-  }
-
-  const completion = await withModelFallback(chain, (model) => githubModelsChatCompletion(secret.token, {
-    model,
-    messages,
-    temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
-    max_tokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
-    response_format: body.response_format,
-    tools: Array.isArray(body.tools) ? body.tools : undefined,
-    tool_choice: body.tool_choice,
-  }));
-
-  res.status(200).json(completion);
-}
-
-/** Prueba cada modelo de la cadena; pasa al siguiente solo si el error dice que ese modelo no está disponible. */
-async function withModelFallback<T>(chain: string[], call: (model: string) => Promise<T>): Promise<T> {
-  let lastError: unknown;
-  for (let i = 0; i < chain.length; i++) {
-    try {
-      const result = await call(chain[i]);
-      if (i > 0) console.warn(`[GITHUB_MODELS][CHAT] modelo ${chain[0]} no disponible; se usó ${chain[i]}`);
-      return result;
-    } catch (error: any) {
-      lastError = error;
-      const status = Number(error?.status) || 0;
-      if (i < chain.length - 1 && isModelUnavailableError(status, String(error?.message || ''))) continue;
-      throw error;
-    }
-  }
-  throw lastError;
+  const chain = buildModelChain(body.model, access.selectedModel);
+  await answerChat(
+    {
+      token: access.token,
+      chain: pinAutoChoice(chain, body.auto_model),
+      stream: body.stream === true,
+      request: {
+        messages,
+        temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
+        max_tokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
+        response_format: body.response_format,
+        tools: Array.isArray(body.tools) ? body.tools : undefined,
+        tool_choice: body.tool_choice,
+        stream_options: body.stream_options?.include_usage ? { include_usage: true } : undefined,
+        // «Automático» no tiene esfuerzo propio, ni siquiera con el modelo que Copilot ya eligió.
+        reasoning_effort: access.efforts[chain[0]],
+      },
+    },
+    res,
+    sdkChat,
+  );
 }

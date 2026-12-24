@@ -1,0 +1,7 @@
+node_modules
+dist
+dist-api
+.git
+.env*
+src
+deployment

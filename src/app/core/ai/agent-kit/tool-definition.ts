@@ -21,6 +21,8 @@ export interface ToolDefinition<S extends z.ZodType = z.ZodType, C = unknown> {
   /** Dominio al que pertenece (azure, pipelines, plan…); `common` está siempre disponible. */
   domain: string;
   schema: S;
+  /** Trabaja varios minutos por su cuenta: ese tiempo no se descuenta del que tiene el agente para responder. */
+  longRunning?: boolean;
   /** Título en lenguaje claro para la tarjeta de aprobación. */
   title?: (args: z.infer<S>) => string;
   /** Etiquetas en español de los argumentos (tarjeta de aprobación). */

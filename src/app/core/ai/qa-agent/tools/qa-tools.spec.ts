@@ -38,6 +38,8 @@ function context(): {
   return { ctx: { azure, azureWrite, plans, scenarios, ...deskFakes() }, azure, plans, scenarios };
 }
 
+const PLAN_ID = '11111111-1111-4111-8111-111111111111';
+
 describe('Agente de QA · herramientas de Azure (R)', () => {
   it('find_hu_test_plans muestra el plan (work item) que nombra la HU, su alcance y los demás de la épica', async () => {
     const { ctx, azure } = context();
@@ -194,7 +196,7 @@ describe('Agente de QA · herramientas de planes (R)', () => {
         { id: 'u2', customId: '82', title: 'Otra', sprint: '', acceptanceCriteria: '', testCases: [] },
       ],
     });
-    const result = await executeTool(getPlan, { id: 'p1', hu: '81' }, ctx);
+    const result = await executeTool(getPlan, { id: PLAN_ID, hu: '81' }, ctx);
     const text = result.ok ? String(result.data) : '';
     expect(text).toContain('### CP2: Carga inválida');
     expect(text).toContain('2. Cargar');
@@ -204,10 +206,17 @@ describe('Agente de QA · herramientas de planes (R)', () => {
   it('get_plan devuelve error claro si el plan no existe', async () => {
     const { ctx, plans } = context();
     plans.getPlan.and.resolveTo(null);
-    expect(await executeTool(getPlan, { id: 'x' }, ctx)).toEqual({
+    expect(await executeTool(getPlan, { id: PLAN_ID }, ctx)).toEqual({
       ok: false,
-      error: 'No existe el plan x o no tienes acceso.',
+      error: `No existe el plan ${PLAN_ID} o no tienes acceso.`,
     });
+  });
+
+  it('get_plan con un número de Azure no consulta la base y dice cómo buscarlo', async () => {
+    const { ctx, plans } = context();
+    const result = await executeTool(getPlan, { id: '7695070' }, ctx);
+    expect(!result.ok && result.error).toContain('search_plans');
+    expect(plans.getPlan).not.toHaveBeenCalled();
   });
 });
 

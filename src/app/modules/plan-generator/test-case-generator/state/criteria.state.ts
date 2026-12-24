@@ -39,9 +39,17 @@ export abstract class CriteriaState extends HuFormState {
     return !!raw && this.normalizedCriteriaFor !== raw;
   }
 
+  /** Interpretación en curso: quien la pide mientras tanto espera el mismo resultado. */
+  private normalizing?: Promise<void>;
+
   /** Interpreta los criterios del funcional; si falla, se usan tal cual. */
-  async refreshNormalizedCriteria(): Promise<void> {
-    if (!this.needsCriteriaNormalization || this.normalizingCriteria) return;
+  refreshNormalizedCriteria(): Promise<void> {
+    this.normalizing ??= this.normalizeCriteria().finally(() => (this.normalizing = undefined));
+    return this.normalizing;
+  }
+
+  private async normalizeCriteria(): Promise<void> {
+    if (!this.needsCriteriaNormalization) return;
     const raw = this.currentAcceptanceCriteria.trim();
     if (this.normalizedCriteria.trim()) {
       this.setFlowNotice(

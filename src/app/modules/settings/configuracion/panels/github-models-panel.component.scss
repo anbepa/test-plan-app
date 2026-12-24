@@ -152,23 +152,8 @@
   white-space: nowrap;
 }
 
-/* Botón de refrescar modelos como ícono discreto ↻ junto al desplegable */
-
-.refresh-models-btn {
-  position: static;
-  margin-left: 6px;
-  font-size: 18px;
-  line-height: 1;
-  color: var(--color-primary-strong);
-  flex-shrink: 0;
-}
-
-.refresh-models-btn:hover:not(:disabled) {
-  background: var(--color-primary-soft);
-}
-
-.refresh-models-btn.spinning {
-  animation: config-spin 0.8s linear infinite;
+.model-note {
+  margin: 0 0 1rem;
 }
 
 /* Menú secundario (•••) para acciones poco frecuentes */

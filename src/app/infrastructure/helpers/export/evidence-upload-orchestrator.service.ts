@@ -83,11 +83,10 @@ export class EvidenceUploadOrchestrator {
 
   private currentValidatedPlan: ValidatedPlanInfo | null = null;
   private currentAttachmentUrl: string | null = null;
-  private currentAttachmentId: string | null = null;
   private currentArtifactUrl: string | null = null;
   private currentFileName: string | null = null;
   private retryAttempts: Map<RetryableStep, RetryAttempt> = new Map();
-  private SERENITY_POLL_TIMEOUT = 600000; // 2 segundos
+  private SERENITY_POLL_TIMEOUT = 600000; // 10 minutos
 
   private readonly baseUrl = apiUrl(API.azureDevOps);
 
@@ -332,7 +331,6 @@ export class EvidenceUploadOrchestrator {
         throw new Error(response?.error || 'Respuesta inválida del servidor al cargar evidencia');
       }
 
-      this.currentAttachmentId = response.attachmentId ?? null;
       this.currentAttachmentUrl = response.attachmentUrl ?? null;
 
       this.updateProgress((p) => ({
@@ -419,7 +417,6 @@ export class EvidenceUploadOrchestrator {
         throw new Error(`Azure DevOps no devolvió la URL del adjunto ${file.name}`);
       }
 
-      this.currentAttachmentId = attachment.id;
       this.currentAttachmentUrl = attachment.url;
       this.updateProgress((p) => ({
         ...p,

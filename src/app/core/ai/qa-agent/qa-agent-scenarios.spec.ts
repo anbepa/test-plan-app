@@ -134,6 +134,34 @@ describe('Agente de QA · plan de pruebas desde una HU (Fase 4)', () => {
     expect(result?.kind).toBe('answer');
   });
 
+  it('aunque generar tarde varios minutos, llega a la tarjeta de aprobación', async () => {
+    const ctx = tools();
+    const realNow = Date.now.bind(Date);
+    let extra = 0;
+    spyOn(Date, 'now').and.callFake(() => realNow() + extra);
+    ctx.scenarios.generate.and.callFake(async () => {
+      extra += 6 * 60_000;
+      return DRAFT;
+    });
+    const llm = jasmine
+      .createSpy('llm')
+      .and.callFake(
+        scripted([
+          reply([call('generate_scenarios', { hu_id: 8104789, context: 'code' })]),
+          reply([call('save_test_plan', { draft_ids: ['B1'] })]),
+        ]),
+      );
+    const outcome = await startQaAgentGraph(
+      { llm, openCode: null, tools: ctx },
+      'Crea el plan de pruebas de la HU 8104789',
+      conversation,
+      hooks(),
+    );
+    expect(llm.calls.mostRecent().args[1].forceTool).toBeUndefined();
+    expect(outcome?.kind).toBe('pause');
+    expect(pauseOf(outcome).actions[0].title).toBe('Crear plan de pruebas');
+  });
+
   it('rechazar la tarjeta no guarda el plan', async () => {
     const ctx = tools();
     const llm = scripted([reply([call('save_test_plan', { draft_ids: ['B1'] })]), answer('No se guardó.')]);

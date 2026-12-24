@@ -13,7 +13,6 @@ import type {
 import {
   APPROVAL_EXPIRED,
   discardQaAgentThread,
-  isQaAgentThreadPaused,
   resumeQaAgentGraph,
   startQaAgentGraph,
   type QaRunOutcome,
@@ -120,8 +119,8 @@ describe('Agente de QA · aprobaciones (Fase 3)', () => {
     );
     expect(f.azureWrite.createTestPlan).not.toHaveBeenCalled();
     expect(f.azureWrite.addWorkItemLink).not.toHaveBeenCalled();
-    expect(isQaAgentThreadPaused(pause.threadId)).toBeTrue();
     await discardQaAgentThread(pause.threadId);
+    await expectAsync(resumeQaAgentGraph(pause.threadId, [], hooks())).toBeRejectedWithError(APPROVAL_EXPIRED);
   });
 
   it('aprobar todo ejecuta en orden y el modelo recibe el resultado', async () => {
@@ -155,7 +154,7 @@ describe('Agente de QA · aprobaciones (Fase 3)', () => {
     expect(events.filter((e) => e.type === 'action').length).toBe(2);
     const toolResults = seen[1].filter((m) => m.role === 'tool').map((m) => m.content);
     expect(toolResults[0]).toContain('Test Plan creado: 501');
-    expect(isQaAgentThreadPaused(pause.threadId)).toBeFalse();
+    await expectAsync(resumeQaAgentGraph(pause.threadId, [], hooks())).toBeRejectedWithError(APPROVAL_EXPIRED);
   });
 
   it('rechazar no escribe nada y el modelo recibe "rechazada por el usuario"', async () => {

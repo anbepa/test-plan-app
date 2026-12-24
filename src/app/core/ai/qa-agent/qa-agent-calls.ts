@@ -47,7 +47,9 @@ export async function runCall(call: ToolCall, scope: CallScope): Promise<CallOut
   if (requiresApproval(def.kind)) return runWriteCall(def, call, scope);
   emit({ type: 'tool', message: def.description.split('.')[0] });
   state.stats.toolCalls++;
+  const startedAt = Date.now();
   const result = await executeTool(def, raw, withProgress(ctx.toolCtx, emit));
+  if (def.longRunning) ctx.unmeteredMs += Date.now() - startedAt;
   const text = result.ok ? String(result.data) : `Error: ${result.error}`;
   if (name === 'validate_automation' && result.ok) {
     const automationDraft = draftAfterValidation(raw, text);
@@ -198,8 +200,11 @@ function runCommonTool(
     case 'switch_domains': {
       const requested = cleanDomains(listOf(raw['domains']));
       if (!requested.length) return { result: `Dominios no válidos. Usa: ${QA_DOMAINS.join(', ')}.` };
-      // Agrega (los pedidos primero) sin perder los que ya estaban activos, hasta el máximo.
-      const domains = cleanDomains([...requested, ...state.domains], Math.max(3, state.domains.length));
+      // Agrega (los pedidos primero) sin perder los que ya estaban activos, hasta el máximo. Si ya estaban
+      // todos, no se reordenan: cambiar las instrucciones obliga a pagar de nuevo toda la conversación.
+      const domains = requested.every((d) => state.domains.includes(d))
+        ? state.domains
+        : cleanDomains([...requested, ...state.domains], Math.max(3, state.domains.length));
       emit({ type: 'domains', domains });
       const workItemId = Number(raw['work_item_id']) || state.workItemId;
       const hint = domains.includes(CODE_DOMAIN) && workItemId ? ` Empieza por hu_changes (HU ${workItemId}).` : '';

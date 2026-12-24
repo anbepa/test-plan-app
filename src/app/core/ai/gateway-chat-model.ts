@@ -38,7 +38,7 @@ export interface GatewayCallOptions extends BaseChatModelCallOptions {
   forceTool?: string;
   /** Texto de la respuesta mientras se escribe (streaming del proveedor). */
   onText?: (text: string) => void;
-  /** Pide razonamiento del modelo en esta llamada (si el proveedor lo permite). */
+  /** DeepSeek razona en esta llamada. Copilot usa el esfuerzo elegido en el chat. */
   thinking?: boolean;
 }
 
@@ -118,7 +118,7 @@ export function fromChatMessage(message: ChatMessage): BaseMessage {
   }
 }
 
-/** Respuesta del proveedor → AIMessage con llamadas a herramientas, uso de tokens y si se cortó. */
+/** Respuesta del proveedor → AIMessage con llamadas a herramientas, uso de tokens, si se cortó y si razonó. */
 export function fromProviderMessage(message: ChatMessage, usage?: LlmUsage, truncated?: boolean): AIMessage {
   const ai = assistantMessage(message);
   const cached = usage?.prompt_cache_hit_tokens ?? usage?.prompt_tokens_details?.cached_tokens ?? 0;
@@ -130,7 +130,13 @@ export function fromProviderMessage(message: ChatMessage, usage?: LlmUsage, trun
       input_token_details: { cache_read: cached },
     };
   }
-  ai.response_metadata = { ...ai.response_metadata, finish_reason: truncated ? 'length' : 'stop' };
+  ai.response_metadata = {
+    ...ai.response_metadata,
+    finish_reason: truncated ? 'length' : 'stop',
+    reasoned: !!message.reasoning_content,
+    ...(usage?.reasoning_effort ? { effort: usage.reasoning_effort } : {}),
+    ...(usage?.auto_model ? { auto_model: usage.auto_model } : {}),
+  };
   return ai;
 }
 

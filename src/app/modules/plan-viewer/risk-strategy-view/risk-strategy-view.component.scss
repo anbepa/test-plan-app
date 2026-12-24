@@ -577,10 +577,6 @@
 /* ── Widget flotante negro (botón circular): separarlo del borde de la tarjeta ──
    El widget se inyecta fuera del componente; se ajusta su margen derecho para
    que no se superponga con la tarjeta de "Plan de Mitigación". */
-:host ::ng-deep .floating-widget,
-:host ::ng-deep .floating-action-button,
-:host ::ng-deep .fab,
-:host ::ng-deep .widget-toggle,
 :host ::ng-deep [class*='floating'] {
   right: 24px !important;
   margin-right: 12px;

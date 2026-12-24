@@ -1,0 +1,22 @@
+<div class="prompt-bar" role="group" aria-label="Prompts frecuentes">
+  @for (prompt of prompts(); track prompt.id) {
+    <button
+      data-testid="chat-btn-prompt"
+      type="button"
+      class="prompt-chip"
+      [disabled]="disabled()"
+      [title]="prompt.text"
+      (click)="picked.emit(prompt)"
+    >
+      {{ prompt.label }}
+    </button>
+  }
+  <a
+    data-testid="chat-link-edit-prompts"
+    class="prompt-manage"
+    routerLink="/configuracion"
+    [queryParams]="{ seccion: section() }"
+    title="Agregar o editar estos prompts"
+    >{{ prompts().length ? 'Editar' : 'Agregar prompts frecuentes' }}</a
+  >
+</div>

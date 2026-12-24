@@ -50,71 +50,47 @@
       <span class="device-spinner" aria-hidden="true"></span>
       Esperando tu autorización en GitHub...
     </p>
-    <button data-testid="settings-btn-cancel-github-connect" class="btn-secondary" type="button" (click)="vm.cancelGithubConnect()">Cancelar</button>
+    <button
+      data-testid="settings-btn-cancel-github-connect"
+      class="btn-secondary"
+      type="button"
+      (click)="vm.cancelGithubConnect()"
+    >
+      Cancelar
+    </button>
   </div>
 }
 
-<!-- Preferencias (solo con conexión activa) -->
 @if (vm.githubConnection) {
-  <div class="form-grid">
-    <div class="form-group full-width">
-      <label for="githubModel">Modelo</label>
-      <div class="input-with-action">
-        <select
-          data-testid="settings-select-github-model"
-          id="githubModel"
-          name="githubModel"
-          class="form-control"
-          [(ngModel)]="vm.githubSelectedModel"
-          (change)="vm.onGithubModelChange()"
-          [disabled]="vm.isGithubBusy || vm.githubModels.length === 0"
-          aria-describedby="githubModel-hint"
-        >
-          <option value="" disabled>
-            {{ vm.loadingGithubModels ? 'Cargando modelos...' : 'Selecciona un modelo' }}
-          </option>
-          @for (model of vm.githubModels; track model) {
-            <option [value]="model.id">
-              {{ model.displayName }}{{ model.publisher ? ' (' + model.publisher + ')' : '' }}
-            </option>
-          }
-        </select>
-        <!-- Refrescar modelos como ícono discreto de recarga junto al desplegable -->
-        <button
-          data-testid="settings-btn-reload-models"
-          type="button"
-          class="input-action-btn refresh-models-btn"
-          (click)="vm.loadGithubModels()"
-          [class.spinning]="vm.loadingGithubModels"
-          [disabled]="vm.isGithubBusy || !vm.githubConnection"
-          [title]="!vm.githubConnection ? 'Conecta tu cuenta de GitHub primero' : 'Refrescar modelos disponibles'"
-          [attr.aria-label]="vm.loadingGithubModels ? 'Actualizando modelos' : 'Refrescar modelos'"
-        >
-          ↻
-        </button>
-      </div>
-      <p class="field-hint" id="githubModel-hint">
-        {{
-          vm.githubModels.length
-            ? vm.githubModels.length + ' modelos disponibles en tu cuenta.'
-            : 'Usa el ícono ↻ para cargar la lista.'
-        }}
-      </p>
-    </div>
-  </div>
+  <p class="field-hint model-note" data-testid="settings-hint-github-model">
+    El modelo y su esfuerzo se eligen bajo la caja de texto del <a routerLink="/agente-qa">Agente de QA</a> o del agente
+    de la HU. Ese modelo también genera los planes de prueba.
+  </p>
 }
 
 <div class="actions-row">
   <!-- Sin conexión: botón de conectar (Device Flow) -->
   @if (!vm.githubConnection) {
-    <button data-testid="settings-btn-github-connect" class="btn-primary" type="button" (click)="vm.connectWithGithub()" [disabled]="vm.isGithubBusy">
+    <button
+      data-testid="settings-btn-github-connect"
+      class="btn-primary"
+      type="button"
+      (click)="vm.connectWithGithub()"
+      [disabled]="vm.isGithubBusy"
+    >
       {{ vm.githubConnecting ? 'Esperando autorización...' : 'Conectar con GitHub Copilot' }}
     </button>
   }
 
   <!-- Con conexión: reconectar (primario) + menú secundario (•••) + desconectar -->
   @if (vm.githubConnection) {
-    <button data-testid="settings-btn-github-reconnect" class="btn-secondary" type="button" (click)="vm.connectWithGithub()" [disabled]="vm.isGithubBusy">
+    <button
+      data-testid="settings-btn-github-reconnect"
+      class="btn-secondary"
+      type="button"
+      (click)="vm.connectWithGithub()"
+      [disabled]="vm.isGithubBusy"
+    >
       {{ vm.githubConnecting ? 'Esperando autorización...' : 'Reconectar cuenta' }}
     </button>
   }

@@ -173,7 +173,12 @@ export function describeReleaseDiagnosis(d: QaReleaseDiagnosis): string {
   return lines.filter(Boolean).join('\n');
 }
 
-const project = z.string().trim().max(64).optional().describe('Proyecto de Azure DevOps');
+const project = z
+  .string()
+  .trim()
+  .max(64)
+  .optional()
+  .describe('Proyecto de Azure DevOps; si no lo sabes, omítelo: se busca en todos');
 
 export const inspectPipeline = defineTool({
   name: 'inspect_pipeline',
@@ -208,7 +213,14 @@ export const inspectPipeline = defineTool({
         ok: true,
         data: describeReleaseDiagnosis(await ctx.azure.releaseRun(releaseId, projectName, environmentId)),
       };
-    if (buildId) return { ok: true, data: describeDiagnosis(await ctx.azure.pipelineRun(buildId, projectName)) };
+    if (buildId) {
+      const run = await ctx.azure.pipelineRun(buildId, projectName).catch((error: unknown) => {
+        if (ref.buildId) throw error;
+        const reason = error instanceof Error ? error.message : 'No se pudo leer la ejecución.';
+        throw new Error(`${reason} Si ${buildId} es el número del pipeline y no el de una corrida, usa definition_id.`);
+      });
+      return { ok: true, data: describeDiagnosis(run) };
+    }
 
     // Solo el pipeline: su última ejecución (build; si no tiene, se busca como Release).
     if (kind !== 'release') {
@@ -222,11 +234,15 @@ export const inspectPipeline = defineTool({
         ];
         return { ok: true, data: `## Ejecuciones recientes\n${table.join('\n')}\n\n${describeDiagnosis(latest)}` };
       }
-      if (kind === 'build') return { ok: true, data: `El pipeline ${definitionId} no tiene ejecuciones de build.` };
+      // Solo la URL asegura que es de build; con un id suelto, el modelo pudo suponerlo.
+      if (ref.kind === 'build') return { ok: true, data: `El pipeline ${definitionId} no tiene ejecuciones de build.` };
     }
     const releases = await ctx.azure.releaseRuns({ definitionId, top: 8, project: projectName });
     if (!releases.releases.length)
-      return { ok: true, data: `El pipeline ${definitionId} no tiene ejecuciones (ni de build ni de Release).` };
+      return {
+        ok: true,
+        data: `El pipeline ${definitionId} no tiene ejecuciones (ni de build ni de Release) en: ${releases.project}.`,
+      };
     const latest = await ctx.azure.releaseRun(releases.releases[0].id, releases.project);
     return {
       ok: true,
@@ -267,7 +283,12 @@ export const pipelineRuns = defineTool({
       top: args.top ?? 10,
       project: args.project,
     });
-    if (!runs.builds.length) return { ok: true, data: 'Sin ejecuciones para ese filtro.' };
+    if (!runs.builds.length) {
+      return {
+        ok: true,
+        data: 'Sin ejecuciones de build para ese filtro. Si es un pipeline de Release, usa kind "release".',
+      };
+    }
     const name = runs.builds[0].pipeline?.name;
     return {
       ok: true,

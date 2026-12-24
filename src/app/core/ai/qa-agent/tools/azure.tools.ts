@@ -61,9 +61,13 @@ export const searchWorkItems = defineTool({
     text: shortText(200).optional().describe('Texto que debe contener el título'),
     type: shortText(60).optional().describe('Tipo: "User Story", "Bug", "Task", "Test Plan"…'),
     state: shortText(60).optional().describe('Estado: "Active", "Closed"…'),
-    iteration: shortText(200).optional().describe('Iteración: ruta completa o solo el nombre («Sprint 260»)'),
+    iteration: shortText(200)
+      .optional()
+      .describe(
+        'Iteración: ruta completa, solo el nombre («Sprint 260»), @CurrentIteration (sprint actual) o @CurrentIteration - 1 (el anterior)',
+      ),
     area: shortText(200).optional().describe('Área: ruta completa o solo el nombre («EQU0903 - BRAINSTORM»)'),
-    assigned_to: shortText(120).optional().describe('Nombre o correo de la persona asignada'),
+    assigned_to: shortText(120).optional().describe('Nombre o correo de la persona asignada; @Me = el usuario'),
     top: z.number().int().min(1).max(QA_AGENT_BUDGET.maxListItems).optional().describe('Máximo de resultados'),
   }),
   run: async (args, ctx: QaToolContext) => {
@@ -115,8 +119,13 @@ export const searchTestPlans = defineTool({
   run: async (args, ctx: QaToolContext) => {
     const plans = await ctx.azure.searchTestPlans({ name: args.name, top: args.top ?? 15, project: args.project });
     if (!plans.length) return { ok: true, data: 'No hay Test Plans que coincidan.' };
-    const rows = plans.map((p) => `| ${p.id} | ${p.name} | ${p.state || ''} | ${p.iteration || ''} |`);
-    return { ok: true, data: ['| Id | Nombre | Estado | Iteración |', '|---|---|---|---|', ...rows].join('\n') };
+    const rows = plans.map(
+      (p) => `| ${p.id} | ${p.name} | ${p.state || ''} | ${p.iteration || ''} | ${p.project || ''} |`,
+    );
+    return {
+      ok: true,
+      data: ['| Id | Nombre | Estado | Iteración | Proyecto |', '|---|---|---|---|---|', ...rows].join('\n'),
+    };
   },
 });
 

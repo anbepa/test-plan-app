@@ -84,10 +84,11 @@ export async function routeDevops(req: DevopsRequest, env: DevopsEnv): Promise<u
     return rawId ? getWorkItem(env, parseId(rawId)) : searchWorkItems(env, req.query);
   }
   if (resource === 'test-plans') {
-    const project = await resolveProject(env, req.query['project']);
-    return rawId
-      ? getTestPlan(env, project, parseId(rawId), req.query['includeCases'] !== 'false')
-      : searchTestPlans(env, project, req.query);
+    if (!rawId) return searchTestPlans(env, req.query);
+    const id = parseId(rawId);
+    return findInProjects(env, req.query['project'], (project) =>
+      getTestPlan(env, project, id, req.query['includeCases'] !== 'false'),
+    );
   }
   throw new DevopsError(404, 'Ruta no encontrada.');
 }
@@ -114,19 +115,57 @@ function safeTop(raw: string | undefined): number {
 
 const PROJECT_NAME = /^[\p{L}\p{N}_ .\-()]{1,64}$/u;
 
-export async function resolveProject(env: DevopsEnv, raw: string | undefined): Promise<string> {
+/** El proyecto pedido (o el predeterminado) o, si no hay, todos los de la organización. */
+async function projectCandidates(env: DevopsEnv, raw: string | undefined): Promise<string[]> {
   const requested = safeText(raw, 64) || env.defaultProject;
   if (requested) {
     if (!PROJECT_NAME.test(requested)) throw new DevopsError(400, 'Nombre de proyecto no válido.');
-    return requested;
+    return [requested];
   }
   const data = (await azure(env, `${orgUrl(env)}/_apis/projects?$top=50`)) as { value?: { name: string }[] };
-  const names = (data.value ?? []).map((p) => p.name);
+  return (data.value ?? []).map((p) => p.name);
+}
+
+const projectRequired = (names: string[]) =>
+  new DevopsError(400, `Indica el proyecto de Azure DevOps (project). Disponibles: ${names.slice(0, 20).join(', ')}`);
+
+export async function resolveProject(env: DevopsEnv, raw: string | undefined): Promise<string> {
+  const names = await projectCandidates(env, raw);
   if (names.length === 1) return names[0];
-  throw new DevopsError(
-    400,
-    `Indica el proyecto de Azure DevOps (project). Disponibles: ${names.slice(0, 20).join(', ')}`,
-  );
+  throw projectRequired(names);
+}
+
+const MAX_PROJECT_SCAN = 8;
+
+/**
+ * Lee algo que solo se conoce por su id (un pipeline, una ejecución). Sin proyecto indicado busca en
+ * todos a la vez y devuelve el que lo tiene; si ninguno, la lista vacía con los proyectos revisados.
+ */
+export async function findInProjects<T extends { project: string }>(
+  env: DevopsEnv,
+  raw: string | undefined,
+  read: (project: string) => Promise<T>,
+  found: (result: T) => boolean = () => true,
+): Promise<T> {
+  const answers = await readProjects(env, raw, read);
+  const hit = answers.found.find(found);
+  if (hit) return hit;
+  if (answers.error) throw answers.error;
+  return { ...answers.found[0], project: answers.names.join(', ') };
+}
+
+/** Lee lo mismo en el proyecto indicado o en todos a la vez; `error` es el fallo que vale la pena contar. */
+async function readProjects<T>(env: DevopsEnv, raw: string | undefined, read: (project: string) => Promise<T>) {
+  const names = await projectCandidates(env, raw);
+  if (!names.length || names.length > MAX_PROJECT_SCAN) throw projectRequired(names);
+  const results = await Promise.allSettled(names.map(read));
+  const errors = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as { status?: number }] : []));
+  return {
+    names,
+    found: results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])),
+    // Un 404 solo dice que no está en ese proyecto; cualquier otro fallo sí hay que contarlo.
+    error: errors.find((e) => e.status !== 404) ?? errors[0],
+  };
 }
 
 // ─── Work items ─────────────────────────────────────────────────────────────
@@ -144,9 +183,15 @@ export function buildWiql(query: DevopsRequest['query']): string {
   if (text) filters.push(/^\d{1,10}$/.test(text) ? `[System.Id] = ${text}` : `[System.Title] CONTAINS ${quote(text)}`);
   if (type) filters.push(`[System.WorkItemType] = ${quote(type)}`);
   if (state) filters.push(`[System.State] = ${quote(state)}`);
-  if (iteration) filters.push(`[System.IterationPath] UNDER ${quote(iteration)}`);
+  // Las macros de WIQL van sin comillas; lo demás es texto.
+  if (iteration) {
+    const isMacro = /^@CurrentIteration(\s*[+-]\s*\d{1,3})?$/i.test(iteration);
+    filters.push(`[System.IterationPath] UNDER ${isMacro ? iteration : quote(iteration)}`);
+  }
   if (area) filters.push(`[System.AreaPath] UNDER ${quote(area)}`);
-  if (assignedTo) filters.push(`[System.AssignedTo] CONTAINS ${quote(assignedTo)}`);
+  if (assignedTo) {
+    filters.push(`[System.AssignedTo] ${/^@me$/i.test(assignedTo) ? '= @Me' : `CONTAINS ${quote(assignedTo)}`}`);
+  }
   if (!filters.length)
     throw new DevopsError(400, 'Indica al menos un filtro (texto, tipo, estado, iteración, área o asignado).');
   return `SELECT [System.Id] FROM WorkItems WHERE ${filters.join(' AND ')} ORDER BY [System.ChangedDate] DESC`;
@@ -227,11 +272,17 @@ function toPlan(p: AzurePlan) {
   };
 }
 
-async function searchTestPlans(env: DevopsEnv, project: string, query: DevopsRequest['query']) {
+/** Sin proyecto indicado busca en todos: quien pregunta no suele saber en cuál está el plan. */
+async function searchTestPlans(env: DevopsEnv, query: DevopsRequest['query']) {
   const name = safeText(query['name'])?.toLowerCase();
-  const data = (await azure(env, `${projectUrl(env, project)}/_apis/testplan/plans`)) as { value?: AzurePlan[] };
-  const plans = (data.value ?? []).filter((p) => !name || p.name.toLowerCase().includes(name));
-  return { plans: plans.slice(0, safeTop(query['top'])).map(toPlan) };
+  const answers = await readProjects(env, query['project'], async (project) => {
+    const data = (await azure(env, `${projectUrl(env, project)}/_apis/testplan/plans`)) as { value?: AzurePlan[] };
+    const plans = (data.value ?? []).filter((p) => !name || p.name.toLowerCase().includes(name));
+    return plans.map((p) => ({ ...toPlan(p), project }));
+  });
+  const plans = answers.found.flat();
+  if (!plans.length && answers.error) throw answers.error;
+  return { plans: plans.slice(0, safeTop(query['top'])) };
 }
 
 async function getTestPlan(env: DevopsEnv, project: string, id: number, includeCases: boolean) {
@@ -249,7 +300,7 @@ async function getTestPlan(env: DevopsEnv, project: string, id: number, includeC
       testCases: includeCases ? await suiteCases(env, base, s.id) : [],
     })),
   );
-  return { ...toPlan(plan), suites: withCases };
+  return { ...toPlan(plan), project, suites: withCases };
 }
 
 async function suiteCases(env: DevopsEnv, planUrl: string, suiteId: number) {

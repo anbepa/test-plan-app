@@ -32,19 +32,6 @@
         <h1 data-testid="qa-agent-title">{{ texts.title }}</h1>
         <p class="subtitle">{{ texts.subtitle }} {{ texts.approvalNote }}</p>
       </div>
-      <button
-        data-testid="qa-agent-btn-deep"
-        type="button"
-        class="deep-toggle"
-        role="switch"
-        [attr.aria-checked]="store.deep()"
-        [disabled]="store.isRunning()"
-        [title]="store.deep() ? texts.deepOn : texts.deepOff"
-        (click)="store.toggleDeep()"
-      >
-        <span class="deep-track" aria-hidden="true"><span class="deep-thumb"></span></span>
-        {{ texts.deep }}
-      </button>
       @if (domainLabels().length) {
         <p class="domains" [attr.aria-label]="texts.domainsLabel">
           @for (label of domainLabels(); track label) {
@@ -76,13 +63,6 @@
       <div data-testid="qa-agent-empty" agentChatEmpty class="empty">
         <p class="empty-title">{{ texts.emptyTitle }}</p>
         <p class="muted">{{ texts.emptyHint }}</p>
-        <ul class="examples">
-          @for (example of texts.examples; track example) {
-            <li>
-              <button data-testid="qa-agent-btn-example" type="button" class="example" (click)="useExample(example)">{{ example }}</button>
-            </li>
-          }
-        </ul>
       </div>
     </app-agent-chat>
 
@@ -99,7 +79,9 @@
     @if (store.handoff(); as handoff) {
       <div class="handoff" role="status">
         <span class="muted">{{ texts.handoffHint }}</span>
-        <button data-testid="qa-agent-btn-handoff" type="button" class="handoff-button" (click)="openHandoff(handoff)">{{ handoff.label }}</button>
+        <button data-testid="qa-agent-btn-handoff" type="button" class="handoff-button" (click)="openHandoff(handoff)">
+          {{ handoff.label }}
+        </button>
       </div>
     }
 
@@ -144,8 +126,12 @@
       [disabled]="store.loadingConversation() || store.awaitingApproval()"
       [placeholder]="texts.placeholder"
       [label]="texts.inputLabel"
+      [prompts]="prompts()"
+      [promptsSection]="store.awaitingApproval() ? '' : 'qaPrompts'"
       (submitted)="store.send()"
       (stopped)="store.cancel()"
-    />
+    >
+      <app-agent-model-picker agentInputFooter [disabled]="store.isRunning() || store.awaitingApproval()" />
+    </app-agent-input>
   </section>
 </div>

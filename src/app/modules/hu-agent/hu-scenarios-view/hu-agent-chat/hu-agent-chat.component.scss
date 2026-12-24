@@ -275,53 +275,6 @@ app-agent-chat {
   flex: 0 0 auto;
 }
 
-.agent-favorites {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0.55rem 1.1rem 0;
-  border-top: 1px solid #ececf0;
-  background: #fff;
-}
-.agent-favorites::-webkit-scrollbar {
-  display: none;
-}
-.favorite-chip {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  border: 1px solid #d2d2d7;
-  background: #fff;
-  color: var(--agent-blue);
-  border-radius: 999px;
-  padding: 0.3rem 0.75rem;
-  font-size: 0.78rem;
-  font-weight: 500;
-  cursor: pointer;
-  box-shadow: none;
-  min-height: 0;
-}
-.favorite-chip:hover:not(:disabled) {
-  border-color: var(--agent-blue);
-  background: color-mix(in srgb, var(--agent-blue) 6%, #fff);
-}
-.favorite-chip:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.favorite-manage {
-  flex: 0 0 auto;
-  align-self: center;
-  font-size: 0.76rem;
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  padding: 0.3rem 0.2rem;
-  white-space: nowrap;
-}
-.favorite-manage:hover {
-  color: var(--agent-blue);
-  text-decoration: underline;
-}
-
 @media (max-width: 640px) {
   .agent-resize,
   .agent-wide-btn {
@@ -357,12 +310,6 @@ app-agent-chat {
     overflow: hidden;
     text-overflow: ellipsis;
     display: block;
-  }
-  .agent-favorites {
-    padding: 0.5rem 1rem 0;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 }
 
@@ -504,65 +451,6 @@ app-agent-chat {
   to {
     transform: rotate(360deg);
   }
-}
-
-/* Interruptor "Pensar a fondo" */
-.deep-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-left: auto;
-  flex: 0 0 auto;
-  white-space: nowrap;
-  border: 0;
-  background: none;
-  padding: 0.15rem 0;
-  box-shadow: none;
-  min-height: 0;
-  border-radius: 6px;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--text-secondary, var(--color-text-secondary));
-  cursor: pointer;
-}
-.deep-toggle:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.deep-track {
-  position: relative;
-  width: 30px;
-  height: 18px;
-  border-radius: 999px;
-  background: #d2d2d7;
-  transition: background 0.15s;
-  flex: 0 0 auto;
-}
-.deep-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 0.15s;
-}
-.deep-toggle[aria-checked='true'] {
-  color: var(--agent-blue);
-}
-.deep-toggle[aria-checked='true'] .deep-track {
-  background: var(--agent-blue);
-}
-.deep-toggle[aria-checked='true'] .deep-thumb {
-  transform: translateX(12px);
-}
-.deep-toggle:focus-visible {
-  outline: 2px solid var(--agent-blue);
-  outline-offset: 2px;
-  border-radius: 6px;
 }
 
 .memory-link,

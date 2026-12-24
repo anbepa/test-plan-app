@@ -1,3 +1,5 @@
+import { effortLabel } from '@domain/models/github-models.model';
+
 /** Cómo se respondió un turno: llamadas al modelo, lecturas, tokens y tiempo. */
 export interface AgentChatStats {
   llmCalls: number;
@@ -5,8 +7,13 @@ export interface AgentChatStats {
   promptTokens: number;
   completionTokens: number;
   durationMs: number;
+  /** DeepSeek razonó antes de responder. */
   deep?: boolean;
+  /** Nivel de esfuerzo con el que respondió Copilot. */
+  effort?: string;
   cachedTokens?: number;
+  /** El modelo que eligió Copilot en «Automático». */
+  autoModel?: string;
 }
 
 /** Un turno de la conversación tal como lo muestra el chat (común a todos los agentes). */
@@ -35,7 +42,10 @@ export function agentStatsLabel(stats?: AgentChatStats): string {
   if (!stats) return '';
   const secs = Math.max(1, Math.round((stats.durationMs || 0) / 1000));
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const parts = [stats.deep ? 'A fondo' : 'Rápida', plural(stats.llmCalls, 'llamada')];
+  const parts = [plural(stats.llmCalls, 'llamada')];
+  if (stats.autoModel) parts.unshift(`Automático: ${stats.autoModel}`);
+  else if (stats.effort) parts.unshift(`Esfuerzo ${effortLabel(stats.effort).toLowerCase()}`);
+  else if (stats.deep) parts.unshift('Con razonamiento');
   if (stats.toolCalls) parts.push(plural(stats.toolCalls, 'consulta'));
   const tokens = (stats.promptTokens || 0) + (stats.completionTokens || 0);
   if (tokens) {

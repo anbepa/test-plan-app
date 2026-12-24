@@ -10,7 +10,7 @@ import {
   getAuthenticatedUser,
   getAzureConnectionWithSecret,
   getUserGithubToken,
-  respondAzureAuthFailure,
+  rejectAzurePat,
   toErrorResponse,
 } from '../_shared';
 import { DevopsError, routeDevops, type Fetcher } from '../_devops';
@@ -52,15 +52,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     );
     res.status(200).json(result);
   } catch (error: unknown) {
-    if (error instanceof DevopsError) {
-      if (error.azureStatus) {
-        await respondAzureAuthFailure(res, error.azureStatus, userId, organization);
-        return;
-      }
+    if (error instanceof DevopsError && !error.azureStatus) {
       res.status(error.status).json({ message: error.message });
       return;
     }
-    const normalized = toErrorResponse(error);
+    // PAT rechazado por Azure: 424 con el cuerpo de siempre (y la conexión marcada si venció).
+    const failure =
+      error instanceof DevopsError
+        ? await rejectAzurePat(Number(error.azureStatus), userId, organization).catch((e: unknown) => e)
+        : error;
+    const normalized = toErrorResponse(failure);
     res.status(normalized.status).json(normalized.body);
   }
 }

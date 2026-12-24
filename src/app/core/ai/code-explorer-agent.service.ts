@@ -15,8 +15,8 @@ import {
   changeGroupKey,
 } from '@domain/models/code-agent.model';
 import { AiQuotaError, isQuotaError } from './ai-quota';
-import { AiUsageMeter } from './ai-usage-meter.service';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';
+import type { AutoChoice } from './code-agent-types';
 import { ForcedToolMemory } from './forced-tool-memory';
 import { API, apiUrl } from '@core/http/api-config';
 import { OwnApiFetch } from '@core/http/own-api-fetch';
@@ -53,7 +53,6 @@ export class CodeExplorerAgentService {
   private providersService = inject(AiProvidersService);
   private azureRepos = inject(AzureReposService);
   private readonly session = inject(SessionService);
-  private usageMeter = inject(AiUsageMeter);
   private ownApi = inject(OwnApiFetch);
 
   explore(input: CodeExplorationInput): Observable<CodeAgentEvent> {
@@ -137,9 +136,10 @@ export class CodeExplorerAgentService {
         return { ...changes, groups: [...groups, ...extraGroups] };
       })());
 
+    const auto: AutoChoice = {};
     return {
       llm: (messages, options) =>
-        this.callLlm(providerId, messages, options.tools, options.forceFinish, options.finishTool),
+        this.callLlm(providerId, messages, options.tools, options.forceFinish, options.finishTool, { auto }),
       getWorkItemChanges,
       getTree: (ref, scopePath) => firstValueFrom(this.azureRepos.getTree(ref, scopePath)),
       readFiles: (ref, files) => firstValueFrom(this.azureRepos.readFiles(ref, files)),
@@ -167,7 +167,7 @@ export class CodeExplorerAgentService {
     messages: ChatMessage[],
     tools: unknown[],
     forceTool?: string,
-    options: { thinking?: boolean } = {},
+    options: LlmOptions = {},
   ): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
     return this.callLlm(providerId, messages, tools, !!forceTool, forceTool || 'finish', options);
   }
@@ -255,14 +255,15 @@ export class CodeExplorerAgentService {
 
   /**
    * Igual que callAgentLlm pero en streaming: onText recibe el texto de la respuesta mientras se escribe.
-   * Sin reintentos propios: si falla, quien llama repite con callAgentLlm (que sí reintenta y se adapta).
+   * Sin reintentos propios: si falla, quien llama repite con callAgentLlm (que sí reintenta y se adapta),
+   * salvo cupo agotado o tiempo agotado en Copilot.
    */
   async streamAgentLlm(
     providerId: string,
     messages: ChatMessage[],
     tools: unknown[],
     forceTool: string | undefined,
-    options: { thinking?: boolean },
+    options: LlmOptions,
     onText: (text: string) => void,
   ): Promise<{ message: ChatMessage; usage?: LlmUsage; truncated?: boolean }> {
     let force = !!forceTool && tools.length > 0;
@@ -286,7 +287,7 @@ export class CodeExplorerAgentService {
     };
     const github = providerId === 'github-models';
     const body: unknown = github
-      ? common
+      ? forCopilot(common, options)
       : {
           action: 'codeAgent',
           payload: {
@@ -312,12 +313,7 @@ export class CodeExplorerAgentService {
       throw Object.assign(new Error(detail || `HTTP ${response.status}`), { status: response.status, error });
     }
     const result = await readChatStream(streamText(response.body), onText);
-    if (providerId === 'github-models') {
-      this.usageMeter.recordResponse('code-agent', result.model, result.usage, {
-        promptText: messages.map((m) => String(m.content || '')).join('\n'),
-        completionText: String(result.message.content || ''),
-      });
-    }
+    keepChoice(options.auto, result.usage);
     return { message: result.message, usage: result.usage, truncated: result.truncated };
   }
 
@@ -330,7 +326,7 @@ export class CodeExplorerAgentService {
     tools: unknown[],
     forceFinish: boolean,
     finishTool: string = 'finish',
-    options: { thinking?: boolean } = {},
+    options: LlmOptions = {},
   ): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
     if (forceFinish && tools.length && this.forcedToolUnsupported.has(providerId)) {
       messages = [
@@ -362,17 +358,15 @@ export class CodeExplorerAgentService {
         if (providerId === 'github-models') {
           const headers = await this.buildAuthHeaders();
           response = await firstValueFrom(
-            this.http.post<ChatCompletionResponse>(apiUrl(API.ai.githubModelsChat), common, { headers }),
+            this.http.post<ChatCompletionResponse>(apiUrl(API.ai.githubModelsChat), forCopilot(common, options), {
+              headers,
+            }),
           );
-          this.usageMeter.recordResponse(tools.length ? 'code-agent' : 'complete', response?.model, response?.usage, {
-            promptText: messages.map((m) => String(m.content || '')).join('\n'),
-            completionText: String(response?.choices?.[0]?.message?.content || ''),
-          });
         } else {
           response = await firstValueFrom(
             this.http.post<ChatCompletionResponse>(apiUrl(API.ai.deepseek), {
               action: 'codeAgent',
-              // thinking solo lo pide el agente de la HU; el generador sigue sin razonamiento (límite de 60 s de Vercel).
+              // Razonan los chats de los agentes; el generador no (límite de 60 s de Vercel).
               payload: {
                 model: 'deepseek-flash',
                 thinking: { type: options.thinking ? 'enabled' : 'disabled' },
@@ -384,6 +378,7 @@ export class CodeExplorerAgentService {
 
         const message = response?.choices?.[0]?.message;
         if (!message) throw new Error('Respuesta vacía del proveedor de IA.');
+        keepChoice(options.auto, response?.usage);
         return { message: message as ChatMessage, usage: response?.usage };
       } catch (caught) {
         const error = caught as AiErrorLike | null | undefined;
@@ -408,12 +403,12 @@ export class CodeExplorerAgentService {
         }
         // Con razonamiento, un timeout no se arregla reintentando igual: quien llama repite sin thinking.
         if (options.thinking && providerId !== 'github-models' && isTimeoutError(error)) {
-          throw Object.assign(new Error('DeepSeek con razonamiento excedió el tiempo de la función.'), {
+          throw Object.assign(new Error('El modelo con razonamiento excedió el tiempo de la función.'), {
             thinkingTimeout: true,
           });
         }
         // "Failed to fetch" (status 0) suele ser un corte momentáneo: se reintenta sin perder la exploración.
-        if (attempt < attempts && isTransientError(error)) {
+        if (attempt < attempts && isTransientError(error) && !isCopilotTimeout(providerId, error)) {
           await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAYS_MS[attempt - 1]));
           continue;
         }
@@ -422,12 +417,9 @@ export class CodeExplorerAgentService {
             `Se perdió la conexión con el proveedor de IA (${attempts} intentos). Revisa tu red o VPN y vuelve a explorar.`,
           );
         }
-        throw new Error(
-          error?.error?.userMessage ||
-            error?.error?.message ||
-            error?.message ||
-            'Error al consultar el proveedor de IA.',
-        );
+        const detail = error?.error?.userMessage || error?.error?.message || error?.message;
+        // Conserva el código (p. ej. 504): quien llama decide con él si insistir sirve de algo.
+        throw Object.assign(new Error(detail || 'Error al consultar el proveedor de IA.'), { status: error?.status });
       }
     }
     throw new Error('Error al consultar el proveedor de IA.');
@@ -436,6 +428,27 @@ export class CodeExplorerAgentService {
   private async buildAuthHeaders(): Promise<HttpHeaders> {
     return this.session.authHeaders();
   }
+}
+
+/** Opciones de una llamada de los agentes. */
+interface LlmOptions {
+  /** Solo DeepSeek: razona antes de responder. */
+  thinking?: boolean;
+  /** Con Copilot en «Automático»: el modelo de la pregunta en curso. */
+  auto?: AutoChoice;
+}
+
+/** Lo que solo entiende Copilot: el modelo ya elegido por «Automático». El esfuerzo lo pone el servidor. */
+function forCopilot<T extends object>(body: T, { auto }: LlmOptions) {
+  return {
+    ...body,
+    ...(auto?.model ? { auto_model: auto.model } : {}),
+  };
+}
+
+/** Guarda el modelo que eligió Copilot para que toda la pregunta la responda el mismo. */
+function keepChoice(auto: AutoChoice | undefined, usage: LlmUsage | undefined): void {
+  if (auto && usage?.auto_model) auto.model = usage.auto_model;
 }
 
 /** La función de Vercel o el proveedor cortaron por tiempo. */
@@ -447,6 +460,11 @@ export function isTimeoutError(caught: unknown): boolean {
     .join(' ')
     .toLowerCase();
   return status === 504 || /timeout|timed out|function_invocation_timeout|tiempo de espera/.test(text);
+}
+
+/** Copilot agotó el tiempo razonando: repetir lo mismo gasta los mismos créditos y vuelve a fallar. */
+export function isCopilotTimeout(providerId: string | null, error: unknown): boolean {
+  return providerId === 'github-models' && isTimeoutError(error);
 }
 
 /** El proveedor rechazó tool_choice forzado (el modelo solo admite 'auto'). */

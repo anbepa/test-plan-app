@@ -40,8 +40,7 @@ export async function runWiql(env: DevopsEnv, wiql: string, top: number): Promis
 }
 
 async function wiqlIds(env: DevopsEnv, wiql: string, top: number) {
-  let query = pathOperators(wiql);
-  let note = '';
+  let { query, note } = await resolveCurrentIteration(env, pathOperators(wiql));
   for (let attempt = 0; ; attempt++) {
     try {
       return { ids: await queryIds(env, query), note, complete: true };
@@ -54,7 +53,8 @@ async function wiqlIds(env: DevopsEnv, wiql: string, top: number) {
       if (attempt > 0 || !/TF51011/.test(error.message)) throw error;
       const resolved = await resolvePaths(env, query);
       if (resolved.query === query) throw error;
-      ({ query, note } = resolved);
+      query = resolved.query;
+      note = [note, resolved.note].filter(Boolean).join(' ');
     }
   }
 }
@@ -147,13 +147,94 @@ export function matchPaths(paths: readonly string[], wanted: string): string[] {
   return tail ? paths.filter((path) => clean(path).startsWith(`${project}\\`) && endsWith(path, tail)) : [];
 }
 
+// ─── Sprint actual ──────────────────────────────────────────────────────────
+
+const CURRENT = String.raw`@CurrentIteration(?:\s*\([^)]*\))?(?:\s*([+-])\s*(\d{1,3}))?`;
+
+/** Un sprint con sus fechas (AAAA-MM-DD). */
+export interface Sprint {
+  path: string;
+  start: string;
+  finish: string;
+}
+
+/**
+ * Azure solo entiende `@CurrentIteration` con un equipo, y la app consulta toda la organización:
+ * se cambia por los sprints cuyas fechas incluyen hoy (con `± n`, los n siguientes o anteriores).
+ */
+async function resolveCurrentIteration(env: DevopsEnv, wiql: string): Promise<{ query: string; note: string }> {
+  if (!new RegExp(CURRENT, 'i').test(wiql)) return { query: wiql, note: '' };
+  const sprints = (await classificationNodes(env, 'iterations')).flatMap((node) =>
+    node.leaf && node.start && node.finish ? [{ path: node.path, start: node.start, finish: node.finish }] : [],
+  );
+  return currentIterationQuery(wiql, sprints, new Date().toISOString().slice(0, 10));
+}
+
+/** Cambia cada `@CurrentIteration` de la consulta por las rutas de sus sprints. */
+export function currentIterationQuery(
+  wiql: string,
+  sprints: readonly Sprint[],
+  today: string,
+): { query: string; note: string } {
+  const used = new Set<string>();
+  const paths = (sign: string | undefined, amount: string | undefined): string => {
+    const offset = Number(amount ?? 0) * (sign === '-' ? -1 : 1);
+    const found = sprintsAt(sprints, today, offset);
+    if (!found.length) {
+      throw new DevopsError(
+        400,
+        `Ningún sprint de Azure tiene las fechas de @CurrentIteration${offset ? ` ${sign} ${amount}` : ''}. Usa el nombre del sprint (por ejemplo, 'Sprint 260').`,
+      );
+    }
+    found.forEach((s) => used.add(`${s.path} (${s.start} a ${s.finish})`));
+    return found.map((s) => `'${s.path.replace(/'/g, "''")}'`).join(', ');
+  };
+  const query = wiql
+    .replace(
+      new RegExp(String.raw`(<>|=|NOT\s+UNDER|UNDER)\s*${CURRENT}`, 'gi'),
+      (_whole, operator: string, sign?: string, amount?: string) =>
+        `${/<>|not/i.test(operator) ? 'NOT IN' : 'IN'} (${paths(sign, amount)})`,
+    )
+    .replace(new RegExp(CURRENT, 'gi'), (_whole, sign?: string, amount?: string) => paths(sign, amount));
+  return { query, note: `Sprint usado: ${[...used].join('; ')}.` };
+}
+
+/** Los sprints de cada proyecto que incluyen hoy, o los que están `offset` lugares después (o antes). */
+function sprintsAt(sprints: readonly Sprint[], today: string, offset: number): Sprint[] {
+  const byProject = new Map<string, Sprint[]>();
+  for (const sprint of sprints) {
+    const project = sprint.path.split('\\')[0];
+    byProject.set(project, [...(byProject.get(project) ?? []), sprint]);
+  }
+  return [...byProject.values()].flatMap((own) => {
+    const current = own.filter((s) => s.start <= today && s.finish >= today);
+    if (!offset || !current.length) return current;
+    const starts = [...new Set(own.map((s) => s.start))].sort();
+    const start = starts[starts.indexOf(current[0].start) + offset];
+    return own.filter((s) => s.start === start);
+  });
+}
+
 interface ClassificationNode {
   name: string;
   children?: ClassificationNode[];
+  attributes?: { startDate?: string; finishDate?: string };
+}
+
+interface PathNode {
+  path: string;
+  leaf: boolean;
+  /** Fechas (AAAA-MM-DD), solo en los sprints que las tienen. */
+  start?: string;
+  finish?: string;
 }
 
 /** Todas las rutas de área o iteración de los proyectos visibles, como las usa WIQL. */
 async function classificationPaths(env: DevopsEnv, kind: 'areas' | 'iterations'): Promise<string[]> {
+  return (await classificationNodes(env, kind)).map((node) => node.path);
+}
+
+async function classificationNodes(env: DevopsEnv, kind: 'areas' | 'iterations'): Promise<PathNode[]> {
   const data = (await azure(env, `${orgUrl(env)}/_apis/projects?$top=50`)) as { value?: { name: string }[] };
   const trees = await Promise.all(
     (data.value ?? [])
@@ -166,12 +247,17 @@ async function classificationPaths(env: DevopsEnv, kind: 'areas' | 'iterations')
           ).catch(() => null) as Promise<ClassificationNode | null>,
       ),
   );
-  const paths: string[] = [];
+  const nodes: PathNode[] = [];
   const walk = (node: ClassificationNode, parent: string) => {
     const path = parent ? `${parent}\\${node.name}` : node.name;
-    paths.push(path);
+    nodes.push({
+      path,
+      leaf: !node.children?.length,
+      start: node.attributes?.startDate?.slice(0, 10),
+      finish: node.attributes?.finishDate?.slice(0, 10),
+    });
     node.children?.forEach((child) => walk(child, path));
   };
   trees.forEach((tree) => tree && walk(tree, ''));
-  return paths;
+  return nodes;
 }

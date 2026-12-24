@@ -1,6 +1,6 @@
 // src/app/services/ai/ai-providers.service.ts
 import { Injectable } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, distinctUntilChanged, map } from 'rxjs';
 
 /**
  * Interface para proveedores de IA
@@ -62,6 +62,11 @@ export class AiProvidersService {
 
   // Estado reactivo de proveedores
   private providersSubject = new BehaviorSubject<AiProvider[]>(this.availableProviders);
+  /** Avisa cuando cambia el proveedor activo (al ingresar o en Configuración). */
+  readonly activeProviderId$ = this.providersSubject.pipe(
+    map((providers) => providers.find((p) => p.isActive)?.id ?? 'deepseek'),
+    distinctUntilChanged(),
+  );
 
   constructor() {
     // Cargar proveedor activo desde localStorage

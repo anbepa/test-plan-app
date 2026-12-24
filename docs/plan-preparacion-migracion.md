@@ -258,7 +258,7 @@ features/*  ──>  core/<dominio>/*.service (casos de uso)
 1. Crea `docs/api/openapi.yaml` (OpenAPI 3.1) con **todos** los endpoints actuales:
    - Para las rutas `[...path]`, lee el código y enumera cada sub-ruta real: método, cuerpo, respuesta y errores.
    - Incluye las operaciones de datos de los puertos de la Fase 1 como *endpoints futuros*, marcados `x-status: futuro`. Son las que hoy resuelve Supabase y mañana resolverá el BFF.
-2. Define en `docs/api/respuesta-estandar.md` el *wrapper* JSON objetivo (`{ data, error: { code, message }, meta }`) y una tabla que relacione cada respuesta actual con ese wrapper. **No cambies las respuestas actuales**: el wrapper se aplicará en el BFF y el adaptador HTTP del front lo desenvolverá.
+2. La forma de respuesta del back futuro y la de cada ruta actual están en [`docs/api/respuesta-estandar.md`](api/respuesta-estandar.md). **No cambies las respuestas actuales**: el adaptador HTTP del front las traducirá cuando llegue la migración.
 3. Refactor sin cambio de comportamiento en `api/`:
    - Crea `api/_lib/supabase-server.ts` con la creación de clientes (`authClient`, `adminClient`) y `verifyUser(token)`, que hoy está duplicada en `azure-devops/_shared.ts` y `github-models/_shared.ts`. Los dos `_shared.ts` la importan.
    - Crea `api/_lib/connection-store.ts`: interfaz `ConnectionStore` (`upsert`, `getSecret`, `disconnect`, `updateStatus`) con la implementación Supabase que llama las rpc actuales.

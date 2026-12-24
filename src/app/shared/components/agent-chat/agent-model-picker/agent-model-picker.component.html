@@ -1,0 +1,62 @@
+@if (copilot.active()) {
+  <div class="model-picker">
+    @if (copilot.loaded()) {
+      <label class="picker-field">
+        <span class="picker-label">Modelo</span>
+        <select
+          data-testid="chat-select-model"
+          name="chatModel"
+          [ngModel]="copilot.selectedId()"
+          (ngModelChange)="copilot.chooseModel($event)"
+          [disabled]="disabled() || copilot.saving()"
+        >
+          @if (!copilot.selected()) {
+            <option [value]="copilot.selectedId()" disabled>{{ copilot.selectedId() || 'Elige un modelo' }}</option>
+          }
+          @if (copilot.automatic(); as auto) {
+            <option [value]="auto.id">{{ auto.displayName }}</option>
+          }
+          @for (group of copilot.groups(); track group.label) {
+            <optgroup [label]="group.label">
+              @for (model of group.models; track model.id) {
+                <option [value]="model.id">{{ model.displayName }}</option>
+              }
+            </optgroup>
+          }
+        </select>
+      </label>
+      @if (copilot.effortOptions().length) {
+        <label class="picker-field">
+          <span class="picker-label">Esfuerzo</span>
+          <select
+            data-testid="chat-select-effort"
+            name="chatEffort"
+            title="Cuánto razona antes de responder: más esfuerzo tarda más y gasta más créditos"
+            [ngModel]="copilot.effort()"
+            (ngModelChange)="copilot.chooseEffort($event)"
+            [disabled]="disabled() || copilot.saving()"
+          >
+            @for (option of copilot.effortOptions(); track option.level) {
+              <option [value]="option.level">{{ option.label }}</option>
+            }
+          </select>
+        </label>
+      }
+      @if (copilot.isAutomatic()) {
+        <span class="picker-hint">Copilot elige el modelo en cada pregunta</span>
+      } @else if (copilot.effort() === 'max') {
+        <span class="picker-hint is-warning" data-testid="chat-hint-max-effort">
+          «Máximo» puede tardar varios minutos y quedarse sin responder
+        </span>
+      }
+    } @else if (!copilot.error()) {
+      <span class="picker-hint">Cargando modelos…</span>
+    }
+    @if (copilot.error()) {
+      <span class="picker-hint is-warning" role="alert">{{ copilot.error() }}</span>
+      <button data-testid="chat-btn-retry-models" type="button" class="picker-retry" (click)="copilot.load()">
+        Reintentar
+      </button>
+    }
+  </div>
+}

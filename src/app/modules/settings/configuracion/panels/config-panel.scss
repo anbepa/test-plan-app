@@ -93,7 +93,8 @@
   transition: border-color 0.2s ease;
 }
 
-input.form-control {
+input.form-control,
+select.form-control {
   height: 42px;
 }
 

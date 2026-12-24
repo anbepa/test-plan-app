@@ -4,7 +4,7 @@ import { UserStoryGateway } from '@domain/models/user-story/gateway/user-story.g
 import { TestRunGateway } from '@domain/models/test-run/gateway/test-run.gateway';
 import { QaAgentConversationGateway } from '@domain/models/qa-agent-conversation/gateway/qa-agent-conversation.gateway';
 import { HuAgentMemoryGateway } from '@domain/models/hu-agent-memory/gateway/hu-agent-memory.gateway';
-import { HuAgentPromptsGateway } from '@domain/models/hu-agent-prompts/gateway/hu-agent-prompts.gateway';
+import { AgentPromptsGateway } from '@domain/models/agent-prompts/gateway/agent-prompts.gateway';
 import { UserSettingsGateway } from '@domain/models/user-settings/gateway/user-settings.gateway';
 import { SerenityResultsGateway } from '@domain/models/serenity-results/gateway/serenity-results.gateway';
 import { EvidenceStorageGateway } from '@domain/models/evidence-storage/gateway/evidence-storage.gateway';
@@ -15,7 +15,7 @@ import { SupabaseTestRunAdapter } from './supabase-test-run.adapter';
 import { SupabaseQaAgentConversationAdapter } from './supabase-qa-agent-conversation.adapter';
 import {
   SupabaseHuAgentMemoryAdapter,
-  SupabaseHuAgentPromptsAdapter,
+  SupabaseAgentPromptsAdapter,
   SupabaseUserSettingsAdapter,
 } from './supabase-user-data.adapters';
 import { SupabaseSerenityResultsAdapter } from './supabase-serenity-results.adapter';
@@ -32,7 +32,7 @@ export function provideSupabaseData(): EnvironmentProviders {
     { provide: TestRunGateway, useExisting: SupabaseTestRunAdapter },
     { provide: QaAgentConversationGateway, useExisting: SupabaseQaAgentConversationAdapter },
     { provide: HuAgentMemoryGateway, useExisting: SupabaseHuAgentMemoryAdapter },
-    { provide: HuAgentPromptsGateway, useExisting: SupabaseHuAgentPromptsAdapter },
+    { provide: AgentPromptsGateway, useExisting: SupabaseAgentPromptsAdapter },
     { provide: UserSettingsGateway, useExisting: SupabaseUserSettingsAdapter },
     { provide: SerenityResultsGateway, useExisting: SupabaseSerenityResultsAdapter },
     { provide: EvidenceStorageGateway, useExisting: SupabaseEvidenceStorageAdapter },

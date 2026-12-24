@@ -1,4 +1,4 @@
-// Sirve la app compilada (dist) y reenvía /api a la API local (local-api-server.js).
+// Sirve la app compilada (dist) y reenvía /api a la API local (dist-api/server/index.js).
 // Solo para pruebas E2E en local o en el agente de Copilot. No se usa en Vercel.
 const http = require('http');
 const https = require('https');

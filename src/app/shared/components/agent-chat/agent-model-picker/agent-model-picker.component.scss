@@ -1,0 +1,85 @@
+.model-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0 1.1rem 0.7rem;
+  background: #fff;
+  font-size: 0.78rem;
+}
+.picker-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  margin: 0;
+}
+.picker-label,
+.picker-hint {
+  color: var(--color-text-secondary, #6e6e73);
+}
+.picker-hint.is-warning {
+  color: #b42318;
+}
+.picker-field select {
+  min-width: 0;
+  max-width: 220px;
+  padding: 0.25rem 0.3rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary, var(--color-text));
+  font: inherit;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.picker-field select:hover:not(:disabled),
+.picker-field select:focus-visible {
+  border-color: var(--border-color, #d1d1d6);
+  background: #f5f5f7;
+}
+.picker-field select:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.picker-retry {
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--agent-blue, var(--primary-color, #0071e3));
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .model-picker {
+    padding: 0 1rem calc(0.7rem + env(safe-area-inset-bottom));
+    gap: 0.25rem 0.6rem;
+  }
+  /* Los dos en una sola fila. */
+  .picker-field {
+    flex: 1 1 0;
+  }
+  /* iOS amplía la página al tocar un campo con letra menor a 16 px. */
+  .picker-field select {
+    width: 100%;
+    max-width: none;
+    min-height: 40px;
+    font-size: 16px;
+  }
+  /* Solo para lectores de pantalla. */
+  .picker-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .picker-hint {
+    flex-basis: 100%;
+  }
+}

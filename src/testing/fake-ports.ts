@@ -3,7 +3,7 @@ import { AuthGateway } from '@domain/models/auth/gateway/auth.gateway';
 import { EvidenceStorageGateway } from '@domain/models/evidence-storage/gateway/evidence-storage.gateway';
 import { ExecutionRecordsGateway } from '@domain/models/execution-records/gateway/execution-records.gateway';
 import { HuAgentMemoryGateway } from '@domain/models/hu-agent-memory/gateway/hu-agent-memory.gateway';
-import { HuAgentPromptsGateway } from '@domain/models/hu-agent-prompts/gateway/hu-agent-prompts.gateway';
+import { AgentPromptsGateway } from '@domain/models/agent-prompts/gateway/agent-prompts.gateway';
 import { QaAgentConversationGateway } from '@domain/models/qa-agent-conversation/gateway/qa-agent-conversation.gateway';
 import { SerenityResultsGateway } from '@domain/models/serenity-results/gateway/serenity-results.gateway';
 import { TestPlanGateway } from '@domain/models/test-plan/gateway/test-plan.gateway';
@@ -41,7 +41,7 @@ export interface FakePorts {
   serenity: Spied<SerenityResultsGateway>;
   conversations: Spied<QaAgentConversationGateway>;
   huMemory: Spied<HuAgentMemoryGateway>;
-  huPrompts: Spied<HuAgentPromptsGateway>;
+  agentPrompts: Spied<AgentPromptsGateway>;
 }
 
 /** Puertos de datos y de identidad simulados: ninguna prueba llega a Supabase. */
@@ -145,7 +145,7 @@ export function createFakePorts(): FakePorts {
       expirePending: undefined,
     }),
     huMemory: fakePort<HuAgentMemoryGateway>('HuAgentMemoryGateway', { findByKeys: [], upsert: undefined }),
-    huPrompts: fakePort<HuAgentPromptsGateway>('HuAgentPromptsGateway', {
+    agentPrompts: fakePort<AgentPromptsGateway>('AgentPromptsGateway', {
       get: null,
       save: undefined,
       remove: undefined,
@@ -166,6 +166,6 @@ export function provideFakePorts(ports: FakePorts = createFakePorts()): Provider
     { provide: SerenityResultsGateway, useValue: ports.serenity },
     { provide: QaAgentConversationGateway, useValue: ports.conversations },
     { provide: HuAgentMemoryGateway, useValue: ports.huMemory },
-    { provide: HuAgentPromptsGateway, useValue: ports.huPrompts },
+    { provide: AgentPromptsGateway, useValue: ports.agentPrompts },
   ];
 }

@@ -9,7 +9,7 @@ import type {
   QaPlanReader,
   QaScenarioWorkbench,
 } from './qa-agent.models';
-import { thinkingFor, runQaAgentGraph } from './qa-agent-graph';
+import { startQaAgentGraph } from './qa-agent-graph';
 import { QA_AGENT_BUDGET } from '../../config/qa-agent-prompts.config';
 
 type LlmOptions = { tools: unknown[]; forceTool?: string; thinking?: boolean };
@@ -79,13 +79,13 @@ function toolNames(options: LlmOptions): string[] {
 
 async function run(gateway: QaAgentGateway, question: string, isCancelled = () => false) {
   const events: QaAgentEvent[] = [];
-  const result = await runQaAgentGraph(
+  const outcome = await startQaAgentGraph(
     gateway,
     question,
     { messages: [], context: { facts: [], domains: [] } },
     { emit: (e) => events.push(e), isCancelled },
   );
-  return { result, events };
+  return { result: outcome?.kind === 'answer' ? outcome.answer : null, events };
 }
 
 describe('Agente de QA · grafo (solo lectura)', () => {
@@ -132,6 +132,14 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(llm).toHaveBeenCalledTimes(1);
   });
 
+  it('si Copilot agota el tiempo al elegir herramientas, tampoco sigue preguntando', async () => {
+    const llm = jasmine.createSpy('llm').and.rejectWith({ status: 504 });
+    const isFinalError = (error: unknown) => (error as { status?: number }).status === 504;
+    const asking = run({ llm, openCode: null, tools: fakeReaders(), isFinalError }, 'Hola, ¿qué puedes hacer?');
+    await expectAsync(asking).toBeRejected();
+    expect(llm).toHaveBeenCalledTimes(1);
+  });
+
   it('una herramienta de otro dominio no se ejecuta hasta llamar a switch_domains', async () => {
     const readers = fakeReaders();
     readers.azure.getWorkItem.and.resolveTo({
@@ -169,6 +177,24 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     );
     expect(result?.context.domains?.[0]).toBe('azure');
     expect(result?.context.domains).toContain('pipelines');
+  });
+
+  it('cada paso reenvía idéntico lo anterior: así el proveedor lo cobra como repetido', async () => {
+    const readers = fakeReaders();
+    readers.plans.searchPlans.and.rejectWith(new Error('dato largo '.repeat(600)));
+    const { llm, seen } = scripted([
+      ...Array.from({ length: 5 }, () => reply([call('search_plans', {})])),
+      // Pedir dominios que ya están activos no puede cambiar las instrucciones.
+      reply([call('switch_domains', { domains: ['plan'] })]),
+      reply([call('answer', { answer: 'Listo.' })]),
+    ]);
+    await run({ llm, openCode: null, tools: readers }, 'lista mis planes y busca la HU en azure');
+    expect(seen.length).toBe(7);
+    seen.slice(1).forEach((step, i) => {
+      const before = seen[i].messages;
+      expect(step.messages.slice(0, before.length)).toEqual(before);
+      expect(step.options.tools).toEqual(seen[i].options.tools);
+    });
   });
 
   it('los errores de la herramienta llegan al modelo como texto, sin romper el grafo', async () => {
@@ -284,14 +310,9 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(JSON.stringify(seen[1].messages)).toContain('No respondas estados de memoria');
     // Tras el aviso, el paso siguiente queda obligado a consultar el estado real.
     expect(seen[1].options.forceTool).toBe('stabilization_status');
+    // Razona siempre, menos cuando la herramienta ya está decidida.
+    expect(seen.map((call) => !!call.options.thinking)).toEqual([true, false]);
     expect(result?.answer).toContain('rejected');
-  });
-
-  it('razona solo en automatización/pipelines y nunca al forzar la respuesta', () => {
-    expect(thinkingFor(['automatizacion'], false)).toBeTrue();
-    expect(thinkingFor(['plan', 'pipelines'], false)).toBeTrue();
-    expect(thinkingFor(['plan', 'azure'], false)).toBeFalse();
-    expect(thinkingFor(['automatizacion'], true)).toBeFalse();
   });
 
   it('reenvía el reasoning_content del modelo en el ciclo de herramientas', async () => {
@@ -311,7 +332,6 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(result?.answer).toBe('Tienes 1 plan.');
     const assistant = seen[1].messages.find((m) => m.role === 'assistant' && m.tool_calls?.length);
     expect(assistant?.reasoning_content).toBe('Primero busco los planes.');
-    // «plan» no es un dominio de razonamiento: el adaptador no lo pide.
-    expect(seen[0].options.thinking).toBeUndefined();
+    expect(seen[0].options.thinking).toBeTrue();
   });
 });

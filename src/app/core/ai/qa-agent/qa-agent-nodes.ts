@@ -1,5 +1,4 @@
 /** Nodos del grafo del Agente de QA: ruteo, modelo, texto, herramientas, aprobación y continuación. */
-import { isQuotaError } from '../ai-quota';
 import { type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
@@ -17,7 +16,6 @@ import { withDraftCalls } from './qa-agent-draft';
 import { AUTOMATION_DOMAIN } from './tools/automation.tools';
 import {
   budgetFor,
-  compact,
   emitter,
   type QaAgentGraphState,
   type QaAgentRunContext,
@@ -62,7 +60,7 @@ export async function routeNode(state: QaAgentGraphState, config: LangGraphRunna
       const parsed = call ? parseToolArgs(selectDomainsTool, parseArgs(call.function.arguments)) : null;
       domains = parsed?.ok ? cleanDomains(parsed.args.domains) : null;
     } catch (error: unknown) {
-      if (isQuotaError(error)) throw error;
+      if (ctx.isFinalError(error)) throw error;
       domains = null;
     }
   }
@@ -103,14 +101,6 @@ function forcedStatusTool(state: QaAgentGraphState, question: string, tools: unk
   return freshStatusTool(question, names);
 }
 
-/** Dominios donde el modelo razona aunque «Profundo» esté apagado: escribir/corregir código y diagnosticar fallos. */
-export const THINKING_DOMAINS = ['automatizacion', 'pipelines'];
-
-/** Razonamiento en este paso: no al forzar la respuesta final (ahí solo se redacta). */
-export function thinkingFor(domains: readonly string[], overBudget: boolean): boolean {
-  return !overBudget && domains.some((d) => THINKING_DOMAINS.includes(d));
-}
-
 export async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConfig): Promise<Update> {
   const ctx = runContext(config);
   const emit = emitter(config);
@@ -120,7 +110,7 @@ export async function agentNode(state: QaAgentGraphState, config: LangGraphRunna
 
   const overBudget =
     step > stepsFor(state.domains) ||
-    Date.now() - ctx.startedAt > budgetFor(state.domains).ms ||
+    Date.now() - ctx.startedAt - ctx.unmeteredMs > budgetFor(state.domains).ms ||
     state.toolOutputChars > budgetFor(state.domains).chars;
   const added: BaseMessage[] = overBudget
     ? [new HumanMessage(QA_AGENT_PROMPTS.FORCE_ANSWER)]
@@ -134,16 +124,15 @@ export async function agentNode(state: QaAgentGraphState, config: LangGraphRunna
   emit({ type: 'draft', text: '' });
 
   const tools = toolsFor(ctx, state.domains);
-  const modelReply = await ctx.model.invoke(
-    [systemFor(ctx, state.domains), ...compact([...state.messages, ...added], state.domains)],
-    {
-      tools,
-      forceTool: overBudget ? 'answer' : forcedStatusTool(state, ctx.question, tools),
-      thinking: thinkingFor(state.domains, overBudget),
-      onText: (draft: string) => emit({ type: 'draft', text: draft }),
-      signal: ctx.signal,
-    },
-  );
+  const forceTool = overBudget ? 'answer' : forcedStatusTool(state, ctx.question, tools);
+  const modelReply = await ctx.model.invoke([systemFor(ctx, state.domains), ...state.messages, ...added], {
+    tools,
+    forceTool,
+    // Con la herramienta ya decidida no hay nada que razonar.
+    thinking: !forceTool,
+    onText: (draft: string) => emit({ type: 'draft', text: draft }),
+    signal: ctx.signal,
+  });
   if (ctx.isCancelled()) return { cancelled: true };
   // validate/commit sin archivos (o con from_draft) usan el borrador guardado: se resuelve antes de aprobar.
   const reply = withDraftCalls(modelReply, state.automationDraft);
@@ -245,7 +234,7 @@ export async function continueAnswer(state: QaAgentGraphState, config: LangGraph
       reply = await ctx.model.invoke(
         [
           systemFor(ctx, state.domains),
-          ...compact(state.messages, state.domains),
+          ...state.messages,
           new AIMessage(full),
           new HumanMessage(QA_AGENT_PROMPTS.CONTINUE_CUT(full.slice(-300))),
         ],

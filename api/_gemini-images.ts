@@ -1,19 +1,8 @@
 import type { AiProxyDeps } from './_ai-retry';
+import { allowedUrl } from './_core/safe-url';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const TIMEOUT_MS = 15000;
-
-/** Dirección de una imagen guardada en el Supabase de la app, o `null` si es de otro lugar. */
-function allowedUrl(value: unknown, supabaseUrl: string | undefined): string | null {
-  if (typeof value !== 'string' || !supabaseUrl) return null;
-  try {
-    const url = new URL(value);
-    const clean = !url.username && !url.password;
-    return clean && url.protocol === 'https:' && url.origin === new URL(supabaseUrl).origin ? url.href : null;
-  } catch {
-    return null;
-  }
-}
 
 async function download(deps: AiProxyDeps, url: string): Promise<{ mime_type: string; data: string } | null> {
   const controller = new AbortController();

@@ -27,6 +27,7 @@ La app queda en http://localhost:4200 y la API local en http://localhost:3000.
 | Comando | Qué hace |
 |---|---|
 | `npm start` | API local y aplicación |
+| `npm run start:api` | Solo la API local: compila `server/` y `api/` en `dist-api/` y la levanta |
 | `npm run build` | Compila para producción |
 | `npm run test:ci` | Pruebas unitarias con cobertura |
 | `npm run lint` | Revisa las reglas de código |
@@ -44,7 +45,8 @@ Otras pruebas: aceptación con servicios simulados en `deployment/`, recorrido r
 | `src/app/modules` | Pantallas, cada una con sus rutas |
 | `src/app/core` | IA y agentes, sesión, HTTP, configuración y estructura general |
 | `src/app/shared`, `src/app/ui` | Piezas reutilizables |
-| `api` | Funciones de Vercel |
+| `api` | Funciones de Vercel: rutas, reglas (`_usecases`) y acceso a Supabase (`_adapters`) |
+| `server`, `Dockerfile` | Las mismas funciones de `api/` como servicio de Node, en local o en Docker |
 | `db`, `supabase` | Base de datos: migraciones y preparación de PostgreSQL |
 | `deployment`, `e2e`, `tools` | Pruebas de aceptación, recorrido real y evaluación de los agentes |
 | `scripts/azure-pipeline` | Tarea del pipeline de Azure que arma el reporte Serenity |
@@ -52,7 +54,9 @@ Otras pruebas: aceptación con servicios simulados en `deployment/`, recorrido r
 
 ## Despliegue
 
-Vercel publica `main` en producción y crea una vista previa por cada rama. Variables que necesita: `SUPABASE_URL`, `SUPABASE_KEY` y `SUPABASE_SERVICE_KEY`. Opcionales: `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` y las de Azure (`AZURE_*`).
+Vercel publica `main` en producción y crea una vista previa por cada rama. Variables que necesita: `SUPABASE_URL`, `SUPABASE_KEY` y `SUPABASE_SERVICE_KEY`. Opcionales: `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_COPILOT_ENGINE` y las de Azure (`AZURE_*`).
+
+GitHub Copilot funciona con su SDK oficial dentro de `api/integrations/github-models`. Cada usuario lo autoriza con su cuenta en la OAuth App «Test plan» y gasta su propia suscripción. Con `GITHUB_COPILOT_ENGINE=direct` se vuelve a la conexión directa, que solo acepta el Client ID de VS Code en `GITHUB_OAUTH_CLIENT_ID`.
 
 En cada pull request a `main` corren en GitHub el lint, los tipos, las pruebas unitarias, la compilación y la aceptación.
 
@@ -61,4 +65,5 @@ En cada pull request a `main` corren en GitHub el lint, los tipos, las pruebas u
 - [Agente de QA](docs/agente-qa-plan.md) y [agente HU](docs/agente-hu-langgraph.md)
 - [Calidad del código](docs/calidad-codigo.md)
 - [Preparación de la migración](docs/plan-preparacion-migracion.md) e [inventario](docs/migracion/inventario.md)
+- [Contrato de la API](docs/api/openapi.yaml), [respuesta estándar](docs/api/respuesta-estandar.md) y [datos que pasarán por el back](docs/api/datos-futuros.md)
 - [Cambios](CHANGELOG.md)

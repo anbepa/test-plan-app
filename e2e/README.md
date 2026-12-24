@@ -18,7 +18,7 @@ Prueban en un navegador **headless** (sin ventana) que login, planes, corridas, 
    La lista completa, con lo que **no** hace falta, está en `.env.e2e.example`.
 2. **Firewall de Copilot:** en **Settings → Copilot → Coding agent**, agrega a la lista permitida el host de Supabase (`<proyecto>.supabase.co`) y `api.deepseek.com`.
 3. **Ambiente:** `.github/workflows/copilot-setup-steps.yml` se ejecuta solo antes de que el agente empiece. Instala dependencias y Chromium, crea `.env.local` y compila la app.
-4. **Prueba:** el agente ejecuta `bash e2e/start-and-test.sh`. Levanta la API local (`local-api-server.js`) y la app (`e2e/serve.js`), corre `e2e/run.js` y apaga todo. Sale con código 1 si algo falla.
+4. **Prueba:** el agente ejecuta `bash e2e/start-and-test.sh`. Compila y levanta la API local (`npm run build:api`, `dist-api/server/index.js`) y la app (`e2e/serve.js`), corre `e2e/contrato.js` y `e2e/run.js` y apaga todo. Sale con código 1 si algo falla.
 
 ## En tu máquina
 

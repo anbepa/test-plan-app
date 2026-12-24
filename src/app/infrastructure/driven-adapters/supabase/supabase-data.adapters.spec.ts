@@ -4,7 +4,7 @@ import { DataError } from '@domain/models/common/data-error';
 import { SupabaseTestPlanAdapter } from './supabase-test-plan.adapter';
 import { SupabaseUserStoryAdapter } from './supabase-user-story.adapter';
 import { SupabaseExecutionRecordsAdapter } from './supabase-execution.adapters';
-import { SupabaseHuAgentPromptsAdapter } from './supabase-user-data.adapters';
+import { SupabaseAgentPromptsAdapter } from './supabase-user-data.adapters';
 
 type Call = [string, ...unknown[]];
 
@@ -69,15 +69,49 @@ describe('Adaptadores Supabase de datos', () => {
     expect(fake.calls).toContain(['in', 'id', ['a', 'b']]);
   });
 
-  it('HuAgentPrompts guarda con upsert por user_id y restaura borrando la fila del usuario', async () => {
+  it('AgentPrompts guarda con upsert por user_id y restaura borrando la fila del usuario', async () => {
     const fake = setup({ data: null, error: null });
-    const adapter = TestBed.inject(SupabaseHuAgentPromptsAdapter);
-    await adapter.save('u1', [{ id: 'x' }]);
-    await adapter.remove('u1');
+    const adapter = TestBed.inject(SupabaseAgentPromptsAdapter);
+    expect(await adapter.get('u1', 'qa')).toBeNull();
+    await adapter.save('u1', 'qa', [{ id: 'x' }]);
+    await adapter.remove('u1', 'qa');
     expect(fake.calls).toContain(['from', 'hu_agent_prompts']);
-    expect(fake.calls).toContain(['upsert', { user_id: 'u1', prompts: [{ id: 'x' }] }, { onConflict: 'user_id' }]);
+    expect(fake.calls).toContain([
+      'upsert',
+      { user_id: 'u1', prompts: [{ agent: 'qa', prompts: [{ id: 'x' }] }] },
+      { onConflict: 'user_id' },
+    ]);
     expect(fake.calls).toContain(['delete']);
     expect(fake.calls).toContain(['eq', 'user_id', 'u1']);
+  });
+
+  it('AgentPrompts: la lista plana de antes es la de la HU y guardar la de QA no la pierde', async () => {
+    const fake = setup({ data: { prompts: [{ id: 'viejo' }] }, error: null });
+    const adapter = TestBed.inject(SupabaseAgentPromptsAdapter);
+    expect(await adapter.get('u1', 'hu')).toEqual({ prompts: [{ id: 'viejo' }] });
+    expect(await adapter.get('u1', 'qa')).toBeNull();
+    await adapter.save('u1', 'qa', []);
+    expect(fake.calls).toContain([
+      'upsert',
+      {
+        user_id: 'u1',
+        prompts: [
+          { agent: 'hu', prompts: [{ id: 'viejo' }] },
+          { agent: 'qa', prompts: [] },
+        ],
+      },
+      { onConflict: 'user_id' },
+    ]);
+  });
+
+  it('AgentPrompts: restaurar los de un agente conserva los del otro', async () => {
+    const hu = { agent: 'hu', prompts: [{ id: 'h' }] };
+    const fake = setup({ data: { prompts: [hu, { agent: 'qa', prompts: [] }] }, error: null });
+    const adapter = TestBed.inject(SupabaseAgentPromptsAdapter);
+    expect(await adapter.get('u1', 'qa')).toEqual({ prompts: [] });
+    await adapter.remove('u1', 'qa');
+    expect(fake.calls).toContain(['upsert', { user_id: 'u1', prompts: [hu] }, { onConflict: 'user_id' }]);
+    expect(fake.calls).not.toContain(['delete']);
   });
 
   it('ExecutionRecords devuelve { data, error } sin lanzar y conserva el name del error de red', async () => {

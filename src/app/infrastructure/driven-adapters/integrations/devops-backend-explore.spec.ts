@@ -344,6 +344,51 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     expect(result.failedSteps[0].logTail.split('\n').length).toBe(150);
   });
 
+  describe('sin proyecto indicado y con varios en la organización', () => {
+    const twoProjects = (route: Route) => {
+      const { calls, env: e2 } = env((url) =>
+        url.includes('/_apis/projects') ? { body: { value: [{ name: 'Uno' }, { name: 'Dos' }] } } : route(url),
+      );
+      return { calls, env: { ...e2, defaultProject: undefined } as DevopsEnv };
+    };
+
+    it('busca el pipeline en todos y responde con el proyecto que lo tiene', async () => {
+      const { env: e2 } = twoProjects((url) => ({
+        body: { value: url.includes('/Dos/') ? [{ id: 7, name: 'Release-7', environments: [] }] : [] },
+      }));
+      const result = (await routeDevops(get(['releases'], { definitionId: '42' }), e2)) as {
+        project: string;
+        releases: { id: number }[];
+      };
+      expect(result.project).toBe('Dos');
+      expect(result.releases[0].id).toBe(7);
+    });
+
+    it('si ninguno lo tiene dice cuáles revisó; si uno falla no lo da por vacío', async () => {
+      const empty = twoProjects(() => ({ body: { value: [] } }));
+      expect(await routeDevops(get(['builds'], { definitionId: '42' }), empty.env)).toEqual({
+        project: 'Uno, Dos',
+        builds: [],
+      });
+      const broken = twoProjects((url) =>
+        url.includes('/Uno/') ? { status: 500, body: {} } : { body: { value: [] } },
+      );
+      await expectAsync(routeDevops(get(['builds'], { definitionId: '42' }), broken.env)).toBeRejected();
+    });
+
+    it('una ejecución por id se encuentra aunque los demás proyectos respondan 404', async () => {
+      const { env: e2 } = twoProjects((url) =>
+        url.includes('/Dos/') ? { body: { id: 55, records: [] } } : { status: 404, body: {} },
+      );
+      expect(((await routeDevops(get(['builds', '55']), e2)) as { project: string }).project).toBe('Dos');
+    });
+
+    it('la lista de todo un proyecto sigue pidiendo cuál', async () => {
+      const { env: e2 } = twoProjects(() => ({ body: { value: [] } }));
+      await expectAsync(routeDevops(get(['builds']), e2)).toBeRejectedWith(jasmine.objectContaining({ status: 400 }));
+    });
+  });
+
   it('GET releases?definitionId lista los últimos releases con sus ambientes', async () => {
     const { calls, env: e2 } = env(() => ({
       body: { value: [{ id: 1, environments: [{ name: 'E2E', status: 'succeeded' }] }] },

@@ -22,7 +22,7 @@ import { PROVIDER_TOOL_CALLS } from '../gateway-chat-model';
  *   START → [route →] agent ─┬─ tools ──────────── agent | END
  *                            ├─ approval → tools | agent      (si hay nodo approval)
  *                            ├─ text ───────────── agent | END
- *                            ├─ continue_answer → END
+ *                            ├─ continue_answer → END         (si hay nodo continueAnswer)
  *                            └─ END
  */
 
@@ -33,8 +33,13 @@ export interface AgentStats {
   promptTokens: number;
   completionTokens: number;
   durationMs: number;
+  /** DeepSeek razonó antes de responder. */
   deep?: boolean;
+  /** Nivel de esfuerzo con el que respondió Copilot. */
+  effort?: string;
   cachedTokens?: number;
+  /** El modelo que eligió Copilot en «Automático». */
+  autoModel?: string;
 }
 
 export type AgentNodeName = 'route' | 'agent' | 'tools' | 'text' | 'continue_answer' | 'approval';
@@ -50,7 +55,8 @@ export interface AgentGraphSpec<SD extends StateDefinition, S> {
     agent: NodeFn<S>;
     tools: NodeFn<S>;
     text: NodeFn<S>;
-    continueAnswer: NodeFn<S>;
+    /** Pide seguir una respuesta cortada (opcional). */
+    continueAnswer?: NodeFn<S>;
     /** Elige los dominios antes del primer paso (opcional). */
     route?: NodeFn<S>;
     /** Pausa para aprobar acciones de escritura (opcional; necesita checkpointer). */
@@ -83,12 +89,20 @@ export type AgentGraph<SD extends StateDefinition> = CompiledStateGraph<StateTyp
 export function createAgentGraph<SD extends StateDefinition>(spec: AgentGraphSpec<SD, StateType<SD>>): AgentGraph<SD> {
   const { nodes } = spec;
   const hasApproval = !!nodes.approval;
-  const afterAgent: string[] = ['tools', 'text', 'continue_answer', END, ...(hasApproval ? ['approval'] : [])];
+  const afterAgent: string[] = [
+    'tools',
+    'text',
+    ...(nodes.continueAnswer ? ['continue_answer'] : []),
+    END,
+    ...(hasApproval ? ['approval'] : []),
+  ];
   let graph = (new StateGraph(spec.state) as unknown as Builder)
     .addNode('agent', nodes.agent)
     .addNode('tools', nodes.tools)
-    .addNode('text', nodes.text)
-    .addNode('continue_answer', nodes.continueAnswer);
+    .addNode('text', nodes.text);
+  if (nodes.continueAnswer) {
+    graph = graph.addNode('continue_answer', nodes.continueAnswer).addEdge('continue_answer', END);
+  }
   if (nodes.route) graph = graph.addNode('route', nodes.route).addEdge(START, 'route').addEdge('route', 'agent');
   else graph = graph.addEdge(START, 'agent');
   if (nodes.approval) {
@@ -100,7 +114,6 @@ export function createAgentGraph<SD extends StateDefinition>(spec: AgentGraphSpe
     .addConditionalEdges('agent', spec.routeAfterAgent, afterAgent)
     .addConditionalEdges('tools', spec.routeToAgentOrEnd, ['agent', END])
     .addConditionalEdges('text', spec.routeToAgentOrEnd, ['agent', END])
-    .addEdge('continue_answer', END)
     .compile({
       name: spec.name,
       ...(spec.checkpointer ? { checkpointer: spec.checkpointer } : {}),
@@ -127,6 +140,10 @@ export function addUsage<T extends AgentStats>(stats: T, reply: AIMessage): T {
     promptTokens: stats.promptTokens + (usage?.input_tokens || 0),
     completionTokens: stats.completionTokens + (usage?.output_tokens || 0),
     cachedTokens: (stats.cachedTokens || 0) + (usage?.input_token_details?.cache_read || 0),
+    // Lo que de verdad hizo el modelo, no lo que se le pidió.
+    ...(reply.response_metadata?.['reasoned'] ? { deep: true } : {}),
+    ...(reply.response_metadata?.['effort'] ? { effort: reply.response_metadata['effort'] } : {}),
+    ...(reply.response_metadata?.['auto_model'] ? { autoModel: reply.response_metadata['auto_model'] } : {}),
   };
 }
 

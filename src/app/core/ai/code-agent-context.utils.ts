@@ -1,5 +1,3 @@
-import type { ChatMessage } from './code-agent-types';
-
 /** Texto del contexto técnico: etiquetas, equivalencias, secciones y veredictos del juez (funciones puras). */
 
 /**
@@ -253,28 +251,6 @@ const CA_STATUS = /^(\s*[-*]\s*\[(CA-\d+)\][^\n]*?→\s*)(IMPLEMENTADO|PARCIAL|D
  * (empate → el más prudente: un ⚠ de más cuesta menos que un defecto sin
  * detectar) y el texto sale del veredicto que más coincide con la mayoría.
  */
-/**
- * Vista compacta del historial para cada vuelta: los resultados de herramientas de vueltas
- * anteriores a las últimas KEEP_RECENT_TOOL_RESULTS se recortan (el modelo ya sacó sus conclusiones
- * de ahí y los archivos se pueden volver a pedir). No modifica `messages`: la exploración y los
- * archivos revisados no cambian; solo se reenvía menos texto viejo en cada llamada.
- */
-export const KEEP_RECENT_TOOL_RESULTS = 6;
-export const OLD_TOOL_RESULT_CHARS = 2500;
-export function compactOldToolResults(messages: ChatMessage[]): ChatMessage[] {
-  const toolIndexes = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter((i) => i >= 0);
-  const old = new Set(toolIndexes.slice(0, Math.max(0, toolIndexes.length - KEEP_RECENT_TOOL_RESULTS)));
-  if (!old.size) return messages;
-  return messages.map((m, i) => {
-    const content = typeof m.content === 'string' ? m.content : '';
-    if (!old.has(i) || content.length <= OLD_TOOL_RESULT_CHARS) return m;
-    return {
-      ...m,
-      content: `${content.slice(0, OLD_TOOL_RESULT_CHARS)}\n…[resultado anterior recortado; vuelve a pedirlo si lo necesitas]`,
-    };
-  });
-}
-
 export function mergeJudgeVotes(outputs: string[]): string {
   const parsed = outputs
     .map((output) => {

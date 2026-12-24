@@ -68,10 +68,11 @@ export class GitHubModelsIntegrationService {
     return this.authorizedDelete<{ success: boolean }>(`${this.baseUrl}/connections`);
   }
 
-  /** Actualiza el modelo seleccionado y/o el flag enabled sin reautenticar. */
+  /** Actualiza el modelo, su esfuerzo y/o el flag enabled sin reautenticar. */
   updatePreferences(preferences: {
     enabled?: boolean;
     selectedModel?: string;
+    effort?: string;
   }): Observable<GitHubModelsConnectionResponse> {
     return this.authorizedPost<GitHubModelsConnectionResponse>(`${this.baseUrl}/connections/preferences`, preferences);
   }

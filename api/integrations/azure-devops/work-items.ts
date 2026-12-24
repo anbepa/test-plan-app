@@ -1,72 +1,81 @@
 /**
- * Endpoints para gestión de evidencias en Azure DevOps
- * Consulta de planes, carga de archivos, vinculación
+ * Evidencias de un plan (work item) en Azure DevOps: consulta, carga de archivos, vínculo, campos y
+ * Matriz de Riesgos. Las reglas están en `_usecases/azure-work-item.ts` y `_usecases/risk-matrix.ts`.
  */
-import { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { azureConnections } from '../../_adapters/supabase/azure-connections';
+import { ApiError } from '../../_core/errors';
+import { endpoint, queryText, Reply } from '../../_endpoint';
 import {
-  getAuthenticatedUser,
-  toErrorResponse,
-  getAzureConnectionWithSecret,
-  respondAzureAuthFailure,
-} from './_shared';
-import { handleRiskMatrix } from './_risk-matrix';
-import {
-  handleGetUploadConfig,
-  handleLinkAttachment,
-  handleUploadAttachment,
-  handleUploadEvidence,
-} from './_work-item-attachments';
-import { handleUpdateFields } from './_work-item-fields';
+  type AzureWorkItemDeps,
+  getUploadConfig,
+  getWorkItem,
+  linkAttachment,
+  updateFields,
+  uploadAttachment,
+  uploadEvidence,
+} from '../../_usecases/azure-work-item';
+import { riskMatrixDeps, uploadRisks } from './_risk-matrix';
+import { getAuthenticatedUser } from './_shared';
 
-export { convertHuMarkersToMentions, applyHuMentions, sanitizeExtraFields } from './_work-item-fields';
+const deps = (): AzureWorkItemDeps => ({
+  connections: azureConnections,
+  fetch: (input, init) => fetch(input, init),
+  storageUrl: process.env['SUPABASE_URL'],
+});
+
+const notAllowed = () => new ApiError(405, 'Método no permitido.');
+const userOf = (req: VercelRequest) => getAuthenticatedUser(req.headers);
+
+const routes = endpoint({
+  GET: async (req) => {
+    const { workItemId, action } = extractRouteParams(req);
+    if (action === 'get-upload-config') {
+      const user = await userOf(req);
+      const fileName = typeof req.query['fileName'] === 'string' ? req.query['fileName'].trim() : 'Evidencia.zip';
+      return getUploadConfig(deps(), user.id, workItemId, {
+        projectId: queryText(req, 'projectId'),
+        areaPath: queryText(req, 'areaPath'),
+        fileName,
+      });
+    }
+    if (['attachments', 'link-attachment'].includes(action || '')) throw notAllowed();
+    const user = await userOf(req);
+    return getWorkItem(deps(), user.id, workItemId);
+  },
+  POST: async (req) => {
+    const { workItemId, action } = extractRouteParams(req);
+    if (action === 'attachments') {
+      const user = await userOf(req);
+      return new Reply(201, await uploadAttachment(deps(), user.id, workItemId, req.body));
+    }
+    if (action === 'risk-matrix') {
+      await userOf(req);
+      return uploadRisks(riskMatrixDeps(), workItemId, req.body);
+    }
+    if (action === 'upload-evidence') {
+      const user = await userOf(req);
+      return uploadEvidence(deps(), user.id, workItemId, req.body);
+    }
+    throw notAllowed();
+  },
+  PATCH: async (req) => {
+    const { workItemId, action } = extractRouteParams(req);
+    if (action === 'update-fields') {
+      const user = await userOf(req);
+      return updateFields(deps(), user.id, workItemId, req.body);
+    }
+    if (action === 'link-attachment' || !action) {
+      const user = await userOf(req);
+      return linkAttachment(deps(), user.id, workItemId, req.body);
+    }
+    throw notAllowed();
+  },
+});
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
-  try {
-    res.setHeader('Cache-Control', 'no-store, max-age=0');
-
-    const { workItemId, action } = extractRouteParams(req);
-
-    if (req.method === 'GET' && action === 'get-upload-config') {
-      await handleGetUploadConfig(req, res, workItemId);
-      return;
-    }
-
-    if (req.method === 'GET' && !['attachments', 'link-attachment'].includes(action || '')) {
-      await handleGetWorkItem(req, res, workItemId);
-      return;
-    }
-
-    if (req.method === 'POST' && action === 'attachments') {
-      await handleUploadAttachment(req, res, workItemId);
-      return;
-    }
-
-    if (req.method === 'POST' && action === 'risk-matrix') {
-      await handleRiskMatrix(req, res, workItemId);
-      return;
-    }
-
-    if (req.method === 'POST' && action === 'upload-evidence') {
-      await handleUploadEvidence(req, res, workItemId);
-      return;
-    }
-
-    if (req.method === 'PATCH') {
-      if (action === 'update-fields') {
-        await handleUpdateFields(req, res, workItemId);
-        return;
-      }
-      if (action === 'link-attachment' || !action) {
-        await handleLinkAttachment(req, res, workItemId);
-        return;
-      }
-    }
-
-    res.status(405).json({ message: 'Método no permitido.' });
-  } catch (error: unknown) {
-    const normalized = toErrorResponse(error);
-    res.status(normalized.status).json(normalized.body);
-  }
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  await routes(req, res);
 }
 
 function extractRouteParams(req: VercelRequest): { workItemId: string; action?: string } {
@@ -120,61 +129,4 @@ function extractRouteParams(req: VercelRequest): { workItemId: string; action?: 
   }
 
   return { workItemId: '' };
-}
-
-/**
- * GET /api/integrations/azure-devops/work-items/:workItemId
- * Consulta un Work Item (plan) en Azure DevOps
- */
-async function handleGetWorkItem(req: VercelRequest, res: VercelResponse, workItemId: string): Promise<void> {
-  const user = await getAuthenticatedUser(req.headers);
-
-  if (!workItemId) {
-    res.status(400).json({ error: 'workItemId requerido' });
-    return;
-  }
-
-  // Obtener configuración de Azure DevOps del usuario (conexión guardada)
-  // Por defecto, usar la organización por defecto
-  const connection = await getAzureConnectionWithSecret(user.id);
-
-  if (!connection) {
-    res.status(401).json({
-      error: 'No hay conexión configurada con Azure DevOps',
-      code: 'NO_CONNECTION',
-    });
-    return;
-  }
-
-  try {
-    const apiVersion = '7.1';
-    const url = `https://dev.azure.com/${connection.organization}/_apis/wit/workitems/${workItemId}?$expand=all&api-version=${apiVersion}`;
-
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Authorization: `Basic ${Buffer.from(`:${connection.personal_access_token}`).toString('base64')}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      if (response.status === 404) {
-        res.status(404).json({ error: 'Work Item no encontrado' });
-        return;
-      }
-      if (response.status === 401 || response.status === 403) {
-        await respondAzureAuthFailure(res, response.status, user.id, connection.organization);
-        return;
-      }
-      throw new Error(`Azure DevOps error: ${response.status}`);
-    }
-
-    const workItem = await response.json();
-    res.status(200).json(workItem);
-  } catch (error: any) {
-    console.error('Error fetching work item:', error);
-    res.status(500).json({ error: 'Error consultando plan en Azure DevOps' });
-  }
 }

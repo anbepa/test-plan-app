@@ -48,7 +48,11 @@ export const getPlan = defineTool({
   kind: 'read',
   domain: 'plan',
   schema: z.object({
-    id: z.string().trim().min(1).max(80).describe('Id del plan (lo devuelve search_plans)'),
+    id: z
+      .string()
+      .trim()
+      .uuid('No es el id de un plan de la app: búscalo primero con search_plans (por HU, título o sprint)')
+      .describe('Id (uuid) del plan en la app, lo devuelve search_plans. No es el número de Azure'),
     hu: z.string().trim().max(40).optional().describe('Id visible de la HU para limitar el detalle a ella'),
     with_steps: z.boolean().optional().describe('Incluir los pasos de cada escenario (por defecto sí)'),
   }),

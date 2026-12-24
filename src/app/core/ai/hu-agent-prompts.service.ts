@@ -1,31 +1,15 @@
-import { Injectable, inject } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
-import { HuAgentPromptsGateway } from '@domain/models/hu-agent-prompts/gateway/hu-agent-prompts.gateway';
-import { errorMessage } from '@shared/utils/error-message';
-import { SessionService } from '@core/auth/session.service';
-
-/** Prompt frecuente del agente de la HU: botón en el chat que llena la pregunta. */
-export interface HuAgentPrompt {
-  id: string;
-  /** Texto del botón. */
-  label: string;
-  /** Pregunta que se escribe en la caja de texto. */
-  text: string;
-  /** Enciende "Pensar a fondo" al usarlo. */
-  deep: boolean;
-}
-
-export const HU_AGENT_PROMPT_LIMITS = { maxPrompts: 12, maxLabel: 40, maxText: 4000 };
+import { Injectable } from '@angular/core';
+import type { AgentPrompt } from '@domain/models/agent-prompts/agent-prompt.model';
+import { AgentPromptsService } from './agent-prompts.service';
 
 const NO_CHANGES =
   'Usa nombres reales del código y marca "(no verificado)" lo que no confirmes (triggers, jobs, contenido de vistas, otros sistemas). No propongas cambios a la matriz.';
 
 /** Los 4 prompts con los que arranca cada usuario (y los que restaura "Restaurar predeterminados"). */
-export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
+export const DEFAULT_HU_AGENT_PROMPTS: AgentPrompt[] = [
   {
     id: 'default-e2e',
     label: 'Flujo E2E y datos desde cero',
-    deep: true,
     text: [
       'Necesito entender esta HU de punta a punta (E2E) para preparar la data desde cero y probarla. Respóndeme con diagramas, sin tablas.',
       'Revisa el código (los PR de la HU y, si algo queda fuera, el índice del aplicativo) y arma:',
@@ -39,7 +23,6 @@ export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
   {
     id: 'default-validations',
     label: 'Diagrama de validaciones',
-    deep: true,
     text: [
       'Revisa el código de esta HU y dame un diagrama de flujo (flowchart TD), sin tablas, con cada validación que se hace al dato (por fila, factura o registro) en orden.',
       'Cada validación es un rombo con la condición real y el campo que revisa; si pasa sigue a la siguiente; si falla va a un nodo rojo con la tabla, el estado y el mensaje exacto.',
@@ -51,7 +34,6 @@ export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
   {
     id: 'default-explain',
     label: 'Explicar + queries',
-    deep: true,
     text: [
       'Explícame esta HU breve y directo, como a un funcional que no conoce el sistema: qué hace por cada criterio de aceptación.',
       'Por cada ítem dame el query SQL literal del código que lo implementa (en bloque sql) con su fuente archivo:línea. Si un ítem no tiene query, dilo.',
@@ -60,7 +42,6 @@ export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
   {
     id: 'default-clean-data',
     label: 'Quitar data de prueba',
-    deep: false,
     text:
       'Sin cambiar la lógica de los escenarios, quita la data de prueba (radicados, NIT, nombres, números de factura, fechas, ' +
       'plantillas, celdas y filas) de las precondiciones y de los pasos de todos los escenarios, para dejarlos más directos. ' +
@@ -68,99 +49,10 @@ export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
   },
 ];
 
-/** Limpia una lista que viene de la BD o del formulario: recorta, descarta vacíos y repite ids. */
-export function normalizeHuAgentPrompts(value: unknown): HuAgentPrompt[] {
-  if (!Array.isArray(value)) return [];
-  const seen = new Set<string>();
-  const out: HuAgentPrompt[] = [];
-  for (const raw of value) {
-    if (!raw || typeof raw !== 'object') continue;
-    const item = raw as Partial<HuAgentPrompt>;
-    const label = String(item.label ?? '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, HU_AGENT_PROMPT_LIMITS.maxLabel);
-    const text = String(item.text ?? '')
-      .trim()
-      .slice(0, HU_AGENT_PROMPT_LIMITS.maxText);
-    if (!label || !text) continue;
-    let id = String(item.id ?? '').trim() || newPromptId();
-    while (seen.has(id)) id = newPromptId();
-    seen.add(id);
-    out.push({ id, label, text, deep: !!item.deep });
-    if (out.length >= HU_AGENT_PROMPT_LIMITS.maxPrompts) break;
-  }
-  return out;
-}
-
-export function newPromptId(): string {
-  return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-/**
- * Prompts del agente de la HU por usuario (tabla hu_agent_prompts). Sin fila guardada, los predeterminados.
- * El chat se suscribe a prompts$, así que un cambio en Configuración se ve sin recargar.
- */
+/** Prompts del agente de la HU: los botones de su chat en «Ver escenarios de prueba». */
 @Injectable({ providedIn: 'root' })
-export class HuAgentPromptsService {
-  private readonly store = inject(HuAgentPromptsGateway);
-  private readonly session = inject(SessionService);
-
-  private readonly subject = new BehaviorSubject<HuAgentPrompt[]>(DEFAULT_HU_AGENT_PROMPTS);
-  readonly prompts$ = this.subject.asObservable();
-  private inFlight: Promise<HuAgentPrompt[]> | null = null;
-  private loadedFor = '';
-
-  /** Carga y publica la lista del usuario de la sesión (una vez por usuario). Si falla, quedan los actuales. */
-  async load(force = false): Promise<HuAgentPrompt[]> {
-    const userId = await this.sessionUserId();
-    if (!userId) return this.publish(DEFAULT_HU_AGENT_PROMPTS);
-    if (!force && this.loadedFor === userId) return this.subject.value;
-    if (!force && this.inFlight) return this.inFlight;
-    this.inFlight = (async () => {
-      let data: { prompts: unknown } | null;
-      try {
-        data = await this.store.get(userId);
-      } catch (error) {
-        console.warn('No se pudieron cargar los prompts del agente:', errorMessage(error));
-        return this.subject.value;
-      }
-      this.loadedFor = userId;
-      return this.publish(data ? normalizeHuAgentPrompts(data.prompts) : DEFAULT_HU_AGENT_PROMPTS);
-    })().finally(() => {
-      this.inFlight = null;
-    });
-    return this.inFlight;
-  }
-
-  async save(prompts: HuAgentPrompt[]): Promise<HuAgentPrompt[]> {
-    const clean = normalizeHuAgentPrompts(prompts);
-    const userId = await this.userId();
-    await this.store.save(userId, clean);
-    this.loadedFor = userId;
-    return this.publish(clean);
-  }
-
-  /** Vuelve a los predeterminados (borra la fila del usuario). */
-  async reset(): Promise<HuAgentPrompt[]> {
-    const userId = await this.userId();
-    await this.store.remove(userId);
-    this.loadedFor = userId;
-    return this.publish(DEFAULT_HU_AGENT_PROMPTS);
-  }
-
-  private publish(prompts: HuAgentPrompt[]): HuAgentPrompt[] {
-    const copy = prompts.map((p) => ({ ...p }));
-    this.subject.next(copy);
-    return copy;
-  }
-
-  /** Usuario de la sesión local (sin ir a la red); '' si no hay sesión. */
-  private async sessionUserId(): Promise<string> {
-    return this.session.sessionUserId();
-  }
-
-  private async userId(): Promise<string> {
-    return this.session.requireVerifiedUserId('Sesión inválida. Inicia sesión nuevamente.');
+export class HuAgentPromptsService extends AgentPromptsService {
+  constructor() {
+    super('hu', DEFAULT_HU_AGENT_PROMPTS);
   }
 }

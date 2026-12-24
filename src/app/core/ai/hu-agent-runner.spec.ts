@@ -8,7 +8,6 @@ import {
   joinContinuation,
   claimsMissingProposal,
   compactScenarios,
-  compactToolResults,
   looksLikeIntent,
   mergeNotes,
   recentHistory,
@@ -89,9 +88,8 @@ describe('HuAgentRunner · razonamiento', () => {
     // No se fuerza "plan": forzarlo hace que DeepSeek solo vea esa herramienta. Lo pide el prompt.
     expect(received[0].forceTool).toBeUndefined();
     expect(received[0].toolNames).toContain('edit_scenarios');
-    expect(String(received[0].messages[0].content)).toContain('PENSAR A FONDO');
+    expect(String(received[0].messages[0].content)).toContain('PIENSA A FONDO');
     expect(String(received[0].messages[0].content)).toContain('PRIMERA llamada es siempre "plan"');
-    expect(result!.stats.deep).toBeTrue();
     expect(openCode).not.toHaveBeenCalled();
     expect(result!.answer).toContain('tbl_commission_fci');
     expect(result!.plan).toEqual(['Revisar la memoria de RT-02']);
@@ -165,6 +163,11 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(result!.sources).toContain('/src/CommissionRepository.java:40-60');
     expect(result!.stats.toolCalls).toBe(2);
     expect(received[1].toolNames).toContain('read_files');
+    // Cada paso reenvía idéntico lo anterior: así el proveedor lo cobra como repetido.
+    received.slice(1).forEach((step, i) => {
+      const before = received[i].messages;
+      expect(step.messages.slice(0, before.length)).toEqual(before);
+    });
   });
 
   it('sin acceso al código no ofrece herramientas de código y responde con la memoria', async () => {
@@ -494,16 +497,16 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(prompt).toContain('CP2: Elimina el escenario «B»');
   });
 
-  it('modo rápido: no fuerza el plan y una pregunta simple se responde en una sola llamada', async () => {
+  it('esfuerzo según la pregunta: no fuerza el plan y una pregunta simple se responde en una sola llamada', async () => {
     const { llm, received } = scriptedLlm(['El CP2 verifica que se rechace un porcentaje mayor a 100.']);
     const openCode = jasmine.createSpy('openCode');
     const result = await new HuAgentRunner({ llm, openCode }).ask('¿Qué valida el CP2?', HU, MEMORY);
     expect(received.length).toBe(1);
     expect(received[0].forceTool).toBeUndefined();
-    expect(String(received[0].messages[0].content)).toContain('MODO RÁPIDO');
+    expect(String(received[0].messages[0].content)).toContain('ESFUERZO SEGÚN LA PREGUNTA');
     expect(result!.answer).toBe('El CP2 verifica que se rechace un porcentaje mayor a 100.');
     expect(result!.stats.llmCalls).toBe(1);
-    expect(result!.stats.deep).toBeFalse();
+    expect(result!.stats.deep).toBeUndefined();
     expect(openCode).not.toHaveBeenCalled();
   });
 
@@ -543,18 +546,6 @@ describe('HuAgentRunner · razonamiento', () => {
     );
     expect(events.filter((e) => e.type === 'draft').map((e) => e.text)).toEqual(['', 'Sale de', 'Sale de `tbl_x`.']);
     expect(result!.stats.cachedTokens).toBe(4096);
-  });
-
-  it('solo los últimos resultados de herramientas viajan completos', () => {
-    const big = 'x'.repeat(5000);
-    const messages: any[] = [
-      { role: 'system', content: 's' },
-      ...Array.from({ length: 5 }, (_, i) => ({ role: 'tool', tool_call_id: String(i), content: big })),
-    ];
-    const out = compactToolResults(messages);
-    const sizes = out.filter((m) => m.role === 'tool').map((m) => String(m.content).length);
-    expect(sizes.slice(-HU_AGENT_BUDGET.keepRecentToolResults).every((n) => n === 5000)).toBeTrue();
-    expect(sizes[0]).toBeLessThan(1000);
   });
 
   it('el historial viaja recortado', () => {

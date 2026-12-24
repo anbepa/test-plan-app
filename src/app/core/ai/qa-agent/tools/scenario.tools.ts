@@ -56,9 +56,10 @@ function changesText(result: ScenarioEditResult): string {
 export const generateScenarios = defineTool({
   name: 'generate_scenarios',
   description:
-    'Genera los escenarios de prueba de una HU de Azure con el mismo flujo que la app (interpreta los criterios y, con contexto "code", revisa el código de los PRs/commits de la HU). Tarda 1-3 minutos. Devuelve un borrador (draft_id) que NO está guardado: muéstraselo al usuario y guárdalo con save_test_plan.',
+    'Genera los escenarios de prueba de una HU de Azure con el mismo flujo que la app (interpreta los criterios y, con contexto "code", revisa el código de los PRs/commits de la HU). Tarda 1 minuto (criterios) o 3-6 (código). Devuelve un borrador (draft_id) que NO está guardado: muéstraselo al usuario y guárdalo con save_test_plan.',
   kind: 'read',
   domain: 'plan',
+  longRunning: true,
   schema: z.object({
     hu_id: huId.describe('Id de la HU en Azure DevOps'),
     context: z

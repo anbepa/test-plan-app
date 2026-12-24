@@ -2,8 +2,9 @@ import { describeChanges, type ChangesFilter } from './code-agent-changes';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { HuAgentMemoryGateway } from '@domain/models/hu-agent-memory/gateway/hu-agent-memory.gateway';
-import { CodeExplorerAgentService } from './code-explorer-agent.service';
+import { CodeExplorerAgentService, isCopilotTimeout } from './code-explorer-agent.service';
 import { ChatMessage, CodeAgentRunner, CodeSession } from './code-agent-runner';
+import type { AutoChoice } from './code-agent-types';
 import {
   HuAgentAnswer,
   HuAgentEvent,
@@ -125,18 +126,20 @@ export class HuAgentService {
    * Responde una pregunta. Emite el plan, las herramientas que usa y el resultado final.
    * Al terminar guarda la conversación y los hechos nuevos en la memoria de la HU.
    */
-  /** deep = "Pensar a fondo": plan obligatorio y, con DeepSeek, razonamiento del modelo. */
-  ask(question: string, hu: HuAgentHu, record: HuAgentRecord, deep = false): Observable<HuAgentStreamEvent> {
+  ask(question: string, hu: HuAgentHu, record: HuAgentRecord): Observable<HuAgentStreamEvent> {
     return new Observable<HuAgentStreamEvent>((observer) => {
       let cancelled = false;
       (async () => {
         const providerId = this.codeAgent.agentProviderId();
+        // DeepSeek siempre planifica y razona. En Copilot manda el esfuerzo elegido en el chat.
+        const deep = providerId !== 'github-models';
         const emit = (event: HuAgentEvent) => {
           if (!cancelled) observer.next(event);
         };
         const codeSource = this.resolveCodeSource(hu.id, record.codeSource);
+        const mode = { thinking: deep, auto: {} as AutoChoice };
         const runner = new HuAgentRunner({
-          llm: (messages, options) => this.callLlm(providerId, deep, messages, options),
+          llm: (messages, options) => this.callLlm(providerId, mode, messages, options),
           openCode: codeSource ? () => this.openCode(codeSource, hu, providerId, emit) : null,
         });
         const result = await runner.ask(question, hu, record, emit, () => cancelled, { deep });
@@ -227,15 +230,14 @@ export class HuAgentService {
   /**
    * Llamada del agente: en streaming (la respuesta aparece mientras se escribe) y, si falla, la llamada
    * normal, que reintenta y se adapta (modelo que no acepta forzar herramienta, timeout con razonamiento).
-   * En "Pensar a fondo" DeepSeek razona; si una llamada excede el tiempo, se repite sin razonamiento.
+   * DeepSeek razona en cada paso; si una llamada excede el tiempo, se repite sin razonamiento.
    */
   private async callLlm(
     providerId: string,
-    deep: boolean,
+    mode: { thinking: boolean; auto: AutoChoice },
     messages: ChatMessage[],
     options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
   ) {
-    const thinking = deep && providerId === 'deepseek';
     if (options.onText && this.streaming) {
       try {
         return await this.codeAgent.streamAgentLlm(
@@ -243,21 +245,22 @@ export class HuAgentService {
           messages,
           options.tools,
           options.forceTool,
-          { thinking },
+          mode,
           options.onText,
         );
       } catch (error) {
-        if (isQuotaError(error)) throw error;
+        if (isQuotaError(error) || isCopilotTimeout(providerId, error)) throw error;
         console.warn('[HU_AGENT] Streaming no disponible, se usa la llamada normal:', errorMessage(error) || error);
         options.onText('');
       }
     }
-    return this.codeAgent
-      .callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking })
-      .catch((error) => {
-        if (!error?.thinkingTimeout) throw error;
-        return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: false });
+    return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, mode).catch((error) => {
+      if (!error?.thinkingTimeout) throw error;
+      return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, {
+        ...mode,
+        thinking: false,
       });
+    });
   }
 
   /** Se puede apagar (p. ej. en pruebas) para usar siempre la llamada normal. */

@@ -1,22 +1,10 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { ApiError } from './_core/errors';
+import type { AuthenticatedUser } from './_core/ports';
 
-/** Sesión de la app, clientes de Supabase y errores con código HTTP: comunes a todas las integraciones. */
+/** Sesión de la app y clientes de Supabase: comunes a todas las integraciones. */
 
-export interface AuthenticatedUser {
-  id: string;
-  email?: string;
-}
-
-export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-    public readonly debug: Record<string, unknown> | null = null,
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
+export { ApiError } from './_core/errors';
 
 /** Con nombre dinámico: webpack (bundle de pruebas) no sustituye la variable al compilar, como sí hace con NODE_ENV. */
 function optionalEnv(name: string): string | undefined {
@@ -31,21 +19,25 @@ function requiredEnv(name: string): string {
   return value;
 }
 
-export function getSupabaseClients(): { authClient: SupabaseClient; adminClient: SupabaseClient } {
-  const supabaseUrl = requiredEnv('SUPABASE_URL');
-  const anonKey = process.env['SUPABASE_ANON_KEY'] || process.env['SUPABASE_KEY'] || requiredEnv('SUPABASE_ANON_KEY');
-  const serviceRoleKey =
-    process.env['SUPABASE_SERVICE_ROLE_KEY'] ||
-    process.env['SUPABASE_SERVICE_KEY'] ||
-    requiredEnv('SUPABASE_SERVICE_ROLE_KEY');
+const CLIENT_OPTIONS = { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } };
 
-  const authClient = createClient(supabaseUrl, anonKey, {
-    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
-  });
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
-  });
-  return { authClient, adminClient };
+/** Cliente con la llave pública: solo valida la sesión del usuario. */
+function getAuthClient(): SupabaseClient {
+  const anonKey = optionalEnv('SUPABASE_ANON_KEY') || optionalEnv('SUPABASE_KEY') || requiredEnv('SUPABASE_ANON_KEY');
+  return createClient(requiredEnv('SUPABASE_URL'), anonKey, CLIENT_OPTIONS);
+}
+
+/** Cliente con la llave de servicio: conexiones, secretos y archivos. */
+function getAdminClient(): SupabaseClient {
+  const serviceRoleKey =
+    optionalEnv('SUPABASE_SERVICE_ROLE_KEY') ||
+    optionalEnv('SUPABASE_SERVICE_KEY') ||
+    requiredEnv('SUPABASE_SERVICE_ROLE_KEY');
+  return createClient(requiredEnv('SUPABASE_URL'), serviceRoleKey, CLIENT_OPTIONS);
+}
+
+export function getSupabaseClients(): { authClient: SupabaseClient; adminClient: SupabaseClient } {
+  return { authClient: getAuthClient(), adminClient: getAdminClient() };
 }
 
 export function getAuthTokenFromRequest(headers: Record<string, string | string[] | undefined>): string {
@@ -65,24 +57,9 @@ export async function getAuthenticatedUser(
   headers: Record<string, string | string[] | undefined>,
 ): Promise<AuthenticatedUser> {
   const token = getAuthTokenFromRequest(headers);
-  const { authClient } = getSupabaseClients();
-  const { data, error } = await authClient.auth.getUser(token);
+  const { data, error } = await getAuthClient().auth.getUser(token);
   if (error || !data.user) {
     throw new ApiError(401, 'Sesión inválida o expirada. Inicia sesión nuevamente.');
   }
-  return { id: data.user.id, email: data.user.email };
-}
-
-export function toErrorResponse(error: unknown): {
-  status: number;
-  body: { message: string; debug?: Record<string, unknown> };
-} {
-  if (error instanceof ApiError) {
-    const body: { message: string; debug?: Record<string, unknown> } = { message: error.message };
-    if (optionalEnv('NODE_ENV') !== 'production' && error.debug) {
-      body.debug = error.debug;
-    }
-    return { status: error.status, body };
-  }
-  return { status: 500, body: { message: 'Error interno del servidor.' } };
+  return { id: data.user.id, email: data.user.email, metadata: data.user.user_metadata };
 }

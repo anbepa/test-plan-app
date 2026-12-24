@@ -43,8 +43,6 @@ import { agentNode, continueAnswerNode, textNode } from './hu-agent-nodes';
 import { FALLBACK_ANSWER, type HuAgentGraphState, type HuAgentRunContext, HuAgentState } from './hu-agent-state';
 import { toolsNode } from './hu-agent-tools-node';
 
-export { type HuAgentRunContext, HuAgentState, type HuAgentGraphState } from './hu-agent-state';
-
 // ─── Grafo ────────────────────────────────────────────────────────────────────
 
 function routeAfterAgent(state: HuAgentGraphState): 'tools' | 'text' | 'continue_answer' | typeof END {
@@ -148,7 +146,7 @@ export async function runHuAgentGraph(
   const final = last.final ?? { answer: FALLBACK_ANSWER, sources: [] };
   const sources = new Set<string>(last.sources);
   final.sources.forEach((source) => source && sources.add(source));
-  const stats: HuAgentStats = { ...last.stats, durationMs: Date.now() - ctx.startedAt, deep };
+  const stats: HuAgentStats = { ...last.stats, durationMs: Date.now() - ctx.startedAt };
   const proposal: HuScenarioProposal | undefined = last.proposedChanges.length
     ? {
         changes: last.proposedChanges,

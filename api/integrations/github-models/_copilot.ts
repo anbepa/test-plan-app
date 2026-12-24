@@ -17,6 +17,10 @@ export interface GithubModelInfo {
   streaming?: boolean;
   tools?: boolean;
   maxOutputTokens?: number;
+  /** Niveles de esfuerzo que admite; no viene si el modelo no deja elegirlo. */
+  efforts?: string[];
+  /** El nivel que usa si el usuario no elige otro. */
+  defaultEffort?: string;
 }
 
 export interface GithubModelsListing {
@@ -117,7 +121,7 @@ export async function listGithubModels(token: string): Promise<GithubModelsListi
     });
   }
 
-  // Lista genérica SIN verificar (solo para el selector de Configuración).
+  // Lista genérica SIN verificar (solo para el selector del chat).
   return {
     source: 'fallback',
     error: listError || undefined,
@@ -129,6 +133,23 @@ export async function listGithubModels(token: string): Promise<GithubModelsListi
       { id: 'claude-3.5-sonnet', displayName: 'Claude 3.5 Sonnet', publisher: 'Anthropic' },
     ],
   };
+}
+
+/**
+ * Comprueba que Copilot acepta el permiso recién dado, antes de reemplazar la conexión que ya funciona:
+ * GitHub puede autorizar la app y aun así la cuenta no tener Copilot, o su empresa no permitirlo.
+ */
+export async function assertCopilotAccess(list: () => Promise<GithubModelsListing>): Promise<void> {
+  const { models, source, error } = await list().catch((reason: Error): GithubModelsListing => ({
+    models: [],
+    source: 'fallback',
+    error: reason.message,
+  }));
+  if (source !== 'fallback' && models.length) return;
+  throw new ApiError(
+    403,
+    `GitHub autorizó la app, pero Copilot no aceptó la conexión. No se cambió la que tenías. ${error ?? ''}`.trim(),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -231,6 +252,8 @@ export interface GithubChatRequest {
   tools?: unknown[];
   tool_choice?: unknown;
   stream_options?: { include_usage?: boolean };
+  /** Esfuerzo elegido en el chat: cuánto debe razonar el modelo. Solo lo aplica el SDK. */
+  reasoning_effort?: string;
 }
 
 /** Modelos que rechazaron `tool_choice` forzado en esta instancia: no se vuelve a gastar una petición. */
@@ -368,6 +391,28 @@ export async function githubModelsChatCompletion(token: string, request: GithubC
 export async function githubModelsChatCompletionStream(token: string, request: GithubChatRequest): Promise<any> {
   const copilotToken = await exchangeCopilotToken(token);
   return sendChat(copilotToken, request, true);
+}
+
+/** Modelo «Automático»: Copilot elige uno de la cuenta según la tarea. Solo existe con el SDK. */
+export const AUTO_MODEL = 'auto';
+
+/** Con «Automático», los pasos siguientes de una pregunta repiten el modelo que Copilot eligió en el primero. */
+export function pinAutoChoice(chain: string[], chosen: unknown): string[] {
+  if (chain[0] !== AUTO_MODEL) return chain;
+  const model = typeof chosen === 'string' ? chosen.trim() : '';
+  return model && model !== AUTO_MODEL ? [model, AUTO_MODEL] : [AUTO_MODEL];
+}
+
+/** La conexión directa no sabe elegir: con «Automático» usa el modelo más liviano de la cuenta. */
+export async function withoutAuto(token: string, chain: string[]): Promise<string[]> {
+  if (!chain.includes(AUTO_MODEL)) return chain;
+  const concrete = chain.filter((model) => model !== AUTO_MODEL);
+  if (concrete.length) return concrete;
+  const { models } = await listGithubModels(token);
+  const light = models.find((model) => model.category === 'lightweight') ?? models[0];
+  if (!light)
+    throw new ApiError(409, 'Elige otro modelo en el chat del agente: «Automático» no está disponible ahora.');
+  return [light.id];
 }
 
 /** Cadena de modelos: el pedido por la etapa y el de la conexión. Solo si no hay ninguno se usa el histórico gpt-4o. */
