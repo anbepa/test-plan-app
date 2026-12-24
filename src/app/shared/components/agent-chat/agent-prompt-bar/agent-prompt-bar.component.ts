@@ -5,7 +5,6 @@ import type { AgentPrompt } from '@domain/models/agent-prompts/agent-prompt.mode
 /** Prompts frecuentes sobre la caja de texto: al tocar uno llena la pregunta, no la envía. */
 @Component({
   selector: 'app-agent-prompt-bar',
-  standalone: true,
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './agent-prompt-bar.component.html',

@@ -1,12 +1,14 @@
 import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import {
+  ChangeDetectionStrategy,
   Component,
-  ElementRef,
-  OnInit,
+  Injector,
   OnDestroy,
+  computed,
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 
@@ -17,22 +19,21 @@ import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/inte
 import { ToastService } from '@core/services/toast.service';
 import { WordExporterComponent } from '../word-exporter/word-exporter.component';
 import { describeError } from '@shared/utils/error-message';
+import { focusAfterRender } from '@shared/utils/focus-after-render';
 import { logError } from '@shared/utils/log-error';
 
 @Component({
   selector: 'app-plan-export-modal',
-  standalone: true,
   imports: [BackdropDirective, FormsModule, WordExporterComponent],
   templateUrl: './plan-export-modal.component.html',
   styleUrls: ['./plan-export-modal.component.scss'],
-  host: {
-    'document:keydown.escape': 'onEscape()',
-  },
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown.escape)': 'onEscape()' },
 })
-export class PlanExportModalComponent implements OnInit, OnDestroy {
-  private evidenceService = inject(AzureDevOpsEvidenceService);
-  private toastService = inject(ToastService);
-  private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
+export class PlanExportModalComponent implements OnDestroy {
+  private readonly evidenceService = inject(AzureDevOpsEvidenceService);
+  private readonly toastService = inject(ToastService);
+  private readonly injector = inject(Injector);
 
   readonly testPlanTitle = input<string>('');
   readonly previewHtmlContent = input<string>('');
@@ -46,125 +47,87 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
 
   readonly closed = output<void>();
 
-  readonly wordExporter = viewChild<WordExporterComponent>('wordExporter');
+  private readonly wordExporter = viewChild.required(WordExporterComponent);
+  protected readonly isExportingWord = computed(() => this.wordExporter().isExporting());
+  protected readonly copiedToClipboard = signal(false);
 
-  /** Sub-modal "Enviar a Azure DevOps" (mismo patrón que Gestionar evidencias). */
-  showAzureModal = false;
+  protected readonly huCount = computed(() => this.huList().length);
+  protected readonly scenarioCount = computed(() =>
+    this.huList().reduce((sum, hu) => sum + (hu.detailedTestCases?.length || 0), 0),
+  );
+  /** true si no hay escenarios que exportar: permite avisar antes de intentarlo. */
+  protected readonly hasNoScenarios = computed(() => this.scenarioCount() === 0);
 
-  // Copiar al portapapeles
-  copiedToClipboard: boolean = false;
+  // ── Envío a Azure DevOps (sub-modal) ──
 
-  // Estado de Azure DevOps
-  inputPlanId: string = '';
-  isValidating: boolean = false;
-  isSending: boolean = false;
-  planValidated: boolean = false;
-  validatedPlan: ValidatedPlanInfo | null = null;
-  validationError: PlanValidationError | null = null;
-  sendCompleted: boolean = false;
-  sendError: string = '';
+  protected readonly showAzureModal = signal(false);
+  protected readonly inputPlanId = signal('');
+  /** Plan de Azure ya validado; se recuerda entre envíos. */
+  protected readonly validatedPlan = signal<ValidatedPlanInfo | null>(null);
+  protected readonly validationError = signal<string | null>(null);
+  protected readonly sendError = signal<string | null>(null);
+  protected readonly sendCompleted = signal(false);
+  protected readonly isValidating = signal(false);
+  protected readonly isSending = signal(false);
+  /** Hay una operación en curso: bloquea el cierre del modal. */
+  protected readonly isBusy = computed(() => this.isValidating() || this.isSending());
+  protected readonly azurePrimaryLabel = computed(() => {
+    if (this.sendCompleted()) return 'Cerrar';
+    if (this.isValidating()) return 'Validando...';
+    if (this.isSending()) return 'Enviando...';
+    return this.validatedPlan() ? 'Enviar a Azure' : 'Validar plan';
+  });
+  protected readonly azurePrimaryDisabled = computed(
+    () => this.isBusy() || (!this.validatedPlan() && !this.sendCompleted() && !this.inputPlanId().trim()),
+  );
 
-  private previousBodyOverflow: string | null = null;
+  private readonly previousBodyOverflow = document.body.style.overflow;
   /** Elemento que tenía el foco antes de abrir el modal, para restaurarlo al cerrar (accesibilidad). */
-  private lastFocusedElement: HTMLElement | null = null;
+  private readonly lastFocusedElement = document.activeElement as HTMLElement | null;
 
-  ngOnInit(): void {
-    if (typeof document !== 'undefined') {
-      this.lastFocusedElement = (document.activeElement as HTMLElement) || null;
-      this.previousBodyOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-    }
+  constructor() {
+    document.body.style.overflow = 'hidden';
   }
 
   ngOnDestroy(): void {
-    if (typeof document !== 'undefined' && this.previousBodyOverflow !== null) {
-      document.body.style.overflow = this.previousBodyOverflow;
-      this.previousBodyOverflow = null;
-    }
-    // Devuelve el foco al elemento que abrió el modal.
+    document.body.style.overflow = this.previousBodyOverflow;
     this.lastFocusedElement?.focus?.();
-    this.lastFocusedElement = null;
   }
 
   /** Escape cierra primero el sub-modal de Azure y después el modal (bloqueado si hay un proceso en curso). */
-  onEscape(): void {
-    if (this.showAzureModal) {
-      this.closeAzureModal();
-      return;
-    }
-    this.close();
+  protected onEscape(): void {
+    if (this.showAzureModal()) this.closeAzureModal();
+    else this.close();
   }
 
-  /** Nº de historias de usuario incluidas en el plan (solo informativo). */
-  get huCount(): number {
-    return this.huList()?.length || 0;
+  protected close(): void {
+    if (!this.isBusy()) this.closed.emit();
   }
 
-  /** Nº total de casos de prueba del plan (solo informativo). */
-  get scenarioCount(): number {
-    return (this.huList() || []).reduce((sum, hu) => sum + (hu.detailedTestCases?.length || 0), 0);
+  protected openAzureModal(): void {
+    if (this.isBusy()) return;
+    this.sendCompleted.set(false);
+    this.sendError.set(null);
+    this.showAzureModal.set(true);
+    focusAfterRender(this.injector, () => document.querySelector<HTMLInputElement>('#plan-export-plan-id'));
   }
 
-  /** true si no hay escenarios que exportar: permite avisar antes de intentarlo. */
-  get hasNoScenarios(): boolean {
-    return this.scenarioCount === 0;
-  }
-
-  /** Indica si alguna operación bloquea el cierre del modal. */
-  get isBusy(): boolean {
-    return this.isValidating || this.isSending;
-  }
-
-  close(): void {
-    if (!this.isValidating && !this.isSending) {
-      // TODO: The 'emit' function requires a mandatory void argument
-      this.closed.emit();
-    }
-  }
-
-  openAzureModal(): void {
-    if (this.isBusy) return;
-    this.sendCompleted = false;
-    this.sendError = '';
-    this.showAzureModal = true;
-    setTimeout(() => this.hostRef.nativeElement.querySelector<HTMLInputElement>('#plan-export-plan-id')?.focus());
-  }
-
-  closeAzureModal(): void {
-    if (this.isBusy) return;
-    this.showAzureModal = false;
+  protected closeAzureModal(): void {
+    if (!this.isBusy()) this.showAzureModal.set(false);
   }
 
   /** Botón principal del sub-modal: validar, enviar o cerrar según el paso. */
-  async azurePrimaryAction(): Promise<void> {
-    if (this.sendCompleted) {
-      this.closeAzureModal();
-      return;
-    }
-    if (!this.planValidated) {
-      await this.validatePlan();
-      return;
-    }
-    await this.sendPlanToAzure();
-  }
-
-  get azurePrimaryLabel(): string {
-    if (this.sendCompleted) return 'Cerrar';
-    if (this.isValidating) return 'Validando...';
-    if (this.isSending) return 'Enviando...';
-    return this.planValidated ? 'Enviar a Azure' : 'Validar plan';
-  }
-
-  get azurePrimaryDisabled(): boolean {
-    if (this.isBusy) return true;
-    return !this.planValidated && !this.sendCompleted && !this.inputPlanId.trim();
+  protected async azurePrimaryAction(): Promise<void> {
+    if (this.sendCompleted()) this.closeAzureModal();
+    else if (this.validatedPlan()) await this.sendPlanToAzure();
+    else await this.validatePlan();
   }
 
   // --- LÓGICA DE EXPORTACIÓN LOCAL ---
 
   private buildPlainTextFromPreviewHtml(): string {
     return (
-      (this.previewHtmlContent() || '')
+      this.previewHtmlContent()
         .replace(/<h1[^>]*>(.*?)<\/h1>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
         .replace(/<h2[^>]*>(.*?)<\/h2>/gi, (match, title) => `\n\n${title.toUpperCase()}\n\n`)
         .replace(/<h3[^>]*>(.*?)<\/h3>/gi, (match, title) => `\n\n${title}\n\n`)
@@ -183,7 +146,7 @@ export class PlanExportModalComponent implements OnInit, OnDestroy {
   }
 
   private buildApaClipboardHtml(): string {
-    const safeContent = this.previewHtmlContent() || '';
+    const safeContent = this.previewHtmlContent();
     return `<!doctype html>
 <html lang="es">
 <head>
@@ -208,7 +171,7 @@ ${safeContent}
 </html>`;
   }
 
-  async copyToClipboard(): Promise<void> {
+  protected async copyToClipboard(): Promise<void> {
     if (!this.previewHtmlContent()) return;
 
     const textContent = this.buildPlainTextFromPreviewHtml();
@@ -235,92 +198,71 @@ ${safeContent}
   }
 
   private triggerCopied(): void {
-    this.copiedToClipboard = true;
+    this.copiedToClipboard.set(true);
     this.toastService.success('Copiado al portapapeles');
-    setTimeout(() => {
-      this.copiedToClipboard = false;
-    }, 2500);
+    setTimeout(() => this.copiedToClipboard.set(false), 2500);
   }
 
-  downloadPdf(): void {
-    const wordExporter = this.wordExporter();
-    if (wordExporter) {
-      wordExporter.downloadScenariosPdf();
-    }
+  protected downloadPdf(): void {
+    void this.wordExporter().downloadScenariosPdf();
   }
 
-  downloadDocx(): void {
-    const wordExporter = this.wordExporter();
-    if (wordExporter) {
-      wordExporter.exportToWord();
-    }
+  protected downloadDocx(): void {
+    void this.wordExporter().exportToWord();
   }
 
   // --- LÓGICA DE AZURE DEVOPS ---
 
-  async validatePlan(): Promise<void> {
-    if (!this.inputPlanId.trim()) return;
+  protected resetValidation(): void {
+    this.validatedPlan.set(null);
+    this.validationError.set(null);
+    this.sendError.set(null);
+    this.sendCompleted.set(false);
+  }
 
-    this.isValidating = true;
-    this.validationError = null;
-
+  private async validatePlan(): Promise<void> {
+    const planId = this.inputPlanId().trim();
+    if (!planId) return;
+    this.isValidating.set(true);
+    this.validationError.set(null);
     try {
-      const result = await this.evidenceService.validateTestPlan(this.inputPlanId.trim());
-      this.validatedPlan = result;
-      this.planValidated = true;
+      this.validatedPlan.set(await this.evidenceService.validateTestPlan(planId));
       this.toastService.success('Plan de Azure DevOps validado correctamente');
     } catch (error) {
       logError('Error al validar plan en Azure', error);
-      this.validationError = (error as PlanValidationError | null) || {
-        code: 'UNKNOWN',
-        message: 'Error desconocido al validar el plan en Azure DevOps',
-      };
-      this.toastService.error(this.getValidationErrorMessage());
+      const message = error
+        ? (error as PlanValidationError).message || 'Error al validar el plan de Azure DevOps.'
+        : 'Error desconocido al validar el plan en Azure DevOps';
+      this.validationError.set(message);
+      this.toastService.error(message);
     } finally {
-      this.isValidating = false;
+      this.isValidating.set(false);
     }
   }
 
-  getValidationErrorMessage(): string {
-    if (!this.validationError) return '';
-    return this.validationError.message || 'Error al validar el plan de Azure DevOps.';
-  }
-
-  resetValidation(): void {
-    this.planValidated = false;
-    this.validatedPlan = null;
-    this.validationError = null;
-    this.sendCompleted = false;
-    this.sendError = '';
-  }
-
-  async sendPlanToAzure(): Promise<void> {
-    if (!this.validatedPlan) {
-      this.toastService.error('Debes validar el plan de Azure DevOps primero.');
-      return;
-    }
-
-    this.isSending = true;
-    this.sendError = '';
-    this.sendCompleted = false;
-
+  private async sendPlanToAzure(): Promise<void> {
+    const planId = this.validatedPlan()?.planId;
+    if (!planId) return;
+    this.isSending.set(true);
+    this.sendError.set(null);
     try {
-      const planId = this.validatedPlan.planId;
-      const titleToUpdate = this.testPlanTitle() || `Plan de Pruebas ${planId}`;
       // El work item ya tiene el título (System.Title): la descripción empieza
       // directamente en el repositorio, sin repetir "Plan de Pruebas: …".
-      const descriptionToUpdate = (this.previewHtmlContent() || '').replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i, '');
-
-      await this.evidenceService.updateTestPlanFields(planId, titleToUpdate, descriptionToUpdate);
-
-      this.sendCompleted = true;
+      const description = this.previewHtmlContent().replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i, '');
+      await this.evidenceService.updateTestPlanFields(
+        planId,
+        this.testPlanTitle() || `Plan de Pruebas ${planId}`,
+        description,
+      );
+      this.sendCompleted.set(true);
       this.toastService.success(`Plan ${planId} actualizado en Azure DevOps exitosamente`);
     } catch (error) {
       logError('Error al enviar plan a Azure DevOps', error);
-      this.sendError = describeError(error, 'Error al actualizar el plan en Azure DevOps.');
-      this.toastService.error(this.sendError);
+      const message = describeError(error, 'Error al actualizar el plan en Azure DevOps.');
+      this.sendError.set(message);
+      this.toastService.error(message);
     } finally {
-      this.isSending = false;
+      this.isSending.set(false);
     }
   }
 }

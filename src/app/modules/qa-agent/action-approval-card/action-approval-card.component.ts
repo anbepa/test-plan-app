@@ -37,7 +37,6 @@ interface ActionState {
  */
 @Component({
   selector: 'app-action-approval-card',
-  standalone: true,
   imports: [ReactiveFormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './action-approval-card.component.html',

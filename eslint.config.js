@@ -164,10 +164,26 @@ module.exports = tseslint.config(
     },
   },
   {
-    // core y shared quedaron sin `any` (fase B): no se admite de nuevo.
-    files: ['src/app/{core,shared,domain,infrastructure,ui}/**/*.ts'],
+    // Toda la app quedó sin `any` y con OnPush: no se admite de nuevo.
+    files: ['src/app/**/*.ts'],
     ignores: ['src/**/*.spec.ts'],
-    rules: { '@typescript-eslint/no-explicit-any': 'error' },
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@angular-eslint/prefer-on-push-component-change-detection': 'error',
+    },
+  },
+  {
+    files: ['src/app/modules/**/*.ts'],
+    ignores: ['src/**/*.spec.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ClassDeclaration[superClass]',
+          message: 'Las pantallas no heredan: divide en stores @Injectable() y usa inject().',
+        },
+      ],
+    },
   },
   {
     // Los errores se escriben en un solo lugar: usa logError / logWarning.
@@ -181,6 +197,7 @@ module.exports = tseslint.config(
       'max-lines': 'off',
       'max-lines-per-function': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
+      '@angular-eslint/prefer-on-push-component-change-detection': 'off',
     },
   },
   {

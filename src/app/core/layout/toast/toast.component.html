@@ -1,6 +1,6 @@
 <!-- Toast Container - Estilo Apple/iOS -->
 <div class="toast-container">
-  @for (toast of toasts$ | async; track toast) {
+  @for (toast of toasts(); track toast) {
     <div data-testid="toast-item" class="toast toast-{{ toast.type }}">
       <div class="toast-content">
         <!-- Icon -->

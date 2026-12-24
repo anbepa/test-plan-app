@@ -26,7 +26,6 @@ export interface AgentTurnContext<T extends AgentChatTurn = AgentChatTurn> {
  */
 @Component({
   selector: 'app-agent-chat',
-  standalone: true,
   imports: [AgentMessageComponent, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './agent-chat.component.html',

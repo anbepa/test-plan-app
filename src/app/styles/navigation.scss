@@ -182,15 +182,10 @@
 /* Mostrar contenido en expansión por hover */
 .sidebar.collapsed:hover .menu-label,
 .sidebar.collapsed:hover .menu-toggle-label,
-.sidebar.collapsed:hover .menu-toggle-arrow,
-.sidebar.collapsed:hover .submenu-arrow {
+.sidebar.collapsed:hover .menu-toggle-arrow {
   opacity: 1 !important;
   pointer-events: auto !important;
   transition: opacity 0.2s ease 0.15s;
-}
-
-.sidebar.collapsed:hover .submenu {
-  display: block !important;
 }
 
 .sidebar.collapsed:hover .app-logo {

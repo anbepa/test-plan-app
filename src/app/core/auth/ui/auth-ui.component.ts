@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -8,7 +8,6 @@ import { describeError } from '@shared/utils/error-message';
 @Component({
   selector: 'app-auth-ui',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  standalone: true,
   imports: [FormsModule],
   template: `
     <section class="auth-wrapper">
@@ -80,19 +79,18 @@ import { describeError } from '@shared/utils/error-message';
               />
             </label>
 
-            <button data-testid="auth-btn-submit" type="submit" class="primary-btn" [disabled]="loading">
-              {{ loading ? 'Verificando...' : 'Entrar al espacio de trabajo' }}
+            <button data-testid="auth-btn-submit" type="submit" class="primary-btn" [disabled]="isLoading()">
+              {{ isLoading() ? 'Verificando...' : 'Entrar al espacio de trabajo' }}
             </button>
           </form>
 
-          @if (sessionEnded() && !errorMessage) {
-            <p data-testid="auth-session-ended" class="message error" role="alert">Tu sesión terminó. Vuelve a ingresar para continuar.</p>
+          @if (sessionEnded() && !errorMessage()) {
+            <p data-testid="auth-session-ended" class="message error" role="alert">
+              Tu sesión terminó. Vuelve a ingresar para continuar.
+            </p>
           }
-          @if (errorMessage) {
-            <p data-testid="auth-error" class="message error">{{ errorMessage }}</p>
-          }
-          @if (successMessage) {
-            <p data-testid="auth-success" class="message success">{{ successMessage }}</p>
+          @if (errorMessage()) {
+            <p data-testid="auth-error" class="message error">{{ errorMessage() }}</p>
           }
         </section>
       </div>
@@ -101,54 +99,40 @@ import { describeError } from '@shared/utils/error-message';
   styleUrls: ['./auth-ui.component.scss'],
 })
 export class AuthUiComponent {
-  private readonly cdr = inject(ChangeDetectorRef);
-  private authService = inject(AuthService);
-  private router = inject(Router);
-  private route = inject(ActivatedRoute);
-
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly sessionEnded = this.authService.sessionEnded;
-  loading = false;
-  errorMessage = '';
-  successMessage = '';
-
-  username = '';
-  password = '';
+  protected readonly username = signal('');
+  protected readonly password = signal('');
+  protected readonly isLoading = signal(false);
+  protected readonly errorMessage = signal('');
 
   constructor() {
-    this.authService.user$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((user) => {
+    this.authService.user$.pipe(takeUntilDestroyed()).subscribe((user) => {
       if (user) {
         void this.navigateAfterAuth();
       }
     });
   }
 
-  async submitLogin(): Promise<void> {
-    this.errorMessage = '';
-    this.successMessage = '';
+  protected async submitLogin(): Promise<void> {
+    const username = this.username();
+    const problem =
+      this.authService.validateUsername(username) ||
+      (this.password().trim().length < 8 ? 'La contraseña debe tener al menos 8 caracteres.' : '');
+    this.errorMessage.set(problem);
+    if (problem) return;
 
-    const usernameError = this.authService.validateUsername(this.username);
-    if (usernameError) {
-      this.errorMessage = usernameError;
-      return;
-    }
-
-    if (this.password.trim().length < 8) {
-      this.errorMessage = 'La contraseña debe tener al menos 8 caracteres.';
-      return;
-    }
-
-    this.loading = true;
+    this.isLoading.set(true);
     try {
-      await this.authService.signInWithUsername(this.username.trim(), this.password);
-      this.markMobileOnboardingPending();
+      await this.authService.signInWithUsername(username.trim(), this.password());
       await this.navigateAfterAuth();
     } catch (error) {
-      this.errorMessage = describeError(error, 'No fue posible autenticarte.');
+      this.errorMessage.set(describeError(error, 'No fue posible autenticarte.'));
     } finally {
-      this.loading = false;
-      this.cdr.markForCheck();
+      this.isLoading.set(false);
     }
   }
 
@@ -159,18 +143,5 @@ export class AuthUiComponent {
     if (this.router.url !== safeRedirect) {
       await this.router.navigateByUrl(safeRedirect, { replaceUrl: true });
     }
-  }
-
-  private markMobileOnboardingPending(): void {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    const isMobileViewport = window.innerWidth < 768;
-    if (!isMobileViewport) {
-      return;
-    }
-
-    window.sessionStorage.setItem('tp_mobile_onboarding_pending', '1');
   }
 }

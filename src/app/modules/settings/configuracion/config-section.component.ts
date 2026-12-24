@@ -3,7 +3,6 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 /** Sección plegable de Configuración: encabezado con resumen y tarjeta con el contenido proyectado. */
 @Component({
   selector: 'app-config-section',
-  standalone: true,
   templateUrl: './config-section.component.html',
   styleUrl: './config-section.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

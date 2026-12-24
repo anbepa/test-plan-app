@@ -9,7 +9,6 @@ import { AgentChatStats, agentStatsLabel } from '../agent-chat.models';
  */
 @Component({
   selector: 'app-agent-message',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './agent-message.component.html',
   styleUrls: ['./agent-message.component.scss'],

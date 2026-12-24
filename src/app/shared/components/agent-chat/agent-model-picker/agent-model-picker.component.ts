@@ -5,7 +5,6 @@ import { CopilotModelService } from '@core/ai/copilot-model.service';
 /** Modelo de Copilot y su esfuerzo, bajo la caja de texto del chat. Con otro proveedor no hay qué elegir. */
 @Component({
   selector: 'app-agent-model-picker',
-  standalone: true,
   imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './agent-model-picker.component.html',

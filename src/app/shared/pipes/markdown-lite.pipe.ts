@@ -10,7 +10,6 @@ import { Pipe, PipeTransform } from '@angular/core';
  */
 @Pipe({
   name: 'markdownLite',
-  standalone: true,
 })
 export class MarkdownLitePipe implements PipeTransform {
   /** 'no-coverage': omite la matriz CA (la pantalla la muestra con estados editables). */
