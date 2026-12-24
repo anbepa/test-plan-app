@@ -53,7 +53,7 @@ const AUTO_TIER = { quick: 'efficiency', deep: 'intelligence' } as const;
 const effortsByModel = new Map<string, readonly string[]>();
 
 /** `reasoningEffort` solo viene si se pidió «Profundo» y el modelo lo aplicó; `autoModel`, con «Automático». */
-export type SdkChatReply = SdkReply & { reasoningEffort?: string; autoModel?: string };
+export type SdkChatReply = SdkReply & { reasoningEffort?: string; autoModel?: string; probe?: string[] };
 
 /** Responde un paso del chat. Las herramientas solo se declaran: las ejecuta el navegador. */
 export function sdkChat(
@@ -66,7 +66,8 @@ export function sdkChat(
     const auto = request.model === AUTO_MODEL;
     const deep = await supportedEffort(client, request.model, request.reasoning_effort);
     const reasoningEffort = deep ?? (await supportedEffort(client, request.model, QUICK_EFFORT));
-    const autoTier = request.reasoning_effort ? AUTO_TIER.deep : AUTO_TIER.quick;
+    const autoTier = request.probe_tier ?? (request.reasoning_effort ? AUTO_TIER.deep : AUTO_TIER.quick);
+    const probe: string[] = [];
     const session = await client
       .createSession({
         model: request.model,
@@ -88,6 +89,17 @@ export function sdkChat(
       });
     try {
       await session.rpc.history.importConversation({ events: turn.history });
+      session.on((event) => {
+        const data = event.data as Record<string, unknown>;
+        if (/auto_mode|fusion|model_change|session.error/.test(event.type)) {
+          probe.push(event.type + ' ' + JSON.stringify(data).slice(0, 700));
+        }
+        if (event.type === 'assistant.usage') {
+          const { model, cost, reasoningEffort, isAuto, routedAutoTier, inputTokens, outputTokens } = data;
+          const usage = JSON.stringify(data['copilotUsage'] ?? null).slice(0, 400);
+          probe.push(JSON.stringify({ model, cost, reasoningEffort, isAuto, routedAutoTier, inputTokens, outputTokens }) + usage);
+        }
+      });
       const conversation: SdkSession = {
         on: (handler) => session.on(handler),
         answer: () => session.rpc.sendMessages({ messages: [] }),
@@ -95,7 +107,7 @@ export function sdkChat(
       const reply = await readReply(conversation, { ...options, timeoutMs: REPLY_TIMEOUT_MS });
       // Con «Automático» el nivel lo decide Copilot junto con el modelo.
       const applied = auto && request.reasoning_effort ? reply.effort : deep;
-      return { ...reply, ...(applied ? { reasoningEffort: applied } : {}) };
+      return { ...reply, ...(applied ? { reasoningEffort: applied } : {}), probe };
     } finally {
       await session.abort().catch(() => undefined);
       await session.disconnect().catch(() => undefined);
