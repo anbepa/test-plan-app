@@ -122,11 +122,12 @@ describe('agent-kit / utilidades', () => {
     expect(isTruncated(new AIMessage('x'))).toBeFalse();
   });
 
-  it('addUsage marca «A fondo» solo si el modelo razonó de verdad', () => {
+  it('addUsage dice si DeepSeek razonó de verdad y con qué esfuerzo respondió Copilot', () => {
     const answer = (usage?: LlmUsage, reasoning?: string) =>
       fromProviderMessage({ role: 'assistant', content: 'ok', reasoning_content: reasoning } as ChatMessage, usage);
     expect(addUsage(emptyStats(), answer({ prompt_tokens: 1 })).deep).toBeUndefined();
-    expect(addUsage(emptyStats(), answer({ reasoning_effort: 'high' })).deep).toBeTrue();
+    const copilot = addUsage(emptyStats(), answer({ reasoning_effort: 'high' }));
+    expect([copilot.deep, copilot.effort]).toEqual([undefined, 'high']);
     expect(addUsage(emptyStats(), answer(undefined, 'pienso')).deep).toBeTrue();
     // Un paso que solo redacta no borra que antes razonó.
     expect(addUsage({ ...emptyStats(), deep: true }, answer({ prompt_tokens: 1 })).deep).toBeTrue();

@@ -7,6 +7,14 @@ const EFFORTS_KEY = 'copilot_efforts';
 /** Niveles que conoce el SDK. Cada modelo admite solo algunos (`GithubModelInfo.efforts`). */
 const EFFORT_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
+/** Tokens de más que necesita cada nivel para razonar antes de escribir. "medium" es el que usa Copilot si no se elige. */
+const REASONING_ROOM: Record<string, number> = { medium: 8_000, high: 20_000, xhigh: 32_000, max: 48_000 };
+
+/** Razonar gasta el mismo tope que la respuesta: sin este margen, con niveles altos llega cortada. */
+export function outputLimit(maxTokens: number, effort = 'medium'): number {
+  return maxTokens + (REASONING_ROOM[effort] ?? 0);
+}
+
 /** Id del modelo → nivel elegido. Sin nivel guardado, el modelo usa su predeterminado. */
 export type ModelEfforts = Record<string, string>;
 

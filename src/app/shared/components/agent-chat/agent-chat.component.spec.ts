@@ -102,7 +102,7 @@ describe('AgentMessageComponent', () => {
     });
     fixture.detectChanges();
     const meta = (fixture.nativeElement as HTMLElement).querySelector('.msg-meta')?.textContent || '';
-    expect(meta).toContain('A fondo');
+    expect(meta).toContain('Con razonamiento');
     expect(meta).toContain('2 llamadas');
     expect(meta).toContain('1 consulta');
   });
@@ -118,11 +118,15 @@ describe('agentStatsLabel', () => {
       completionTokens: 0,
       durationMs: 0,
     });
-    expect(label).toBe('Rápida · 1 llamada · 1 s');
+    expect(label).toBe('1 llamada · 1 s');
     const stats = { llmCalls: 2, promptTokens: 0, completionTokens: 0, durationMs: 0 };
     expect(agentStatsLabel({ ...stats, toolCalls: 3 })).toContain('3 consultas');
     expect(agentStatsLabel({ ...stats, toolCalls: 1 })).not.toContain('código');
-    expect(agentStatsLabel({ ...stats, toolCalls: 0, autoModel: 'liviano' })).toContain('Automático: liviano');
+    expect(agentStatsLabel({ ...stats, toolCalls: 0, effort: 'xhigh' })).toBe('Esfuerzo muy alto · 2 llamadas · 1 s');
+    // Con «Automático» el esfuerzo no se elige: solo se dice el modelo.
+    expect(agentStatsLabel({ ...stats, toolCalls: 0, autoModel: 'liviano', effort: 'medium' })).toBe(
+      'Automático: liviano · 2 llamadas · 1 s',
+    );
   });
 });
 

@@ -89,9 +89,8 @@ describe('HuAgentRunner · razonamiento', () => {
     // No se fuerza "plan": forzarlo hace que DeepSeek solo vea esa herramienta. Lo pide el prompt.
     expect(received[0].forceTool).toBeUndefined();
     expect(received[0].toolNames).toContain('edit_scenarios');
-    expect(String(received[0].messages[0].content)).toContain('PENSAR A FONDO');
+    expect(String(received[0].messages[0].content)).toContain('PIENSA A FONDO');
     expect(String(received[0].messages[0].content)).toContain('PRIMERA llamada es siempre "plan"');
-    expect(result!.stats.deep).toBeTrue();
     expect(openCode).not.toHaveBeenCalled();
     expect(result!.answer).toContain('tbl_commission_fci');
     expect(result!.plan).toEqual(['Revisar la memoria de RT-02']);
@@ -494,16 +493,16 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(prompt).toContain('CP2: Elimina el escenario «B»');
   });
 
-  it('modo rápido: no fuerza el plan y una pregunta simple se responde en una sola llamada', async () => {
+  it('esfuerzo según la pregunta: no fuerza el plan y una pregunta simple se responde en una sola llamada', async () => {
     const { llm, received } = scriptedLlm(['El CP2 verifica que se rechace un porcentaje mayor a 100.']);
     const openCode = jasmine.createSpy('openCode');
     const result = await new HuAgentRunner({ llm, openCode }).ask('¿Qué valida el CP2?', HU, MEMORY);
     expect(received.length).toBe(1);
     expect(received[0].forceTool).toBeUndefined();
-    expect(String(received[0].messages[0].content)).toContain('MODO RÁPIDO');
+    expect(String(received[0].messages[0].content)).toContain('ESFUERZO SEGÚN LA PREGUNTA');
     expect(result!.answer).toBe('El CP2 verifica que se rechace un porcentaje mayor a 100.');
     expect(result!.stats.llmCalls).toBe(1);
-    expect(result!.stats.deep).toBeFalse();
+    expect(result!.stats.deep).toBeUndefined();
     expect(openCode).not.toHaveBeenCalled();
   });
 

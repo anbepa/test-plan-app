@@ -50,8 +50,8 @@ const GENERAL: GeneralSectionsConfig = {
   planTitleTemplate: 'Plan {HU} {SPRINT}',
 };
 const PROMPTS: HuAgentPrompt[] = [
-  { id: 'p1', label: 'Uno', text: 'texto 1', deep: true },
-  { id: 'p2', label: 'Dos', text: 'texto 2', deep: false },
+  { id: 'p1', label: 'Uno', text: 'texto 1' },
+  { id: 'p2', label: 'Dos', text: 'texto 2' },
 ];
 const apiError = (message: string) => throwError(() => ({ error: { message } }));
 
@@ -303,30 +303,60 @@ describe('ConfiguracionComponent (caracterización)', () => {
       expect([component.githubStatusLabel, component.githubStatusTone]).toEqual(['Inactivo', 'warning']);
     }));
 
-    it('dice si «Profundo» tendrá efecto con el modelo elegido', fakeAsync(() => {
-      copilot.getConnection.and.returnValue(of(COPILOT));
-      open();
-      const model = { id: 'modelo-a', displayName: 'A' };
-      const hintFor = (reasoning?: boolean) => {
-        component.githubModels = [{ ...model, reasoning }];
-        return component.githubReasoningHint;
-      };
-      expect(hintFor(true)).toContain('puede razonar');
-      expect(hintFor(false)).toContain('no razona');
-      expect(hintFor()).toBe('');
-    }));
-
-    it('«Automático» explica cómo elige Copilot y no cuenta como modelo', fakeAsync(() => {
-      copilot.getConnection.and.returnValue(of({ ...COPILOT, selectedModel: 'auto' }));
-      open();
-      component.githubModels = [
-        { id: 'auto', displayName: 'Automático', reasoning: true },
-        { id: 'modelo-a', displayName: 'A' },
+    describe('esfuerzo del modelo', () => {
+      const models = [
+        { id: 'auto', displayName: 'Automático' },
+        { id: 'modelo-a', displayName: 'A', efforts: ['low', 'medium', 'xhigh'], defaultEffort: 'medium' },
+        { id: 'modelo-b', displayName: 'B' },
       ];
-      component.githubSelectedModel = 'auto';
-      expect(component.githubReasoningHint).toContain('Copilot elige el modelo');
-      expect(component.githubModelCount).toBe(1);
-    }));
+      const openWith = (efforts?: Record<string, string>) => {
+        copilot.getConnection.and.returnValue(of(COPILOT));
+        copilot.listModels.and.returnValue(of({ models, efforts }));
+        open();
+      };
+
+      it('ofrece solo los niveles que admite el modelo y marca el predeterminado', fakeAsync(() => {
+        openWith();
+        expect(component.githubEffortOptions.map((option) => option.label)).toEqual([
+          'Bajo',
+          'Medio (predeterminado)',
+          'Muy alto',
+        ]);
+        expect(component.githubEffort).toBe('medium');
+        component.githubSelectedModel = 'modelo-b';
+        expect(component.githubEffortOptions).toEqual([]);
+      }));
+
+      it('cada modelo recuerda su nivel y descarta uno que ya no admite', fakeAsync(() => {
+        openWith({ 'modelo-a': 'xhigh', 'modelo-b': 'high' });
+        expect(component.githubEffort).toBe('xhigh');
+        component.githubSelectedModel = 'modelo-b';
+        expect(component.githubEffort).toBe('');
+      }));
+
+      it('guarda el nivel elegido y, si falla, vuelve al anterior', fakeAsync(() => {
+        openWith();
+        copilot.updatePreferences.and.returnValue(of(COPILOT));
+        component.onGithubEffortChange('low');
+        expect(copilot.updatePreferences).toHaveBeenCalledOnceWith({
+          enabled: true,
+          selectedModel: 'modelo-a',
+          effort: 'low',
+        });
+        expect(component.githubEffort).toBe('low');
+        copilot.updatePreferences.and.returnValue(throwError(() => new Error('sin red')));
+        component.onGithubEffortChange('xhigh');
+        expect(component.githubEffort).toBe('low');
+      }));
+
+      it('«Automático» no deja elegirlo, lo explica y no cuenta como modelo', fakeAsync(() => {
+        openWith();
+        component.githubSelectedModel = 'auto';
+        expect(component.githubIsAutomatic).toBeTrue();
+        expect(component.githubEffortOptions).toEqual([]);
+        expect(component.githubModelCount).toBe(2);
+      }));
+    });
 
     it('si el modelo guardado ya no existe elige el primero', fakeAsync(() => {
       copilot.getConnection.and.returnValue(of({ ...COPILOT, selectedModel: 'retirado' }));

@@ -2,12 +2,7 @@ import type { VercelResponse } from '@vercel/node';
 import { http } from '../../../../../api/_http';
 import { answerChat, type ChatCall } from '../../../../../api/integrations/github-models/_chat';
 import { toSdkTurn } from '../../../../../api/integrations/github-models/_sdk-messages';
-import {
-  readChosenModel,
-  readReply,
-  type ChatDelta,
-  type SdkSession,
-} from '../../../../../api/integrations/github-models/_sdk-reply';
+import { readReply, type ChatDelta, type SdkSession } from '../../../../../api/integrations/github-models/_sdk-reply';
 import {
   buildModelChain,
   type GithubChatMessage,
@@ -188,15 +183,6 @@ describe('Copilot con el SDK: respuesta', () => {
     ]);
   });
 
-  it('sabe qué modelo eligió «Automático» antes de que escriba', async () => {
-    const chosen = (...events: Parameters<typeof sessionWith>) => readChosenModel(sessionWith(...events), 20);
-    expect(await chosen(['session.tools_updated', { model: 'auto' }], ['model.call_start', { model: 'liviano' }])).toBe(
-      'liviano',
-    );
-    expect(await chosen(['session.error', { message: 'cupo' }])).toBeUndefined();
-    expect(await chosen(['assistant.turn_start', {}])).toBeUndefined();
-  });
-
   it('avisa si la respuesta se cortó por largo', async () => {
     const session = sessionWith(
       ['assistant.usage', { finishReason: 'max_tokens' }],
@@ -267,9 +253,9 @@ describe('Copilot: SDK con respaldo directo', () => {
     return sent;
   }
 
-  it('responde con el formato de siempre y dice si razonó', async () => {
+  it('responde con el formato de siempre y dice con qué esfuerzo', async () => {
     const calls = direct();
-    const sent = await answer(call(), async () => ({ ...reply, reasoningEffort: 'high' }));
+    const sent = await answer(call(), async () => ({ ...reply, effort: 'high' }));
     expect(sent.status).toBe(200);
     expect(sent.body).toEqual({
       model: 'm',

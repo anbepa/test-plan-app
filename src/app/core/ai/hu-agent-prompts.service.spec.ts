@@ -56,7 +56,7 @@ describe('HuAgentPromptsService', () => {
       'x',
       ...Array.from({ length: 20 }, (_, i) => ({ label: `P${i}`, text: 't' })),
     ]);
-    expect(list[0]).toEqual({ id: 'a', label: 'Mi prompt', text: 'Hola', deep: true });
+    expect(list[0]).toEqual({ id: 'a', label: 'Mi prompt', text: 'Hola' });
     expect(list[1].id).not.toBe('a');
     expect(list.length).toBe(HU_AGENT_PROMPT_LIMITS.maxPrompts);
     expect(normalizeHuAgentPrompts('nada' as any)).toEqual([]);
@@ -65,7 +65,7 @@ describe('HuAgentPromptsService', () => {
   it('sin fila guardada usa los predeterminados; con fila usa la del usuario (y una lista vacía es vacía)', async () => {
     expect((await fakeDb(null).service.load()).length).toBe(4);
     const mine = await fakeDb({ prompts: [{ id: 'x', label: 'Mío', text: 'Pregunta', deep: false }] }).service.load();
-    expect(mine).toEqual([{ id: 'x', label: 'Mío', text: 'Pregunta', deep: false }]);
+    expect(mine).toEqual([{ id: 'x', label: 'Mío', text: 'Pregunta' }]);
     expect(await fakeDb({ prompts: [] }).service.load()).toEqual([]);
   });
 
@@ -73,10 +73,10 @@ describe('HuAgentPromptsService', () => {
     const { service, calls } = fakeDb(null);
     const seen: number[] = [];
     service.prompts$.subscribe((list) => seen.push(list.length));
-    await service.save([{ id: 'x', label: 'Mío', text: 'Pregunta', deep: true }]);
+    await service.save([{ id: 'x', label: 'Mío', text: 'Pregunta' }]);
     const saved = calls.find((c) => c[0] === 'save');
     expect(saved[1]).toBe('u1');
-    expect(saved[2]).toEqual([{ id: 'x', label: 'Mío', text: 'Pregunta', deep: true }]);
+    expect(saved[2]).toEqual([{ id: 'x', label: 'Mío', text: 'Pregunta' }]);
     await service.reset();
     expect(calls).toContain(['remove', 'u1']);
     expect(seen).toEqual([4, 1, 4]);

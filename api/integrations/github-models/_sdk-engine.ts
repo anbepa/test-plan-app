@@ -2,6 +2,7 @@
 import { ApiError } from '../../_session';
 import { AUTO_MODEL, type GithubChatRequest, type GithubModelInfo, type GithubModelsListing } from './_copilot';
 import { readReply, type ReplyOptions, type SdkReply, type SdkSession, toApiError } from './_sdk-reply';
+import { outputLimit } from './_efforts';
 import { toSdkTurn } from './_sdk-messages';
 
 type CopilotClient = import('@microsoft/copilot-sdk').CopilotClient;
@@ -57,8 +58,10 @@ export function sdkChat(
     const reasoningEffort = await supportedEffort(client, request.model, request.reasoning_effort);
     const inference = {
       ...(reasoningEffort ? { reasoningEffort } : {}),
-      // Sin este tope el modelo puede escribir hasta su máximo y tardar minutos.
-      ...(request.max_tokens ? { capabilities: { limits: { max_output_tokens: request.max_tokens } } } : {}),
+      // Sin tope el modelo puede escribir hasta su máximo y tardar minutos.
+      ...(request.max_tokens
+        ? { capabilities: { limits: { max_output_tokens: outputLimit(request.max_tokens, reasoningEffort) } } }
+        : {}),
     };
     return withSession(client, { model: request.model, turn: toSdkTurn(request), inference }, (session) =>
       readReply(session, { ...options, timeoutMs: REPLY_TIMEOUT_MS }),

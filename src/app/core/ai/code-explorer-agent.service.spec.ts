@@ -95,23 +95,15 @@ describe('CodeExplorerAgentService: límite de uso y herramienta forzada', () =>
     expect(bodies().map((b) => b.tool_choice)).toEqual(['auto']);
   });
 
-  it('«Profundo» pide razonamiento a Copilot, en streaming y en la llamada normal', async () => {
+  it('DeepSeek razona si el agente lo pide; en Copilot el esfuerzo lo pone el servidor', async () => {
     const question = [{ role: 'user' as const, content: 'hola' }];
     request.and.callFake(async () => streamed('listo'));
-    for (const thinking of [true, false]) {
-      await service.streamAgentLlm('github-models', question, TOOLS, undefined, { thinking }, () => {});
+    for (const provider of ['deepseek', 'github-models']) {
+      await service.streamAgentLlm(provider, question, TOOLS, undefined, { thinking: true }, () => {});
     }
-    expect(bodies().map((b) => b.reasoning_effort)).toEqual(['high', undefined]);
-
-    const normal = service.callAgentLlm('github-models', question, TOOLS, undefined, { thinking: true });
-    await settle();
-    const call = http.expectOne((r) => r.url.includes('github-models/chat'));
-    expect(call.request.body.reasoning_effort).toBe('high');
-    call.flush({
-      choices: [{ message: { role: 'assistant', content: 'listo' } }],
-      usage: { reasoning_effort: 'high' },
-    });
-    expect((await normal).usage?.reasoning_effort).toBe('high');
+    expect(bodies()[0].payload.thinking).toEqual({ type: 'enabled' });
+    expect(Object.keys(bodies()[1])).not.toContain('thinking');
+    expect(Object.keys(bodies()[1])).not.toContain('reasoning_effort');
   });
 
   it('con «Automático» toda la pregunta sigue con el modelo que eligió Copilot', async () => {

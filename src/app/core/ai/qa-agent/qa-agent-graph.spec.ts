@@ -9,7 +9,7 @@ import type {
   QaPlanReader,
   QaScenarioWorkbench,
 } from './qa-agent.models';
-import { thinkingFor, runQaAgentGraph } from './qa-agent-graph';
+import { runQaAgentGraph } from './qa-agent-graph';
 import { QA_AGENT_BUDGET } from '../../config/qa-agent-prompts.config';
 
 type LlmOptions = { tools: unknown[]; forceTool?: string; thinking?: boolean };
@@ -284,14 +284,9 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(JSON.stringify(seen[1].messages)).toContain('No respondas estados de memoria');
     // Tras el aviso, el paso siguiente queda obligado a consultar el estado real.
     expect(seen[1].options.forceTool).toBe('stabilization_status');
+    // Razona siempre, menos cuando la herramienta ya está decidida.
+    expect(seen.map((call) => !!call.options.thinking)).toEqual([true, false]);
     expect(result?.answer).toContain('rejected');
-  });
-
-  it('razona solo en automatización/pipelines y nunca al forzar la respuesta', () => {
-    expect(thinkingFor(['automatizacion'], false)).toBeTrue();
-    expect(thinkingFor(['plan', 'pipelines'], false)).toBeTrue();
-    expect(thinkingFor(['plan', 'azure'], false)).toBeFalse();
-    expect(thinkingFor(['automatizacion'], true)).toBeFalse();
   });
 
   it('reenvía el reasoning_content del modelo en el ciclo de herramientas', async () => {
@@ -311,7 +306,6 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(result?.answer).toBe('Tienes 1 plan.');
     const assistant = seen[1].messages.find((m) => m.role === 'assistant' && m.tool_calls?.length);
     expect(assistant?.reasoning_content).toBe('Primero busco los planes.');
-    // «plan» no es un dominio de razonamiento: el adaptador no lo pide.
-    expect(seen[0].options.thinking).toBeUndefined();
+    expect(seen[0].options.thinking).toBeTrue();
   });
 });
