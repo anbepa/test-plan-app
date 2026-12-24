@@ -41,8 +41,8 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 
 ### Eliminado
 
-- Código que ya nadie usaba: 111 reexportaciones que quedaron de mover archivos, `_efforts.ts` y `_connections.ts` de GitHub Models, el medidor de tokens que ninguna pantalla encendía y 2 funciones del Agente de QA que solo llamaban las pruebas.
-- 53 reglas de estilo, 36 variables CSS y una animación sin uso. La carga inicial baja de 637 kB a 627 kB.
+- Código que ya nadie usaba: más de 100 reexportaciones que quedaron de mover archivos, `_efforts.ts` y `_connections.ts` de GitHub Models, el medidor de tokens que ninguna pantalla encendía y 2 funciones del Agente de QA que solo llamaban las pruebas.
+- 27 reglas de estilo, 14 variables CSS y una animación sin uso. Las pantallas se ven igual que antes. La carga inicial baja de 637,6 kB a 634,2 kB.
 - `docs/migracion/entrega-angular20.md` y `entrega-buenas-practicas-2.md`: notas de tareas terminadas.
 - El enlace firmado del bundle de Serenity ya no se escribe en los registros del servidor; se escribe solo su ruta.
 
