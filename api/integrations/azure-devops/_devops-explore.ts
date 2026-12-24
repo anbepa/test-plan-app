@@ -28,7 +28,7 @@ import { MAX_WIQL_ITEMS, runWiql } from './_devops-wiql';
 export { apiUrl, vsrmUrl } from './_devops-urls';
 export { logLines, logHighlights, logDigest, releaseLogText } from './_devops-logs';
 export { matchPaths, pathOperators } from './_devops-wiql';
-export { PLAN_WORK_ITEM_TYPES, huTitleKey, planScopeFor } from './_devops-hu-plans';
+export { huTitleKey, planScopeFor } from './_devops-hu-plans';
 
 export const NOT_HANDLED = Symbol('not-handled');
 

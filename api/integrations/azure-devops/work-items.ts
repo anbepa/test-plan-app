@@ -8,7 +8,6 @@ import { ApiError } from '../../_core/errors';
 import { endpoint, queryText, Reply } from '../../_endpoint';
 import {
   type AzureWorkItemDeps,
-  convertHuMentions,
   getUploadConfig,
   getWorkItem,
   linkAttachment,
@@ -19,18 +18,11 @@ import {
 import { riskMatrixDeps, uploadRisks } from './_risk-matrix';
 import { getAuthenticatedUser } from './_shared';
 
-export { applyHuMentions, sanitizeExtraFields } from './_work-item-fields';
-
 const deps = (): AzureWorkItemDeps => ({
   connections: azureConnections,
   fetch: (input, init) => fetch(input, init),
   storageUrl: process.env['SUPABASE_URL'],
 });
-
-/** Convierte las marcas de HU en menciones de Azure DevOps con la red del servidor. */
-export function convertHuMarkersToMentions(html: string, organization: string, personalAccessToken: string) {
-  return convertHuMentions(deps(), html, organization, personalAccessToken);
-}
 
 const notAllowed = () => new ApiError(405, 'Método no permitido.');
 const userOf = (req: VercelRequest) => getAuthenticatedUser(req.headers);

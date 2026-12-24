@@ -2,7 +2,7 @@
 import { ApiError } from '../../_session';
 import { AUTO_MODEL, type GithubChatRequest, type GithubModelInfo, type GithubModelsListing } from './_copilot';
 import { readReply, type ReplyOptions, type SdkReply, type SdkSession, toApiError } from './_sdk-reply';
-import { outputLimit } from './_efforts';
+import { outputLimit } from '../../_usecases/copilot-connection';
 import { toSdkTurn } from './_sdk-messages';
 
 type CopilotClient = import('@microsoft/copilot-sdk').CopilotClient;

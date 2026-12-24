@@ -43,8 +43,6 @@ import { agentNode, continueAnswerNode, textNode } from './hu-agent-nodes';
 import { FALLBACK_ANSWER, type HuAgentGraphState, type HuAgentRunContext, HuAgentState } from './hu-agent-state';
 import { toolsNode } from './hu-agent-tools-node';
 
-export { type HuAgentRunContext, HuAgentState, type HuAgentGraphState } from './hu-agent-state';
-
 // ─── Grafo ────────────────────────────────────────────────────────────────────
 
 function routeAfterAgent(state: HuAgentGraphState): 'tools' | 'text' | 'continue_answer' | typeof END {

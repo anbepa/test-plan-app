@@ -15,7 +15,6 @@ import {
   changeGroupKey,
 } from '@domain/models/code-agent.model';
 import { AiQuotaError, isQuotaError } from './ai-quota';
-import { AiUsageMeter } from './ai-usage-meter.service';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';
 import type { AutoChoice } from './code-agent-types';
 import { ForcedToolMemory } from './forced-tool-memory';
@@ -54,7 +53,6 @@ export class CodeExplorerAgentService {
   private providersService = inject(AiProvidersService);
   private azureRepos = inject(AzureReposService);
   private readonly session = inject(SessionService);
-  private usageMeter = inject(AiUsageMeter);
   private ownApi = inject(OwnApiFetch);
 
   explore(input: CodeExplorationInput): Observable<CodeAgentEvent> {
@@ -316,12 +314,6 @@ export class CodeExplorerAgentService {
     }
     const result = await readChatStream(streamText(response.body), onText);
     keepChoice(options.auto, result.usage);
-    if (providerId === 'github-models') {
-      this.usageMeter.recordResponse('code-agent', result.model, result.usage, {
-        promptText: messages.map((m) => String(m.content || '')).join('\n'),
-        completionText: String(result.message.content || ''),
-      });
-    }
     return { message: result.message, usage: result.usage, truncated: result.truncated };
   }
 
@@ -370,10 +362,6 @@ export class CodeExplorerAgentService {
               headers,
             }),
           );
-          this.usageMeter.recordResponse(tools.length ? 'code-agent' : 'complete', response?.model, response?.usage, {
-            promptText: messages.map((m) => String(m.content || '')).join('\n'),
-            completionText: String(response?.choices?.[0]?.message?.content || ''),
-          });
         } else {
           response = await firstValueFrom(
             this.http.post<ChatCompletionResponse>(apiUrl(API.ai.deepseek), {

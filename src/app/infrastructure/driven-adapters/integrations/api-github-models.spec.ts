@@ -12,7 +12,6 @@ import {
   githubModelsChatCompletionStream,
   isModelUnavailableError,
   listGithubModels,
-  maskTokenHint,
   toConnectionView,
   toErrorResponse,
   validateGithubToken,
@@ -55,9 +54,7 @@ describe('api/integrations/github-models/_shared', () => {
       );
     });
 
-    it('enmascara el token y arma la vista de la conexión', () => {
-      expect(maskTokenHint('gho_abcd12ef')).toBe('••••12EF');
-      expect(maskTokenHint('')).toBe('••••----');
+    it('arma la vista de la conexión', () => {
       expect(toConnectionView(null)).toBeNull();
       const row = {
         id: 'c1',

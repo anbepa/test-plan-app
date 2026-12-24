@@ -114,13 +114,21 @@ async function finalizeWorkItemChanges(
 
 const INTEGRATION_BRANCH = /^(releases?\/.+|current|current-qa|trunk|main|master|develop|dev|qa|staging)$/i;
 /** Ramas de paso a producción o nivelación: llevan trabajo ya hecho (a veces de varias HUs), no el desarrollo de la HU. */
-const PROMOTION_BRANCH = /(^|[/_-])(paso[-_]?(a[-_]?)?(pdn|prod|produccion|producción)|pdn|nivelar|nivelacion|nivelación|actualizar[-_]?current|sync)([/_-]|$)/i;
+const PROMOTION_BRANCH =
+  /(^|[/_-])(paso[-_]?(a[-_]?)?(pdn|prod|produccion|producción)|pdn|nivelar|nivelacion|nivelación|actualizar[-_]?current|sync)([/_-]|$)/i;
 /** Ramas de trabajo replicadas sobre otra rama destino (p. ej. "...-on-trunk"). */
 const PORT_BRANCH = /-on-[a-z0-9._-]+$/i;
 /** Rama base para medir los commits propios de una rama sin PR, en orden de preferencia. */
 const BASE_BRANCH_CANDIDATES = ['release/current', 'current', 'develop', 'trunk', 'main', 'master'];
 /** Preferencia de rama destino cuando el mismo cambio llegó a varias: menor = preferida. */
-const TARGET_PRIORITY = [/^releases?\/current$/i, /^current$/i, /^releases?\//i, /^(develop|dev)$/i, /^(current-qa|qa|staging)$/i, /^(trunk|main|master)$/i];
+const TARGET_PRIORITY = [
+  /^releases?\/current$/i,
+  /^current$/i,
+  /^releases?\//i,
+  /^(develop|dev)$/i,
+  /^(current-qa|qa|staging)$/i,
+  /^(trunk|main|master)$/i,
+];
 /** Un PR vinculado a más HUs que esto es un lote de integración, salvo que su rama nombre la HU. */
 const MAX_WORK_ITEMS_PER_PR = 3;
 const BUILD_CONFIG_FILE = /(\.gradle(\.kts)?|(^|\/)pom\.xml|(^|\/)package\.json|\.csproj|(^|\/)gradle\.properties)$/i;
@@ -180,7 +188,8 @@ function parseDevelopmentLinks(relations: WorkItemRelation[] | null | undefined)
       if (projectId && repositoryId && prId) prs.push({ projectId, repositoryId, prId });
     } else if (url.startsWith('vstfs:///Git/Commit/')) {
       const [projectId, repositoryId, sha] = url.slice('vstfs:///Git/Commit/'.length).split('/');
-      if (projectId && repositoryId && /^[0-9a-f]{40}$/i.test(sha || '')) commits.push({ projectId, repositoryId, sha });
+      if (projectId && repositoryId && /^[0-9a-f]{40}$/i.test(sha || ''))
+        commits.push({ projectId, repositoryId, sha });
     } else if (url.startsWith('vstfs:///Git/Ref/')) {
       const [projectId, repositoryId, ...rest] = url.slice('vstfs:///Git/Ref/'.length).split('/');
       const refName = rest.join('/');
@@ -219,10 +228,16 @@ function buildGroups(segments: ReadySegment[]): ChangeGroup[] {
           baseCommit: existing ? existing.baseCommit : segment.baseCommit,
           targetCommit: segment.targetCommit,
           // Cada PR/commit de la HU por separado: entre uno y otro pueden haberse integrado cambios de otras HUs.
-          segments: [...(existing ? existing.segments : []), {
-            label, baseCommit: segment.baseCommit, targetCommit: segment.targetCommit,
-            changeType: file.changeType, originalPath: file.originalPath || file.path,
-          }],
+          segments: [
+            ...(existing ? existing.segments : []),
+            {
+              label,
+              baseCommit: segment.baseCommit,
+              targetCommit: segment.targetCommit,
+              changeType: file.changeType,
+              originalPath: file.originalPath || file.path,
+            },
+          ],
         });
       }
     }
@@ -234,9 +249,13 @@ function buildGroups(segments: ReadySegment[]): ChangeGroup[] {
       repositoryId: first.repositoryId,
       repositoryName: groupSegments.map((item) => item.repositoryName).find(Boolean) || first.repositoryId,
       targetBranch: first.targetBranch,
-      sourceBranches: Array.from(new Set(groupSegments.map((item) => (item.pr ? item.pr.sourceBranch : item.sourceBranch)).filter(truthy))),
+      sourceBranches: Array.from(
+        new Set(groupSegments.map((item) => (item.pr ? item.pr.sourceBranch : item.sourceBranch)).filter(truthy)),
+      ),
       prs: groupSegments.map((item) => item.pr).filter(truthy),
-      commits: groupSegments.filter((item) => !item.pr).map((item) => ({ sha: item.targetCommit, comment: item.comment })),
+      commits: groupSegments
+        .filter((item) => !item.pr)
+        .map((item) => ({ sha: item.targetCommit, comment: item.comment })),
       lastDate: last.date || null,
       lastCommit: last.targetCommit,
       files: Array.from(files.values()),
@@ -249,12 +268,14 @@ function buildGroups(segments: ReadySegment[]): ChangeGroup[] {
 function groupPriority(group: ChangeGroup): number[] {
   const kind = group.kind === 'pr' ? 0 : group.kind === 'commits' ? 1 : 2;
   const target = TARGET_PRIORITY.findIndex((pattern) => pattern.test(group.targetBranch));
-  const port = group.sourceBranches.length > 0 && group.sourceBranches.every((branch) => PORT_BRANCH.test(branch)) ? 1 : 0;
+  const port =
+    group.sourceBranches.length > 0 && group.sourceBranches.every((branch) => PORT_BRANCH.test(branch)) ? 1 : 0;
   return [kind, port, target < 0 ? TARGET_PRIORITY.length : target];
 }
 
 /** Objeto de BD que crea/reemplaza un script SQL (las migraciones tipo Liquibase redefinen el objeto en un archivo nuevo). */
-const SQL_OBJECT_DEFINITION = /\bcreate\s+(?:or\s+replace\s+)?(?:materialized\s+)?(view|function|procedure|trigger)\s+(?:if\s+not\s+exists\s+)?((?:"?[\w$]+"?\.)?"?[\w$]+"?)/i;
+const SQL_OBJECT_DEFINITION =
+  /\bcreate\s+(?:or\s+replace\s+)?(?:materialized\s+)?(view|function|procedure|trigger)\s+(?:if\s+not\s+exists\s+)?((?:"?[\w$]+"?\.)?"?[\w$]+"?)/i;
 const MAX_PREVIOUS_DEFINITION_READS = 8;
 
 function sqlObjectOf(content: string): { kind: string; name: string; shortName: string } | null {
@@ -274,7 +295,10 @@ async function resolvePreviousDefinitions(source: RepoSource, groups: ChangeGrou
   const treeAt = (group: ChangeGroup, commit: string): Promise<string[]> => {
     const key = `${group.repositoryId}|${commit}`;
     if (!trees.has(key)) {
-      trees.set(key, source.treeFiles(group.projectId, group.repositoryId, commit).catch((): string[] => []));
+      trees.set(
+        key,
+        source.treeFiles(group.projectId, group.repositoryId, commit).catch((): string[] => []),
+      );
     }
     return trees.get(key)!;
   };
@@ -319,19 +343,27 @@ function comparableContent(path: string, content: string): string {
  * si no queda ninguno, la rama se informa como "también en".
  */
 async function dropRedundantBranchFiles(source: RepoSource, groups: ChangeGroup[]): Promise<ChangeGroup[]> {
-  const read = (group: ChangeGroup, file: GroupFile): Promise<string> => (file.changeType.includes('delete') ? Promise.resolve('')
-    : source.content(group.projectId, group.repositoryId, file.targetCommit, file.path, 'commit')
-      .then((content) => comparableContent(file.path, content)).catch(() => ''));
+  const read = (group: ChangeGroup, file: GroupFile): Promise<string> =>
+    file.changeType.includes('delete')
+      ? Promise.resolve('')
+      : source
+          .content(group.projectId, group.repositoryId, file.targetCommit, file.path, 'commit')
+          .then((content) => comparableContent(file.path, content))
+          .catch(() => '');
   const result: ChangeGroup[] = [];
   for (const group of groups) {
-    const others = groups.filter((item) => item !== group && item.kind !== 'branch' && item.repositoryId === group.repositoryId);
+    const others = groups.filter(
+      (item) => item !== group && item.kind !== 'branch' && item.repositoryId === group.repositoryId,
+    );
     if (group.kind !== 'branch' || !others.length) {
       result.push(group);
       continue;
     }
-    const known = new Set((await Promise.all(others.flatMap((other) => other.files.map((file) => read(other, file))))).filter(Boolean));
+    const known = new Set(
+      (await Promise.all(others.flatMap((other) => other.files.map((file) => read(other, file))))).filter(Boolean),
+    );
     const contents = await Promise.all(group.files.map((file) => read(group, file)));
-    const files = group.files.filter((file, index) => !contents[index] || !known.has(contents[index]));
+    const files = group.files.filter((_file, index) => !contents[index] || !known.has(contents[index]));
     if (files.some((file) => !BUILD_CONFIG_FILE.test(file.path))) {
       result.push({ ...group, files });
     } else {
@@ -362,8 +394,11 @@ function selectGroups(groups: ChangeGroup[]): {
   const covered: { group: ChangeGroup; keeper: ChangeGroup }[] = [];
   for (const group of ordered) {
     const codeFiles = group.files.filter((file) => !BUILD_CONFIG_FILE.test(file.path));
-    const keeper = result.find((kept) => kept.repositoryId === group.repositoryId
-      && codeFiles.every((file) => kept.files.some((keptFile) => keptFile.path === file.path)));
+    const keeper = result.find(
+      (kept) =>
+        kept.repositoryId === group.repositoryId &&
+        codeFiles.every((file) => kept.files.some((keptFile) => keptFile.path === file.path)),
+    );
     if (keeper) {
       covered.push({ group, keeper });
       continue;
@@ -382,9 +417,8 @@ async function refineCoveredGroups(
   groups: ChangeGroup[],
   covered: { group: ChangeGroup; keeper: ChangeGroup }[],
 ): Promise<ChangeGroup[]> {
-  const changedLines = async (group: ChangeGroup, file: GroupFile) => chainsChangedLines(
-    await fileChains(source, group.projectId, group.repositoryId, file.path, file.segments),
-  );
+  const changedLines = async (group: ChangeGroup, file: GroupFile) =>
+    chainsChangedLines(await fileChains(source, group.projectId, group.repositoryId, file.path, file.segments));
   const isSubset = (a: Set<string>, b: Set<string>) => [...a].every((item) => b.has(item));
   for (const { group, keeper } of covered) {
     const extra: GroupFile[] = [];
@@ -417,8 +451,7 @@ export interface BaseDiff {
 
 /** Commits propios de una rama (sin repositorio: lo agrega quien llama), o el motivo para no analizarla. */
 export type BranchSegment =
-  | { empty: string }
-  | (Omit<ChangeSegment, 'projectId' | 'repositoryId'> & { baseBranch: string; empty?: undefined });
+  { empty: string } | (Omit<ChangeSegment, 'projectId' | 'repositoryId'> & { baseBranch: string; empty?: undefined });
 
 function segmentFromClosestBase<D extends BaseDiff>(
   branch: { branch: string },
@@ -434,21 +467,25 @@ function segmentFromClosestBase<D extends BaseDiff>(
   const files = filesOf(diff);
   if (!files.length) return { empty: `sin cambios de archivos frente a ${candidate}` };
   return {
-    pr: null, kind: 'branch', targetBranch: `rama ${branch.branch}`, sourceBranch: branch.branch, baseBranch: candidate,
-    date: new Date().toISOString(), baseCommit: diff.commonCommit, targetCommit: tip, files,
+    pr: null,
+    kind: 'branch',
+    targetBranch: `rama ${branch.branch}`,
+    sourceBranch: branch.branch,
+    baseBranch: candidate,
+    date: new Date().toISOString(),
+    baseCommit: diff.commonCommit,
+    targetCommit: tip,
+    files,
     comment: `${diff.aheadCount} commit(s) sin PR frente a ${candidate}`,
   };
 }
 
 export {
   BASE_BRANCH_CANDIDATES,
-  buildGroups,
   finalizeWorkItemChanges,
   foreignPrReason,
-  INTEGRATION_BRANCH,
   isPromotionBranch,
   parseDevelopmentLinks,
   segmentFromClosestBase,
-  selectGroups,
   workItemIdsInBranch,
 };

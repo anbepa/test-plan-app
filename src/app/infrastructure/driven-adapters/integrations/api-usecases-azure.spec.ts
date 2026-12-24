@@ -14,6 +14,7 @@ import {
   updateFields,
   uploadEvidence,
 } from '../../../../../api/_usecases/azure-work-item';
+import { maskTokenHint } from '../../../../../api/integrations/azure-devops/_shared';
 import { useNodeGlobals } from './api-fakes.spec';
 
 const TOKEN = 'token-secreto-1234';
@@ -53,7 +54,7 @@ describe('Reglas del back · conexión de Azure DevOps', () => {
     connections,
     checkToken,
     normalizeOrganization: (raw) => raw.trim().toLowerCase(),
-    tokenHint: (token) => `••••${token.slice(-4)}`,
+    tokenHint: maskTokenHint,
   });
 
   it('nunca devuelve el token guardado, solo su pista', async () => {

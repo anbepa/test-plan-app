@@ -2,19 +2,87 @@
 
 /** Directorios que nunca aportan contexto funcional. */
 const EXCLUDED_DIRS = new Set([
-  'node_modules', 'dist', 'build', 'bin', 'obj', '.git', 'target', 'vendor', 'coverage',
-  '.angular', '.next', '.nuxt', 'out', '__pycache__', '.venv', 'venv', '.idea', '.vscode',
-  'pods', '.gradle', '.mvn', 'bower_components', '.terraform', 'tmp', 'temp', 'logs'
+  'node_modules',
+  'dist',
+  'build',
+  'bin',
+  'obj',
+  '.git',
+  'target',
+  'vendor',
+  'coverage',
+  '.angular',
+  '.next',
+  '.nuxt',
+  'out',
+  '__pycache__',
+  '.venv',
+  'venv',
+  '.idea',
+  '.vscode',
+  'pods',
+  '.gradle',
+  '.mvn',
+  'bower_components',
+  '.terraform',
+  'tmp',
+  'temp',
+  'logs',
 ]);
 
 /** Extensiones de texto/código que el agente puede leer. */
 const ALLOWED_EXTENSIONS = new Set([
-  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'java', 'kt', 'kts', 'cs', 'vb', 'py', 'go', 'rb', 'php',
-  'scala', 'swift', 'm', 'dart', 'rs', 'vue', 'svelte', 'html', 'htm', 'cshtml', 'razor', 'css',
-  'scss', 'less', 'sql', 'json', 'yaml', 'yml', 'xml', 'gradle', 'properties', 'md', 'feature',
-  'groovy', 'sh', 'graphql', 'gql', 'proto', 'jsp', 'xhtml', 'txt',
+  'ts',
+  'tsx',
+  'js',
+  'jsx',
+  'mjs',
+  'cjs',
+  'java',
+  'kt',
+  'kts',
+  'cs',
+  'vb',
+  'py',
+  'go',
+  'rb',
+  'php',
+  'scala',
+  'swift',
+  'm',
+  'dart',
+  'rs',
+  'vue',
+  'svelte',
+  'html',
+  'htm',
+  'cshtml',
+  'razor',
+  'css',
+  'scss',
+  'less',
+  'sql',
+  'json',
+  'yaml',
+  'yml',
+  'xml',
+  'gradle',
+  'properties',
+  'md',
+  'feature',
+  'groovy',
+  'sh',
+  'graphql',
+  'gql',
+  'proto',
+  'jsp',
+  'xhtml',
+  'txt',
   // Plantillas de reportes/documentos (p. ej. JasperReports): son la lógica visible de los reportes.
-  'jrxml', 'xsl', 'xslt', 'ftl'
+  'jrxml',
+  'xsl',
+  'xslt',
+  'ftl',
 ]);
 
 /** Archivos que pueden contener secretos: nunca se envían a la IA. */
@@ -95,7 +163,13 @@ export interface RepoVersion {
  */
 export interface RepoSource {
   /** Texto del archivo en esa versión. */
-  content(project: string, repositoryId: string, version: string, path: string, versionType?: VersionType): Promise<string>;
+  content(
+    project: string,
+    repositoryId: string,
+    version: string,
+    path: string,
+    versionType?: VersionType,
+  ): Promise<string>;
   /** Rutas legibles del árbol en ese commit. */
   treeFiles(project: string, repositoryId: string, commit: string): Promise<string[]>;
 }
@@ -147,7 +221,9 @@ function requireString(value: unknown, fieldName: string): string {
 }
 
 function normalizeRepoPath(path: unknown): string {
-  const raw = String(path || '').trim().replace(/\\/g, '/');
+  const raw = String(path || '')
+    .trim()
+    .replace(/\\/g, '/');
   if (!raw || raw === '/') return '/';
   if (raw.split('/').some((segment) => segment === '..')) {
     throw new CodeAgentError(400, 'Ruta inválida.');
@@ -222,7 +298,6 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 }
 
 export {
-  ALLOWED_EXTENSIONS,
   CodeAgentError,
   isReadableFile,
   LIMITS,

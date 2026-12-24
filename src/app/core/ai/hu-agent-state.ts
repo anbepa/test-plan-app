@@ -1,7 +1,7 @@
 /** Estado del grafo del agente de la HU y dependencias de cada ejecución. */
 import { Annotation, type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage } from '@langchain/core/messages';
-import { GatewayChatModel, fromChatMessage, toChatMessage } from './gateway-chat-model';
+import { GatewayChatModel } from './gateway-chat-model';
 import { emptyStats } from './agent-kit/create-agent-graph';
 import { ScenarioChange } from './hu-scenario-ops';
 import type { HuAgentEvent, HuAgentStats, HuCodeAccess } from './hu-agent-runner';

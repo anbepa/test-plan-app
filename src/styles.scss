@@ -11,7 +11,6 @@
   /* Colors - Apple Palette */
   --primary-color: #007aff;
   /* iOS Blue */
-  --secondary-color: #5856d6;
   /* iOS Purple */
   --accent-color: #34c759;
   /* iOS Green */
@@ -56,18 +55,13 @@
 
   /* Font Weights */
   --font-weight-regular: 400;
-  --font-weight-medium: 500;
   --font-weight-semibold: 600;
-  --font-weight-bold: 700;
 
   /* Spacing - Apple 8px Grid System */
   --spacing-xs: 4px;
   --spacing-sm: 8px;
   --spacing-md: 16px;
   --spacing-lg: 24px;
-  --spacing-xl: 32px;
-  --spacing-2xl: 48px;
-  --spacing-3xl: 64px;
 
   /* Border Radius - Apple Rounded Corners */
   --radius-sm: 6px;
@@ -79,13 +73,10 @@
   /* Shadows - Apple Subtle Shadows */
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.12);
-  --shadow-xl: 0 8px 32px rgba(0, 0, 0, 0.16);
 
   /* Transitions - Apple Smooth Animations */
   --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
   --transition-base: 250ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-slow: 350ms cubic-bezier(0.4, 0, 0.2, 1);
 
   /* Unified Button Tokens */
   --btn-height: 46px;
@@ -94,29 +85,7 @@
   --btn-padding-x: 1.4rem;
   --btn-font-size: 0.9375rem;
   --btn-font-weight: 600;
-  --btn-outline-bg: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-  --btn-outline-border: #bfdbfe;
-  --btn-outline-text: #2563eb;
-  --btn-outline-hover-bg: #eff6ff;
-  --btn-outline-hover-border: #93c5fd;
-  --btn-outline-hover-text: #1d4ed8;
   --btn-outline-shadow: 0 1px 2px rgba(37, 99, 235, 0.08);
-  --btn-solid-bg: #2563eb;
-  --btn-solid-hover-bg: #1d4ed8;
-  --btn-solid-border: #2563eb;
-  --btn-solid-text: #ffffff;
-  --btn-solid-shadow: 0 8px 18px rgba(37, 99, 235, 0.18);
-  --btn-danger-bg: linear-gradient(180deg, #fff7f7 0%, #fef2f2 100%);
-  --btn-danger-border: #fecaca;
-  --btn-danger-text: #dc2626;
-  --btn-danger-hover-bg: #fee2e2;
-  --btn-danger-hover-border: #fca5a5;
-  --btn-ai-bg: linear-gradient(180deg, #faf5ff 0%, #f5f3ff 100%);
-  --btn-ai-border: #ddd6fe;
-  --btn-ai-text: #7c3aed;
-  --btn-ai-hover-bg: #f3e8ff;
-  --btn-ai-hover-border: #c4b5fd;
-  --btn-ai-hover-text: #6d28d9;
 }
 
 /* =====================================================
@@ -264,164 +233,6 @@ button:disabled,
   cursor: not-allowed;
 }
 
-:where(
-  .btn-secondary,
-  .button-secondary,
-  .button-edit,
-  .btn-action,
-  .button-create,
-  .button-retry,
-  .button-secondary-action,
-  .btn-cancel,
-  .btn-modal-cancel,
-  .action-btn-cancel,
-  .logout-btn,
-  .onboarding-skip,
-  .onboarding-btn-secondary,
-  .breadcrumb-button,
-  .copy-btn,
-  .copy-field-btn,
-  .button-icon,
-  .btn-icon:not(svg),
-  .step-btn,
-  .button-save-individual,
-  .row-actions-item,
-  .menu-option,
-  .toast-action
-) {
-  background: var(--btn-outline-bg) !important;
-  color: var(--btn-outline-text) !important;
-  border: 1px solid var(--btn-outline-border) !important;
-  border-radius: var(--btn-radius) !important;
-  min-height: var(--btn-height) !important;
-  padding: var(--btn-padding-y) var(--btn-padding-x) !important;
-  font-size: var(--btn-font-size) !important;
-  font-weight: var(--btn-font-weight) !important;
-  box-shadow: var(--btn-outline-shadow) !important;
-}
-
-:where(
-    .btn-secondary,
-    .button-secondary,
-    .button-edit,
-    .btn-action,
-    .button-create,
-    .button-retry,
-    .button-secondary-action,
-    .btn-cancel,
-    .btn-modal-cancel,
-    .action-btn-cancel,
-    .logout-btn,
-    .onboarding-skip,
-    .onboarding-btn-secondary,
-    .breadcrumb-button,
-    .copy-btn,
-    .copy-field-btn,
-    .button-icon,
-    .btn-icon:not(svg),
-    .step-btn,
-    .button-save-individual,
-    .row-actions-item,
-    .menu-option,
-    .toast-action
-  ):hover:not(:disabled) {
-  background: var(--btn-outline-hover-bg) !important;
-  color: var(--btn-outline-hover-text) !important;
-  border-color: var(--btn-outline-hover-border) !important;
-  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.12) !important;
-  transform: translateY(-1px);
-}
-
-:where(
-  .btn-primary,
-  .button-primary,
-  .button-primary-action,
-  .primary-btn,
-  .onboarding-btn-primary,
-  .btn-confirm,
-  .btn-modal-confirm,
-  .action-btn-save
-) {
-  background: var(--btn-solid-bg) !important;
-  color: var(--btn-solid-text) !important;
-  border: 1px solid var(--btn-solid-border) !important;
-  border-radius: var(--btn-radius) !important;
-  min-height: var(--btn-height) !important;
-  padding: var(--btn-padding-y) var(--btn-padding-x) !important;
-  font-size: var(--btn-font-size) !important;
-  font-weight: var(--btn-font-weight) !important;
-  box-shadow: var(--btn-solid-shadow) !important;
-}
-
-:where(
-    .btn-primary,
-    .button-primary,
-    .button-primary-action,
-    .primary-btn,
-    .onboarding-btn-primary,
-    .btn-confirm,
-    .btn-modal-confirm,
-    .action-btn-save
-  ):hover:not(:disabled) {
-  background: var(--btn-solid-hover-bg) !important;
-  border-color: var(--btn-solid-hover-bg) !important;
-  box-shadow: 0 10px 22px rgba(37, 99, 235, 0.22) !important;
-  transform: translateY(-1px);
-}
-
-:where(.btn-ai, .button-generate, .btn-generate, .btn-refine-ai, .btn-regenerate) {
-  background: var(--btn-ai-bg) !important;
-  color: var(--btn-ai-text) !important;
-  border: 1px solid var(--btn-ai-border) !important;
-  border-radius: var(--btn-radius) !important;
-  min-height: var(--btn-height) !important;
-  padding: var(--btn-padding-y) var(--btn-padding-x) !important;
-  font-size: var(--btn-font-size) !important;
-  font-weight: var(--btn-font-weight) !important;
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.12) !important;
-}
-
-:where(.btn-ai, .button-generate, .btn-generate, .btn-refine-ai, .btn-regenerate):hover:not(:disabled) {
-  background: var(--btn-ai-hover-bg) !important;
-  color: var(--btn-ai-hover-text) !important;
-  border-color: var(--btn-ai-hover-border) !important;
-  box-shadow: 0 8px 18px rgba(124, 58, 237, 0.16) !important;
-  transform: translateY(-1px);
-}
-
-:where(.button-danger, .btn-delete-all, .btn-delete-mini, .btn-delete-step, .step-btn.danger, .menu-option.danger) {
-  background: var(--btn-danger-bg) !important;
-  color: var(--btn-danger-text) !important;
-  border: 1px solid var(--btn-danger-border) !important;
-  border-radius: var(--btn-radius) !important;
-  min-height: var(--btn-height) !important;
-  padding: var(--btn-padding-y) var(--btn-padding-x) !important;
-  font-size: var(--btn-font-size) !important;
-  font-weight: var(--btn-font-weight) !important;
-  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.08) !important;
-}
-
-:where(
-    .button-danger,
-    .btn-delete-all,
-    .btn-delete-mini,
-    .btn-delete-step,
-    .step-btn.danger,
-    .menu-option.danger
-  ):hover:not(:disabled) {
-  background: var(--btn-danger-hover-bg) !important;
-  border-color: var(--btn-danger-hover-border) !important;
-  box-shadow: 0 8px 18px rgba(220, 38, 38, 0.12) !important;
-  transform: translateY(-1px);
-}
-
-:where(.copy-btn, .copy-field-btn, .button-icon, .btn-icon:not(svg), .step-btn, .toast-action, .onboarding-skip) {
-  min-height: 38px !important;
-  padding: 0.5rem 0.85rem !important;
-  font-size: 0.8125rem !important;
-  border-radius: 12px !important;
-}
-
 :where(.breadcrumb-button) {
   min-height: 40px !important;
   padding: 0.55rem 1rem !important;
@@ -434,109 +245,6 @@ button:disabled,
 :where(.breadcrumb-current) {
   color: #344054 !important;
   font-weight: 700 !important;
-}
-
-:where(.btn-link-add, .button-link-add) {
-  background: transparent !important;
-  border: none !important;
-  color: var(--btn-outline-text) !important;
-  box-shadow: none !important;
-  min-height: auto !important;
-  padding: 0.4rem 0 !important;
-  font-size: 0.875rem !important;
-  font-weight: 600 !important;
-}
-
-:where(.btn-link-add, .button-link-add):hover:not(:disabled) {
-  color: var(--btn-outline-hover-text) !important;
-  transform: none;
-}
-
-:where(.btn-link-add, .button-link-add)::before {
-  box-shadow: var(--btn-outline-shadow);
-}
-
-:where(
-    .topbar-actions,
-    .actions,
-    .table-actions-bar,
-    .hu-table-actions,
-    .action-bar,
-    .header-actions,
-    .welcome-actions,
-    .final-actions-group
-  )
-  > button:not(.clear-search):not(.menu-toggle):not(.row-actions-trigger):not(.actions-menu-trigger) {
-  background: var(--btn-outline-bg);
-  color: var(--btn-outline-text);
-  border: 1px solid var(--btn-outline-border);
-  border-radius: var(--btn-radius);
-}
-
-:where(
-    .topbar-actions,
-    .actions,
-    .table-actions-bar,
-    .hu-table-actions,
-    .action-bar,
-    .header-actions,
-    .welcome-actions,
-    .final-actions-group
-  )
-  > button:not(.clear-search):not(.menu-toggle):not(.row-actions-trigger):not(.actions-menu-trigger):hover:not(
-    :disabled
-  ) {
-  background: var(--btn-outline-hover-bg);
-  color: var(--btn-outline-hover-text);
-  border-color: var(--btn-outline-hover-border);
-}
-
-:where(
-  .btn-primary,
-  .btn-secondary,
-  .button-primary,
-  .button-secondary,
-  .button-danger,
-  .button-generate,
-  .btn-action,
-  .btn-ai,
-  .button-primary-action,
-  .button-secondary-action,
-  .primary-btn,
-  .onboarding-btn-primary,
-  .onboarding-btn-secondary,
-  .onboarding-skip,
-  .logout-btn,
-  .btn-confirm,
-  .btn-modal-confirm,
-  .btn-modal-cancel,
-  .action-btn-save,
-  .action-btn-cancel,
-  .button-edit,
-  .button-create,
-  .button-retry,
-  .btn-regenerate,
-  .btn-refine-ai,
-  .button-save-individual,
-  .btn-delete-all,
-  .btn-delete-mini,
-  .btn-delete-step,
-  .copy-btn,
-  .copy-field-btn,
-  .button-icon,
-  .btn-icon,
-  .step-btn,
-  .btn-link-add,
-  .button-link-add,
-  .breadcrumb-button,
-  .row-actions-item,
-  .menu-option,
-  .toast-action
-):disabled {
-  opacity: 0.5 !important;
-  cursor: not-allowed !important;
-  transform: none !important;
-  box-shadow: none !important;
 }
 
 /* =====================================================
@@ -586,13 +294,6 @@ textarea::placeholder {
    Shared Action Areas
    ===================================================== */
 
-:where(.table-actions, .table-actions-bar, .action-bar, .topbar-actions, .header-actions, .welcome-actions) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-}
-
 .card:hover {
   box-shadow: var(--shadow-md);
   transform: translateY(-2px);
@@ -602,26 +303,6 @@ textarea::placeholder {
    Utilities
    ===================================================== */
 
-.text-sm {
-  font-size: var(--font-size-sm);
-}
-
-.text-md {
-  font-size: var(--font-size-md);
-}
-
-.text-lg {
-  font-size: var(--font-size-lg);
-}
-
-.text-xl {
-  font-size: var(--font-size-xl);
-}
-
-.text-primary {
-  color: var(--text-primary);
-}
-
 @media (max-width: 768px) {
   button,
   .btn {
@@ -629,14 +310,6 @@ textarea::placeholder {
   }
 
   /* Mobile select controls: compact, avoid oversized dropdown look */
-  :where(select, .form-select, .filter-select, .rf-control, .field-input, .field-control, .form-group select) {
-    font-size: 0.9375rem !important;
-    min-height: 40px;
-    line-height: 1.25;
-    padding-top: 0.55rem;
-    padding-bottom: 0.55rem;
-    max-width: 100%;
-  }
 
   :where(select option) {
     font-size: 14px;
@@ -644,99 +317,16 @@ textarea::placeholder {
   }
 
   /* iOS Safari: keep select text >=16px to avoid auto-zoom */
-  @supports (-webkit-touch-callout: none) {
-    :where(select, .form-select, .filter-select, .rf-control, .field-input, .field-control, .form-group select) {
-      font-size: 16px !important;
-    }
-  }
-
-  /* Keep custom dropdown menus within viewport on small screens */
-  :where(.row-actions-menu, .actions-menu) {
-    max-width: min(88vw, 300px);
-    max-height: 42vh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
 
   /* Barras de acciones compactas globales en móvil */
   /* Las acciones se reparten en varias filas: en móvil un scroll horizontal
      escondía botones (p. ej. "Crear plan", "Ver riesgos del plan"). */
-  :where(
-    .table-actions,
-    .table-actions-bar,
-    .action-bar,
-    .topbar-actions,
-    .header-actions,
-    .hu-table-actions,
-    .actions
-  ) {
-    display: flex;
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    gap: 0.45rem;
-    justify-content: flex-start !important;
-    align-items: center !important;
-    max-width: 100%;
-  }
 
   :where(.welcome-actions) {
     display: flex;
     flex-wrap: wrap !important;
     justify-content: center !important;
     gap: 0.6rem;
-  }
-
-  :where(
-      .table-actions,
-      .table-actions-bar,
-      .action-bar,
-      .topbar-actions,
-      .header-actions,
-      .welcome-actions,
-      .hu-table-actions,
-      .actions
-    )
-    :where(
-      button,
-      .btn,
-      .btn-primary,
-      .btn-secondary,
-      .btn-generate,
-      .button-primary,
-      .button-secondary,
-      .button-generate,
-      .button-edit,
-      .button-danger,
-      .button-primary-action,
-      .button-secondary-action,
-      .btn-action,
-      .btn-ai
-    ) {
-    width: auto !important;
-    flex: 0 0 auto !important;
-    min-height: 36px !important;
-    padding: 0.38rem 0.72rem !important;
-    font-size: 0.84rem !important;
-    border-radius: 10px !important;
-    white-space: nowrap !important;
-  }
-
-  /* Refuerzo global: evita botones de ancho completo dentro de barras de acciones */
-  :where(.topbar-actions, .actions, .header-actions, .hu-table-actions, .table-actions, .table-actions-bar, .action-bar)
-    > :where(
-      .btn-action,
-      .button-secondary,
-      .button-primary,
-      .button-danger,
-      .button-edit,
-      .btn-primary,
-      .btn-secondary,
-      .btn-ai,
-      .button-primary-action,
-      .button-secondary-action
-    ) {
-    width: auto !important;
-    flex: 0 0 auto !important;
   }
 
   /* Breadcrumbs compactos globales en móvil */
@@ -770,52 +360,6 @@ textarea::placeholder {
 }
 
 @media (max-width: 480px) {
-  :where(
-    .table-actions,
-    .table-actions-bar,
-    .action-bar,
-    .topbar-actions,
-    .header-actions,
-    .welcome-actions,
-    .hu-table-actions,
-    .actions
-  ) {
-    gap: 0.35rem;
-  }
-
-  :where(
-      .table-actions,
-      .table-actions-bar,
-      .action-bar,
-      .topbar-actions,
-      .header-actions,
-      .welcome-actions,
-      .hu-table-actions,
-      .actions
-    )
-    :where(
-      button,
-      .btn,
-      .btn-primary,
-      .btn-secondary,
-      .btn-generate,
-      .button-primary,
-      .button-secondary,
-      .button-generate,
-      .button-edit,
-      .button-danger,
-      .button-primary-action,
-      .button-secondary-action,
-      .btn-action,
-      .btn-ai
-    ) {
-    min-height: 34px !important;
-    padding: 0.32rem 0.62rem !important;
-    font-size: 0.8rem !important;
-    border-radius: 9px !important;
-    white-space: nowrap !important;
-  }
-
   :where(.breadcrumb-row, .breadcrumb-nav) {
     gap: 0.3rem;
   }
@@ -826,50 +370,6 @@ textarea::placeholder {
     font-size: 0.8rem !important;
     border-radius: 9px !important;
   }
-}
-
-.text-secondary {
-  color: var(--text-secondary);
-}
-
-.text-tertiary {
-  color: var(--text-tertiary);
-}
-
-.font-medium {
-  font-weight: var(--font-weight-medium);
-}
-
-.font-semibold {
-  font-weight: var(--font-weight-semibold);
-}
-
-.font-bold {
-  font-weight: var(--font-weight-bold);
-}
-
-.mt-sm {
-  margin-top: var(--spacing-sm);
-}
-
-.mt-md {
-  margin-top: var(--spacing-md);
-}
-
-.mt-lg {
-  margin-top: var(--spacing-lg);
-}
-
-.mb-sm {
-  margin-bottom: var(--spacing-sm);
-}
-
-.mb-md {
-  margin-bottom: var(--spacing-md);
-}
-
-.mb-lg {
-  margin-bottom: var(--spacing-lg);
 }
 
 .p-sm {
@@ -1084,29 +584,17 @@ textarea::placeholder {
   color: #b45309;
 }
 
-.code-agent-log-details {
-  margin-top: 0.5rem;
-  font-size: 0.8rem;
-  color: #475569;
-}
-
-.code-agent-log-details summary {
-  cursor: pointer;
-}
-
 /* =====================================================
    Dispositivos táctiles (sin hover)
    Varias acciones solo aparecían al pasar el ratón; en móvil/tablet
    nunca se veían. Se muestran siempre.
    ===================================================== */
 @media (hover: none) {
-  .btn-edit-title-minimal,
   .btn-edit-step-minimal,
   .step-item-actions,
   .ev-thumb-actions,
   .step-tools,
   .row-trash-btn,
-  .plans-table .actions-group,
   .card-actions-overlay {
     opacity: 1 !important;
     visibility: visible !important;
@@ -1150,11 +638,6 @@ textarea::placeholder {
 
 /* Móvil: las barras superiores fijas (sticky) de cada página van debajo del
    header fijo de 56px en lugar de quedar ocultas tras él. */
-@media (max-width: 767px) {
-  :where(.page-topbar, .exec-header, .sprint-header, .plans-table thead th, .detailed-test-cases-table thead th) {
-    top: calc(56px + env(safe-area-inset-top)) !important;
-  }
-}
 
 /* =====================================================================
    AJUSTES MÓVILES COMUNES (solo presentación; ≤ 640 px)

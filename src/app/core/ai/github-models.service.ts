@@ -2,13 +2,12 @@ import type { ContextSource } from '@domain/models/code-agent.model';
 import { Injectable, NgZone, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { from, Observable } from 'rxjs';
-import { map, switchMap, tap } from 'rxjs/operators';
+import { map, switchMap } from 'rxjs/operators';
 import { PROMPTS } from '../config/prompts.config';
 import { DetailedTestCase, HUData } from '@domain/models/hu-data.model';
 import { AiJsonObject, GeminiParserService } from './gemini-parser.service';
 import { SessionService } from '@core/auth/session.service';
 import { StreamEvent } from './deepseek-client.service';
-import { AiUsageMeter } from './ai-usage-meter.service';
 import type { LlmUsage } from './code-agent-runner';
 import { API, apiUrl } from '@core/http/api-config';
 import { OwnApiFetch } from '@core/http/own-api-fetch';
@@ -47,7 +46,6 @@ export class GitHubModelsService {
   private parserService = inject(GeminiParserService);
   private readonly session = inject(SessionService);
   private ngZone = inject(NgZone);
-  private usageMeter = inject(AiUsageMeter);
   private ownApi = inject(OwnApiFetch);
 
   private readonly chatUrl = apiUrl(API.ai.githubModelsChat);
@@ -62,24 +60,15 @@ export class GitHubModelsService {
   }
 
   /** Llama al endpoint de chat de GitHub Models con auth de Supabase. */
-  private callChat(
-    payload: {
-      messages: { role: 'user' | 'system' | 'assistant'; content: string }[];
-      temperature?: number;
-      max_tokens?: number;
-      response_format?: { type: 'json_object' | 'text' };
-    },
-    label: string = 'chat',
-  ): Observable<GitHubModelsChatResponse> {
+  private callChat(payload: {
+    messages: { role: 'user' | 'system' | 'assistant'; content: string }[];
+    temperature?: number;
+    max_tokens?: number;
+    response_format?: { type: 'json_object' | 'text' };
+  }): Observable<GitHubModelsChatResponse> {
     const body = payload;
     return from(this.buildAuthHeaders()).pipe(
       switchMap((headers) => this.http.post<GitHubModelsChatResponse>(this.chatUrl, body, { headers })),
-      tap((response) =>
-        this.usageMeter.recordResponse(label, response?.model, response?.usage, {
-          promptText: payload.messages.map((m) => m.content).join('\n'),
-          completionText: this.getContentFromResponse(response),
-        }),
-      ),
     );
   }
 
@@ -92,19 +81,14 @@ export class GitHubModelsService {
    * a medida que llegan los tokens. Mismo contrato que DeepSeek.callDeepSeekStream:
    * el último evento tiene done=true con el contenido acumulado.
    */
-  private callChatStream(
-    payload: {
-      messages: { role: 'user' | 'system' | 'assistant'; content: string }[];
-      temperature?: number;
-      max_tokens?: number;
-      response_format?: { type: 'json_object' | 'text' };
-    },
-    label: string = 'chat-stream',
-  ): Observable<StreamEvent> {
+  private callChatStream(payload: {
+    messages: { role: 'user' | 'system' | 'assistant'; content: string }[];
+    temperature?: number;
+    max_tokens?: number;
+    response_format?: { type: 'json_object' | 'text' };
+  }): Observable<StreamEvent> {
     return new Observable<StreamEvent>((observer) => {
       let accContent = '';
-      let streamUsage: LlmUsage | null = null;
-      let streamModel: string | undefined;
       let pendingEmit = false;
       const scheduleEmit = (done: boolean) => {
         if (done) {
@@ -171,8 +155,6 @@ export class GitHubModelsService {
               timedOut = parsed.status === 504;
               return;
             }
-            if (parsed?.usage) streamUsage = parsed.usage;
-            if (parsed?.model) streamModel = parsed.model;
             const delta = parsed?.choices?.[0]?.delta;
             const contentToken: string = delta?.content != null && delta.content !== '' ? delta.content : '';
             if (contentToken) {
@@ -227,10 +209,6 @@ export class GitHubModelsService {
           return;
         }
 
-        this.usageMeter.recordResponse(label, streamModel, streamUsage, {
-          promptText: payload.messages.map((m) => m.content).join('\n'),
-          completionText: accContent,
-        });
         scheduleEmit(true);
       })();
     });
@@ -255,15 +233,12 @@ export class GitHubModelsService {
       contextSource,
       cacheFriendly,
     );
-    return this.callChatStream(
-      {
-        messages: [{ role: 'user', content: promptText }],
-        // Con contexto de código la matriz debe ser estable entre corridas.
-        temperature: codeContext.trim() ? 0.2 : 0.5,
-        max_tokens: this.MAX_GEN_TOKENS,
-      },
-      'generateTestCasesSmartStream',
-    );
+    return this.callChatStream({
+      messages: [{ role: 'user', content: promptText }],
+      // Con contexto de código la matriz debe ser estable entre corridas.
+      temperature: codeContext.trim() ? 0.2 : 0.5,
+      max_tokens: this.MAX_GEN_TOKENS,
+    });
   }
 
   /** Refinamiento de casos en modo STREAM (SSE). */
@@ -283,14 +258,11 @@ export class GitHubModelsService {
       originalHuInput.codeContext,
       originalHuInput.contextSource,
     );
-    return this.callChatStream(
-      {
-        messages: [{ role: 'user', content: promptText }],
-        temperature: 0.3,
-        max_tokens: this.MAX_GEN_TOKENS,
-      },
-      'refineTestCasesDirectStream',
-    );
+    return this.callChatStream({
+      messages: [{ role: 'user', content: promptText }],
+      temperature: 0.3,
+      max_tokens: this.MAX_GEN_TOKENS,
+    });
   }
 
   public generateEnhancedStaticSectionContent(
@@ -300,14 +272,11 @@ export class GitHubModelsService {
     huCount: number = 1,
   ): Observable<string> {
     const promptText = PROMPTS.STATIC_SECTION_ENHANCEMENT(sectionName, existingContent, huSummary, huCount);
-    return this.callChat(
-      {
-        messages: [{ role: 'user', content: promptText }],
-        temperature: 0.2,
-        max_tokens: 2500,
-      },
-      'generateEnhancedStaticSectionContent',
-    ).pipe(
+    return this.callChat({
+      messages: [{ role: 'user', content: promptText }],
+      temperature: 0.2,
+      max_tokens: 2500,
+    }).pipe(
       map((response) => {
         const content = this.getContentFromResponse(response).trim();
         if (!content) {
@@ -329,15 +298,12 @@ export class GitHubModelsService {
     previousRisks: string[] = [],
   ): Observable<AiJsonObject> {
     const promptText = PROMPTS.RISK_STRATEGY_PROMPT(huSummary, availableScenarios, previousRisks, huCount);
-    return this.callChat(
-      {
-        messages: [{ role: 'user', content: promptText }],
-        temperature: 0.35,
-        max_tokens: 4000,
-        response_format: { type: 'json_object' },
-      },
-      'generateRiskStrategy',
-    ).pipe(
+    return this.callChat({
+      messages: [{ role: 'user', content: promptText }],
+      temperature: 0.35,
+      max_tokens: 4000,
+      response_format: { type: 'json_object' },
+    }).pipe(
       map((response) => {
         const textContent = this.getContentFromResponse(response).trim();
         if (!textContent) {

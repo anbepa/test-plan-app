@@ -15,9 +15,15 @@
  */
 import type { CodeIndexGateway } from '../../_core/ports';
 import * as core from './_azure-repos-core';
-import { CodeAgentError, normalizeBranch, requireString, resolveVersion, type RouteBody, type RouteQuery } from './_code-common';
 import {
-  changeTypeOf,
+  CodeAgentError,
+  normalizeBranch,
+  requireString,
+  resolveVersion,
+  type RouteBody,
+  type RouteQuery,
+} from './_code-common';
+import {
   getBranchDiff,
   getTree,
   githubRequest,
@@ -25,11 +31,10 @@ import {
   listBranches,
   listRepositories,
   NO_SNAPSHOTS,
-  parseFilter,
   searchRepositories,
   type Snapshots,
 } from './_github-client';
-import { type AzureLinks, getWorkItemChanges, getWorkItemLinkedBranches, mentionsId } from './_github-hu-changes';
+import { type AzureLinks, getWorkItemChanges, getWorkItemLinkedBranches } from './_github-hu-changes';
 import { type CodeIndexService, searchApplication, searchInRepo } from './_github-search';
 
 /** Índice de código y copias de repos (usan zlib): los conecta `_github-connection.ts`. */
@@ -60,7 +65,18 @@ export interface GithubRoute {
  * `services` = { codeIndex, snapshots } (ver NO_SNAPSHOTS). Sin `codeIndex` las rutas del índice
  * responden "El índice no está disponible." como si no hubiera BD.
  */
-async function handleGithubRoute({ route, method, query, body, owner, repoFilter, token, db, azureLinks, services = {} }: GithubRoute) {
+async function handleGithubRoute({
+  route,
+  method,
+  query,
+  body,
+  owner,
+  repoFilter,
+  token,
+  db,
+  azureLinks,
+  services = {},
+}: GithubRoute) {
   const q: RouteQuery = query || {};
   const b: RouteBody = body || {};
   const snapshots = services.snapshots || NO_SNAPSHOTS;
@@ -94,20 +110,44 @@ async function handleGithubRoute({ route, method, query, body, owner, repoFilter
       case 'tree':
         return getTree(token, project, requireString(b.repositoryId, 'repositoryId'), resolveVersion(b), b.scopePath);
       case 'files':
-        return core.readFiles(source, project, requireString(b.repositoryId, 'repositoryId'), resolveVersion(b), b.files);
+        return core.readFiles(
+          source,
+          project,
+          requireString(b.repositoryId, 'repositoryId'),
+          resolveVersion(b),
+          b.files,
+        );
       case 'branch-diff':
-        return getBranchDiff(token, project, requireString(b.repositoryId, 'repositoryId'), normalizeBranch(b.baseBranch), normalizeBranch(b.branch));
+        return getBranchDiff(
+          token,
+          project,
+          requireString(b.repositoryId, 'repositoryId'),
+          normalizeBranch(b.baseBranch),
+          normalizeBranch(b.branch),
+        );
       case 'file-diff':
         return core.getFileDiff(source, project, requireString(b.repositoryId, 'repositoryId'), b);
       case 'app-search':
         return searchApplication(token, owner, b, indexDb, codeIndex);
       case 'index/plan': {
         // Repos del aplicativo (prefijos) que faltan o cambiaron en el índice.
-        const prefixes: string[] = (Array.isArray(b.prefixes) ? b.prefixes : []).map(String).filter(Boolean).slice(0, 5);
+        const prefixes: string[] = (Array.isArray(b.prefixes) ? b.prefixes : [])
+          .map(String)
+          .filter(Boolean)
+          .slice(0, 5);
         if (!prefixes.length) throw new CodeAgentError(400, 'Indica el prefijo de los repos del aplicativo.');
         if (!indexDb || !codeIndex) throw new CodeAgentError(500, 'El índice no está disponible.');
         const repos = await listRepositories(token, owner, prefixes.join(','));
-        return { ...(await codeIndex.indexPlan(indexDb, token, owner, prefixes, repos.map((repo) => repo.name))), repos: repos.length };
+        return {
+          ...(await codeIndex.indexPlan(
+            indexDb,
+            token,
+            owner,
+            prefixes,
+            repos.map((repo) => repo.name),
+          )),
+          repos: repos.length,
+        };
       }
       case 'index/refresh': {
         // Un repo por llamada (su rama principal) para no pasar los 60 s de Vercel.
@@ -115,7 +155,15 @@ async function handleGithubRoute({ route, method, query, body, owner, repoFilter
         return codeIndex.indexRepo(indexDb, token, owner, requireString(b.repo, 'repo'));
       }
       case 'search':
-        return searchInRepo(token, project, requireString(b.repositoryId, 'repositoryId'), resolveVersion(b), b.terms, b.paths, snapshots);
+        return searchInRepo(
+          token,
+          project,
+          requireString(b.repositoryId, 'repositoryId'),
+          resolveVersion(b),
+          b.terms,
+          b.paths,
+          snapshots,
+        );
       default:
         break;
     }
@@ -129,7 +177,10 @@ async function validateGithubConnection(token: string, owner: string, repoFilter
   const user = await githubRequest<{ login?: string; __scopes?: string | null; __classic?: boolean }>(token, '/user');
   const scopes = user.__scopes;
   if (scopes !== undefined && scopes !== null && scopes.trim() === '' && user.__classic) {
-    throw new CodeAgentError(400, 'El token no tiene alcances: créalo de nuevo marcando "repo" (y "read:org"), y autorízalo para la organización si usa SSO.');
+    throw new CodeAgentError(
+      400,
+      'El token no tiene alcances: créalo de nuevo marcando "repo" (y "read:org"), y autorízalo para la organización si usa SSO.',
+    );
   }
   const repos = await listRepositories(token, owner, repoFilter);
   return { login: user.login, repositories: repos.length, sample: repos.slice(0, 5).map((repo) => repo.name) };
@@ -140,22 +191,20 @@ async function validateGithubConnection(token: string, owner: string, repoFilter
  * repo: devuelve owner y, si vino un repo, lo usa como filtro.
  */
 function parseOwnerInput(input: unknown): { owner: string; repo: string } {
-  const text = String(input || '').trim().replace(/\.git$/, '').replace(/\/+$/, '');
+  const text = String(input || '')
+    .trim()
+    .replace(/\.git$/, '')
+    .replace(/\/+$/, '');
   const match = text.match(/github\.com[/:]([^/\s]+)(?:\/([^/\s?#]+))?/i);
   const owner = match ? match[1] : text.split('/')[0];
   const repo = match ? match[2] || '' : text.split('/')[1] || '';
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner || '')) {
-    throw new CodeAgentError(400, 'Indica la organización o el usuario de GitHub (p. ej. cib-bancolombia) o la URL de un repositorio.');
+    throw new CodeAgentError(
+      400,
+      'Indica la organización o el usuario de GitHub (p. ej. cib-bancolombia) o la URL de un repositorio.',
+    );
   }
   return { owner, repo };
 }
 
-export {
-  handleGithubRoute,
-  validateGithubConnection,
-  parseOwnerInput,
-  // pruebas
-  mentionsId,
-  parseFilter,
-  changeTypeOf,
-};
+export { handleGithubRoute, validateGithubConnection, parseOwnerInput };

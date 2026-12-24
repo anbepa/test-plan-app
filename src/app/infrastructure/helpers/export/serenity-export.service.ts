@@ -432,14 +432,4 @@ export class SerenityExportService {
       .replace(/\s{2,}/g, ' ')
       .trim();
   }
-
-  private fileName(run: TestRun): string {
-    const safe =
-      (run.name || 'reporte')
-        .toLowerCase()
-        .replace(/[^\w-]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 40) || 'reporte';
-    return `serenity-${safe}.json`;
-  }
 }

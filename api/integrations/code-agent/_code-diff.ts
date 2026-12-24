@@ -94,9 +94,8 @@ function computeLineDiff(baseText: string[], targetText: string[]): DiffOp[] | n
   const lcs = new Uint32Array((n + 1) * width);
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
-      lcs[i * width + j] = a[i] === b[j]
-        ? lcs[(i + 1) * width + j + 1] + 1
-        : Math.max(lcs[(i + 1) * width + j], lcs[i * width + j + 1]);
+      lcs[i * width + j] =
+        a[i] === b[j] ? lcs[(i + 1) * width + j + 1] + 1 : Math.max(lcs[(i + 1) * width + j], lcs[i * width + j + 1]);
     }
   }
 
@@ -108,7 +107,8 @@ function computeLineDiff(baseText: string[], targetText: string[]): DiffOp[] | n
   while (i < n || j < m) {
     if (i < n && j < m && a[i] === b[j]) {
       ops.push({ type: ' ', baseLine: start + i + 1, targetLine: start + j + 1, text: targetLines[start + j] });
-      i++; j++;
+      i++;
+      j++;
     } else if (i < n && (j >= m || lcs[(i + 1) * width + j] >= lcs[i * width + j + 1])) {
       ops.push({ type: '-', baseLine: start + i + 1, text: baseLines[start + i] });
       i++;
@@ -129,7 +129,8 @@ function computeLineDiff(baseText: string[], targetText: string[]): DiffOp[] | n
  */
 function formatHunks(ops: DiffOp[], known: ChangedLines | null = null): string {
   const context = LIMITS.diffContextLines;
-  const novel = (op: DiffOp) => op.type !== ' ' && (!known || !known[op.type === '+' ? 'added' : 'removed'].has(lineKey(op.text)));
+  const novel = (op: DiffOp) =>
+    op.type !== ' ' && (!known || !known[op.type === '+' ? 'added' : 'removed'].has(lineKey(op.text)));
   const changed = ops.map(novel);
   const keep: boolean[] = new Array(ops.length).fill(false);
   changed.forEach((isChanged, index) => {
@@ -196,15 +197,24 @@ async function fileChains(
     if (!commit) return Promise.resolve('');
     const key = `${commit}|${filePath}`;
     if (!cache.has(key)) {
-      cache.set(key, source.content(project, repositoryId, commit, filePath, 'commit')
-        .then(redactSecrets).catch(() => ''));
+      cache.set(
+        key,
+        source
+          .content(project, repositoryId, commit, filePath, 'commit')
+          .then(redactSecrets)
+          .catch(() => ''),
+      );
     }
     return cache.get(key)!;
   };
-  const texts = await Promise.all(segments.map((segment) => Promise.all([
-    content(segment.originalPath || path, segment.changeType.includes('add') ? null : segment.baseCommit),
-    content(path, segment.changeType.includes('delete') ? null : segment.targetCommit),
-  ])));
+  const texts = await Promise.all(
+    segments.map((segment) =>
+      Promise.all([
+        content(segment.originalPath || path, segment.changeType.includes('add') ? null : segment.baseCommit),
+        content(path, segment.changeType.includes('delete') ? null : segment.targetCommit),
+      ]),
+    ),
+  );
   const chains: FileChain[] = [];
   segments.forEach((segment, index) => {
     const [base, target] = texts[index];
@@ -246,10 +256,15 @@ async function getFileDiff(source: RepoSource, project: string, repositoryId: st
   }
   const changeType = String(body.changeType || 'edit').toLowerCase();
   const originalPath = body.originalPath ? normalizeRepoPath(body.originalPath) : path;
-  const segments = normalizeSegments(body.segments, path) || [{
-    label: '', baseCommit: requireCommit(body.baseCommit, 'baseCommit'), targetCommit: requireCommit(body.targetCommit, 'targetCommit'),
-    changeType, originalPath,
-  }];
+  const segments = normalizeSegments(body.segments, path) || [
+    {
+      label: '',
+      baseCommit: requireCommit(body.baseCommit, 'baseCommit'),
+      targetCommit: requireCommit(body.targetCommit, 'targetCommit'),
+      changeType,
+      originalPath,
+    },
+  ];
   const exclude = normalizeSegments(body.exclude, path);
 
   const [chains, excluded] = await Promise.all([
@@ -264,7 +279,11 @@ async function getFileDiff(source: RepoSource, project: string, repositoryId: st
   for (const chain of chains) {
     const ops = computeLineDiff(splitLines(chain.base), splitLines(chain.target));
     if (!ops) {
-      return { path, changeType, error: 'El archivo cambió demasiado para calcular el diff; léelo con read_files (por rangos).' };
+      return {
+        path,
+        changeType,
+        error: 'El archivo cambió demasiado para calcular el diff; léelo con read_files (por rangos).',
+      };
     }
     added += ops.filter((op) => op.type === '+').length;
     removed += ops.filter((op) => op.type === '-').length;
@@ -273,14 +292,18 @@ async function getFileDiff(source: RepoSource, project: string, repositoryId: st
   }
   let diff = parts.join('\n');
   if (chains.length > 1) {
-    diff = '(Entre los cambios de la HU otras HUs modificaron este archivo: se muestra cada cambio propio por separado y no lo de otras HUs.)\n' + diff;
+    diff =
+      '(Entre los cambios de la HU otras HUs modificaron este archivo: se muestra cada cambio propio por separado y no lo de otras HUs.)\n' +
+      diff;
   }
   if (known) diff = '(Solo los cambios que no están ya en la otra rama destino de la HU.)\n' + diff;
   const previous = segments.find((segment) => segment.originalPath && segment.originalPath !== path);
   if (previous) {
-    diff = `(Script nuevo que redefine un objeto existente: se compara con su definición anterior ${previous.originalPath}.)\n` + diff;
+    diff =
+      `(Script nuevo que redefine un objeto existente: se compara con su definición anterior ${previous.originalPath}.)\n` +
+      diff;
   }
   return { path, changeType, added, removed, diff };
 }
 
-export { chainsChangedLines, computeLineDiff, fileChains, formatHunks, getFileDiff };
+export { chainsChangedLines, fileChains, getFileDiff };

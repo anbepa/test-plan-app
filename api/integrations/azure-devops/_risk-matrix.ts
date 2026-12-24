@@ -11,12 +11,7 @@ import type { RiskMatrixDeps } from '../../_usecases/risk-matrix';
 
 const DEFAULT_BASE_URL = 'https://ingenieriati-ext-pdn.apps.bancolombia.com/risk-matrix';
 
-export {
-  type RiskMatrixPayload,
-  type RiskMatrixScenario,
-  sanitizeRiskPayload,
-  uploadRisks,
-} from '../../_usecases/risk-matrix';
+export { uploadRisks } from '../../_usecases/risk-matrix';
 
 /** Configuración del servicio (variables de entorno) y la red del servidor. */
 export function riskMatrixDeps(): RiskMatrixDeps {

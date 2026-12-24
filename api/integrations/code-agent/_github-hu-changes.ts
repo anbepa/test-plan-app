@@ -92,10 +92,16 @@ async function findHuPullRequests(
   const queries = [`${id} org:${owner} is:pr`, `AB#${id} org:${owner} is:pr`];
   const found = new Map<string, PrRef>();
   for (const query of queries) {
-    const data = await githubRequest<IssueSearch>(token, `/search/issues?per_page=50&q=${enc(query)}`)
-      .catch((error: unknown): IssueSearch => { onError(error); return { items: [] }; });
+    const data = await githubRequest<IssueSearch>(token, `/search/issues?per_page=50&q=${enc(query)}`).catch(
+      (error: unknown): IssueSearch => {
+        onError(error);
+        return { items: [] };
+      },
+    );
     for (const item of data.items || []) {
-      const repo = String(item.repository_url || '').split('/').pop();
+      const repo = String(item.repository_url || '')
+        .split('/')
+        .pop();
       if (!repo || !matchesFilter(repo, prefixes)) continue;
       if (!mentionsId(`${item.title} ${item.body || ''}`, id) && !item.pull_request) continue;
       found.set(`${repo}#${item.number}`, { repo, number: item.number });
@@ -129,12 +135,20 @@ async function getWorkItemChanges(
   };
 
   // 1) PRs que mencionan la HU (búsqueda) y ramas con el ID de la HU en los repos del aplicativo.
-  const prRefs = new Map((await findHuPullRequests(token, owner, id, prefixes, noteLimit)).map((ref) => [`${ref.repo}#${ref.number}`, ref]));
+  const prRefs = new Map(
+    (await findHuPullRequests(token, owner, id, prefixes, noteLimit)).map((ref) => [`${ref.repo}#${ref.number}`, ref]),
+  );
   const pulls = new Map<string, Promise<GithubPull | null>>();
   const loadPull = async (ref: PrRef): Promise<GithubPull | null> => {
     const key = `${ref.repo}#${ref.number}`;
     if (!pulls.has(key)) {
-      pulls.set(key, githubRequest<GithubPull>(token, `${repoPath(owner, ref.repo)}/pulls/${ref.number}`).catch((error: unknown) => { noteLimit(error); return null; }));
+      pulls.set(
+        key,
+        githubRequest<GithubPull>(token, `${repoPath(owner, ref.repo)}/pulls/${ref.number}`).catch((error: unknown) => {
+          noteLimit(error);
+          return null;
+        }),
+      );
     }
     return pulls.get(key)!;
   };
@@ -142,11 +156,19 @@ async function getWorkItemChanges(
 
   const repos = new Set(Array.from(prRefs.values()).map((ref) => ref.repo));
   if (prefixes.length) {
-    (await listRepositories(token, owner, repoFilter).catch((error: unknown) => { noteLimit(error); return []; })).forEach((repo) => repos.add(repo.name));
+    (
+      await listRepositories(token, owner, repoFilter).catch((error: unknown) => {
+        noteLimit(error);
+        return [];
+      })
+    ).forEach((repo) => repos.add(repo.name));
   }
   const branches: HuBranch[] = [];
   await mapLimit(Array.from(repos).slice(0, MAX_HU_REPOS), 6, async (repo) => {
-    const list = await listBranches(token, owner, repo).catch((error: unknown) => { noteLimit(error); return []; });
+    const list = await listBranches(token, owner, repo).catch((error: unknown) => {
+      noteLimit(error);
+      return [];
+    });
     for (const branch of list) {
       if (workItemIdsInBranch(branch.name).includes(id) && !isPromotionBranch(branch.name)) {
         branches.push({ projectId: owner, repositoryId: repo, branch: branch.name, tip: branch.commitId });
@@ -156,14 +178,22 @@ async function getWorkItemChanges(
 
   // 2) Todos los PRs de las ramas de la HU (aunque no mencionen el ID ni la rama exista aún).
   const huBranches = new Map<string, { repo: string; branch: string }>();
-  branches.forEach((branch) => huBranches.set(`${branch.repositoryId}|${branch.branch}`, { repo: branch.repositoryId, branch: branch.branch }));
+  branches.forEach((branch) =>
+    huBranches.set(`${branch.repositoryId}|${branch.branch}`, { repo: branch.repositoryId, branch: branch.branch }),
+  );
   for (const pull of await Promise.all(Array.from(pulls.values()))) {
     const ref = pull && pull.head && pull.head.ref;
     const repo = pull && pull.base && pull.base.repo && pull.base.repo.name;
     if (ref && repo && workItemIdsInBranch(ref).includes(id)) huBranches.set(`${repo}|${ref}`, { repo, branch: ref });
   }
   await mapLimit(Array.from(huBranches.values()), 6, async ({ repo, branch }) => {
-    const list = await githubRequest<GithubPull[]>(token, `${repoPath(owner, repo)}/pulls?state=all&per_page=50&head=${enc(`${owner}:${branch}`)}`).catch((error: unknown) => { noteLimit(error); return []; });
+    const list = await githubRequest<GithubPull[]>(
+      token,
+      `${repoPath(owner, repo)}/pulls?state=all&per_page=50&head=${enc(`${owner}:${branch}`)}`,
+    ).catch((error: unknown) => {
+      noteLimit(error);
+      return [];
+    });
     for (const pull of Array.isArray(list) ? list : []) {
       const key = `${repo}#${pull.number}`;
       if (!prRefs.has(key) && prRefs.size < MAX_HU_PRS) {
@@ -188,8 +218,9 @@ async function getWorkItemChanges(
       };
       const otherIds = (String(pr.title || '') + ' ' + String(pr.body || '')).match(/(?:^|\D)(\d{6,8})(?!\d)/g) || [];
       const linkedWorkItems = Math.max(1, new Set(otherIds.map((item) => item.replace(/\D/g, ''))).size);
-      const reason = foreignPrReason(info, linkedWorkItems, id)
-        || (!mentionsId(`${pr.title} ${pr.body || ''} ${info.sourceBranch}`, id) ? 'el PR no menciona la HU' : null);
+      const reason =
+        foreignPrReason(info, linkedWorkItems, id) ||
+        (!mentionsId(`${pr.title} ${pr.body || ''} ${info.sourceBranch}`, id) ? 'el PR no menciona la HU' : null);
       if (reason) {
         omitted.push({ repositoryName: ref.repo, prId: info.id, title: info.title, reason });
         return;
@@ -197,13 +228,26 @@ async function getWorkItemChanges(
       const head = (pr.head && pr.head.sha) as string;
       const diff = await compare(token, owner, ref.repo, (pr.base as { sha: string }).sha, head);
       segments.push({
-        projectId: owner, repositoryId: ref.repo, repositoryName: ref.repo, pr: info, kind: 'pr',
-        targetBranch: info.targetBranch, sourceTip: head, date: pr.merged_at || pr.closed_at || pr.created_at,
-        baseCommit: diff.commonCommit, targetCommit: head, files: fileChangesOf(diff.files),
+        projectId: owner,
+        repositoryId: ref.repo,
+        repositoryName: ref.repo,
+        pr: info,
+        kind: 'pr',
+        targetBranch: info.targetBranch,
+        sourceTip: head,
+        date: pr.merged_at || pr.closed_at || pr.created_at,
+        baseCommit: diff.commonCommit,
+        targetCommit: head,
+        files: fileChangesOf(diff.files),
       });
     } catch (error) {
       noteLimit(error);
-      console.warn('[CODE_AGENT][GITHUB][WORK_ITEM_CHANGES] PR omitido:', ref.repo, ref.number, error && (error as ErrorLike)?.message);
+      console.warn(
+        '[CODE_AGENT][GITHUB][WORK_ITEM_CHANGES] PR omitido:',
+        ref.repo,
+        ref.number,
+        error && (error as ErrorLike)?.message,
+      );
     }
   });
 
@@ -223,14 +267,27 @@ async function getWorkItemChanges(
       const parent = ((commit && commit.parents) || [])[0];
       if (!commit || !parent) return;
       segments.push({
-        projectId: owner, repositoryId: ref.repositoryName, repositoryName: ref.repositoryName, pr: null, kind: 'commits',
-        targetBranch: '(commits vinculados en Azure Boards)', date: commit.commit && commit.commit.committer && commit.commit.committer.date,
-        baseCommit: parent.sha, targetCommit: ref.sha, comment: String((commit.commit && commit.commit.message) || '').split('\n')[0].slice(0, 160),
+        projectId: owner,
+        repositoryId: ref.repositoryName,
+        repositoryName: ref.repositoryName,
+        pr: null,
+        kind: 'commits',
+        targetBranch: '(commits vinculados en Azure Boards)',
+        date: commit.commit && commit.commit.committer && commit.commit.committer.date,
+        baseCommit: parent.sha,
+        targetCommit: ref.sha,
+        comment: String((commit.commit && commit.commit.message) || '')
+          .split('\n')[0]
+          .slice(0, 160),
         files: fileChangesOf(commit.files),
       });
     } catch (error) {
       noteLimit(error);
-      emptyBranches.push({ repositoryName: ref.repositoryName, branch: ref.sha.slice(0, 10), reason: `commit de Azure Boards no leído en GitHub (${owner}/${ref.repositoryName}): ${String((error && (error as ErrorLike)?.message) || 'error').slice(0, 120)}` });
+      emptyBranches.push({
+        repositoryName: ref.repositoryName,
+        branch: ref.sha.slice(0, 10),
+        reason: `commit de Azure Boards no leído en GitHub (${owner}/${ref.repositoryName}): ${String((error && (error as ErrorLike)?.message) || 'error').slice(0, 120)}`,
+      });
     }
   });
 
@@ -243,10 +300,19 @@ async function getWorkItemChanges(
         return;
       }
       const found = segment as Exclude<BranchSegment, { empty: string }>;
-      segments.push({ projectId: owner, repositoryId: branch.repositoryId, repositoryName: branch.repositoryId, ...found });
+      segments.push({
+        projectId: owner,
+        repositoryId: branch.repositoryId,
+        repositoryName: branch.repositoryId,
+        ...found,
+      });
     } catch (error) {
       noteLimit(error);
-      console.warn('[CODE_AGENT][GITHUB][WORK_ITEM_CHANGES] rama omitida:', branch.branch, error && (error as ErrorLike)?.message);
+      console.warn(
+        '[CODE_AGENT][GITHUB][WORK_ITEM_CHANGES] rama omitida:',
+        branch.branch,
+        error && (error as ErrorLike)?.message,
+      );
     }
   });
 
@@ -276,10 +342,17 @@ async function markDefaultBranch(token: string, owner: string, groups: ChangeGro
       // Con «squash» el commit que queda en la rama es el del merge, no el de la rama del PR.
       const merged = group.prs.filter((pr) => pr.mergeCommit).sort((a, b) => b.id - a.id)[0];
       const commit = (merged && merged.mergeCommit) || group.lastCommit;
-      const diff = await githubRequest<{ ahead_by?: number }>(token, `${path}/compare/${enc(branch)}...${enc(commit)}?per_page=1`);
+      const diff = await githubRequest<{ ahead_by?: number }>(
+        token,
+        `${path}/compare/${enc(branch)}...${enc(commit)}?per_page=1`,
+      );
       group.defaultBranch = { name: branch, included: Number(diff.ahead_by) === 0 };
     } catch (error) {
-      console.warn('[CODE_AGENT][GITHUB][WORK_ITEM_CHANGES] rama principal sin comprobar:', group.repositoryName, error && (error as ErrorLike)?.message);
+      console.warn(
+        '[CODE_AGENT][GITHUB][WORK_ITEM_CHANGES] rama principal sin comprobar:',
+        group.repositoryName,
+        error && (error as ErrorLike)?.message,
+      );
     }
   });
 }
@@ -289,21 +362,41 @@ function limitError(resetAt: number | null): CodeAgentError {
   const when = resetAt
     ? `hacia las ${new Date(resetAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Bogota' })} (hora de Colombia)`
     : 'en unos minutos';
-  const error = new CodeAgentError(429, `GitHub alcanzó el límite de consultas de tu token: no se pudo buscar el código de la HU. Se libera ${when}; vuelve a importar la HU entonces.`);
+  const error = new CodeAgentError(
+    429,
+    `GitHub alcanzó el límite de consultas de tu token: no se pudo buscar el código de la HU. Se libera ${when}; vuelve a importar la HU entonces.`,
+  );
   error.resetAt = resetAt;
   return error;
 }
 
 /** Commits de una rama de la HU que no llegaron por un PR ya analizado. */
-async function branchSegment(token: string, owner: string, branch: HuBranch, segments: ChangeSegment[]): Promise<BranchSegment> {
-  const tip = branch.tip || await branchTip(token, owner, branch.repositoryId, branch.branch);
+async function branchSegment(
+  token: string,
+  owner: string,
+  branch: HuBranch,
+  segments: ChangeSegment[],
+): Promise<BranchSegment> {
+  const tip = branch.tip || (await branchTip(token, owner, branch.repositoryId, branch.branch));
   if (!tip) return { empty: 'la rama ya no existe' };
-  const ownPrs = segments.filter((item) => item.pr && item.repositoryId === branch.repositoryId && item.pr.sourceBranch === branch.branch);
+  const ownPrs = segments.filter(
+    (item) => item.pr && item.repositoryId === branch.repositoryId && item.pr.sourceBranch === branch.branch,
+  );
   if (ownPrs.some((item) => item.sourceTip === tip)) return { empty: 'sin commits después del último PR' };
 
-  const candidates = (ownPrs.length ? [(ownPrs[0].pr as PrInfo).targetBranch] : BASE_BRANCH_CANDIDATES).filter((name) => name && name !== branch.branch);
-  const diffs = (await Promise.all(candidates.map((candidate) => compare(token, owner, branch.repositoryId, candidate, tip)
-    .then((diff) => ({ candidate, diff }), () => null)))).filter(truthy);
+  const candidates = (ownPrs.length ? [(ownPrs[0].pr as PrInfo).targetBranch] : BASE_BRANCH_CANDIDATES).filter(
+    (name) => name && name !== branch.branch,
+  );
+  const diffs = (
+    await Promise.all(
+      candidates.map((candidate) =>
+        compare(token, owner, branch.repositoryId, candidate, tip).then(
+          (diff) => ({ candidate, diff }),
+          () => null,
+        ),
+      ),
+    )
+  ).filter(truthy);
   return segmentFromClosestBase(branch, tip, diffs, (diff: Comparison) => fileChangesOf(diff.files));
 }
 
@@ -322,10 +415,11 @@ async function getWorkItemLinkedBranches(
   const links: { projectId: string; repositoryId: string; branch: string }[] = [];
   await mapLimit(repos.slice(0, MAX_HU_REPOS), 6, async (repo) => {
     const list = await listBranches(token, owner, repo.name).catch(() => []);
-    list.filter((branch) => workItemIdsInBranch(branch.name).includes(id))
+    list
+      .filter((branch) => workItemIdsInBranch(branch.name).includes(id))
       .forEach((branch) => links.push({ projectId: owner, repositoryId: repo.name, branch: branch.name }));
   });
   return links;
 }
 
-export { getWorkItemChanges, getWorkItemLinkedBranches, mentionsId };
+export { getWorkItemChanges, getWorkItemLinkedBranches };

@@ -7,8 +7,6 @@ import { pollReport, type SerenityReportDeps, signReportLink, startReport } from
 import { ApiError, getAuthenticatedUser } from './integrations/azure-devops/_shared';
 import { resolveAzureSerenityRuntimeConfig } from './integrations/serenity/_shared';
 
-export { parseStorageObjectUrl } from './_usecases/serenity-report';
-
 const deps: SerenityReportDeps = {
   reports: serenityReports,
   storage: fileStorage,
@@ -24,10 +22,15 @@ const query = (req: VercelRequest) => req.query as Record<string, string>;
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'GET' && query(req)['action'] === 'sign') {
-    return reply(res, '[serenity-report-azure] Error al firmar el reporte:', 'No fue posible obtener el enlace del reporte.', async () => {
-      const user = await getAuthenticatedUser(req.headers);
-      return signReportLink(deps, user.id, String(query(req)['reportId'] || '').trim());
-    });
+    return reply(
+      res,
+      '[serenity-report-azure] Error al firmar el reporte:',
+      'No fue posible obtener el enlace del reporte.',
+      async () => {
+        const user = await getAuthenticatedUser(req.headers);
+        return signReportLink(deps, user.id, String(query(req)['reportId'] || '').trim());
+      },
+    );
   }
   if (req.method === 'GET') {
     return reply(res, '[serenity-report-azure] Error en handlePoll:', 'Error interno del servidor', async () => {

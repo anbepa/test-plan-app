@@ -1,34 +1,25 @@
 import { Injectable, inject } from '@angular/core';
 import {
   DbTestPlan,
-  DbUserStory,
-  DbTestCase,
-  DbTestCaseStep,
   DbRiskStrategy,
   DbTestPlanWithRelations,
   DbUserStoryWithRelations,
-  DbTestCaseWithRelations,
   TestPlanSummary,
 } from '@domain/models/database.model';
 import { DetailedTestCase } from '@domain/models/hu-data.model';
 import { SessionService } from '@core/auth/session.service';
 import { errorMessage } from '@shared/utils/error-message';
-import { type PickerPage, TestPlanGateway, type TestPlanPickerRow } from '@domain/models/test-plan/gateway/test-plan.gateway';
+import {
+  type PickerPage,
+  TestPlanGateway,
+  type TestPlanPickerRow,
+} from '@domain/models/test-plan/gateway/test-plan.gateway';
 import { UserStoryGateway } from '@domain/models/user-story/gateway/user-story.gateway';
 import { sortPlanRelations, sortTestCasesByPosition } from './plan-sorting';
 
 // Re-export para compatibilidad
-export type {
-  DbTestPlan,
-  DbUserStory,
-  DbTestCase,
-  DbTestCaseStep,
-  DbRiskStrategy,
-  DbTestPlanWithRelations,
-  DbUserStoryWithRelations,
-  DbTestCaseWithRelations,
-};
-export { sortPlanRelations, sortTestCasesByPosition };
+export type { DbTestPlan, DbTestPlanWithRelations, DbUserStoryWithRelations };
+export { sortTestCasesByPosition };
 
 /**
  * Fachada de datos de planes y HUs. Mantiene la firma pública de siempre (17 consumidores)

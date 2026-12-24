@@ -3,27 +3,11 @@ import { azureConnections } from '../../_adapters/supabase/azure-connections';
 import { markConnectionExpired, rejectAzurePat as rejectPat } from '../../_usecases/azure-connection';
 import { ApiError } from '../../_session';
 
-export {
-  ApiError,
-  type AuthenticatedUser,
-  getAuthenticatedUser,
-  getAuthTokenFromRequest,
-  getSupabaseClients,
-  toErrorResponse,
-} from '../../_session';
-export {
-  disconnectAzureConnection,
-  getAzureConnection,
-  getAzureConnectionWithSecret,
-  updateAzureConnectionStatus,
-  upsertAzureConnection,
-} from '../../_adapters/supabase/azure-connections';
+export { toErrorResponse } from '../../_endpoint';
+export { ApiError, getAuthenticatedUser } from '../../_session';
+export { getAzureConnectionWithSecret } from '../../_adapters/supabase/azure-connections';
 export { getUserGithubToken } from '../../_adapters/supabase/github-repos-connections';
-export {
-  AZURE_PAT_EXPIRED_MESSAGE,
-  AZURE_PAT_FORBIDDEN_MESSAGE,
-  isAzurePatRejection,
-} from '../../_usecases/azure-connection';
+export { AZURE_PAT_EXPIRED_MESSAGE } from '../../_usecases/azure-connection';
 
 export interface AzureImportedUserStory {
   id: number;

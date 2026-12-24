@@ -12,7 +12,6 @@ export interface GeminiTextPart {
 export interface GeminiContent {
   parts: GeminiTextPart[];
 }
-export type { ProxyRequestBody } from '@domain/models/ai.model';
 export interface GeminiCandidate {
   content: GeminiContent;
   finishReason?: string;

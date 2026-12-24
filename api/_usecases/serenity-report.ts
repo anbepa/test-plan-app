@@ -234,7 +234,7 @@ export async function startReport(
       if (!signedUrl) throw new Error('Error al generar URL firmada para el bundle.');
       bundleUrl = signedUrl;
       bundleUploadedHere = true;
-      console.log(`[serenity-report-azure] Bundle subido: ${bundleUrl}`);
+      console.log(`[serenity-report-azure] Bundle subido: ${path}`);
     } catch (e) {
       console.error('[serenity-report-azure] Error subiendo bundle:', e);
       throw legacyError(502, 'Error al almacenar el bundle.');

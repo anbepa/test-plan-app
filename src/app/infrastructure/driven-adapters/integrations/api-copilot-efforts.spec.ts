@@ -1,10 +1,14 @@
-import { outputLimit, readEfforts, saveEffort } from '../../../../../api/integrations/github-models/_efforts';
+import { modelEfforts } from '../../../../../api/_adapters/supabase/model-efforts';
+import { outputLimit, readEfforts, saveModelEffort } from '../../../../../api/_usecases/copilot-connection';
 import { useNodeGlobals } from './api-fakes.spec';
 
-describe('api/integrations/github-models/_efforts', () => {
+describe('Esfuerzo de cada modelo de Copilot', () => {
   const env = useNodeGlobals();
   const ID = '11111111-1111-4111-8111-111111111111';
   const user = (copilot_efforts?: unknown) => ({ id: ID, metadata: { username: 'qa', copilot_efforts } });
+
+  const saveEffort = (who: ReturnType<typeof user>, model: string, level: string) =>
+    saveModelEffort({ efforts: modelEfforts }, who, model, level);
 
   function supabase(status = 200) {
     Object.assign(env(), {

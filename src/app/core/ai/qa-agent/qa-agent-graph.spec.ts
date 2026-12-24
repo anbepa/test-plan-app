@@ -9,7 +9,7 @@ import type {
   QaPlanReader,
   QaScenarioWorkbench,
 } from './qa-agent.models';
-import { runQaAgentGraph } from './qa-agent-graph';
+import { startQaAgentGraph } from './qa-agent-graph';
 import { QA_AGENT_BUDGET } from '../../config/qa-agent-prompts.config';
 
 type LlmOptions = { tools: unknown[]; forceTool?: string; thinking?: boolean };
@@ -79,13 +79,13 @@ function toolNames(options: LlmOptions): string[] {
 
 async function run(gateway: QaAgentGateway, question: string, isCancelled = () => false) {
   const events: QaAgentEvent[] = [];
-  const result = await runQaAgentGraph(
+  const outcome = await startQaAgentGraph(
     gateway,
     question,
     { messages: [], context: { facts: [], domains: [] } },
     { emit: (e) => events.push(e), isCancelled },
   );
-  return { result, events };
+  return { result: outcome?.kind === 'answer' ? outcome.answer : null, events };
 }
 
 describe('Agente de QA · grafo (solo lectura)', () => {

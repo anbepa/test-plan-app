@@ -6,7 +6,7 @@ import { emptyStats } from '../agent-kit/create-agent-graph';
 import { CODE_DOMAIN } from './tools/code.tools';
 import { type ToolRegistry } from '../agent-kit/tool-definition';
 import type { ApprovalDecision } from '../agent-kit/approval';
-import { GatewayChatModel, fromChatMessage, toChatMessage } from '../gateway-chat-model';
+import { GatewayChatModel } from '../gateway-chat-model';
 import type { HuCodeAccess } from '../hu-agent-runner';
 import type {
   QaActionOutcome,

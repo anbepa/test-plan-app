@@ -45,13 +45,21 @@ async function download(token: string, owner: string, repo: string, ref: string)
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Number(process.env['GITHUB_TARBALL_TIMEOUT_MS'] || 40000));
   try {
-    const response = await http.fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tarball/${encodeURIComponent(ref)}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'test-plan-app-code-agent' },
-      signal: controller.signal,
-    });
+    const response = await http.fetch(
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tarball/${encodeURIComponent(ref)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'test-plan-app-code-agent',
+        },
+        signal: controller.signal,
+      },
+    );
     if (response.status === 404) throw new CodeAgentError(404, `No existe ${repo}@${ref} o el token no tiene acceso.`);
     if (response.status === 401) throw new CodeAgentError(401, 'Token de GitHub inválido, vencido o revocado.');
-    if (response.status === 403 || response.status === 429) throw new CodeAgentError(429, 'Se alcanzó el límite de consultas de GitHub. Intenta de nuevo en unos minutos.');
+    if (response.status === 403 || response.status === 429)
+      throw new CodeAgentError(429, 'Se alcanzó el límite de consultas de GitHub. Intenta de nuevo en unos minutos.');
     if (!response.ok) throw new CodeAgentError(502, `GitHub respondió ${response.status} al descargar ${repo}.`);
     const files = new Map<string, string>();
     let bytes = 0;
@@ -77,9 +85,16 @@ async function getSnapshot(token: string, owner: string, repo: string, ref: stri
   const files = peek(owner, repo, ref);
   if (files) return files;
   if (!inflight.has(key)) {
-    inflight.set(key, download(token, owner, repo, ref)
-      .then((snapshot) => { cache.set(key, snapshot); evict(); return snapshot.files; })
-      .finally(() => inflight.delete(key)));
+    inflight.set(
+      key,
+      download(token, owner, repo, ref)
+        .then((snapshot) => {
+          cache.set(key, snapshot);
+          evict();
+          return snapshot.files;
+        })
+        .finally(() => inflight.delete(key)),
+    );
   }
   return inflight.get(key)!;
 }

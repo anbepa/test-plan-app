@@ -5,8 +5,6 @@ import type { AuthenticatedUser } from './_core/ports';
 /** Sesión de la app y clientes de Supabase: comunes a todas las integraciones. */
 
 export { ApiError } from './_core/errors';
-export type { AuthenticatedUser } from './_core/ports';
-export { toErrorResponse } from './_endpoint';
 
 /** Con nombre dinámico: webpack (bundle de pruebas) no sustituye la variable al compilar, como sí hace con NODE_ENV. */
 function optionalEnv(name: string): string | undefined {

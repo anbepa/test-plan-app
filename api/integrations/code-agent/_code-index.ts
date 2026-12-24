@@ -29,15 +29,18 @@ const MAX_FILE_BYTES = 400 * 1024;
 const MAX_LINES_PER_FILE = 150;
 const MAX_TEXT = 220;
 const INSERT_BATCH = 1500;
-const SEARCH_LIMIT = 15;          // líneas por búsqueda (todas las palabras)
-const PER_FILE = 3;               // líneas por archivo en una búsqueda
+const SEARCH_LIMIT = 15; // líneas por búsqueda (todas las palabras)
+const PER_FILE = 3; // líneas por archivo en una búsqueda
 
 // ---------------------------------------------------------------------------
 // Tar mínimo (formato ustar + cabeceras pax que usa GitHub)
 // ---------------------------------------------------------------------------
 
 function parseOctal(buffer: Buffer, start: number, length: number): number {
-  const text = buffer.toString('ascii', start, start + length).replace(/\0.*$/, '').trim();
+  const text = buffer
+    .toString('ascii', start, start + length)
+    .replace(/\0.*$/, '')
+    .trim();
   return text ? parseInt(text, 8) : 0;
 }
 
@@ -73,9 +76,15 @@ function* tarEntries(tar: Buffer): Generator<{ path: string; data: Buffer }> {
     const data = tar.subarray(dataStart, dataStart + size);
     offset = dataStart + Math.ceil(size / 512) * 512;
 
-    if (type === 'x') { paxPath = parsePax(data)['path'] || null; continue; }
+    if (type === 'x') {
+      paxPath = parsePax(data)['path'] || null;
+      continue;
+    }
     if (type === 'g') continue;
-    if (type === 'L') { longName = data.toString('utf8').replace(/\0.*$/, ''); continue; }
+    if (type === 'L') {
+      longName = data.toString('utf8').replace(/\0.*$/, '');
+      continue;
+    }
     const path = paxPath || longName || (prefix ? `${prefix}/${name}` : name);
     paxPath = null;
     longName = null;
@@ -87,10 +96,21 @@ function* tarEntries(tar: Buffer): Generator<{ path: string; data: Buffer }> {
 // Clasificación de líneas
 // ---------------------------------------------------------------------------
 
-const KIND_LABEL: Record<string, string> = { def: 'definición', write: 'escritura', read: 'lectura', endpoint: 'endpoint', const: 'constante' };
-const clean = (text: unknown) => redactSecrets(String(text || '')).replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
+const KIND_LABEL: Record<string, string> = {
+  def: 'definición',
+  write: 'escritura',
+  read: 'lectura',
+  endpoint: 'endpoint',
+  const: 'constante',
+};
+const clean = (text: unknown) =>
+  redactSecrets(String(text || ''))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_TEXT);
 const ext = (path: string) => (path.split('.').pop() || '').toLowerCase();
-const isTestPath = (path: string) => /(^|\/)(test|tests|__tests__|e2e)(\/|$)|\.(spec|test)\.|Test\.(java|kt)$/i.test(path);
+const isTestPath = (path: string) =>
+  /(^|\/)(test|tests|__tests__|e2e)(\/|$)|\.(spec|test)\.|Test\.(java|kt)$/i.test(path);
 
 function layerOf(path: string, repo: string): string {
   const e = ext(path);
@@ -99,7 +119,8 @@ function layerOf(path: string, repo: string): string {
   return 'back';
 }
 
-const SQL_OBJECT = /\bcreate\s+(?:or\s+replace\s+)?(?:materialized\s+)?(table|view|function|procedure|trigger|sequence)\s+(?:if\s+not\s+exists\s+)?([\w."$]+)/i;
+const SQL_OBJECT =
+  /\bcreate\s+(?:or\s+replace\s+)?(?:materialized\s+)?(table|view|function|procedure|trigger|sequence)\s+(?:if\s+not\s+exists\s+)?([\w."$]+)/i;
 
 /** Devuelve { kind, object } si la línea es de interés para probar; null si no. */
 function classify(line: string, e: string): LineHit | null {
@@ -109,44 +130,63 @@ function classify(line: string, e: string): LineHit | null {
   const sqlish = e === 'sql' || /\b(select|insert|update|delete)\b[\s\S]*\b(from|into|set|where)\b/i.test(t);
   if (sqlish) {
     if ((m = SQL_OBJECT.exec(t))) return { kind: 'def', object: m[2].replace(/"/g, '') };
-    if ((m = /\b(?:insert\s+into|update|delete\s+from)\s+([a-z_][\w.]*)/i.exec(t)) && !/^update\s*\(/i.test(t)) return { kind: 'write', object: m[1] };
-    if ((m = /\b(?:from|join)\s+([a-z_]\w*\.[a-z_]\w*|tbl_\w+|view_\w+)/i.exec(t))) return { kind: 'read', object: m[1] };
-    if (e === 'sql' && (m = /(?:\bwhen\b|=|\bin\s*\()\s*'([^']{2,60})'/i.exec(t))) return { kind: 'const', object: m[1] };
+    if ((m = /\b(?:insert\s+into|update|delete\s+from)\s+([a-z_][\w.]*)/i.exec(t)) && !/^update\s*\(/i.test(t))
+      return { kind: 'write', object: m[1] };
+    if ((m = /\b(?:from|join)\s+([a-z_]\w*\.[a-z_]\w*|tbl_\w+|view_\w+)/i.exec(t)))
+      return { kind: 'read', object: m[1] };
+    if (e === 'sql' && (m = /(?:\bwhen\b|=|\bin\s*\()\s*'([^']{2,60})'/i.exec(t)))
+      return { kind: 'const', object: m[1] };
     if (e === 'sql') return null;
   }
   if (e === 'java' || e === 'kt') {
-    if ((m = /@(Get|Post|Put|Delete|Patch|Request)Mapping\s*\(\s*(?:value\s*=\s*|path\s*=\s*)?\{?\s*"([^"]*)"/.exec(t))) return { kind: 'endpoint', object: m[2] };
+    if ((m = /@(Get|Post|Put|Delete|Patch|Request)Mapping\s*\(\s*(?:value\s*=\s*|path\s*=\s*)?\{?\s*"([^"]*)"/.exec(t)))
+      return { kind: 'endpoint', object: m[2] };
     if ((m = /@Table\s*\(\s*name\s*=\s*"([^"]+)"/.exec(t))) return { kind: 'def', object: m[1] };
-    if ((m = /\b(?:public|private|protected)?\s*(?:abstract\s+|final\s+)?(class|interface|enum|record)\s+(\w+)/.exec(t))) return { kind: 'def', object: m[2] };
+    if (
+      (m = /\b(?:public|private|protected)?\s*(?:abstract\s+|final\s+)?(class|interface|enum|record)\s+(\w+)/.exec(t))
+    )
+      return { kind: 'def', object: m[2] };
     if (/@Query\s*\(/.test(t)) return { kind: 'read', object: '' };
-    if ((m = /\.(save|saveAll|insert|update|delete|persist|merge|executeUpdate)\s*\(/.exec(t))) return { kind: 'write', object: m[1] };
+    if ((m = /\.(save|saveAll|insert|update|delete|persist|merge|executeUpdate)\s*\(/.exec(t)))
+      return { kind: 'write', object: m[1] };
     if ((m = /\b((?:find|get|search|exists|count|read)\w*By\w*)\s*\(/.exec(t))) return { kind: 'read', object: m[1] };
-    if ((m = /\bstatic\s+final\s+[\w<>,\[\]\s]+?\s+([A-Z][A-Z0-9_]{2,})\s*=\s*(.+);/.exec(t))) return { kind: 'const', object: m[1] };
+    if ((m = /\bstatic\s+final\s+[\w<>,\[\]\s]+?\s+([A-Z][A-Z0-9_]{2,})\s*=\s*(.+);/.exec(t)))
+      return { kind: 'const', object: m[1] };
     if ((m = /^([A-Z][A-Z0-9_]{1,})\s*\(\s*["\w]/.exec(t))) return { kind: 'const', object: m[1] };
     if ((m = /"([^"]*[A-Za-zÁÉÍÓÚáéíóúñÑ]+\s[^"]{6,})"/.exec(t))) return { kind: 'const', object: '' };
     return null;
   }
   if (e === 'ts' || e === 'js') {
     if ((m = /\bpath\s*:\s*['"`]([^'"`]+)['"`]/.exec(t))) return { kind: 'endpoint', object: m[1] };
-    if ((m = /\.(get|post|put|delete|patch)\s*(?:<[^>]*>)?\s*\(\s*[`'"]?([^,`'")]*)/.exec(t)) && /http|api|url|\$\{|\//i.test(t)) return { kind: m[1] === 'get' ? 'read' : 'write', object: m[2].slice(0, 80) };
+    if (
+      (m = /\.(get|post|put|delete|patch)\s*(?:<[^>]*>)?\s*\(\s*[`'"]?([^,`'")]*)/.exec(t)) &&
+      /http|api|url|\$\{|\//i.test(t)
+    )
+      return { kind: m[1] === 'get' ? 'read' : 'write', object: m[2].slice(0, 80) };
     if ((m = /\bselector\s*:\s*['"]([^'"]+)['"]/.exec(t))) return { kind: 'def', object: m[1] };
-    if ((m = /\bexport\s+(?:abstract\s+)?(?:class|enum|interface)\s+(\w+)/.exec(t))) return { kind: 'def', object: m[1] };
+    if ((m = /\bexport\s+(?:abstract\s+)?(?:class|enum|interface)\s+(\w+)/.exec(t)))
+      return { kind: 'def', object: m[1] };
     if ((m = /\bexport\s+const\s+(\w+)\s*=/.exec(t))) return { kind: 'const', object: m[1] };
     if ((m = /^([A-Z][A-Z0-9_]{1,})\s*=\s*['"]/.exec(t))) return { kind: 'const', object: m[1] };
-    if ((m = /['"`]([^'"`]*[A-Za-zÁÉÍÓÚáéíóúñÑ]+\s[^'"`]{6,})['"`]/.exec(t)) && !/\b(import|console\.)/.test(t)) return { kind: 'const', object: '' };
+    if ((m = /['"`]([^'"`]*[A-Za-zÁÉÍÓÚáéíóúñÑ]+\s[^'"`]{6,})['"`]/.exec(t)) && !/\b(import|console\.)/.test(t))
+      return { kind: 'const', object: '' };
     return null;
   }
   if (e === 'html') {
     if ((m = /routerLink\s*=\s*"([^"]+)"/.exec(t))) return { kind: 'endpoint', object: m[1] };
     if ((m = /formControlName\s*=\s*"([^"]+)"/.exec(t))) return { kind: 'def', object: m[1] };
-    if ((m = />\s*([^<>{}]*[A-Za-zÁÉÍÓÚáéíóúñÑ]{3}[^<>{}]{0,77})\s*</.exec(t))) return { kind: 'const', object: m[1].trim().slice(0, 80) };
+    if ((m = />\s*([^<>{}]*[A-Za-zÁÉÍÓÚáéíóúñÑ]{3}[^<>{}]{0,77})\s*</.exec(t)))
+      return { kind: 'const', object: m[1].trim().slice(0, 80) };
     // Texto visible en su propia línea (entre etiquetas de varias líneas): botones, títulos, etiquetas.
-    if (/^[^<>{}=]*[A-Za-zÁÉÍÓÚáéíóúñÑ]{3}[^<>{}=]*$/.test(t) && t.length <= 100) return { kind: 'const', object: t.slice(0, 80) };
-    if ((m = /(?:placeholder|title|aria-label|label)\s*=\s*"([^"{}]*[A-Za-zÁÉÍÓÚáéíóúñÑ]{3}[^"{}]*)"/.exec(t))) return { kind: 'const', object: m[1].slice(0, 80) };
+    if (/^[^<>{}=]*[A-Za-zÁÉÍÓÚáéíóúñÑ]{3}[^<>{}=]*$/.test(t) && t.length <= 100)
+      return { kind: 'const', object: t.slice(0, 80) };
+    if ((m = /(?:placeholder|title|aria-label|label)\s*=\s*"([^"{}]*[A-Za-zÁÉÍÓÚáéíóúñÑ]{3}[^"{}]*)"/.exec(t)))
+      return { kind: 'const', object: m[1].slice(0, 80) };
     return null;
   }
   if (e === 'yaml' || e === 'yml' || e === 'properties') {
-    if ((m = /^([\w.\-]{3,})\s*[:=]\s*(\S.*)$/.exec(t)) && !/password|secret|token|key|credential/i.test(m[1])) return { kind: 'const', object: m[1] };
+    if ((m = /^([\w.\-]{3,})\s*[:=]\s*(\S.*)$/.exec(t)) && !/password|secret|token|key|credential/i.test(m[1]))
+      return { kind: 'const', object: m[1] };
     return null;
   }
   return null;
@@ -178,11 +218,19 @@ async function buildRepoRows(token: string, owner: string, repo: string, sha: st
   let buffer: Buffer;
   try {
     const response = await http.fetch(`https://api.github.com/repos/${enc(owner)}/${enc(repo)}/tarball/${enc(sha)}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'test-plan-app-code-index' },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'test-plan-app-code-index',
+      },
       signal: controller.signal,
     });
     if (response.status === 404) throw new CodeAgentError(404, `No existe ${repo} o el token no tiene acceso.`);
-    if (!response.ok) throw new CodeAgentError(response.status === 403 || response.status === 429 ? 429 : 502, `GitHub respondió ${response.status} al descargar ${repo}.`);
+    if (!response.ok)
+      throw new CodeAgentError(
+        response.status === 403 || response.status === 429 ? 429 : 502,
+        `GitHub respondió ${response.status} al descargar ${repo}.`,
+      );
     buffer = await response.buffer();
   } catch (error) {
     if (error instanceof CodeAgentError) throw error;
@@ -210,9 +258,19 @@ async function buildRepoRows(token: string, owner: string, repo: string, sha: st
   }
   const rows: CodeIndexLine[] = [];
   for (const file of files) {
-    const historic = file.defines.size > 0 && [...file.defines].every((object) => latestByObject.get(object) !== file.path);
+    const historic =
+      file.defines.size > 0 && [...file.defines].every((object) => latestByObject.get(object) !== file.path);
     for (const line of file.lines) {
-      rows.push({ path: file.path, line: line.line, kind: line.kind, object: line.object, text: line.text, layer: file.layer, is_test: file.isTest, historic });
+      rows.push({
+        path: file.path,
+        line: line.line,
+        kind: line.kind,
+        object: line.object,
+        text: line.text,
+        layer: file.layer,
+        is_test: file.isTest,
+        historic,
+      });
     }
   }
   return { rows, files: files.length, compressedBytes: buffer.length };
@@ -227,10 +285,18 @@ const enc = encodeURIComponent;
 /** JSON de GitHub (sin validar): `T` es la forma esperada; null si no existe. */
 async function fetchJson<T>(token: string, path: string): Promise<T | null> {
   const response = await http.fetch(`https://api.github.com${path}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'test-plan-app-code-index' },
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'test-plan-app-code-index',
+    },
   });
   if (response.status === 404) return null;
-  if (!response.ok) throw new CodeAgentError(response.status === 401 ? 401 : response.status === 403 || response.status === 429 ? 429 : 502, `GitHub respondió ${response.status} (${path}).`);
+  if (!response.ok)
+    throw new CodeAgentError(
+      response.status === 401 ? 401 : response.status === 403 || response.status === 429 ? 429 : 502,
+      `GitHub respondió ${response.status} (${path}).`,
+    );
   return (await response.json()) as T;
 }
 
@@ -240,7 +306,10 @@ type BranchHead = { commit?: { sha?: string } };
 async function indexRepo(db: CodeIndexGateway, token: string, owner: string, repo: string) {
   const info = await fetchJson<{ default_branch: string }>(token, `/repos/${enc(owner)}/${enc(repo)}`);
   if (!info) throw new CodeAgentError(404, `No existe ${repo} o el token no tiene acceso.`);
-  const head = await fetchJson<BranchHead>(token, `/repos/${enc(owner)}/${enc(repo)}/branches/${enc(info.default_branch)}`);
+  const head = await fetchJson<BranchHead>(
+    token,
+    `/repos/${enc(owner)}/${enc(repo)}/branches/${enc(info.default_branch)}`,
+  );
   const sha = head && head.commit && head.commit.sha;
   if (!sha) return { results: [{ repo, skipped: 'sin rama principal' }] };
   const started = Date.now();
@@ -250,7 +319,11 @@ async function indexRepo(db: CodeIndexGateway, token: string, owner: string, rep
     await db.insertLines(owner, repo, runId, rows.slice(i, i + INSERT_BATCH));
   }
   await db.finishRepo(owner, repo, info.default_branch, runId, sha, rows.length);
-  return { results: [{ repo, branch: info.default_branch, sha, files, lines: rows.length, compressedBytes, ms: Date.now() - started }] };
+  return {
+    results: [
+      { repo, branch: info.default_branch, sha, files, lines: rows.length, compressedBytes, ms: Date.now() - started },
+    ],
+  };
 }
 
 /** Repos del aplicativo que faltan o cuya rama principal cambió desde la última indexación. */
@@ -260,12 +333,27 @@ async function indexPlan(db: CodeIndexGateway, token: string, owner: string, pre
   const pending: { repo: string; reason: string }[] = [];
   for (const repo of repos) {
     const row = indexed.get(repo);
-    if (!row) { pending.push({ repo, reason: 'sin indexar' }); continue; }
-    const head = await fetchJson<BranchHead>(token, `/repos/${enc(owner)}/${enc(repo)}/branches/${enc(row.branch)}`).catch(() => null);
+    if (!row) {
+      pending.push({ repo, reason: 'sin indexar' });
+      continue;
+    }
+    const head = await fetchJson<BranchHead>(
+      token,
+      `/repos/${enc(owner)}/${enc(repo)}/branches/${enc(row.branch)}`,
+    ).catch(() => null);
     if (head && head.commit && head.commit.sha !== row.head_sha) pending.push({ repo, reason: `${row.branch} cambió` });
   }
-  return { indexedRepos: indexed.size, files: rows.reduce((sum, row) => sum + (row.lines || 0), 0),
-    lastIndexedAt: rows.map((row) => row.indexed_at).filter(Boolean).sort().pop() || null, pending };
+  return {
+    indexedRepos: indexed.size,
+    files: rows.reduce((sum, row) => sum + (row.lines || 0), 0),
+    lastIndexedAt:
+      rows
+        .map((row) => row.indexed_at)
+        .filter(Boolean)
+        .sort()
+        .pop() || null,
+    pending,
+  };
 }
 
 /**
@@ -300,8 +388,13 @@ async function searchIndex(
       if (seen.has(key) || (perFile.get(fileKey) || 0) >= PER_FILE) continue;
       seen.add(key);
       perFile.set(fileKey, (perFile.get(fileKey) || 0) + 1);
-      picked.push({ repositoryName: row.repo, branch: row.branch, path: row.path, line: row.line,
-        text: `[${KIND_LABEL[row.kind] || row.kind}${row.layer ? ' · ' + row.layer : ''}] ${row.text}` });
+      picked.push({
+        repositoryName: row.repo,
+        branch: row.branch,
+        path: row.path,
+        line: row.line,
+        text: `[${KIND_LABEL[row.kind] || row.kind}${row.layer ? ' · ' + row.layer : ''}] ${row.text}`,
+      });
       if (picked.length >= SEARCH_LIMIT) break;
     }
     if (!added) break;
@@ -309,4 +402,4 @@ async function searchIndex(
   return picked;
 }
 
-export { classify, extractFileLines, buildRepoRows, tarEntries, indexRepo, indexPlan, searchIndex, KIND_LABEL };
+export { tarEntries, indexRepo, indexPlan, searchIndex };
