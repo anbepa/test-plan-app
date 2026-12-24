@@ -94,7 +94,10 @@ describe('CodeExplorerAgentService: límite de uso y herramienta forzada', () =>
     };
     const slow = ask().catch((e) => e);
     await answerWith(504);
-    expect((await slow).message).toBe('Baja el esfuerzo');
+    const cut = await slow;
+    expect(cut.message).toBe('Baja el esfuerzo');
+    // El agente que llama reconoce el corte y no sigue preguntando.
+    expect(isCopilotTimeout('github-models', cut)).toBeTrue();
     http.verify();
 
     expect(isCopilotTimeout('github-models', { status: 504 })).toBeTrue();

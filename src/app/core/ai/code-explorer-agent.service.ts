@@ -429,12 +429,9 @@ export class CodeExplorerAgentService {
             `Se perdió la conexión con el proveedor de IA (${attempts} intentos). Revisa tu red o VPN y vuelve a explorar.`,
           );
         }
-        throw new Error(
-          error?.error?.userMessage ||
-            error?.error?.message ||
-            error?.message ||
-            'Error al consultar el proveedor de IA.',
-        );
+        const detail = error?.error?.userMessage || error?.error?.message || error?.message;
+        // Conserva el código (p. ej. 504): quien llama decide con él si insistir sirve de algo.
+        throw Object.assign(new Error(detail || 'Error al consultar el proveedor de IA.'), { status: error?.status });
       }
     }
     throw new Error('Error al consultar el proveedor de IA.');
