@@ -47,17 +47,13 @@ export async function answerChat(call: ChatCall, res: VercelResponse, sdkChat: S
   const automatic = chain.includes(AUTO_MODEL);
   const chat: SdkChat = async (...args) => {
     const reply = await sdkChat(...args);
-    return automatic ? { ...reply, autoModel: autoChoice(args[1].model, reply) } : reply;
+    // El que eligió Copilot ahora o, si ya venía elegido, el de los pasos anteriores.
+    return automatic ? { ...reply, autoModel: reply.model } : reply;
   };
   await withDirectFallback(
     () => withModelFallback(chain, (model) => answerWithSdk(token, { ...request, model }, stream, res, chat)),
     async () => answerDirect({ ...call, chain: await withoutAuto(token, chain) }, res),
   );
-}
-
-/** El modelo que respondió con «Automático»: el que eligió Copilot ahora o en un paso anterior. */
-function autoChoice(requested: string, reply: SdkChatReply): string | undefined {
-  return requested === AUTO_MODEL ? (reply.chosenModel ?? reply.model) : requested;
 }
 
 async function answerWithSdk(
@@ -107,7 +103,6 @@ function usageOf(reply: SdkChatReply) {
     ...reply.usage,
     ...(reply.reasoningEffort ? { reasoning_effort: reply.reasoningEffort } : {}),
     ...(reply.autoModel ? { auto_model: reply.autoModel } : {}),
-    ...(reply.probe ? { probe: reply.probe } : {}),
   };
 }
 

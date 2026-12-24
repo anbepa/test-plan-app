@@ -46,14 +46,11 @@ async function withClient<T>(token: string, use: (client: CopilotClient) => Prom
  */
 const QUICK_EFFORT = 'low';
 
-/** Qué se le pide a Copilot al elegir con «Automático». Las demás preferencias usan varios modelos a la vez. */
-const AUTO_TIER = { quick: 'efficiency', deep: 'intelligence' } as const;
-
 /** Niveles que admite cada modelo. Son datos del catálogo, iguales para todos los usuarios. */
 const effortsByModel = new Map<string, readonly string[]>();
 
 /** `reasoningEffort` solo viene si se pidió «Profundo» y el modelo lo aplicó; `autoModel`, con «Automático». */
-export type SdkChatReply = SdkReply & { reasoningEffort?: string; autoModel?: string; probe?: string[] };
+export type SdkChatReply = SdkReply & { reasoningEffort?: string; autoModel?: string };
 
 /** Responde un paso del chat. Las herramientas solo se declaran: las ejecuta el navegador. */
 export function sdkChat(
@@ -63,19 +60,14 @@ export function sdkChat(
 ): Promise<SdkChatReply> {
   return withClient(token, async (client) => {
     const turn = toSdkTurn(request);
-    const auto = request.model === AUTO_MODEL;
     const deep = await supportedEffort(client, request.model, request.reasoning_effort);
     const reasoningEffort = deep ?? (await supportedEffort(client, request.model, QUICK_EFFORT));
-    const autoTier = request.probe_tier ?? (request.reasoning_effort ? AUTO_TIER.deep : AUTO_TIER.quick);
-    const probe: string[] = [];
     const session = await client
       .createSession({
         model: request.model,
-        ...(auto ? { github: { capi: { autoTier } } } : {}),
         systemMessage: { mode: 'replace', content: turn.system },
         inference: {
           ...(reasoningEffort ? { reasoningEffort } : {}),
-          ...(request.probe_tier && request.reasoning_effort ? { reasoningEffort: request.reasoning_effort } : {}),
           // Sin este tope el modelo puede escribir hasta su máximo y tardar minutos.
           ...(request.max_tokens ? { capabilities: { limits: { max_output_tokens: request.max_tokens } } } : {}),
         },
@@ -90,25 +82,12 @@ export function sdkChat(
       });
     try {
       await session.rpc.history.importConversation({ events: turn.history });
-      session.on((event) => {
-        const data = event.data as Record<string, unknown>;
-        if (/auto_mode|fusion|model_change|session.error/.test(event.type)) {
-          probe.push(event.type + ' ' + JSON.stringify(data).slice(0, 700));
-        }
-        if (event.type === 'assistant.usage') {
-          const { model, cost, reasoningEffort, isAuto, routedAutoTier, inputTokens, outputTokens } = data;
-          const usage = JSON.stringify(data['copilotUsage'] ?? null).slice(0, 400);
-          probe.push(JSON.stringify({ model, cost, reasoningEffort, isAuto, routedAutoTier, inputTokens, outputTokens }) + usage);
-        }
-      });
       const conversation: SdkSession = {
         on: (handler) => session.on(handler),
         answer: () => session.rpc.sendMessages({ messages: [] }),
       };
       const reply = await readReply(conversation, { ...options, timeoutMs: REPLY_TIMEOUT_MS });
-      // Con «Automático» el nivel lo decide Copilot junto con el modelo.
-      const applied = auto && request.reasoning_effort ? reply.effort : deep;
-      return { ...reply, ...(applied ? { reasoningEffort: applied } : {}), probe };
+      return { ...reply, ...(deep ? { reasoningEffort: deep } : {}) };
     } finally {
       await session.abort().catch(() => undefined);
       await session.disconnect().catch(() => undefined);
@@ -117,7 +96,7 @@ export function sdkChat(
   });
 }
 
-/** El nivel pedido, solo si el modelo lo admite: con otro, el SDK rechaza la sesión. */
+/** El nivel pedido, solo si el modelo lo admite: con otro, o con «Automático», el SDK rechaza la sesión. */
 async function supportedEffort(client: CopilotClient, model: string, wanted?: string): Promise<string | undefined> {
   if (!wanted) return undefined;
   if (!effortsByModel.has(model)) {
@@ -134,23 +113,14 @@ export function listSdkModels(token: string): Promise<GithubModelsListing> {
       throw new ApiError(502, `No se pudo consultar el catálogo de Copilot: ${error.message}`);
     });
     const { auto } = await client.rpc.models.list({}).catch(() => ({ auto: undefined }));
-    const probe = await client.rpc.models.list({}).then(
-      (list) => ({ auto: list.auto ?? null, ids: list.models.map((m) => m.id) }),
-      (error: Error) => ({ error: error.message.slice(0, 300) }),
-    );
-    const diagnostic = JSON.stringify({ listed: models.some((m) => m.id === AUTO_MODEL), ...probe, bill: models.map((m) => [m.id, m.billing]) });
-    const tiers = (auto?.tiers ?? []).filter((tier) => tier.status.enabled).map((tier) => tier.id);
-    const automatic: GithubModelInfo[] = tiers.includes(AUTO_TIER.quick)
-      ? [
-          {
-            id: AUTO_MODEL,
-            displayName: 'Automático',
-            publisher: 'Copilot elige',
-            tools: true,
-            reasoning: tiers.includes(AUTO_TIER.deep),
-          },
-        ]
-      : [];
+    const offered = auto?.tiers.some((tier) => tier.id === auto.defaultTier && tier.status.enabled);
+    const automatic: GithubModelInfo = {
+      id: AUTO_MODEL,
+      displayName: 'Automático',
+      publisher: 'Copilot elige',
+      tools: true,
+      reasoning: true,
+    };
     const concrete = models
       .filter((model) => model.id !== AUTO_MODEL)
       .map((model): GithubModelInfo => ({
@@ -164,6 +134,6 @@ export function listSdkModels(token: string): Promise<GithubModelsListing> {
         reasoning: !!model.supportedReasoningEfforts?.length,
       }))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
-    return { source: 'copilot', models: [...automatic, ...concrete], error: diagnostic };
+    return { source: 'copilot', models: offered ? [automatic, ...concrete] : concrete };
   });
 }

@@ -252,7 +252,7 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
     {
       token: secret.token,
       // El modelo efectivo: el que mande el cliente o el seleccionado en la conexión.
-      chain: body.probe_tier ? ['auto'] : pinAutoChoice(buildModelChain(body.model, secret.selected_model), body.auto_model),
+      chain: pinAutoChoice(buildModelChain(body.model, secret.selected_model), body.auto_model),
       stream: body.stream === true,
       request: {
         messages,
@@ -262,7 +262,6 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
         tools: Array.isArray(body.tools) ? body.tools : undefined,
         tool_choice: body.tool_choice,
         stream_options: body.stream_options?.include_usage ? { include_usage: true } : undefined,
-        probe_tier: typeof body.probe_tier === 'string' ? body.probe_tier : undefined,
         reasoning_effort: typeof body.reasoning_effort === 'string' ? body.reasoning_effort : undefined,
       },
     },

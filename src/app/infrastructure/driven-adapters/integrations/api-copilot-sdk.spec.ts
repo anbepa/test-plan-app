@@ -172,16 +172,6 @@ describe('Copilot con el SDK: respuesta', () => {
     ]);
   });
 
-  it('con «Automático» dice qué modelo eligió Copilot y con qué nivel razonó', async () => {
-    const session = sessionWith(
-      ['session.auto_mode_resolved', { chosenModel: 'liviano' }],
-      ['assistant.usage', { model: 'liviano-2026', reasoningEffort: 'medium' }],
-      ['assistant.message', { content: 'ok' }],
-    );
-    const reply = await readReply(session, { timeoutMs: 1000 });
-    expect(reply).toEqual(jasmine.objectContaining({ chosenModel: 'liviano', effort: 'medium' }));
-  });
-
   it('avisa si la respuesta se cortó por largo', async () => {
     const session = sessionWith(
       ['assistant.usage', { finishReason: 'max_tokens' }],
@@ -324,15 +314,15 @@ describe('Copilot: SDK con respaldo directo', () => {
 
     it('los pasos siguientes repiten el modelo ya elegido; sin «Automático» no cambia nada', () => {
       expect(pinAutoChoice(buildModelChain(undefined, 'auto'), 'liviano')).toEqual(['liviano', 'auto']);
-      expect(pinAutoChoice(['auto'], undefined)).toEqual(['auto']);
+      expect(pinAutoChoice(['auto', 'potente'], undefined)).toEqual(['auto']);
       expect(pinAutoChoice(['auto'], 'auto')).toEqual(['auto']);
       expect(pinAutoChoice(['potente'], 'liviano')).toEqual(['potente']);
     });
 
     it('informa el modelo que respondió, en el primer paso y en los siguientes', async () => {
-      const first = await answer(call({ chain: ['auto'] }), async () => ({ ...reply, chosenModel: 'liviano' }));
+      const first = await answer(call({ chain: ['auto'] }), async () => ({ ...reply, model: 'liviano' }));
       expect(first.body).toEqual(jasmine.objectContaining({ usage: { auto_model: 'liviano' } }));
-      const next = await answer(call({ chain: ['liviano', 'auto'] }), async () => reply);
+      const next = await answer(call({ chain: ['liviano', 'auto'] }), async () => ({ ...reply, model: 'liviano' }));
       expect(next.body).toEqual(jasmine.objectContaining({ usage: { auto_model: 'liviano' } }));
     });
 
@@ -341,7 +331,7 @@ describe('Copilot: SDK con respaldo directo', () => {
       const sent = await answer(call({ chain: ['liviano', 'auto'] }), async (_token, request) => {
         used.push(request.model);
         if (request.model === 'liviano') throw new ApiError(502, 'The requested model is not supported.');
-        return { ...reply, chosenModel: 'otro' };
+        return { ...reply, model: 'otro' };
       });
       expect(used).toEqual(['liviano', 'auto']);
       expect(sent.body).toEqual(jasmine.objectContaining({ usage: { auto_model: 'otro' } }));

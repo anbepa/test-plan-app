@@ -10,6 +10,7 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 - Si el SDK no arranca, la petición sigue por la conexión directa. `GITHUB_COPILOT_ENGINE=direct` lo apaga sin tocar código.
 - «Profundo» (Agente de QA) y «Pensar a fondo» (Agente de HU) razonan de verdad también con Copilot, si el modelo elegido puede. Sin ellos se usa el nivel bajo, el más parecido a la conexión directa.
 - Configuración indica si el modelo elegido puede razonar.
+- Modelo «Automático» en Configuración: Copilot elige el modelo en cada pregunta, toda la pregunta sigue con ese y la respuesta dice cuál fue. Sin el SDK se usa el más liviano de la cuenta.
 
 ### Corregido
 - El pie de las respuestas del Agente de QA siempre decía "Rápida"; ahora indica si el modelo razonó.

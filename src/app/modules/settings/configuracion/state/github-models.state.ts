@@ -88,7 +88,7 @@ export abstract class GithubModelsState extends GithubCodeState {
   /** Qué hace «Automático» o si «Profundo» tendrá efecto con el modelo elegido. */
   get githubReasoningHint(): string {
     if (this.githubSelectedModel === AUTO_MODEL) {
-      return 'Copilot elige el modelo en cada pregunta: uno que gaste poco o, con «Profundo», uno más potente.';
+      return 'Copilot elige el modelo en cada pregunta y la respuesta dice cuál usó. «Profundo» le pide razonar más.';
     }
     const reasoning = this.githubModels.find((model) => model.id === this.githubSelectedModel)?.reasoning;
     if (reasoning === undefined) return '';

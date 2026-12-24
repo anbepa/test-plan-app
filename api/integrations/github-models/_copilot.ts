@@ -235,7 +235,6 @@ export interface GithubChatRequest {
   stream_options?: { include_usage?: boolean };
   /** «Profundo»: cuánto debe razonar el modelo. Solo lo aplica el SDK. */
   reasoning_effort?: string;
-  probe_tier?: string;
 }
 
 /** Modelos que rechazaron `tool_choice` forzado en esta instancia: no se vuelve a gastar una petición. */
@@ -380,8 +379,9 @@ export const AUTO_MODEL = 'auto';
 
 /** Con «Automático», los pasos siguientes de una pregunta repiten el modelo que Copilot eligió en el primero. */
 export function pinAutoChoice(chain: string[], chosen: unknown): string[] {
+  if (chain[0] !== AUTO_MODEL) return chain;
   const model = typeof chosen === 'string' ? chosen.trim() : '';
-  return chain[0] === AUTO_MODEL && model && model !== AUTO_MODEL ? [model, ...chain] : chain;
+  return model && model !== AUTO_MODEL ? [model, AUTO_MODEL] : [AUTO_MODEL];
 }
 
 /** La conexión directa no sabe elegir: con «Automático» usa el modelo más liviano de la cuenta. */
