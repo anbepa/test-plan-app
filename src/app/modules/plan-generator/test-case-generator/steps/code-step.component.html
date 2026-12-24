@@ -1,263 +1,249 @@
 <section
   class="flow-step"
   id="flow-step-code"
-  [ngClass]="'is-' + vm.flowStep('code').status"
-  [class.is-collapsed]="vm.isStepCollapsed('code')"
-  (focusin)="vm.onStepFocusIn('code', $event)"
-  (focusout)="vm.onStepFocusOut('code', $event)"
+  [ngClass]="'is-' + flow.step('code').status"
+  [class.is-collapsed]="flow.isCollapsed('code')"
+  (focusin)="panels.onFocusIn('code', $event)"
+  (focusout)="panels.onFocusOut('code', $event)"
 >
-  <app-flow-step-header [vm]="vm" [step]="vm.flowStep('code')" [help]="'Código de GitHub donde se desarrolló la HU.'" />
-  <div class="flow-step-body" id="flow-body-code" [hidden]="vm.isStepCollapsed('code')">
-    @if (!vm.currentHuId.trim() && !vm.isCodeTargetReady) {
+  <app-flow-step-header step="code" help="Código de GitHub donde se desarrolló la HU." />
+  <div class="flow-step-body" id="flow-body-code" [hidden]="flow.isCollapsed('code')">
+    @if (!form.huId().trim() && !target.isReady()) {
       <p class="flow-lock-hint">
-        Indica el ID de la HU en el paso {{ vm.flowStep('hu').num }} y pulsa Importar: el código se busca
+        Indica el ID de la HU en el paso {{ flow.step('hu').num }} y pulsa Importar: el código se busca
         automáticamente.
       </p>
     }
-    @if (vm.usesCodeContext) {
-      <div class="code-target-panel" aria-live="polite">
-        @if (vm.githubCodeMissing) {
-          <p class="code-source-hint code-change-warning" role="status">
-            El código de la HU se lee de GitHub y aún no tienes la conexión: configúrala en
-            <a routerLink="/configuracion">Configuración → GitHub (código de la HU)</a>.
-          </p>
-        }
-        <!-- Consultando PRs/commits de la HU -->
-
-        <!-- Ramas agregadas a mano: se analizan junto con los cambios de la HU -->
-        <ng-template #extraTargetsList>
-          @if (vm.codeExtraTargets.length) {
-            <ul class="code-change-list code-extra-list">
-              @for (target of vm.codeExtraTargets; track vm.trackExtraTarget(i, target); let i = $index) {
-                <li>
-                  <span class="code-change-toggle"
-                    ><span class="code-change-repo">{{ target.repositoryName }}</span></span
-                  >
-                  <span class="code-change-branch">{{ target.branch }} → {{ target.baseBranch }}</span>
-                  <span class="code-change-meta">
-                    agregada por ti
-                    <button
-                      data-testid="generator-btn-remove-branch"
-                      type="button"
-                      class="code-link-btn"
-                      (click)="vm.removeExtraTarget(i)"
-                      [disabled]="vm.codeExploring"
-                      [attr.aria-label]="'Quitar la rama ' + target.branch"
-                    >
-                      Quitar
-                    </button>
-                  </span>
-                </li>
-              }
-            </ul>
-          }
-        </ng-template>
-
-        @if (vm.codeLoadingHuChanges) {
-          <div class="code-target-card is-loading">
-            <span class="spinner-inline"></span>
-            Buscando el código de la HU {{ vm.currentHuId }} en GitHub (PRs y ramas con su ID)…
-          </div>
-        }
-
-        @if (vm.codeHuLimitedNote) {
-          <p class="code-source-hint code-change-warning" role="status">{{ vm.codeHuLimitedNote }}</p>
-        }
-        <!-- La HU tiene PRs/commits: se analizan esos cambios, sin elegir rama -->
-        @if (!vm.codeLoadingHuChanges && vm.showsHuChangeset) {
-          <div class="code-target-card is-ok">
-            <div class="code-target-card-header">
-              <span class="code-target-card-title">Código de la HU {{ vm.codeHuChanges?.workItemId }}</span>
-              <span class="code-target-card-actions">
-                <button
-                  data-testid="generator-btn-start-add-branch"
-                  type="button"
-                  class="code-link-btn"
-                  (click)="vm.startAddingTarget()"
-                  [disabled]="vm.codeExploring || vm.codeAddingTarget"
+    <div class="code-target-panel" aria-live="polite">
+      @if (target.isGithubMissing()) {
+        <p class="code-source-hint code-change-warning" role="status">
+          El código de la HU se lee de GitHub y aún no tienes la conexión: configúrala en
+          <a routerLink="/configuracion">Configuración → GitHub (código de la HU)</a>.
+        </p>
+      }
+      <!-- Ramas agregadas a mano: se analizan junto con los cambios de la HU -->
+      <ng-template #extraTargetsList>
+        @if (extras.targets().length) {
+          <ul class="code-change-list code-extra-list">
+            @for (branch of extras.targets(); track branch) {
+              <li>
+                <span class="code-change-toggle"
+                  ><span class="code-change-repo">{{ branch.repositoryName }}</span></span
                 >
-                  + Agregar otra rama
-                </button>
-                <button
-                  data-testid="generator-btn-use-other-branch"
-                  type="button"
-                  class="code-link-btn"
-                  (click)="vm.useManualCodeTarget()"
-                  [disabled]="vm.codeExploring"
-                  title="Ignora los cambios vinculados a la HU y analiza solo la rama que elijas"
-                >
-                  Usar solo otra rama
-                </button>
-              </span>
-            </div>
-            <p class="code-source-hint">
-              Repositorios donde se desarrolló la HU. Desmarca los que no quieras analizar.
-            </p>
-            <ul class="code-change-list">
-              @for (group of vm.codeHuChangeGroups; track group) {
-                <li [class.is-excluded]="!vm.isChangeGroupSelected(group)">
-                  <label class="code-change-toggle">
-                    <input
-                      data-testid="generator-check-change-group"
-                      type="checkbox"
-                      [checked]="vm.isChangeGroupSelected(group)"
-                      (change)="vm.toggleChangeGroup(group)"
-                      [disabled]="vm.codeExploring"
-                    />
-                    <span class="code-change-repo">{{ group.repositoryName }}</span>
-                  </label>
-                  <span class="code-change-branch"
-                    >{{ group.sourceBranches[0] || group.targetBranch }}
-                    @if (group.sourceBranches[0] && group.sourceBranches[0] !== group.targetBranch) {
-                      → {{ group.targetBranch }}
-                    }
-                  </span>
-                  <span class="code-change-meta">
-                    último commit <code>{{ group.lastCommit | slice: 0 : 8 }}</code>
-                    @if (group.lastDate) {
-                      · {{ group.lastDate | date: 'dd/MM/yyyy HH:mm' }}
-                    }
-                    ·
-                    {{
-                      group.prs.length
-                        ? vm.changeGroupPrs(group)
-                        : group.kind === 'branch'
-                          ? 'commits sin PR'
-                          : group.commits.length + ' commit(s)'
-                    }}
-                    · {{ group.files.length }} archivo(s)
-                    @if (group.extraOver) {
-                      · cambios adicionales a {{ group.extraOver }}
-                    }
-                    @if (group.alsoMergedInto.length) {
-                      · también en {{ group.alsoMergedInto.join(', ') }}
-                    }
-                  </span>
-                </li>
-              }
-            </ul>
-            <ng-container *ngTemplateOutlet="extraTargetsList"></ng-container>
-            @if (vm.codeAddingTarget) {
-              <div class="code-add-target">
-                <p class="code-source-hint">
-                  Elige otra rama para analizarla <strong>junto con</strong> los cambios de la HU.
-                </p>
-                <app-code-target-picker [vm]="vm" />
-                @if (vm.extraTargetProblem) {
-                  <p class="code-source-hint code-change-warning" role="status">{{ vm.extraTargetProblem }}</p>
-                }
-                @if (vm.canAddExtraTarget) {
-                  <p class="code-source-hint">
-                    Se tomarán los cambios de <strong>{{ vm.codeBranch }}</strong> desde que salió de
-                    <strong>{{ vm.extraBaseBranch }}</strong>.
-                  </p>
-                }
-                <div class="code-add-target-actions">
+                <span class="code-change-branch">{{ branch.branch }} → {{ branch.baseBranch }}</span>
+                <span class="code-change-meta">
+                  agregada por ti
                   <button
-                    data-testid="generator-btn-add-branch"
+                    data-testid="generator-btn-remove-branch"
                     type="button"
-                    class="button-primary compact-action"
-                    (click)="vm.addExtraTarget()"
-                    [disabled]="!vm.canAddExtraTarget || vm.codeExploring"
+                    class="code-link-btn"
+                    (click)="extras.remove(branch)"
+                    [disabled]="explorer.isExploring()"
+                    [attr.aria-label]="'Quitar la rama ' + branch.branch"
                   >
-                    Agregar
+                    Quitar
                   </button>
-                  <button data-testid="generator-btn-cancel-add-branch" type="button" class="code-link-btn" (click)="vm.cancelAddingTarget()">Cancelar</button>
-                </div>
-              </div>
+                </span>
+              </li>
             }
-            @if (!vm.usesHuChangeset && !vm.codeExtraTargets.length && !vm.pendingExtraTarget) {
-              <p class="code-source-hint code-change-warning">Marca al menos un repositorio para analizar.</p>
-            }
-            @if (vm.codeHuChanges?.omitted?.length || vm.codeHuChanges?.emptyBranches?.length) {
-              <details class="code-change-discarded">
-                <summary>
-                  No se analiza:
-                  {{ (vm.codeHuChanges?.omitted?.length || 0) + (vm.codeHuChanges?.emptyBranches?.length || 0) }}
-                  elemento(s) vinculados que no son código de la HU
-                </summary>
-                <ul>
-                  @for (pr of vm.codeHuChanges?.omitted; track pr) {
-                    <li>PR {{ pr.prId }} · {{ pr.repositoryName }} — {{ pr.reason }}</li>
-                  }
-                  @for (branch of vm.codeHuChanges?.emptyBranches; track branch) {
-                    <li>
-                      Rama <code>{{ branch.branch }}</code> · {{ branch.repositoryName }} —
-                      {{ branch.reason }}
-                    </li>
-                  }
-                </ul>
-              </details>
-            }
-          </div>
+          </ul>
         }
+      </ng-template>
 
-        <!-- Sin PRs/commits (o el usuario prefiere otra rama): repositorio y rama -->
-        @if (!vm.codeLoadingHuChanges && !vm.showsHuChangeset && vm.showsManualPicker) {
-          @if (vm.huHasNoChangeset) {
-            <p class="code-source-hint">
-              No se encontraron en GitHub PRs ni ramas con el ID de la HU: elige el repositorio y la rama.
-            </p>
-          }
-          <app-code-target-picker [vm]="vm" />
-          @if (vm.isManualCodeTargetReady && !vm.codeExtraTargets.length) {
-            <p class="code-source-hint">
-              Se analizará <strong>{{ vm.codeBranch }}</strong> hasta su último commit
-              <code>{{ vm.codeSelectedCommit | slice: 0 : 8 }}</code>
-              @if (vm.extraBaseBranch) {
-                , solo con los cambios hechos desde que salió de <strong>{{ vm.extraBaseBranch }}</strong>
-              }
-              .
-            </p>
-          }
-          <ng-container *ngTemplateOutlet="extraTargetsList"></ng-container>
-          @if (vm.isManualCodeTargetReady && vm.extraTargetProblem && vm.codeExtraTargets.length) {
-            <p class="code-source-hint code-change-warning" role="status">{{ vm.extraTargetProblem }}</p>
-          }
-          @if (vm.isManualCodeTargetReady) {
-            <div class="code-add-target-actions">
+      @if (changes.isLoading()) {
+        <div class="code-target-card is-loading">
+          <span class="spinner-inline"></span>
+          Buscando el código de la HU {{ form.huId() }} en GitHub (PRs y ramas con su ID)…
+        </div>
+      }
+
+      @if (changes.limitNote()) {
+        <p class="code-source-hint code-change-warning" role="status">{{ changes.limitNote() }}</p>
+      }
+      <!-- La HU tiene PRs/commits: se analizan esos cambios, sin elegir rama -->
+      @if (!changes.isLoading() && changes.isShown()) {
+        <div class="code-target-card is-ok">
+          <div class="code-target-card-header">
+            <span class="code-target-card-title">Código de la HU {{ changes.changes()?.workItemId }}</span>
+            <span class="code-target-card-actions">
               <button
-                data-testid="generator-btn-add-another-branch"
+                data-testid="generator-btn-start-add-branch"
                 type="button"
                 class="code-link-btn"
-                (click)="vm.addExtraTarget()"
-                [disabled]="!vm.canAddExtraTarget || vm.codeExploring"
-                title="Suma esta rama a la lista para poder elegir otro repositorio y otra rama"
+                (click)="extras.start()"
+                [disabled]="explorer.isExploring() || extras.isAdding()"
               >
                 + Agregar otra rama
               </button>
+              <button
+                data-testid="generator-btn-use-other-branch"
+                type="button"
+                class="code-link-btn"
+                (click)="target.useOtherBranch()"
+                [disabled]="explorer.isExploring()"
+                title="Ignora los cambios vinculados a la HU y analiza solo la rama que elijas"
+              >
+                Usar solo otra rama
+              </button>
+            </span>
+          </div>
+          <p class="code-source-hint">
+            Repositorios donde se desarrolló la HU. Desmarca los que no quieras analizar.
+          </p>
+          <ul class="code-change-list">
+            @for (group of changes.groups(); track group) {
+              <li [class.is-excluded]="!changes.isSelected(group)">
+                <label class="code-change-toggle">
+                  <input
+                    data-testid="generator-check-change-group"
+                    type="checkbox"
+                    [checked]="changes.isSelected(group)"
+                    (change)="changes.toggle(group)"
+                    [disabled]="explorer.isExploring()"
+                  />
+                  <span class="code-change-repo">{{ group.repositoryName }}</span>
+                </label>
+                <span class="code-change-branch"
+                  >{{ group.sourceBranches[0] || group.targetBranch }}
+                  @if (group.sourceBranches[0] && group.sourceBranches[0] !== group.targetBranch) {
+                    → {{ group.targetBranch }}
+                  }
+                </span>
+                <span class="code-change-meta">
+                  último commit <code>{{ group.lastCommit | slice: 0 : 8 }}</code>
+                  @if (group.lastDate) {
+                    · {{ group.lastDate | date: 'dd/MM/yyyy HH:mm' }}
+                  }
+                  · {{ origin(group) }} · {{ group.files.length }} archivo(s)
+                  @if (group.extraOver) {
+                    · cambios adicionales a {{ group.extraOver }}
+                  }
+                  @if (group.alsoMergedInto.length) {
+                    · también en {{ group.alsoMergedInto.join(', ') }}
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+          <ng-container *ngTemplateOutlet="extraTargetsList"></ng-container>
+          @if (extras.isAdding()) {
+            <div class="code-add-target">
+              <p class="code-source-hint">
+                Elige otra rama para analizarla <strong>junto con</strong> los cambios de la HU.
+              </p>
+              <app-code-target-picker />
+              @if (extras.problem()) {
+                <p class="code-source-hint code-change-warning" role="status">{{ extras.problem() }}</p>
+              }
+              @if (extras.canAdd()) {
+                <p class="code-source-hint">
+                  Se tomarán los cambios de <strong>{{ picker.branch() }}</strong> desde que salió de
+                  <strong>{{ extras.base() }}</strong>.
+                </p>
+              }
+              <div class="code-add-target-actions">
+                <button
+                  data-testid="generator-btn-add-branch"
+                  type="button"
+                  class="button-primary compact-action"
+                  (click)="extras.add()"
+                  [disabled]="!extras.canAdd() || explorer.isExploring()"
+                >
+                  Agregar
+                </button>
+                <button data-testid="generator-btn-cancel-add-branch" type="button" class="code-link-btn" (click)="extras.cancel()">Cancelar</button>
+              </div>
             </div>
           }
-          @if (vm.codeExtraTargets.length && !vm.isManualCodeTargetReady) {
-            <p class="code-source-hint">
-              Elige otra rama para sumarla, o genera con las {{ vm.codeExtraTargets.length }} de la lista.
-            </p>
+          @if (!changes.isUsed() && !extras.all().length) {
+            <p class="code-source-hint code-change-warning">Marca al menos un repositorio para analizar.</p>
           }
-          @if (!vm.hasHuChangeset && vm.codeLinkedBranchHint) {
-            <div class="code-source-hint">{{ vm.codeLinkedBranchHint }}</div>
+          @if (changes.omitted().length + changes.emptyBranches().length; as total) {
+            <details class="code-change-discarded">
+              <summary>
+                No se analiza: {{ total }} elemento(s) vinculados que no son código de la HU
+              </summary>
+              <ul>
+                @for (pr of changes.omitted(); track $index) {
+                  <li>PR {{ pr.prId }} · {{ pr.repositoryName }} — {{ pr.reason }}</li>
+                }
+                @for (branch of changes.emptyBranches(); track $index) {
+                  <li>
+                    Rama <code>{{ branch.branch }}</code> · {{ branch.repositoryName }} —
+                    {{ branch.reason }}
+                  </li>
+                }
+              </ul>
+            </details>
           }
-          @if (vm.hasHuChangeset) {
-            <button
-              data-testid="generator-btn-use-hu-changes"
-              type="button"
-              class="code-link-btn code-link-back"
-              (click)="vm.useHuChangeset()"
-              [disabled]="vm.codeExploring"
-            >
-              ← Volver a los cambios de la HU
-            </button>
-          }
+        </div>
+      }
+
+      <!-- Sin PRs/commits (o el usuario prefiere otra rama): repositorio y rama -->
+      @if (!changes.isLoading() && target.showsPicker()) {
+        @if (changes.hasNone()) {
+          <p class="code-source-hint">
+            No se encontraron en GitHub PRs ni ramas con el ID de la HU: elige el repositorio y la rama.
+          </p>
         }
-      </div>
-    }
-    @if (vm.usesCodeContext && vm.codeTargetError) {
+        <app-code-target-picker />
+        @if (picker.isComplete() && !extras.targets().length) {
+          <p class="code-source-hint">
+            Se analizará <strong>{{ picker.branch() }}</strong> hasta su último commit
+            <code>{{ picker.commit() | slice: 0 : 8 }}</code>
+            @if (extras.base()) {
+              , solo con los cambios hechos desde que salió de <strong>{{ extras.base() }}</strong>
+            }
+            .
+          </p>
+        }
+        <ng-container *ngTemplateOutlet="extraTargetsList"></ng-container>
+        @if (picker.isComplete() && extras.problem() && extras.targets().length) {
+          <p class="code-source-hint code-change-warning" role="status">{{ extras.problem() }}</p>
+        }
+        @if (picker.isComplete()) {
+          <div class="code-add-target-actions">
+            <button
+              data-testid="generator-btn-add-another-branch"
+              type="button"
+              class="code-link-btn"
+              (click)="extras.add()"
+              [disabled]="!extras.canAdd() || explorer.isExploring()"
+              title="Suma esta rama a la lista para poder elegir otro repositorio y otra rama"
+            >
+              + Agregar otra rama
+            </button>
+          </div>
+        }
+        @if (extras.targets().length && !picker.isComplete()) {
+          <p class="code-source-hint">
+            Elige otra rama para sumarla, o genera con las {{ extras.targets().length }} de la lista.
+          </p>
+        }
+        @if (!changes.groups().length && changes.branchHint()) {
+          <div class="code-source-hint">{{ changes.branchHint() }}</div>
+        }
+        @if (changes.groups().length) {
+          <button
+            data-testid="generator-btn-use-hu-changes"
+            type="button"
+            class="code-link-btn code-link-back"
+            (click)="target.useHuChanges()"
+            [disabled]="explorer.isExploring()"
+          >
+            ← Volver a los cambios de la HU
+          </button>
+        }
+      }
+    </div>
+    @if (picker.error()) {
       <div data-testid="generator-error-code" class="import-feedback import-error" role="alert">
-        {{ vm.codeTargetError }}
+        {{ picker.error() }}
         <span class="import-error-actions">
-          @if (vm.isPatError(vm.codeTargetError)) {
+          @if (isPatError(picker.error())) {
             <a routerLink="/configuracion" class="import-error-link">Actualizar el PAT en Configuración</a>
           }
-          <button data-testid="generator-btn-retry-projects" type="button" class="code-link-btn" (click)="vm.loadCodeProjects()">Reintentar</button>
+          <button data-testid="generator-btn-retry-projects" type="button" class="code-link-btn" (click)="target.retry()">Reintentar</button>
         </span>
       </div>
     }

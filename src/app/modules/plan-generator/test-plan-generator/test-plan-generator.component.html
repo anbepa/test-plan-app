@@ -1,5 +1,5 @@
 <div class="container">
-  @if (isAppendMode) {
+  @if (plan.planId()) {
     <div class="subpage-breadcrumb">
       <button data-testid="generator-btn-plans-list" type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
       <span class="breadcrumb-separator">/</span>
@@ -7,24 +7,21 @@
         Detalle del Plan
       </button>
       <span class="breadcrumb-separator">/</span>
-      <button data-testid="generator-title" type="button" class="breadcrumb-button breadcrumb-current" (click)="goToCurrentPage()">
+      <button data-testid="generator-title" type="button" class="breadcrumb-button breadcrumb-current" aria-current="page">
         Añadir nueva HU
       </button>
     </div>
   }
 
-  <!-- Componente de Generación -->
-  @if (showTestCaseGenerator) {
+  @if (showsGenerator()) {
     <app-test-case-generator
-      [initialGenerationMode]="currentGenerationMode!"
-      [initialSprint]="generatorInitialSprint"
-      [initialCellName]="generatorInitialCellName"
-      [accumulatedHUsCount]="savedUserStoryIds.length"
-      (huSaved)="onHuSavedFromChild($event)"
-      (huGenerated)="onHuGeneratedFromChild($event)"
-      (generationCancelled)="onGenerationCancelledFromChild($event)"
-      (cellNameChanged)="onCellNameChanged($event)"
-    >
-    </app-test-case-generator>
+      [initialSprint]="plan.initialSprint()"
+      [initialCellName]="plan.draft().cellName"
+      [accumulatedHUsCount]="plan.pendingHus()"
+      (huSaved)="keep($event)"
+      (huGenerated)="addToPlan($event)"
+      (generationCancelled)="leave($event)"
+      (cellNameChanged)="plan.setCell($event)"
+    />
   }
 </div>

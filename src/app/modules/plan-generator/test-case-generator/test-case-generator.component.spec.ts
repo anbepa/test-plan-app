@@ -1,65 +1,31 @@
-import { By } from '@angular/platform-browser';
+import { ProviderToken } from '@angular/core';
 import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flush, tick } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { BehaviorSubject, NEVER, Subject, of, throwError } from 'rxjs';
-import { AiUnifiedService } from '@core/ai/ai-unified.service';
-import { CodeExplorerAgentService } from '@core/ai/code-explorer-agent.service';
-import { CriteriaNormalizerService } from '@core/ai/criteria-normalizer.service';
-import type { StreamEvent } from '@core/ai/deepseek-client.service';
-import { HuAgentService } from '@core/ai/hu-agent.service';
-import { ScenarioGenerationService } from '@core/ai/scenario-generation.service';
-import { AzureDevOpsIntegrationService } from '@infrastructure/driven-adapters/integrations/azure-devops-integration.service';
-import { AzureReposService } from '@infrastructure/driven-adapters/integrations/azure-repos.service';
-import { CellsConfigService } from '@domain/usecases/settings-sync/cells-config.service';
-import { ToastService } from '@core/services/toast.service';
-import { GithubCodeConnection, WorkItemChangeGroup } from '@domain/models/code-agent.model';
 import { HUData } from '@domain/models/hu-data.model';
+import { CellsConfigService } from '@domain/usecases/settings-sync/cells-config.service';
+import { NEVER, Subject, of, throwError } from 'rxjs';
 import {
   AI_STREAM_DONE,
   AI_STREAM_PARTIAL,
-  CODE_AGENT_EVENTS,
   CODE_CONTEXT_WITH_COVERAGE,
   buildGeneratedScenarios,
 } from '../../../../testing/fixtures/ai-response.fixture';
 import { IMPORTED_HU, buildDetailedTestCases } from '../../../../testing/fixtures/hu.fixture';
-import { TestCaseEditorComponent } from '../test-case-editor/test-case-editor.component';
+import { GITHUB_OK, GeneratorFakes, NORMALIZED } from '../testing/generator-fakes';
+import { CaseGenerationStore } from './state/case-generation.store';
+import { FlowStepsStore } from './state/flow-steps.store';
+import { HuFormStore } from './state/hu-form.store';
 import { TestCaseGeneratorComponent } from './test-case-generator.component';
 
-const GROUP: WorkItemChangeGroup = {
-  kind: 'pr',
-  projectId: 'org',
-  repositoryId: 'repo-saldo',
-  repositoryName: 'saldo-service',
-  targetBranch: 'develop',
-  sourceBranches: ['feature/7632264'],
-  prs: [{ id: 12, title: 'Saldo', status: 'merged', sourceBranch: 'feature/7632264', targetBranch: 'develop' }],
-  commits: [{ sha: 'abc' }],
-  lastDate: null,
-  lastCommit: 'abcdef0123456789',
-  files: [{ path: 'src/SaldoService.java', changeType: 'edit', baseCommit: 'a', targetCommit: 'b' }],
-  alsoMergedInto: [],
-};
-const NORMALIZED =
-  '- **CA-01** Se muestra el saldo disponible.\n- **CA-02** Cuenta bloqueada.\n- **CA-03** Mensaje al cliente.';
-const GITHUB_OK = { id: 'g', owner: 'org', status: 'connected', enabled: true } as unknown as GithubCodeConnection;
-
-describe('TestCaseGeneratorComponent (caracterización)', () => {
+describe('TestCaseGeneratorComponent', () => {
   let fixture: ComponentFixture<TestCaseGeneratorComponent>;
-  let component: TestCaseGeneratorComponent;
-  let ai: jasmine.SpyObj<AiUnifiedService>;
-  let azure: jasmine.SpyObj<AzureDevOpsIntegrationService>;
-  let repos: jasmine.SpyObj<AzureReposService>;
-  let agent: jasmine.SpyObj<CodeExplorerAgentService>;
-  let normalizer: jasmine.SpyObj<CriteriaNormalizerService>;
-  let scenarios: jasmine.SpyObj<ScenarioGenerationService>;
-  let huAgent: jasmine.SpyObj<HuAgentService>;
-  let toast: jasmine.SpyObj<ToastService>;
-  let cells$: BehaviorSubject<string[]>;
-  let stream: Subject<StreamEvent>;
-  let events: { generated: HUData[]; saved: HUData[]; cancelled: number; cells: string[] };
+  let fakes: GeneratorFakes;
+  let events: { generated: (HUData | null)[]; saved: HUData[]; cancelled: { huSaved: boolean }[]; cells: string[] };
 
   const host = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const text = (): string => (host().textContent ?? '').replace(/\s+/g, ' ');
+  const store = <T>(token: ProviderToken<T>): T => fixture.debugElement.injector.get(token);
+  const field = (name: string) => host().querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+  const isCollapsed = (id: string) => host().querySelector(`#flow-step-${id}`)!.classList.contains('is-collapsed');
 
   function button(label: string): HTMLButtonElement {
     const found = Array.from(host().querySelectorAll('button')).find((b) => b.textContent?.trim().includes(label));
@@ -79,13 +45,19 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
     settle();
   }
 
+  function type(name: string, value: string): void {
+    field(name).value = value;
+    field(name).dispatchEvent(new Event('input'));
+    settle();
+  }
+
   function open(inputs: Record<string, unknown> = {}): void {
     fixture = TestBed.createComponent(TestCaseGeneratorComponent);
-    component = fixture.componentInstance;
-    events = { generated: [], saved: [], cancelled: 0, cells: [] };
+    const component = fixture.componentInstance;
+    events = { generated: [], saved: [], cancelled: [], cells: [] };
     component.huGenerated.subscribe((hu) => events.generated.push(hu));
     component.huSaved.subscribe((hu) => events.saved.push(hu));
-    component.generationCancelled.subscribe(() => events.cancelled++);
+    component.generationCancelled.subscribe((event) => events.cancelled.push(event));
     component.cellNameChanged.subscribe((cell) => events.cells.push(cell));
     for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
     fixture.detectChanges();
@@ -94,18 +66,21 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
 
   /** Importa la HU con el botón de la pantalla. */
   function importHu(id = String(IMPORTED_HU.id)): void {
-    component.currentHuId = id;
-    settle();
+    type('currentHuId', id);
     click('Importar');
+  }
+
+  function answer(): void {
+    fakes.stream.next(AI_STREAM_DONE);
+    fakes.stream.complete();
+    settle(5000);
   }
 
   /** Importa la HU, genera y deja la previsualización a la vista. */
   function generate(): void {
     importHu();
     click('Generar casos de prueba');
-    stream.next(AI_STREAM_DONE);
-    stream.complete();
-    settle(5000);
+    answer();
   }
 
   function close(): void {
@@ -114,136 +89,73 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
     discardPeriodicTasks();
   }
 
-  beforeEach(async () => {
-    stream = new Subject<StreamEvent>();
-    ai = jasmine.createSpyObj<AiUnifiedService>('AiUnifiedService', [
-      'getActiveProviderName',
-      'generateTestCasesSmartStream',
-      'refineTestCasesDirectStream',
-    ]);
-    ai.getActiveProviderName.and.returnValue('DeepSeek (por defecto)');
-    ai.generateTestCasesSmartStream.and.callFake(() => stream.asObservable());
-    ai.refineTestCasesDirectStream.and.callFake(() => stream.asObservable());
-    azure = jasmine.createSpyObj<AzureDevOpsIntegrationService>('AzureDevOpsIntegrationService', ['importUserStory']);
-    azure.importUserStory.and.returnValue(of(IMPORTED_HU));
-    repos = jasmine.createSpyObj<AzureReposService>('AzureReposService', [
-      'getGithubConnection',
-      'listProjects',
-      'listRepositories',
-      'listBranches',
-      'getLinkedBranches',
-      'getWorkItemChanges',
-      'warmAppIndex',
-    ]);
-    repos.getGithubConnection.and.returnValue(of(null));
-    repos.listProjects.and.returnValue(of([{ id: 'org', name: 'org' }]));
-    repos.listRepositories.and.returnValue(of([{ id: 'repo-saldo', name: 'saldo-service', defaultBranch: 'develop' }]));
-    repos.listBranches.and.returnValue(
-      of([
-        { name: 'develop', commitId: 'c1' },
-        { name: 'feature/x', commitId: 'c2' },
-      ]),
-    );
-    repos.getLinkedBranches.and.returnValue(of([]));
-    repos.getWorkItemChanges.and.returnValue(of({ workItemId: IMPORTED_HU.id, groups: [GROUP] }));
-    agent = jasmine.createSpyObj<CodeExplorerAgentService>('CodeExplorerAgentService', ['explore']);
-    agent.explore.and.returnValue(of(...CODE_AGENT_EVENTS));
-    normalizer = jasmine.createSpyObj<CriteriaNormalizerService>('CriteriaNormalizerService', ['normalize', 'doubts']);
-    normalizer.normalize.and.resolveTo(NORMALIZED);
-    normalizer.doubts.and.returnValue([]);
-    scenarios = jasmine.createSpyObj<ScenarioGenerationService>('ScenarioGenerationService', [
-      'buildGenerated',
-      'buildRefined',
-      'repairCoverage',
-    ]);
-    scenarios.buildGenerated.and.callFake(() => buildGeneratedScenarios());
-    huAgent = jasmine.createSpyObj<HuAgentService>('HuAgentService', ['saveTechnicalContext']);
-    huAgent.saveTechnicalContext.and.resolveTo();
-    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning', 'info']);
-    cells$ = new BehaviorSubject(['BRAINSTORM', 'PAGOS']);
+  beforeEach(() => {
+    fakes = new GeneratorFakes();
     spyOn(console, 'error');
     spyOn(console, 'warn');
-
-    await TestBed.configureTestingModule({
-      imports: [TestCaseGeneratorComponent],
-      providers: [
-        provideRouter([]),
-        { provide: AiUnifiedService, useValue: ai },
-        { provide: AzureDevOpsIntegrationService, useValue: azure },
-        { provide: AzureReposService, useValue: repos },
-        { provide: CodeExplorerAgentService, useValue: agent },
-        { provide: CriteriaNormalizerService, useValue: normalizer },
-        { provide: ScenarioGenerationService, useValue: scenarios },
-        { provide: HuAgentService, useValue: huAgent },
-        { provide: ToastService, useValue: toast },
-        { provide: CellsConfigService, useValue: { cells$, getCurrent: () => cells$.value } },
-      ],
-    }).compileComponents();
+    TestBed.configureTestingModule({ imports: [TestCaseGeneratorComponent], providers: fakes.providers });
   });
 
   describe('formulario por pasos (solo criterios)', () => {
-    it('arranca vacío, con tres pasos y lo que falta para generar', fakeAsync(() => {
+    it('arranca vacío, con los pasos y lo que falta para generar', fakeAsync(() => {
       open({ initialSprint: 'Sprint 10', initialCellName: 'PAGOS' });
       expect(text()).toContain('Generar casos de prueba');
-      expect(component.flowSteps.map((s) => s.title)).toEqual(['Historia de usuario', 'Criterios', 'Generar matriz']);
-      expect(component.generateBlockers.map((b) => b.label)).toEqual([
-        'ID de la HU',
-        'título',
-        'descripción',
-        'criterios de aceptación',
+      expect(Array.from(host().querySelectorAll('h3')).map((h) => h.textContent)).toEqual([
+        'Historia de usuario',
+        'Criterios',
       ]);
+      const missing = host().querySelector('.flow-actionbar-full')!.textContent!.replace(/\s+/g, ' ');
+      expect(missing).toContain('ID de la HU , título , descripción , criterios de aceptación');
       expect(text()).toContain('Faltan 4 datos');
-      expect(component.cellName).toBe('PAGOS');
+      expect([field('cellName').value, field('currentSprint').value]).toEqual(['PAGOS', 'Sprint 10']);
       expect(button('Generar casos de prueba').disabled).toBeTrue();
-      component.generateInitialHuAndCases();
-      settle();
-      expect(text()).toContain('Por favor, completa todos los campos requeridos.');
-      expect(ai.generateTestCasesSmartStream).not.toHaveBeenCalled();
       close();
     }));
 
     it('importa la HU desde Azure, reconoce la célula y resume los pasos', fakeAsync(() => {
       open();
       importHu();
-      expect(azure.importUserStory).toHaveBeenCalledOnceWith(IMPORTED_HU.id);
-      expect(toast.success).toHaveBeenCalledWith('HU 7632264 importada correctamente desde Azure DevOps.');
-      expect(events.cells.at(-1)).toBe('BRAINSTORM');
-      expect(component.isStepCollapsed('hu')).toBeTrue();
+      expect(fakes.azure.importUserStory).toHaveBeenCalledOnceWith(IMPORTED_HU.id);
+      expect(fakes.toast.success).toHaveBeenCalledWith('HU 7632264 importada correctamente desde Azure DevOps.');
+      expect(events.cells).toEqual(['BRAINSTORM']);
+      expect(isCollapsed('hu')).toBeTrue();
       expect(text()).toContain('7632264 · Consultar saldo de la cuenta · BRAINSTORM · Sprint 249');
-      expect(text()).toContain('Listo');
+      expect(text()).toContain('✓ Listos');
       expect(button('Generar casos de prueba').disabled).toBeFalse();
       click('Editar');
-      expect(component.isStepCollapsed('hu')).toBeFalse();
+      expect(isCollapsed('hu')).toBeFalse();
       click('Contraer');
-      expect(component.isStepCollapsed('hu')).toBeTrue();
+      expect(isCollapsed('hu')).toBeTrue();
       close();
     }));
 
-    it('valida el ID, avisa si la célula no coincide y explica los errores del PAT', fakeAsync(() => {
+    it('valida el ID, avisa si la célula no coincide y explica los errores del PAT sin borrar lo escrito', fakeAsync(() => {
       open();
       importHu('abc');
       expect(text()).toContain('Ingresa un ID de HU válido (número entero positivo).');
-      expect(azure.importUserStory).not.toHaveBeenCalled();
-      azure.importUserStory.and.returnValue(of({ ...IMPORTED_HU, nodeName: 'OTRA' }));
+      expect(fakes.azure.importUserStory).not.toHaveBeenCalled();
+      fakes.azure.importUserStory.and.returnValue(of({ ...IMPORTED_HU, nodeName: 'OTRA' }));
       importHu();
       expect(text()).toContain('No se encontró coincidencia para "OTRA"');
-      azure.importUserStory.and.returnValue(throwError(() => ({ error: { message: 'El PAT venció' } })));
-      component.toggleStep('hu');
-      importHu();
-      expect(toast.error).toHaveBeenCalledWith('El PAT venció');
+      type('currentHuTitle', 'Dato manual');
+      fakes.azure.importUserStory.and.returnValue(throwError(() => ({ error: { message: 'El PAT venció' } })));
+      click('Importar');
+      expect(fakes.toast.error).toHaveBeenCalledWith('El PAT venció');
       expect(text()).toContain('Actualizar el PAT en Configuración');
-      azure.importUserStory.and.returnValue(throwError(() => null));
-      component.importFromAzureDevOps();
-      expect(component.azureImportErrorMessage).toContain('No fue posible importar la HU desde Azure DevOps.');
+      expect(field('currentHuTitle').value).toBe('Dato manual');
+      fakes.azure.importUserStory.and.returnValue(throwError(() => null));
+      click('Importar');
+      expect(text()).toContain('No fue posible importar la HU desde Azure DevOps.');
       close();
     }));
 
     it('si la célula elegida desaparece de la configuración, se limpia', fakeAsync(() => {
       open({ initialCellName: 'PAGOS' });
-      cells$.next(['BRAINSTORM']);
-      expect(component.cellName).toBe('');
-      cells$.next([]);
-      expect(component.cellOptions).toEqual(CellsConfigService.DEFAULT_CELLS);
+      fakes.cells$.next(['BRAINSTORM']);
+      settle();
+      expect(field('cellName').value).toBe('');
+      fakes.cells$.next([]);
+      expect(store(HuFormStore).cellOptions()).toEqual(CellsConfigService.DEFAULT_CELLS);
       close();
     }));
   });
@@ -253,7 +165,7 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       open();
       importHu();
       click('Generar casos de prueba');
-      expect(ai.generateTestCasesSmartStream).toHaveBeenCalledOnceWith(
+      expect(fakes.ai.generateTestCasesSmartStream).toHaveBeenCalledOnceWith(
         IMPORTED_HU.description,
         IMPORTED_HU.acceptanceCriteria,
         'Automática',
@@ -261,16 +173,14 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
         '',
         'criteria',
       );
-      expect(component.isAiBusy).toBeTrue();
-      expect(component.aiProgressTitle).toBe('Generando con DeepSeek');
-      stream.next(AI_STREAM_PARTIAL);
-      expect(component.streamingReasoning).toBe('Analizando criterios…');
-      stream.next(AI_STREAM_DONE);
-      stream.complete();
-      tick();
-      expect(component.aiProgressTitle).toBe('Escenarios identificados');
+      expect(text()).toContain('Generando con DeepSeek');
+      fakes.stream.next(AI_STREAM_PARTIAL);
+      expect(store(CaseGenerationStore).reasoning()).toBe('Analizando criterios…');
+      fakes.stream.next(AI_STREAM_DONE);
+      fakes.stream.complete();
+      settle();
+      expect(text()).toContain('Escenarios identificados');
       settle(5000);
-      expect(component.componentState).toBe('previewingGenerated');
       expect(text()).toContain('Previsualización de Casos');
       expect(text()).toContain('Consulta de saldo de cuentas activas y bloqueadas.');
       expect(text()).toContain('Casos de Prueba Generados (2)');
@@ -279,22 +189,26 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
     }));
 
     it('cancelar corta el stream y vuelve al formulario', fakeAsync(() => {
-      open();
+      open({ accumulatedHUsCount: 1 });
       importHu();
       click('Generar casos de prueba');
-      component.cancelAiGeneration();
-      expect(stream.observed).toBeFalse();
-      expect(component.isAiBusy).toBeFalse();
-      expect(component.componentState).toBe('initialForm');
+      click('Cancelar generación');
+      expect(fakes.stream.observed).toBeFalse();
+      expect(text()).not.toContain('Generando con DeepSeek');
+      // Confirmar las guardadas no incluye la HU cancelada, que no tiene casos.
+      click('Confirmar y añadir al plan');
+      expect(events.generated).toEqual([null]);
       close();
     }));
 
     it('respuesta incompleta: muestra el error en vez de casos', fakeAsync(() => {
-      scenarios.buildGenerated.and.returnValue(null);
+      fakes.scenarios.buildGenerated.and.returnValue(null);
       open();
       generate();
       expect(text()).toContain('La respuesta de la IA llegó incompleta o con formato inválido.');
-      expect(text()).not.toContain('Guardar HU 7632264_CP1');
+      expect(text()).not.toContain('7632264_CP1');
+      click('Descartar y volver');
+      expect(events.cancelled).toEqual([{ huSaved: false }]);
       close();
     }));
 
@@ -302,33 +216,38 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       open();
       importHu();
       click('Generar casos de prueba');
-      stream.error({ userMessage: 'La cuenta de DeepSeek no tiene saldo.' });
+      fakes.stream.error({ userMessage: 'La cuenta de DeepSeek no tiene saldo.' });
       settle();
-      expect(component.componentState).toBe('initialForm');
       expect(text()).toContain('No se pudieron generar los casos. La cuenta de DeepSeek no tiene saldo.');
-      expect(component.isAiBusy).toBeFalse();
+      expect(button('Generar casos de prueba').disabled).toBeFalse();
       close();
     }));
   });
 
   describe('previsualización', () => {
     it('"Guardar HU" la entrega al padre sin datos de pantalla y reinicia', fakeAsync(() => {
+      const [first, second] = buildDetailedTestCases();
+      // Un título que empieza por "Error" es un caso válido.
+      const cases = [
+        { ...first, title: 'Error al consultar' },
+        { ...second, steps: [], preconditions: ' ' },
+      ];
+      fakes.scenarios.buildGenerated.and.returnValue(buildGeneratedScenarios({ cases }));
       open();
       generate();
-      component.generatedHUData!.detailedTestCases[1].steps = [];
-      component.generatedHUData!.detailedTestCases[1].preconditions = ' ';
       click('Guardar HU');
-      const saved = events.saved[0];
-      const cases = saved.detailedTestCases ?? [];
+      const [saved] = events.saved;
+      const savedCases = saved.detailedTestCases ?? [];
       expect(saved.id).toBe('7632264');
-      expect(cases.map((tc) => 'isExpanded' in tc)).toEqual([false, false]);
-      expect(cases[1].steps).toEqual([{ numero_paso: 1, accion: 'Pasos no definidos.' }]);
-      expect(cases[1].preconditions).toBe('N/A');
-      expect(saved.generatedTestCaseTitles).toContain('Consultar saldo con cuenta activa');
-      settle(200);
-      expect(component.componentState).toBe('initialForm');
-      expect(component.currentHuId).toBe('');
-      expect(component.currentSprint).toBe('Sprint 249');
+      expect(savedCases.map((tc) => 'isExpanded' in tc)).toEqual([false, false]);
+      expect(savedCases[1].steps).toEqual([{ numero_paso: 1, accion: 'Pasos no definidos.' }]);
+      expect(savedCases[1].preconditions).toBe('N/A');
+      expect(saved.generatedTestCaseTitles).toContain('Error al consultar');
+      expect(['currentHuId', 'currentSprint', 'cellName'].map((name) => field(name).value)).toEqual([
+        '',
+        'Sprint 249',
+        'BRAINSTORM',
+      ]);
       close();
     }));
 
@@ -336,26 +255,10 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       open();
       generate();
       click('Confirmar y Añadir al Plan');
-      expect(events.generated.length).toBe(1);
+      expect(events.generated.map((hu) => hu?.id)).toEqual(['7632264']);
       expect(text()).toContain('Enviando al plan de pruebas...');
       settle(600);
-      expect(component.generatedHUData).toBeNull();
-      close();
-    }));
-
-    it('con HUs guardadas se puede confirmar sin generar otra; sin ninguna, avisa', fakeAsync(() => {
-      open({ accumulatedHUsCount: 2 });
-      expect(text()).toContain('2 HUs guardadas');
-      click('Confirmar y añadir al plan');
-      expect(events.generated).toEqual([{} as HUData]);
-      settle(600);
-      fixture.componentRef.setInput('accumulatedHUsCount', 0);
-      component.confirmAndEmitHUDataToPlan();
-      expect(toast.warning).toHaveBeenCalledWith('No hay HUs para guardar');
-      component.saveCurrentHU();
-      expect(toast.warning).toHaveBeenCalledWith(
-        'No hay datos válidos para guardar. Por favor genera casos de prueba primero',
-      );
+      expect(field('currentHuId').value).toBe('');
       close();
     }));
 
@@ -364,122 +267,140 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       generate();
       click('Descartar y volver');
       expect(text()).toContain('¿Deseas guardar la HU "Consultar saldo de la cuenta" antes de cancelar?');
-      component.confirmSaveOnCancel();
-      settle(200);
-      expect([events.saved.length, events.cancelled]).toEqual([1, 1]);
-      component.handleCancelGeneration();
-      expect(events.cancelled).toBe(2);
-      expect(component.isCancelModalOpen).toBeFalse();
-      component.discardOnCancel();
-      expect(events.saved.length).toBe(1);
+      const dialog = host().querySelector('[role="dialog"], .modal-content, app-confirmation-modal')!;
+      Array.from(dialog.querySelectorAll('button'))
+        .find((b) => b.textContent!.includes('Guardar HU'))!
+        .click();
+      settle();
+      expect([events.saved.length, events.cancelled]).toEqual([1, [{ huSaved: true }]]);
       close();
     }));
 
-    it('reiniciar con el formulario a la vista lo vacía sin fallar y conserva célula, sprint y contexto', fakeAsync(() => {
-      open();
-      component.generateInitialHuAndCases();
+    it('un formulario vaciado no muestra los errores del anterior', fakeAsync(() => {
+      open({ accumulatedHUsCount: 1 });
+      field('currentHuTitle').dispatchEvent(new Event('blur'));
       settle();
-      expect(component.showFieldError(component.huFormDirective()!, 'currentHuTitle')).toBeTrue();
+      expect(text()).toContain('Título de la HU es requerido.');
       importHu();
-      component.resetToInitialForm();
-      fixture.detectChanges();
-      settle();
-      expect(component.showFieldError(component.huFormDirective()!, 'currentHuTitle')).toBeFalse();
-      const field = (name: string) => host().querySelector<HTMLInputElement>(`[name="${name}"]`)?.value;
-      expect(['currentHuId', 'currentHuTitle', 'currentDescription', 'currentAcceptanceCriteria'].map(field)).toEqual([
-        '',
-        '',
-        '',
-        '',
-      ]);
-      expect([field('cellName'), field('currentSprint')]).toEqual(['BRAINSTORM', 'Sprint 249']);
-      expect([component.cellName, component.currentHuId, component.contextSource]).toEqual([
-        'BRAINSTORM',
-        '',
-        'criteria',
-      ]);
+      click('Confirmar y añadir al plan');
+      settle(600);
+      expect(text()).not.toContain('Título de la HU es requerido.');
+      const names = ['currentHuId', 'currentHuTitle', 'currentDescription', 'currentAcceptanceCriteria'];
+      expect(names.map((name) => field(name).value)).toEqual(['', '', '', '']);
+      expect(store(HuFormStore).source()).toBe('criteria');
       close();
     }));
   });
 
-  describe('refinamiento', () => {
-    it('refina con IA los casos actuales y conserva cuáles estaban abiertos', fakeAsync(() => {
+  describe('edición de los casos', () => {
+    const editor = () => host().querySelector('app-test-case-editor')!;
+    const cases = () => store(CaseGenerationStore).hu()!.detailedTestCases;
+
+    function openEditor(): void {
       open();
       generate();
-      component.startRefinementMode();
+      store(CaseGenerationStore).startEditing();
       settle();
       expect(text()).toContain('Editando/Refinando Casos');
-      component.generatedHUData!.detailedTestCases[0].steps[0].accion = ' ';
-      component.generatedHUData!.detailedTestCases[1].isExpanded = true;
-      stream = new Subject<StreamEvent>();
-      component.handleRefineWithAI({ technique: '', context: 'más negativos' });
-      const [, sent, technique, context] = ai.refineTestCasesDirectStream.calls.mostRecent().args;
+    }
+
+    function edit(selector: string, value: string): void {
+      const input = editor().querySelector<HTMLTextAreaElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      settle();
+    }
+
+    function confirmDeletion(): void {
+      const confirm = Array.from(editor().querySelectorAll('button')).find((b) => b.textContent!.trim() === 'Eliminar');
+      confirm!.click();
+      settle();
+    }
+
+    it('refina con IA los casos actuales y conserva cuáles estaban abiertos', fakeAsync(() => {
+      openEditor();
+      edit('.step-item textarea', ' ');
+      edit('#userRefinementContext', 'más negativos');
+      editor().querySelectorAll<HTMLElement>('.mini-card-header')[1].click();
+      settle();
+      expect(cases().map((tc) => tc.isExpanded)).toEqual([false, true]);
+      fakes.stream = new Subject();
+      click('Refinar con IA');
+      const [, sent, technique, context] = fakes.ai.refineTestCasesDirectStream.calls.mostRecent().args;
       expect(sent[0].steps[0].accion).toBe('Acción no definida por el usuario.');
       expect([technique, context]).toEqual(['Automática', 'más negativos']);
-      expect(component.aiProgressTitle).toBe('Refinando con DeepSeek');
+      expect(text()).toContain('Refinando con DeepSeek');
       const [first, second] = buildDetailedTestCases();
-      scenarios.buildRefined.and.returnValue([first, { ...first, title: 'Nuevo' }, second]);
-      stream.next(AI_STREAM_DONE);
-      stream.complete();
-      settle();
-      expect(component.generatedHUData!.detailedTestCases.map((tc) => tc.isExpanded)).toEqual([true, false, true]);
-      component.cancelRefinementEditing();
+      fakes.scenarios.buildRefined.and.returnValue([first, { ...first, title: 'Nuevo' }, second]);
+      answer();
+      expect(cases().map((tc) => tc.isExpanded)).toEqual([true, false, true]);
+      store(CaseGenerationStore).stopEditing();
       settle();
       expect(text()).toContain('Casos de Prueba Generados (3)');
       close();
     }));
 
     it('si el refinamiento falla conserva los casos', fakeAsync(() => {
-      open();
-      component.refineHuCasesWithAI();
-      expect(component.formError).toBe('No hay datos generados para refinar.');
-      generate();
-      stream = new Subject<StreamEvent>();
-      component.refineHuCasesWithAI();
-      stream.error({ userMessage: 'La cuenta de DeepSeek no tiene saldo.' });
-      expect(component.formError).toContain('No se pudieron refinar los casos.');
-      expect(component.generatedHUData!.detailedTestCases.length).toBe(2);
+      openEditor();
+      fakes.stream = new Subject();
+      click('Refinar con IA');
+      fakes.stream.error({ userMessage: 'La cuenta de DeepSeek no tiene saldo.' });
+      settle();
+      expect(text()).toContain('No se pudieron refinar los casos.');
+      expect(cases().length).toBe(2);
       close();
     }));
 
     it('los pasos se agregan, eliminan y reordenan con numeración continua', fakeAsync(() => {
-      open();
-      generate();
-      component.startRefinementMode();
+      openEditor();
+      const actions = () => cases()[0].steps.map((s) => `${s.numero_paso} ${s.accion}`);
+      const steps = () => editor().querySelectorAll('.step-item');
+      click('Añadir paso');
+      tick();
+      edit('.step-item:last-child textarea', 'Confirmar');
+      steps()[2].dispatchEvent(new DragEvent('dragstart'));
+      steps()[0].dispatchEvent(new DragEvent('drop'));
       settle();
-      const editor: TestCaseEditorComponent = fixture.debugElement.query(
-        By.directive(TestCaseEditorComponent),
-      ).componentInstance;
-      const testCase = editor.testCases()[0];
-      const actions = () => testCase.steps.map((s) => `${s.numero_paso} ${s.accion}`);
-      editor.addStep(testCase);
-      testCase.steps[2].accion = 'Confirmar';
-      const drop = new DragEvent('drop');
-      editor.onStepDragStart(drop, testCase.steps[2], testCase);
-      editor.onStepDrop(drop, testCase.steps[0], testCase);
       expect(actions()).toEqual(['1 Confirmar', '2 Ingresar a la consulta de saldo', '3 Seleccionar la cuenta']);
-      editor.requestDeleteStep(testCase, 1);
-      editor.confirmDeletion();
+      steps()[1].querySelector<HTMLElement>('.btn-delete-step')!.click();
+      settle();
+      confirmDeletion();
       expect(actions()).toEqual(['1 Confirmar', '2 Seleccionar la cuenta']);
+      close();
+    }));
+
+    it('los casos se agregan al final y se eliminan uno a uno o todos', fakeAsync(() => {
+      openEditor();
+      click('Agregar nuevo caso');
+      expect(cases().map((tc) => tc.isExpanded)).toEqual([false, false, true]);
+      editor().querySelector<HTMLElement>('.btn-delete-mini')!.click();
+      settle();
+      confirmDeletion();
+      expect(cases().map((tc) => tc.title)).toEqual(['Consultar saldo con cuenta bloqueada', 'Nuevo Caso de Prueba']);
+      click('Eliminar todos');
+      confirmDeletion();
+      expect(text()).toContain('No hay casos de prueba aún');
       close();
     }));
   });
 
   describe('criterios + código', () => {
-    beforeEach(() => repos.getGithubConnection.and.returnValue(of(GITHUB_OK)));
+    beforeEach(() => fakes.repos.getGithubConnection.and.returnValue(of(GITHUB_OK)));
 
     it('con GitHub conectado agrega los pasos de código y explora solo la HU importada', fakeAsync(() => {
       open();
-      expect(component.contextSource).toBe('criteria-code');
-      expect(component.flowSteps.map((s) => s.id)).toEqual(['hu', 'criteria', 'code', 'context', 'generate']);
+      const flow = store(FlowStepsStore);
+      expect(flow.steps().map((s) => s.id)).toEqual(['hu', 'criteria', 'code', 'context']);
       importHu();
-      expect(normalizer.normalize).toHaveBeenCalledOnceWith(IMPORTED_HU.description, IMPORTED_HU.acceptanceCriteria);
-      expect(component.flowStep('code').summary).toBe('1 repo(s) · 1 archivos');
+      expect(fakes.normalizer.normalize).toHaveBeenCalledOnceWith(
+        IMPORTED_HU.description,
+        IMPORTED_HU.acceptanceCriteria,
+      );
+      expect(flow.step('code').summary).toBe('1 repo(s) · 1 archivos');
       expect(text()).toContain('saldo-service');
       expect(text()).toContain('PR 12');
       settle(900);
-      const input = agent.explore.calls.mostRecent().args[0];
-      expect(input).toEqual(
+      expect(fakes.agent.explore.calls.mostRecent().args[0]).toEqual(
         jasmine.objectContaining({
           workItemId: 7632264,
           excludedGroups: [],
@@ -488,9 +409,9 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
           acceptanceCriteria: NORMALIZED,
         }),
       );
-      expect(huAgent.saveTechnicalContext.calls.mostRecent().args[0]).toBe('7632264');
-      expect(component.flowStep('context').summary).toBe('3 criterios evaluados');
-      expect(component.generateSummary).toBe('3 criterios · 1 repo(s) · 1 archivos · contexto técnico listo');
+      expect(fakes.huAgent.saveTechnicalContext.calls.mostRecent().args[0]).toBe('7632264');
+      expect(flow.step('context').summary).toBe('3 criterios evaluados');
+      expect(text()).toContain('3 criterios · 1 repo(s) · 1 archivos · contexto técnico listo');
       close();
     }));
 
@@ -498,18 +419,19 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       open();
       importHu();
       settle(900);
-      expect(text()).toContain('Cobertura de criterios en el código');
-      expect(component.codeCoverageSummary.map((s) => `${s.label} ${s.count}`)).toEqual([
-        'Implementados 1',
-        'Parciales 1',
-        'Sin evidencia 1',
-      ]);
+      const rows = () => Array.from(host().querySelectorAll('.coverage-table .md-id')).map((td) => td.textContent);
+      const chips = Array.from(host().querySelectorAll('.code-coverage-chip')).map((chip) => chip.textContent!.trim());
+      expect(chips).toEqual(['Implementados: 1', 'Parciales: 1', 'Sin evidencia: 1']);
       click('Parciales: 1');
-      expect(component.visibleCoverageRows.map((r) => r.id)).toEqual(['CA-02']);
+      expect(rows()).toEqual(['CA-02']);
       click('Ver todos');
-      component.setCoverageStatus('CA-03', 'DIFERENTE');
+      expect(rows().length).toBe(3);
+      const status = host().querySelectorAll<HTMLSelectElement>('.coverage-status-select')[2];
+      status.value = 'DIFERENTE';
+      status.dispatchEvent(new Event('change'));
+      settle();
       click('Generar casos de prueba');
-      const args = ai.generateTestCasesSmartStream.calls.mostRecent().args;
+      const args = fakes.ai.generateTestCasesSmartStream.calls.mostRecent().args;
       expect(args[1]).toBe(NORMALIZED);
       expect(args[4]).toBe(CODE_CONTEXT_WITH_COVERAGE.replace('SIN EVIDENCIA', 'DIFERENTE'));
       expect(args[5]).toBe('criteria-code');
@@ -519,27 +441,24 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
     it('generar sin contexto explora primero y continúa solo', fakeAsync(() => {
       open();
       importHu();
-      expect(component.generateButtonLabel).toBe('Explorar código y generar casos');
       click('Explorar código y generar casos');
-      expect(agent.explore).toHaveBeenCalledTimes(1);
-      expect(ai.generateTestCasesSmartStream).toHaveBeenCalledTimes(1);
+      expect(fakes.agent.explore).toHaveBeenCalledTimes(1);
+      expect(fakes.ai.generateTestCasesSmartStream).toHaveBeenCalledTimes(1);
       close();
     }));
 
     it('pide los escenarios que faltan cuando un CA queda sin cubrir', fakeAsync(() => {
       const [first, second] = buildDetailedTestCases();
-      scenarios.buildGenerated.and.returnValue(buildGeneratedScenarios({ cases: [first], coverageGap: ['CA-02'] }));
-      scenarios.repairCoverage.and.resolveTo(
-        buildGeneratedScenarios({ cases: [first, second], coverageGap: ['CA-03'] }),
+      fakes.scenarios.buildGenerated.and.returnValue(
+        buildGeneratedScenarios({ cases: [first], coverageGap: ['CA-02'] }),
       );
+      fakes.scenarios.repairCoverage.and.resolveTo({ cases: [first, second], coverageGap: ['CA-03'] });
       open();
       importHu();
       settle(900);
       click('Generar casos de prueba');
-      stream.next(AI_STREAM_DONE);
-      stream.complete();
-      settle(5000);
-      expect(scenarios.repairCoverage.calls.mostRecent().args[2]).toEqual(['CA-02']);
+      answer();
+      expect(fakes.scenarios.repairCoverage.calls.mostRecent().args[2]).toEqual(['CA-02']);
       expect(text()).toContain('Casos de Prueba Generados (2)');
       expect(text()).toContain('1 criterio sin escenario: CA-03. Revísalo antes de añadir la HU al plan.');
       close();
@@ -549,56 +468,68 @@ describe('TestCaseGeneratorComponent (caracterización)', () => {
       open();
       importHu();
       settle(900);
-      component.currentDescription += ' Cambio.';
-      settle();
-      expect(component.flowStep('context').status).toBe('stale');
+      type('currentDescription', 'Otra descripción');
+      expect(store(FlowStepsStore).step('context').status).toBe('stale');
       expect(text()).toContain('Los criterios o la descripción cambiaron después de explorar.');
-      component.toggleChangeGroup(GROUP);
+      host().querySelector<HTMLElement>('[data-testid="generator-check-change-group"]')!.click();
       settle();
-      expect(component.codeContextText).toBe('');
+      expect(text()).not.toContain('Cobertura de criterios en el código');
       expect(text()).toContain('Se descartó el contexto técnico porque cambiaste los repositorios a analizar.');
-      expect(component.isCodeTargetReady).toBeFalse();
+      expect(text()).toContain('Marca al menos un repositorio para analizar.');
+      close();
+    }));
+
+    it('se puede analizar otra rama en vez de los cambios de la HU y volver a ellos', fakeAsync(() => {
+      open();
+      importHu();
+      settle(900);
+      click('Usar solo otra rama');
+      settle(900);
+      const [{ target, workItemId }] = fakes.agent.explore.calls.mostRecent().args;
+      expect([target?.branch, target?.baseBranch, workItemId]).toEqual(['develop', '', undefined]);
+      click('Volver a los cambios de la HU');
+      expect(host().querySelector('[data-testid="generator-check-change-group"]')).not.toBeNull();
       close();
     }));
 
     it('sin PRs preselecciona la rama con el ID de la HU y la analiza', fakeAsync(() => {
-      repos.getWorkItemChanges.and.returnValue(of({ workItemId: IMPORTED_HU.id, groups: [] }));
-      repos.getLinkedBranches.and.returnValue(
+      fakes.repos.getWorkItemChanges.and.returnValue(of({ workItemId: IMPORTED_HU.id, groups: [] }));
+      fakes.repos.getLinkedBranches.and.returnValue(
         of([{ projectId: 'org', repositoryId: 'repo-saldo', branch: 'feature/x' }]),
       );
       open();
       importHu();
-      expect(component.codeLinkedBranchHint).toBe('Rama con el ID de la HU en GitHub preseleccionada: "feature/x".');
+      expect(text()).toContain('Rama con el ID de la HU en GitHub preseleccionada: "feature/x".');
       settle(900);
-      expect(agent.explore.calls.mostRecent().args[0].target).toEqual(
+      expect(fakes.agent.explore.calls.mostRecent().args[0].target).toEqual(
         jasmine.objectContaining({ repositoryName: 'saldo-service', branch: 'feature/x', baseBranch: 'develop' }),
       );
       close();
     }));
 
     it('la exploración se puede cancelar y su error se muestra', fakeAsync(() => {
-      agent.explore.and.returnValue(NEVER);
+      fakes.agent.explore.and.returnValue(NEVER);
       open();
       importHu();
       settle(900);
-      expect(component.generateButtonLabel).toBe('Explorando código…');
+      expect(button('Explorando código…').disabled).toBeTrue();
       click('Cancelar exploración');
-      expect(component.codeExploring).toBeFalse();
-      expect(component.codeAgentLog).toEqual(['Exploración cancelada.']);
-      agent.explore.and.returnValue(throwError(() => ({ error: { message: 'GitHub no responde' } })));
-      component.exploreCode();
-      settle();
-      expect(toast.error).toHaveBeenCalledWith('GitHub no responde');
+      expect(button('Explorar código y generar casos').disabled).toBeFalse();
+      settle(900);
+      expect(fakes.agent.explore).toHaveBeenCalledTimes(1);
+      fakes.agent.explore.and.returnValue(throwError(() => ({ error: { message: 'GitHub no responde' } })));
+      click('Explorar código y generar casos');
+      expect(fakes.toast.error).toHaveBeenCalledWith('GitHub no responde');
       expect(button('Reintentar exploración').disabled).toBeFalse();
       close();
     }));
 
     it('el límite de GitHub se avisa sin decir que la HU no tiene código', fakeAsync(() => {
-      repos.getWorkItemChanges.and.returnValue(throwError(() => ({ status: 429, error: { message: 'Límite' } })));
+      fakes.repos.getWorkItemChanges.and.returnValue(throwError(() => ({ status: 429, error: { message: 'Límite' } })));
       open();
       importHu();
       expect(text()).toContain('Límite');
-      expect(repos.getLinkedBranches).not.toHaveBeenCalled();
+      expect(fakes.repos.getLinkedBranches).not.toHaveBeenCalled();
       close();
     }));
   });
