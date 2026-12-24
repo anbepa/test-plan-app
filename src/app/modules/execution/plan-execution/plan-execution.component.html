@@ -59,13 +59,12 @@
             <div class="tb-actions">
               <app-evidence-manager
                 [execution]="execution"
-                [testRun]="null"
                 [huData]="exec.hu()"
                 [prefillPlanId]="evidencePlanId()"
                 [autoOpen]="!!evidencePlanId()"
                 (openSerenityHistory)="history.open()"
                 (downloadSerenityZip)="history.downloadLatest()"
-                (planValidated)="attach.validatedPlanId.set($event.planId)"
+                (planValidated)="attach.validatedPlanId.set($event)"
               >
               </app-evidence-manager>
             </div>

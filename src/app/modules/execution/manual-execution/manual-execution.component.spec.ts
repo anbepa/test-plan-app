@@ -23,7 +23,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
   let db: jasmine.SpyObj<DatabaseService>;
   let storage: jasmine.SpyObj<ExecutionStorageService>;
   let toast: jasmine.SpyObj<ToastService>;
-  let report: { state: SerenityReportState; generateReport: jasmine.Spy; stopPolling: jasmine.Spy };
+  let report: { state: SerenityReportState; generateReport: jasmine.Spy };
   let navigate: jasmine.Spy;
 
   const text = (): string => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
@@ -73,7 +73,6 @@ describe('ManualExecutionComponent (caracterización)', () => {
     report = {
       state: { phase: 'building', statusMessage: 'Armando reporte' } as SerenityReportState,
       generateReport: jasmine.createSpy('generateReport').and.resolveTo(),
-      stopPolling: jasmine.createSpy('stopPolling'),
     };
     await TestBed.configureTestingModule({
       imports: [ManualExecutionComponent],

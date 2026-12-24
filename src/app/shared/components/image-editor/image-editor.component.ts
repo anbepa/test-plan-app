@@ -1,442 +1,262 @@
 import {
+  ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
-  AfterViewInit,
-  DoCheck,
-  OnDestroy,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
-
 import { FormsModule } from '@angular/forms';
-import { FABRIC_CDN_URL, loadScript } from '../../utils/load-script';
+import { DRAW, Drawing, Stroke, ToolName, brushStyle, textSize } from './drawing-tools';
+import { FabricCanvas, FabricEvent, FabricLibrary, FabricObject, loadFabric } from './fabric';
 
-declare const fabric: any;
+const MIN_ZOOM = 0.01;
+const MAX_ZOOM = 20;
 
-type ToolName = 'pen' | 'circle' | 'line' | 'rectangle' | 'arrow' | 'text' | 'eraser' | 'highlighter';
-
+/** Dibuja anotaciones sobre una evidencia; al guardar entrega la imagen y el estado para seguir editándola. */
 @Component({
   selector: 'app-image-editor',
-  standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './image-editor.component.html',
   styleUrls: ['./image-editor.component.scss'],
-  host: {
-    'document:keydown': 'handleKeyboardEvent($event)',
-  },
+  host: { '(document:keydown)': 'onKeydown($event)' },
 })
-export class ImageEditorComponent implements AfterViewInit, DoCheck, OnDestroy {
+export class ImageEditorComponent {
   readonly imageBase64 = input<string>('');
+  /** Imagen sin anotaciones: a la que vuelve «Limpiar». */
   readonly clearBase64 = input<string>('');
+  /** Anotaciones de la última vez que se guardó. */
   readonly editorStateJson = input<string>();
-  readonly imageSaved = output<{
-    base64: string;
-    stateJson: string;
-  }>();
+  readonly imageSaved = output<{ base64: string; stateJson: string }>();
 
-  readonly canvasContainerRef = viewChild<ElementRef<HTMLDivElement>>('canvasContainer');
+  protected readonly presetColors = ['#FF0000', '#FFBE00', '#22c55e', '#3b82f6', '#000000', '#FFFFFF'];
 
-  private canvas!: any;
-  currentZoom: number = 1;
-  private isDrawing = false;
-  private origX = 0;
-  private origY = 0;
-  private activeShape: any = null;
-  private arrowLine: any = null;
-  private arrowHead: any = null;
+  readonly tool = signal<ToolName>('pen');
+  readonly color = signal('#FF0000');
+  readonly width = signal(3);
+  readonly zoom = signal(1);
+  private readonly stroke = computed<Stroke>(() => ({ color: this.color(), width: this.width() }));
 
-  selectedTool: ToolName = 'pen';
-  strokeColor = '#FF0000';
-  strokeWidth = 3;
+  private readonly container = viewChild.required<ElementRef<HTMLElement>>('canvasContainer');
+  private readonly canvasElement = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly canvas = signal<FabricCanvas | null>(null);
+  private fabric!: FabricLibrary;
+  private drawing: Drawing | null = null;
+  private isDestroyed = false;
 
-  presetColors = ['#FF0000', '#FFBE00', '#22c55e', '#3b82f6', '#000000', '#FFFFFF'];
-
-  setPresetColor(color: string): void {
-    this.strokeColor = color;
-    this.onColorChange();
+  constructor() {
+    afterNextRender(() => void this.start());
+    effect(() => {
+      const canvas = this.canvas();
+      if (canvas) this.applyTool(canvas);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.isDestroyed = true;
+      this.canvas()?.dispose();
+    });
   }
 
-  private destroyed = false;
-
-  async ngAfterViewInit(): Promise<void> {
+  private async start(): Promise<void> {
     // fabric.js solo se descarga cuando se abre el editor.
-    await loadScript(FABRIC_CDN_URL);
-    if (this.destroyed) return;
-
-    this.canvas = new fabric.Canvas('fabricCanvas', {
+    this.fabric = await loadFabric();
+    if (this.isDestroyed) return;
+    const canvas = new this.fabric.Canvas(this.canvasElement().nativeElement, {
       selection: false,
       preserveObjectStacking: true,
     });
+    canvas.on('mouse:down', (event) => this.startDrawing(canvas, event));
+    canvas.on('mouse:move', ({ e }) => {
+      if (!this.drawing) return;
+      this.drawing.growTo(canvas.getPointer(e));
+      canvas.renderAll();
+    });
+    canvas.on('mouse:up', () => {
+      this.drawing?.objects.forEach((object) => object.setCoords());
+      this.drawing = null;
+    });
+    canvas.on('mouse:wheel', ({ e }) => {
+      if (!canvas.backgroundImage) return;
+      this.zoomTo(canvas, canvas.getZoom() * 0.999 ** e.deltaY, { x: e.offsetX, y: e.offsetY });
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    this.canvas.set(canvas);
 
-    this.setupEvents();
-    this.setupTool();
-
-    const imageBase64 = this.imageBase64();
-    if (imageBase64) {
-      this.loadImage(imageBase64);
+    if (this.imageBase64()) {
+      this.loadImage(canvas, this.imageBase64(), this.editorStateJson());
     } else {
-      this.canvas.setWidth(800);
-      this.canvas.setHeight(600);
-      this.canvas.backgroundColor = '#ffffff';
-      this.canvas.renderAll();
+      canvas.setWidth(800);
+      canvas.setHeight(600);
+      canvas.backgroundColor = '#ffffff';
+      canvas.renderAll();
     }
   }
 
-  ngOnDestroy(): void {
-    this.destroyed = true;
-    if (this.canvas) {
-      this.canvas.dispose();
-    }
-  }
-
-  ngDoCheck() {
-    if (this.canvas && this.canvas.freeDrawingBrush) {
-      this.canvas.freeDrawingBrush.color =
-        this.selectedTool === 'highlighter' ? this.hexToRgba(this.strokeColor, 0.4) : this.strokeColor;
-      this.canvas.freeDrawingBrush.width =
-        this.selectedTool === 'highlighter'
-          ? this.strokeWidth * 4 // Más grueso para el resaltador
-          : this.strokeWidth;
-    }
-  }
-
-  private hexToRgba(hex: string, opacity: number): string {
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
-  }
-
-  onColorChange() {
-    if (this.selectedTool !== 'eraser' || !this.canvas) return;
-    const objs = this.canvas.getActiveObjects();
-    objs.forEach((obj: any) => {
-      if (obj.type === 'i-text') {
-        obj.set({ fill: this.strokeColor });
-      } else {
-        obj.set({ stroke: this.strokeColor });
-      }
-    });
-    if (objs.length) this.canvas.renderAll();
-  }
-
-  onSizeChange() {
-    if (this.selectedTool !== 'eraser' || !this.canvas) return;
-    const objs = this.canvas.getActiveObjects();
-    objs.forEach((obj: any) => {
-      if (obj.type !== 'i-text') {
-        obj.set({ strokeWidth: this.strokeWidth });
-      } else {
-        obj.set({ fontSize: Math.max(14, this.strokeWidth * 6) });
-      }
-    });
-    if (objs.length) this.canvas.renderAll();
-  }
-
-  private loadImage(base64: string): void {
-    fabric.Image.fromURL(base64, (img: any) => {
-      this.canvas.setBackgroundImage(img, this.canvas.renderAll.bind(this.canvas));
-
-      const containerWidth = this.canvasContainerRef()?.nativeElement?.clientWidth || 800;
-      const containerHeight = window.innerHeight * 0.6; // Max 60vh approx
-
-      // Auto-scale to fit container nicely if it's too big
-      let scale = 1;
-      if (img.width > containerWidth || img.height > containerHeight) {
-        const scaleX = (containerWidth - 40) / img.width;
-        const scaleY = containerHeight / img.height;
-        scale = Math.min(scaleX, scaleY);
-      }
-
-      this.currentZoom = scale;
-      this.canvas.setWidth(img.width * scale);
-      this.canvas.setHeight(img.height * scale);
-      this.canvas.setZoom(scale);
-
-      const editorStateJson = this.editorStateJson();
-      if (editorStateJson) {
-        this.canvas.loadFromJSON(editorStateJson, () => {
-          this.canvas.renderAll();
-        });
-      }
-    });
-
-    // Add mouse wheel zoom support
-    this.canvas.on('mouse:wheel', (opt: any) => {
-      const delta = opt.e.deltaY;
-      let zoom = this.canvas.getZoom();
-      zoom *= 0.999 ** delta;
-
-      if (zoom > 20) zoom = 20;
-      if (zoom < 0.01) zoom = 0.01;
-
-      this.currentZoom = zoom;
-
-      // Zoom keeping current center
-      this.canvas.zoomToPoint({ x: opt.e.offsetX, y: opt.e.offsetY }, zoom);
-
-      // Adjust canvas dimensions dynamically
-      const bgImage = this.canvas.backgroundImage as any;
-      if (bgImage) {
-        this.canvas.setWidth(bgImage.width * zoom);
-        this.canvas.setHeight(bgImage.height * zoom);
-      }
-
-      opt.e.preventDefault();
-      opt.e.stopPropagation();
+  private loadImage(canvas: FabricCanvas, base64: string, annotations?: string): void {
+    this.fabric.Image.fromURL(base64, (image) => {
+      canvas.setBackgroundImage(image, () => canvas.renderAll());
+      this.zoomTo(canvas, this.fittingZoom(image));
+      if (annotations) canvas.loadFromJSON(annotations, () => canvas.renderAll());
     });
   }
 
-  setZoom(zoomLevel: number): void {
-    if (!this.canvas) return;
-    const bgImage = this.canvas.backgroundImage as any;
-    if (!bgImage) return;
-
-    this.currentZoom = zoomLevel;
-
-    // Zoom from top left center
-    this.canvas.setZoom(zoomLevel);
-    this.canvas.setWidth(bgImage.width * zoomLevel);
-    this.canvas.setHeight(bgImage.height * zoomLevel);
-    this.canvas.renderAll();
+  /** La imagen completa a la vista: a lo ancho del editor y hasta el 60 % del alto de la pantalla. */
+  private fittingZoom({ width, height }: FabricObject): number {
+    const maxWidth = this.container().nativeElement.clientWidth || 800;
+    const maxHeight = window.innerHeight * 0.6;
+    if (width <= maxWidth && height <= maxHeight) return 1;
+    return Math.min((maxWidth - 40) / width, maxHeight / height);
   }
 
-  selectTool(tool: ToolName): void {
-    this.selectedTool = tool;
-    if (this.canvas) this.setupTool();
+  changeZoom(step: number): void {
+    const canvas = this.canvas();
+    if (canvas?.backgroundImage) this.zoomTo(canvas, this.zoom() + step);
   }
 
-  private setupTool() {
-    this.canvas.isDrawingMode = this.selectedTool === 'pen' || this.selectedTool === 'highlighter';
-    if (this.canvas.isDrawingMode) {
-      this.canvas.freeDrawingBrush = new fabric.PencilBrush(this.canvas);
-      this.canvas.freeDrawingBrush.color =
-        this.selectedTool === 'highlighter' ? this.hexToRgba(this.strokeColor, 0.4) : this.strokeColor;
-      this.canvas.freeDrawingBrush.width =
-        this.selectedTool === 'highlighter' ? this.strokeWidth * 4 : this.strokeWidth;
+  private zoomTo(canvas: FabricCanvas, value: number, center?: { x: number; y: number }): void {
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
+    this.zoom.set(zoom);
+    if (center) canvas.zoomToPoint(center, zoom);
+    else canvas.setZoom(zoom);
+    canvas.setWidth(canvas.backgroundImage!.width * zoom);
+    canvas.setHeight(canvas.backgroundImage!.height * zoom);
+    canvas.renderAll();
+  }
+
+  // ── Herramientas ──
+
+  private applyTool(canvas: FabricCanvas): void {
+    const tool = this.tool();
+    canvas.isDrawingMode = tool === 'pen' || tool === 'highlighter';
+    if (canvas.isDrawingMode) {
+      canvas.freeDrawingBrush = Object.assign(new this.fabric.PencilBrush(canvas), brushStyle(tool, this.stroke()));
     }
-
-    if (this.selectedTool === 'eraser') {
-      this.canvas.selection = true;
-      this.canvas.defaultCursor = 'default';
-      this.canvas.forEachObject((o: any) => {
-        o.selectable = true;
-        o.evented = true;
-      });
-    } else {
-      this.canvas.selection = false;
-      this.canvas.defaultCursor = 'crosshair';
-      this.canvas.forEachObject((o: any) => {
-        if (this.selectedTool !== 'text' || o.type !== 'i-text') {
-          o.selectable = false;
-          o.evented = false;
-        }
-      });
-    }
-  }
-
-  private setupEvents(): void {
-    this.canvas.on('mouse:down', (o: any) => {
-      if (this.selectedTool === 'eraser' || this.selectedTool === 'pen' || this.selectedTool === 'highlighter') return;
-
-      const pointer = this.canvas.getPointer(o.e);
-      this.origX = pointer.x;
-      this.origY = pointer.y;
-      this.isDrawing = true;
-
-      // Desactivar selecciones si hacemos click para dibujar algo nuevo
-      this.canvas.discardActiveObject();
-
-      if (this.selectedTool === 'text') {
-        if (o.target && o.target.type === 'i-text') return;
-
-        const text = new fabric.IText('Texto', {
-          left: this.origX,
-          top: this.origY,
-          fill: this.strokeColor,
-          fontSize: Math.max(14, this.strokeWidth * 6),
-          fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
-        });
-        this.canvas.add(text);
-        this.canvas.setActiveObject(text);
-        text.enterEditing();
-        text.selectAll();
-        this.isDrawing = false;
-        return;
-      }
-
-      if (this.selectedTool === 'rectangle') {
-        this.activeShape = new fabric.Rect({
-          left: this.origX,
-          top: this.origY,
-          width: 0,
-          height: 0,
-          fill: 'transparent',
-          stroke: this.strokeColor,
-          strokeWidth: this.strokeWidth,
-          selectable: false,
-          rx: 4,
-          ry: 4,
-        });
-        this.canvas.add(this.activeShape!);
-      } else if (this.selectedTool === 'circle') {
-        this.activeShape = new fabric.Circle({
-          left: this.origX,
-          top: this.origY,
-          radius: 0,
-          fill: 'transparent',
-          stroke: this.strokeColor,
-          strokeWidth: this.strokeWidth,
-          selectable: false,
-          originX: 'center',
-          originY: 'center',
-        });
-        this.canvas.add(this.activeShape!);
-      } else if (this.selectedTool === 'line') {
-        this.activeShape = new fabric.Line([this.origX, this.origY, this.origX, this.origY], {
-          stroke: this.strokeColor,
-          strokeWidth: this.strokeWidth,
-          selectable: false,
-          strokeLineCap: 'round',
-        });
-        this.canvas.add(this.activeShape!);
-      } else if (this.selectedTool === 'arrow') {
-        this.arrowLine = new fabric.Line([this.origX, this.origY, this.origX, this.origY], {
-          stroke: this.strokeColor,
-          strokeWidth: this.strokeWidth,
-          selectable: false,
-          strokeLineCap: 'round',
-        });
-        this.arrowHead = new fabric.Triangle({
-          left: this.origX,
-          top: this.origY,
-          width: Math.max(12, this.strokeWidth * 6),
-          height: Math.max(12, this.strokeWidth * 6),
-          fill: this.strokeColor,
-          selectable: false,
-          originX: 'center',
-          originY: 'center',
-        });
-        this.canvas.add(this.arrowLine!, this.arrowHead!);
-      }
-    });
-
-    this.canvas.on('mouse:move', (o: any) => {
-      if (!this.isDrawing) return;
-      const pointer = this.canvas.getPointer(o.e);
-
-      if (this.selectedTool === 'rectangle' && this.activeShape) {
-        this.activeShape.set({
-          width: Math.abs(pointer.x - this.origX),
-          height: Math.abs(pointer.y - this.origY),
-        });
-        if (pointer.x < this.origX) this.activeShape.set({ left: pointer.x });
-        if (pointer.y < this.origY) this.activeShape.set({ top: pointer.y });
-      } else if (this.selectedTool === 'circle' && this.activeShape) {
-        const radius = Math.sqrt(Math.pow(pointer.x - this.origX, 2) + Math.pow(pointer.y - this.origY, 2));
-        (this.activeShape as any).set({ radius });
-      } else if (this.selectedTool === 'line' && this.activeShape) {
-        (this.activeShape as any).set({ x2: pointer.x, y2: pointer.y });
-      } else if (this.selectedTool === 'arrow' && this.arrowLine && this.arrowHead) {
-        this.arrowLine.set({ x2: pointer.x, y2: pointer.y });
-
-        const angle = Math.atan2(pointer.y - this.origY, pointer.x - this.origX);
-        this.arrowHead.set({
-          left: pointer.x,
-          top: pointer.y,
-          angle: (angle * 180) / Math.PI + 90,
-        });
-      }
-      this.canvas.renderAll();
-    });
-
-    this.canvas.on('mouse:up', () => {
-      this.isDrawing = false;
-      this.activeShape = null;
-      if (this.arrowLine && this.arrowHead) {
-        // Optionally group arrow line and head
-      }
-      this.arrowLine = null;
-      this.arrowHead = null;
+    // Solo «Editar / Borrar» permite seleccionar lo dibujado; con «Texto» se puede seguir escribiendo.
+    const isEditing = tool === 'eraser';
+    canvas.selection = isEditing;
+    canvas.defaultCursor = isEditing ? 'default' : 'crosshair';
+    canvas.forEachObject((object) => {
+      if (tool === 'text' && object.type === 'i-text') return;
+      object.selectable = isEditing;
+      object.evented = isEditing;
     });
   }
 
-  handleKeyboardEvent(event: KeyboardEvent) {
-    if (!this.canvas) return;
-    // Si estás escribiendo en una caja de texto, no borres el objeto.
-    const activeObj = this.canvas.getActiveObject();
-    if (activeObj && activeObj.type === 'i-text' && (activeObj as any).isEditing) {
-      return;
-    }
-
-    if (this.selectedTool === 'eraser' && (event.key === 'Delete' || event.key === 'Backspace')) {
-      const activeObjects = this.canvas.getActiveObjects();
-      if (activeObjects.length) {
-        activeObjects.forEach((obj: any) => {
-          this.canvas.remove(obj);
-        });
-        this.canvas.discardActiveObject();
-      }
+  private startDrawing(canvas: FabricCanvas, { e, target }: FabricEvent): void {
+    const tool = this.tool();
+    const draw = DRAW[tool];
+    if (!draw && tool !== 'text') return;
+    canvas.discardActiveObject();
+    const from = canvas.getPointer(e);
+    if (draw) {
+      this.drawing = draw(this.fabric, from, this.stroke());
+      canvas.add(...this.drawing.objects);
+    } else if (target?.type !== 'i-text') {
+      this.addText(canvas, from);
     }
   }
 
-  clearCanvas(): void {
-    if (!this.canvas) return;
-    this.canvas.clear();
-    const baseToClear = this.clearBase64() || this.imageBase64();
-    if (baseToClear) {
-      this.loadImage(baseToClear);
-    } else {
-      this.canvas.backgroundColor = '#ffffff';
-    }
+  private addText(canvas: FabricCanvas, { x, y }: { x: number; y: number }): void {
+    const text = new this.fabric.IText('Texto', {
+      left: x,
+      top: y,
+      fill: this.color(),
+      fontSize: textSize(this.stroke()),
+      fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
+    });
+    canvas.add(text);
+    canvas.setActiveObject(text);
+    text.enterEditing();
+    text.selectAll();
   }
 
-  async saveCanvas(): Promise<void> {
-    if (!this.canvas) return;
-    this.canvas.discardActiveObject();
-    this.canvas.renderAll();
-    const base64 = this.canvas.toDataURL({ format: 'png', quality: 1, multiplier: 1 / this.currentZoom });
-    const state = this.canvas.toJSON();
+  setColor(color: string): void {
+    this.color.set(color);
+    this.restyleSelection((isText) => (isText ? { fill: color } : { stroke: color }));
+  }
+
+  /** Al soltar el control de grosor. */
+  applyWidth(): void {
+    const stroke = this.stroke();
+    this.restyleSelection((isText) => (isText ? { fontSize: textSize(stroke) } : { strokeWidth: stroke.width }));
+  }
+
+  private restyleSelection(styleFor: (isText: boolean) => Record<string, unknown>): void {
+    const canvas = this.canvas();
+    if (!canvas || this.tool() !== 'eraser') return;
+    canvas.getActiveObjects().forEach((object) => object.set(styleFor(object.type === 'i-text')));
+    canvas.renderAll();
+  }
+
+  /** Suprimir borra lo seleccionado, salvo mientras se escribe en un texto. */
+  onKeydown({ key }: KeyboardEvent): void {
+    const canvas = this.canvas();
+    if (!canvas || this.tool() !== 'eraser' || !['Delete', 'Backspace'].includes(key)) return;
+    if (canvas.getActiveObject()?.isEditing) return;
+    canvas.remove(...canvas.getActiveObjects());
+    canvas.discardActiveObject();
+    canvas.renderAll();
+  }
+
+  // ── Acciones ──
+
+  clear(): void {
+    const canvas = this.canvas();
+    if (!canvas) return;
+    canvas.clear();
+    const original = this.clearBase64() || this.imageBase64();
+    if (original) this.loadImage(canvas, original);
+    else canvas.backgroundColor = '#ffffff';
+  }
+
+  async save(): Promise<void> {
+    const canvas = this.canvas();
+    if (!canvas) return;
+    const base64 = this.exportPng(canvas);
+    const state = canvas.toJSON();
     // El estado guarda la imagen original de fondo para poder seguir editando.
     // Se recomprime a WebP: en PNG/base64 el .meta.json pesaba más que la imagen.
-    const bg = state?.backgroundImage;
-    if (bg?.src) bg.src = await this.compressDataUrl(bg.src);
-    const stateJson = JSON.stringify(state);
-    this.imageSaved.emit({ base64, stateJson });
+    if (state.backgroundImage?.src) state.backgroundImage.src = await toWebp(state.backgroundImage.src);
+    this.imageSaved.emit({ base64, stateJson: JSON.stringify(state) });
   }
 
-  /** Recomprime una data URL a WebP; si no reduce tamaño, devuelve la original. */
-  private compressDataUrl(src: string): Promise<string> {
-    if (!src.startsWith('data:image/') || src.startsWith('data:image/webp')) {
-      return Promise.resolve(src);
-    }
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const c = document.createElement('canvas');
-          c.width = img.naturalWidth;
-          c.height = img.naturalHeight;
-          c.getContext('2d')!.drawImage(img, 0, 0);
-          const webp = c.toDataURL('image/webp', 0.9);
-          resolve(webp.startsWith('data:image/webp') && webp.length < src.length ? webp : src);
-        } catch {
-          resolve(src);
-        }
-      };
-      img.onerror = () => resolve(src);
-      img.src = src;
-    });
-  }
-
-  downloadImage(): void {
-    if (!this.canvas) return;
-    this.canvas.discardActiveObject();
-    this.canvas.renderAll();
+  download(): void {
+    const canvas = this.canvas();
+    if (!canvas) return;
     const link = document.createElement('a');
-    link.href = this.canvas.toDataURL({ format: 'png', quality: 1, multiplier: 1 / this.currentZoom });
+    link.href = this.exportPng(canvas);
     link.download = `evidencia_${Date.now()}.png`;
     link.click();
+  }
+
+  private exportPng(canvas: FabricCanvas): string {
+    canvas.discardActiveObject();
+    canvas.renderAll();
+    return canvas.toDataURL({ format: 'png', quality: 1, multiplier: 1 / this.zoom() });
+  }
+}
+
+/** Recomprime una imagen a WebP; si no pesa menos o no se puede, la deja igual. */
+async function toWebp(src: string): Promise<string> {
+  if (!src.startsWith('data:image/') || src.startsWith('data:image/webp')) return src;
+  try {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+    const webp = canvas.toDataURL('image/webp', 0.9);
+    return webp.startsWith('data:image/webp') && webp.length < src.length ? webp : src;
+  } catch {
+    return src;
   }
 }

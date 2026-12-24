@@ -61,36 +61,15 @@ export class SerenityReportService {
   private readonly session = inject(SessionService);
 
   state: SerenityReportState = { phase: 'idle' };
-  suppressAutoDownload = false;
-  /**
-   * Backend activo. Actualmente solo se soporta Azure DevOps.
-   */
-  backend: SerenityBackend = 'azure';
-  _currentRunName = 'Reporte Serenity';
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
   private readonly azApiUrl = apiUrl(API.serenityAzure);
   private bundlePath: string | null = null;
 
-  /**
-   * Determina que backend usar. Actualmente solo se soporta Azure DevOps.
-   */
-  private async resolveBackend(): Promise<SerenityBackend> {
-    return 'azure';
-  }
-
-  async generateReport(run: TestRun, options: { autoDetectBackend?: boolean } = {}): Promise<void> {
+  async generateReport(run: TestRun): Promise<void> {
     if (this.state.phase === 'polling' || this.state.phase === 'dispatching') return;
 
     try {
       if (!run.executionId) {
         throw new Error('Esta ejecucion no tiene datos ejecutados todavia.');
-      }
-
-      // Resolver el backend en cada ejecucion: el servicio es singleton y sin
-      // esto quedaria pegado el valor de la generacion anterior.
-      if (options.autoDetectBackend !== false) {
-        this.backend = await this.resolveBackend();
-        this._currentRunName = run.name || run.huTitle || 'Reporte Serenity';
       }
 
       this.state = { phase: 'hydrating', statusMessage: 'Cargando ejecucion desde BD...' };
@@ -273,13 +252,6 @@ export class SerenityReportService {
 
   private async buildAuthHeaders(): Promise<HttpHeaders> {
     return this.session.authHeaders({}, { signOutOnFailure: true });
-  }
-
-  stopPolling(): void {
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
   }
 
   /**

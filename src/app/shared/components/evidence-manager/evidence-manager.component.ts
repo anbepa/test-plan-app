@@ -1,488 +1,237 @@
-import { BackdropDirective } from '@shared/directives/backdrop.directive';
+import { NgClass, NgTemplateOutlet } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
-  OnDestroy,
-  ElementRef,
-  ViewChild,
+  DestroyRef,
+  computed,
   effect,
   inject,
   input,
   output,
-  viewChild,
+  signal,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { PlanExecution, HUData, TestRun } from '@domain/models/hu-data.model';
-import { EvidenceDownloadModalComponent } from '../evidence-download-modal/evidence-download-modal.component';
-import { EvidenceUploadModalComponent, OfficeFormats } from '../evidence-upload-modal/evidence-upload-modal.component';
-import { SerenityReportService, SerenityReportRecord } from '@infrastructure/helpers/export/serenity-report.service';
-import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/integrations/azure-devops-evidence.service';
-import { ToastService } from '@core/services/toast.service';
-import { describeError } from '@shared/utils/error-message';
+import { HUData, PlanExecution } from '@domain/models/hu-data.model';
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
+import { formatDateTime, timeAgo } from '@shared/utils/date-time';
+import { EvidenceDownloadStore } from './state/evidence-download.store';
+import {
+  EvidenceFormat,
+  OFFICE_FORMATS,
+  OfficeFormat,
+  UPLOAD_TARGETS,
+  UploadTarget,
+  zipFileName,
+} from './state/evidence-formats';
+import { EvidenceUploadStore } from './state/evidence-upload.store';
+import { LatestReportStore } from './state/latest-report.store';
 
-/** Destino de una carga a Azure: un formato suelto o un paquete con varios formatos. */
-export type UploadTarget = 'word' | 'pdf' | 'excel' | 'serenity' | 'bundle';
-
-/**
- * Datos de presentación de cada destino de carga: título, prefijo del nombre por defecto
- * y extensión. Word, PDF y Excel se adjuntan en su formato; solo Serenity va en .zip.
- * "Varios formatos" no lleva extensión: cada archivo agrega la suya.
- */
-const UPLOAD_TARGETS: Record<UploadTarget, { label: string; zipPrefix: string; ext: string }> = {
-  word: { label: 'Word', zipPrefix: 'Evidencia_Word', ext: '.docx' },
-  pdf: { label: 'PDF', zipPrefix: 'Evidencia_PDF', ext: '.pdf' },
-  excel: { label: 'Excel', zipPrefix: 'Evidencia_Excel', ext: '.xlsx' },
-  serenity: { label: 'reporte Serenity', zipPrefix: 'Reporte_Serenity', ext: '.zip' },
-  bundle: { label: 'varios formatos', zipPrefix: 'Evidencia', ext: '' },
-};
-
+/** Descarga las evidencias de una ejecución (Word, PDF, Excel, Serenity) o las carga a un plan de Azure DevOps. */
 @Component({
   selector: 'app-evidence-manager',
-  standalone: true,
-  imports: [BackdropDirective, CommonModule, FormsModule, EvidenceDownloadModalComponent, EvidenceUploadModalComponent],
+  imports: [BackdropDirective, FormsModule, NgClass, NgTemplateOutlet],
+  providers: [EvidenceDownloadStore, EvidenceUploadStore, LatestReportStore],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './evidence-manager.component.html',
   styleUrls: ['./styles/modal.scss', './styles/formats.scss', './styles/azure-status.scss'],
   host: {
-    'document:keydown.escape': 'onEscape()',
-    'document:click': 'onDocumentClick($event)',
+    '(document:keydown.escape)': 'onEscape()',
+    '(document:click)': 'onDocumentClick($event)',
   },
 })
-export class EvidenceManagerComponent implements OnDestroy {
-  private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
-  private serenityReportService = inject(SerenityReportService);
-  private azureEvidence = inject(AzureDevOpsEvidenceService);
-  private toastService = inject(ToastService);
+export class EvidenceManagerComponent {
+  protected readonly documents = inject(EvidenceDownloadStore);
+  protected readonly upload = inject(EvidenceUploadStore);
+  protected readonly serenity = inject(LatestReportStore);
 
   readonly execution = input<PlanExecution | null>(null);
-  readonly testRun = input<TestRun | null>(null);
   readonly huData = input<HUData | null>(null);
   /** Test Plan de Azure ya conocido (p. ej. lo indicó el Agente de QA): llena el campo de la carga. */
   readonly prefillPlanId = input('');
-  /** Abre la ventana de evidencias en cuanto hay ejecución (al llegar desde el Agente de QA). */
+  /** Abre la ventana en cuanto hay ejecución (al llegar desde el Agente de QA). */
   readonly autoOpen = input(false);
-  private autoOpened = false;
   readonly openSerenityHistory = output<void>();
-  /** Se emite para descargar el reporte Serenity (.zip) generado. */
   readonly downloadSerenityZip = output<void>();
-  /** Se emite cuando el usuario valida un Plan ID de Azure DevOps, para recordarlo y no volver a pedirlo. */
-  readonly planValidated = output<{
-    planId: string;
-    planTitle: string;
-  }>();
+  /** ID del plan validado, para que la pantalla no lo vuelva a pedir. */
+  readonly planValidated = output<string>();
 
-  /** Referencias a los subcomponentes embebidos (ocultos): reutilizamos su lógica sin duplicarla. */
-  readonly down = viewChild<EvidenceDownloadModalComponent>('down');
-  @ViewChild('up') up!: EvidenceUploadModalComponent;
+  protected readonly officeFormats = OFFICE_FORMATS;
+  protected readonly formatDateTime = formatDateTime;
+  protected readonly timeAgo = timeAgo;
+  protected readonly statusLabel: Record<string, string> = {
+    pending: 'Generando...',
+    completed: 'Completado',
+    error: 'Error',
+  };
 
-  showModal = false;
-  isProcessing = false;
-  processingMessage = '';
-  /** Menú ⋮ abierto actualmente (formato), o null si ninguno. */
-  activeMenu: 'word' | 'pdf' | 'excel' | 'serenity' | null = null;
-  /** Sub-modal de "Cargar a Azure" abierto y el formato (o paquete) que se carga. */
-  showUploadModal = false;
-  uploadMode: UploadTarget | null = null;
+  readonly isOpen = signal(false);
+  /** Fila con el menú ⋮ abierto. */
+  readonly openMenu = signal<EvidenceFormat | null>(null);
+  readonly isBusy = computed(() => !!this.documents.generating() || !!this.upload.busyText());
 
-  /** Nombre del adjunto de cada destino: cada formato se carga con su propio nombre. */
-  fileNames: Record<UploadTarget, string> = { word: '', pdf: '', excel: '', serenity: '', bundle: '' };
-  /** Nombres editados a mano: no se recalculan al cambiar el ID del plan. */
-  private editedNames = new Set<UploadTarget>();
-  /** Formatos incluidos en el paquete (solo modo 'bundle'). */
-  bundleFormats: OfficeFormats = { docx: true, pdf: true, excel: true };
+  private readonly source = computed(() => {
+    const execution = this.execution();
+    return execution && { execution, hu: this.huData() };
+  });
 
-  /** Último reporte Serenity (para mostrar su estado al cargar a Azure). */
-  serenityReport: SerenityReportRecord | null = null;
-  isLoadingSerenityReport = false;
-  private isAttachingSerenity = false;
-  private serenityPollTimer: ReturnType<typeof setInterval> | null = null;
+  // ── Ventana "Cargar a Azure" ──
+  readonly target = signal<UploadTarget | null>(null);
+  readonly bundle = signal<OfficeFormat[]>(OFFICE_FORMATS.map((format) => format.id));
+  /** Nombres que escribió el usuario; los demás se arman con el ID del plan. */
+  private readonly customNames = signal<Partial<Record<UploadTarget, string>>>({});
 
-  private previousBodyOverflow: string | null = null;
-  private lastFocusedElement: HTMLElement | null = null;
+  protected readonly fileName = computed(() => {
+    const target = this.target();
+    if (!target) return '';
+    const { prefix, ext } = UPLOAD_TARGETS[target];
+    const planId = this.upload.planId().trim();
+    return this.customNames()[target] ?? `${prefix}${planId && `_${planId}`}${ext}`;
+  });
+
+  protected readonly form = computed(() => {
+    const target = this.target();
+    if (!target) return null;
+    const { label, prefix, ext } = UPLOAD_TARGETS[target];
+    const isBundle = target === 'bundle';
+    return {
+      target,
+      title: `Cargar ${label} a Azure`,
+      placeholder: `${prefix}${ext}`,
+      nameLabel: isBundle ? 'Nombre de los archivos (sin extensión)' : `Nombre del archivo (${ext})`,
+      nameHint: isBundle
+        ? 'Cada formato se adjunta por separado con su extensión (.docx, .pdf, .xlsx).'
+        : 'Así aparecerá el adjunto en el plan de pruebas.',
+    };
+  });
+
+  protected readonly canUpload = computed(() => {
+    if (this.isBusy() || !this.upload.planId().trim() || !this.fileName().trim()) return false;
+    if (this.target() === 'serenity') return this.serenity.isReady();
+    return !!this.execution() && (this.target() !== 'bundle' || this.bundle().length > 0);
+  });
+
+  private wasAutoOpened = false;
+  private previousFocus: HTMLElement | null = null;
+  private previousOverflow: string | null = null;
 
   constructor() {
     effect(() => {
-      if (!this.autoOpen() || !this.execution() || this.autoOpened) return;
-      this.autoOpened = true;
-      setTimeout(() => this.openModal());
+      if (!this.autoOpen() || !this.execution() || this.wasAutoOpened) return;
+      this.wasAutoOpened = true;
+      setTimeout(() => this.open());
     });
+    inject(DestroyRef).onDestroy(() => this.unlockScroll());
   }
 
-  ngOnDestroy(): void {
-    this.stopSerenityPolling();
-    this.unlockBodyScroll();
+  open(): void {
+    if (this.upload.busyText()) return;
+    this.previousFocus = document.activeElement as HTMLElement;
+    this.isOpen.set(true);
+    this.upload.forgetPlan();
+    this.upload.planId.set(this.prefillPlanId().trim());
+    this.lockScroll();
+    void this.serenity.load(this.execution()?.id);
   }
 
-  /** ¿Hay alguna operación en curso? Combina los estados de ambos subcomponentes. */
-  get isBusy(): boolean {
-    return (
-      this.isProcessing ||
-      this.isAttachingSerenity ||
-      !!this.down()?.isDownloading ||
-      !!this.up?.isValidating ||
-      !!this.up?.isUploading
-    );
+  close(): void {
+    if (this.isBusy()) return;
+    this.isOpen.set(false);
+    this.target.set(null);
+    this.openMenu.set(null);
+    this.serenity.stopPolling();
+    this.unlockScroll();
+    this.previousFocus?.focus?.();
+    this.previousFocus = null;
   }
 
-  /** Formato de descarga que se está generando actualmente (word|pdf|excel|serenity|null). */
-  get downloadingFormat(): 'word' | 'pdf' | 'excel' | 'serenity' | null {
-    return this.down()?.downloadingFormat ?? null;
-  }
-
-  /** ¿El reporte Serenity está listo para cargar a Azure? */
-  get serenityReady(): boolean {
-    return !!this.serenityReport?.artifactDownloadUrl;
-  }
-
-  get serenityPending(): boolean {
-    return this.serenityReport?.status === 'pending';
-  }
-
-  /** Etiqueta del campo de nombre según el destino (extensión real del adjunto). */
-  get fileNameLabel(): string {
-    if (!this.uploadMode) return 'Nombre del archivo';
-    const ext = UPLOAD_TARGETS[this.uploadMode].ext;
-    return ext ? `Nombre del archivo (${ext})` : 'Nombre de los archivos (sin extensión)';
-  }
-
-  /** Ayuda bajo el campo de nombre. */
-  get fileNameHint(): string {
-    return this.uploadMode === 'bundle'
-      ? 'Cada formato se adjunta por separado con su extensión (.docx, .pdf, .xlsx).'
-      : 'Así aparecerá el adjunto en el plan de pruebas.';
-  }
-
-  get fileNamePlaceholder(): string {
-    return this.uploadMode ? `${UPLOAD_TARGETS[this.uploadMode].zipPrefix}${UPLOAD_TARGETS[this.uploadMode].ext}` : '';
-  }
-
-  get uploadTitle(): string {
-    return this.uploadMode ? `Cargar ${UPLOAD_TARGETS[this.uploadMode].label} a Azure` : '';
-  }
-
-  get hasBundleFormat(): boolean {
-    return this.bundleFormats.docx || this.bundleFormats.pdf || this.bundleFormats.excel;
-  }
-
-  /** ¿El sub-modal tiene todo lo necesario para cargar? */
-  get canConfirmUpload(): boolean {
-    if (this.isBusy || !this.uploadMode || !this.up?.inputPlanId.trim()) return false;
-    if (!this.fileNames[this.uploadMode].trim()) return false;
-    if (this.uploadMode === 'serenity') return this.serenityReady;
-    if (this.uploadMode === 'bundle') return this.hasBundleFormat;
-    return !!this.execution();
-  }
-
-  openModal(): void {
-    if (this.isProcessing) return;
-    this.lastFocusedElement = document.activeElement as HTMLElement;
-    this.showModal = true;
-    const prefill = this.prefillPlanId().trim();
-    if (prefill && this.up && !this.up.inputPlanId.trim()) this.up.inputPlanId = prefill;
-    this.lockBodyScroll();
-    // El estado de Serenity se muestra en su fila, sin abrir ningún sub-modal.
-    this.loadSerenityReport();
-  }
-
-  /** Cerrar con Escape: sub-modal → menú ⋮ → modal principal. */
+  /** Escape cierra lo que esté más adelante: la carga, el menú ⋮ o la ventana. */
   onEscape(): void {
-    if (this.showUploadModal) {
-      this.closeUploadModal();
-      return;
-    }
-    if (this.activeMenu) {
-      this.activeMenu = null;
-      return;
-    }
-    if (this.showModal) this.closeModal();
+    if (this.target()) this.closeUpload();
+    else if (this.openMenu()) this.openMenu.set(null);
+    else if (this.isOpen()) this.close();
   }
 
-  /** Cierra el menú ⋮ al hacer clic fuera de él. */
   onDocumentClick(event: MouseEvent): void {
-    if (!this.activeMenu) return;
-    const target = event.target as HTMLElement;
-    const wraps = this.hostRef.nativeElement.querySelectorAll('.row-menu-wrap');
-    let inside = false;
-    wraps.forEach((w) => {
-      if (w.contains(target)) inside = true;
-    });
-    if (!inside) this.activeMenu = null;
+    if (this.openMenu() && !(event.target as HTMLElement).closest('.row-menu-wrap')) this.openMenu.set(null);
   }
 
-  closeModal(): void {
-    if (this.isBusy) return;
-    this.showModal = false;
-    this.showUploadModal = false;
-    this.activeMenu = null;
-    this.stopSerenityPolling();
-    this.unlockBodyScroll();
-    this.lastFocusedElement?.focus?.();
-    this.lastFocusedElement = null;
+  toggleMenu(format: EvidenceFormat): void {
+    if (!this.isBusy()) this.openMenu.update((open) => (open === format ? null : format));
   }
 
-  // ── Descargas (reutilizan la lógica del download-modal) ──
-  downloadWord(): void {
-    this.activeMenu = null;
-    this.down()?.downloadWord();
-  }
-  downloadPDF(): void {
-    this.activeMenu = null;
-    this.down()?.downloadPDF();
-  }
-  downloadExcel(): void {
-    this.activeMenu = null;
-    this.down()?.downloadExcel();
+  // ── Descargar ──
+
+  download(format: OfficeFormat): void {
+    const source = this.source();
+    if (source) void this.documents.download(format, source);
   }
 
-  // ── Reporte Serenity ──
-  /** Generar reporte Serenity (dispatch al pipeline). */
-  generateSerenity(): void {
-    this.activeMenu = null;
-    this.down()?.downloadSerenity();
-  }
-
-  /** Descargar el reporte Serenity (.zip) ya generado. */
-  downloadSerenityZipEmit(): void {
-    this.activeMenu = null;
-    // TODO: The 'emit' function requires a mandatory void argument
-    this.downloadSerenityZip.emit();
-  }
-
-  // ── Menú ⋮ ──
-  toggleMenu(format: 'word' | 'pdf' | 'excel' | 'serenity'): void {
-    if (this.isBusy) return;
-    this.activeMenu = this.activeMenu === format ? null : format;
-  }
-
-  // ── Sub-modal "Cargar a Azure" ──
-  openUploadModal(mode: UploadTarget): void {
-    if (this.isBusy) return;
-    this.activeMenu = null;
-    this.uploadMode = mode;
-    this.showUploadModal = true;
-    if (!this.fileNames[mode].trim()) this.fileNames[mode] = this.defaultFileName(mode);
-    if (mode === 'serenity') this.loadSerenityReport();
-  }
-
-  closeUploadModal(): void {
-    if (this.isBusy) return;
-    this.showUploadModal = false;
-    this.uploadMode = null;
-  }
-
-  /** Al cambiar el ID del plan, actualiza los nombres por defecto que el usuario no editó. */
-  onPlanIdChange(): void {
-    (Object.keys(this.fileNames) as UploadTarget[]).forEach((t) => {
-      if (this.fileNames[t] && !this.editedNames.has(t)) this.fileNames[t] = this.defaultFileName(t);
-    });
-  }
-
-  onFileNameChange(target: UploadTarget): void {
-    this.editedNames.add(target);
-  }
-
-  private defaultFileName(target: UploadTarget): string {
-    const ref = (this.up?.validatedPlan?.planId || this.up?.inputPlanId || '').trim();
-    const { zipPrefix: prefix, ext } = UPLOAD_TARGETS[target];
-    return ref ? `${prefix}_${ref}${ext}` : `${prefix}${ext}`;
-  }
-
-  /** Carga el último reporte Serenity para mostrar su estado en el sub-modal. */
-  async loadSerenityReport(): Promise<void> {
-    this.isLoadingSerenityReport = true;
-    try {
-      const list = await this.serenityReportService.loadHistory(this.execution()?.id);
-      this.serenityReport = list[0] || null;
-      if (this.serenityReport?.status === 'pending') {
-        this.startSerenityPolling();
-      } else {
-        this.stopSerenityPolling();
-      }
-    } finally {
-      this.isLoadingSerenityReport = false;
-    }
-  }
-
-  private startSerenityPolling(): void {
-    this.stopSerenityPolling();
-    this.serenityPollTimer = setInterval(async () => {
-      if (!this.serenityReport) {
-        this.stopSerenityPolling();
-        return;
-      }
-      const updated = await this.serenityReportService.checkReportStatus(this.serenityReport.id);
-      if (updated) this.serenityReport = updated;
-      if (this.serenityReport && this.serenityReport.status !== 'pending') {
-        this.stopSerenityPolling();
-      }
-    }, 5000);
-  }
-
-  private stopSerenityPolling(): void {
-    if (this.serenityPollTimer) {
-      clearInterval(this.serenityPollTimer);
-      this.serenityPollTimer = null;
-    }
-  }
-
-  // ── Validación de plan ──
-  private async ensurePlanValidated(): Promise<boolean> {
-    if (!this.up) return false;
-    const planId = (this.up.inputPlanId || '').trim();
-    if (!planId) return false;
-
-    const needsValidation = !this.up.planValidated || this.up.validatedPlan?.planId !== planId;
-    if (needsValidation) {
-      await this.up.validatePlan();
-      if (!this.up.planValidated) return false;
-    }
-    return true;
-  }
-
-  /** Publica en DevOps uno o varios formatos Word/PDF/Excel, cada uno como adjunto en su formato. */
-  async publishOfficeFormats(formats: OfficeFormats, fileName: string): Promise<void> {
-    if (!this.up) return;
-    if (!formats.docx && !formats.pdf && !formats.excel) return;
-    const ready = await this.ensurePlanValidated();
-    if (!ready) return;
-    await this.up.startUpload({ formats, fileName });
-  }
-
-  /** Carga a Azure el último reporte Serenity generado (sin regenerarlo). */
-  async attachSerenity(): Promise<void> {
-    const report = this.serenityReport;
-    if (!report?.artifactDownloadUrl) return;
-    if (!this.up) return;
-    const fileName = this.up.sanitizeZipName(this.fileNames.serenity, 'Reporte_Serenity.zip');
-
-    const ready = await this.ensurePlanValidated();
-    if (!ready) return;
-
-    // Cierra el sub-modal y deja el aviso de proceso en el modal principal.
-    this.showUploadModal = false;
-    this.uploadMode = null;
-
-    this.isProcessing = true;
-    this.processingMessage = 'Cargando reporte Serenity...';
-    try {
-      const validated = this.up.validatedPlan!;
-      const blob = await this.serenityReportService.downloadReport(report);
-      const base64 = await this.blobToBase64(blob);
-      await this.azureEvidence.uploadAttachment(
-        validated.planId,
-        validated.areaPath,
-        fileName,
-        base64,
-        validated.planTitle,
-        validated.projectId,
-      );
-      this.toastService.success(`Reporte Serenity cargado al plan ${validated.planId}`);
-    } catch (err) {
-      this.toastService.error('Error al cargar el reporte: ' + describeError(err, 'Error desconocido'));
-    } finally {
-      this.isProcessing = false;
-      this.processingMessage = '';
-    }
-  }
-
-  /** Acción del botón "Cargar" del sub-modal. */
-  async confirmUpload(): Promise<void> {
-    const mode = this.uploadMode;
-    if (!mode || !this.canConfirmUpload) return;
-    if (mode === 'serenity') {
-      await this.attachSerenity();
-      return;
-    }
-    const formats: OfficeFormats =
-      mode === 'bundle'
-        ? { ...this.bundleFormats }
-        : { docx: mode === 'word', pdf: mode === 'pdf', excel: mode === 'excel' };
-    const fileName = this.fileNames[mode];
-    this.closeUploadModal();
-    await this.publishOfficeFormats(formats, fileName);
-  }
-
-  /** Permite al usuario cambiar el ID de plan tras haberlo validado. */
-  changePlan(): void {
-    this.up?.resetToPlantId?.();
-    this.onPlanIdChange();
-  }
-
-  handleOpenSerenityHistory(): void {
-    this.showModal = false;
-    this.unlockBodyScroll();
-    // TODO: The 'emit' function requires a mandatory void argument
+  async generateSerenity(): Promise<void> {
+    this.openMenu.set(null);
+    const execution = this.execution();
+    if (!execution || !(await this.documents.generateSerenity(execution))) return;
+    // Se abre el historial para seguir el reporte recién enviado.
+    this.close();
     this.openSerenityHistory.emit();
   }
 
-  handlePlanValidated(event: { planId: string; planTitle: string }): void {
-    this.planValidated.emit(event);
+  // ── Cargar a Azure ──
+
+  openUpload(target: UploadTarget): void {
+    if (this.isBusy()) return;
+    this.openMenu.set(null);
+    this.target.set(target);
+    if (!this.customNames()[target]?.trim()) this.rename(undefined);
+    if (target === 'serenity') void this.serenity.load(this.execution()?.id);
   }
 
-  setProcessing(event: { isProcessing: boolean; message: string }): void {
-    this.isProcessing = event.isProcessing;
-    this.processingMessage = event.message;
+  closeUpload(): void {
+    if (!this.isBusy()) this.target.set(null);
   }
 
-  // ── Formato de fechas / estado ──
-  formatSerenityDate(iso: string): string {
-    if (!iso) return '—';
-    const d = new Date(iso);
-    return (
-      d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) +
-      ' ' +
-      d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
-    );
+  /** `undefined` vuelve al nombre que se arma con el ID del plan. */
+  rename(name: string | undefined): void {
+    this.customNames.update((names) => ({ ...names, [this.target()!]: name }));
   }
 
-  formatSerenityRelative(iso: string): string {
-    if (!iso) return '';
-    const ts = new Date(iso).getTime();
-    if (Number.isNaN(ts)) return '';
-    const diffSec = Math.floor((Date.now() - ts) / 1000);
-    if (diffSec < 0) return '';
-    if (diffSec < 60) return 'hace unos segundos';
-    const mins = Math.floor(diffSec / 60);
-    if (mins < 60) return `hace ${mins} min`;
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return `hace ${hours} h`;
-    const days = Math.floor(hours / 24);
-    if (days === 1) return 'ayer';
-    if (days < 30) return `hace ${days} días`;
-    return '';
+  toggleBundleFormat(format: OfficeFormat, included: boolean): void {
+    this.bundle.update((formats) => [...formats.filter((id) => id !== format), ...(included ? [format] : [])]);
   }
 
-  serenityStatusLabel(status: string): string {
-    if (status === 'pending') return 'Generando...';
-    if (status === 'completed') return 'Completado';
-    if (status === 'error') return 'Error';
-    return status;
-  }
-
-  private blobToBase64(blob: Blob): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const result = reader.result as string;
-        resolve(result.includes(',') ? result.split(',')[1] : result);
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  private lockBodyScroll(): void {
-    if (typeof document === 'undefined') return;
-    if (this.previousBodyOverflow === null) {
-      this.previousBodyOverflow = document.body.style.overflow;
+  async confirmUpload(): Promise<void> {
+    const target = this.target();
+    if (!target || !this.canUpload()) return;
+    const fileName = this.fileName();
+    if (target === 'serenity') {
+      const plan = await this.validatePlan();
+      if (!plan) return;
+      this.closeUpload();
+      await this.upload.uploadSerenity(plan, this.serenity.report()!, zipFileName(fileName));
+      return;
     }
+    this.closeUpload();
+    const plan = await this.validatePlan();
+    if (!plan) return;
+    const formats = target === 'bundle' ? this.bundle() : [target];
+    await this.upload.uploadDocuments(plan, formats, fileName, this.source()!);
+  }
+
+  private async validatePlan() {
+    const plan = await this.upload.validatePlan();
+    if (plan) this.planValidated.emit(plan.planId);
+    return plan;
+  }
+
+  // ── La página no se desplaza detrás de la ventana ──
+
+  private lockScroll(): void {
+    this.previousOverflow ??= document.body.style.overflow;
     document.body.style.overflow = 'hidden';
   }
 
-  private unlockBodyScroll(): void {
-    if (typeof document === 'undefined') return;
-    if (this.previousBodyOverflow !== null) {
-      document.body.style.overflow = this.previousBodyOverflow;
-      this.previousBodyOverflow = null;
-    }
+  private unlockScroll(): void {
+    if (this.previousOverflow === null) return;
+    document.body.style.overflow = this.previousOverflow;
+    this.previousOverflow = null;
   }
 }

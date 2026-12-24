@@ -198,11 +198,6 @@
   flex-shrink: 0;
 }
 
-/* Subcomponentes embebidos: montados pero sin UI visible (solo aportan lógica) */
-.evidence-hidden-logic {
-  display: none !important;
-}
-
 /* Respeta la preferencia de movimiento reducido del sistema */
 @media (prefers-reduced-motion: reduce) {
   .evidence-modal,

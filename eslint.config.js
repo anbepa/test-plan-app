@@ -166,7 +166,7 @@ module.exports = tseslint.config(
   {
     // core y shared quedaron sin `any` (fase B): no se admite de nuevo.
     files: ['src/app/{core,shared,domain,infrastructure,ui}/**/*.ts'],
-    ignores: ['src/**/*.spec.ts', 'src/app/shared/components/image-editor/**'],
+    ignores: ['src/**/*.spec.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'error' },
   },
   {

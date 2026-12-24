@@ -8,12 +8,12 @@
         <button
           data-testid="image-btn-pen"
           type="button"
-          (click)="selectTool('pen')"
-          [class.active]="selectedTool === 'pen'"
+          (click)="tool.set('pen')"
+          [class.active]="tool() === 'pen'"
           class="tool-icon-btn"
           title="Bolígrafo"
           aria-label="Bolígrafo"
-          [attr.aria-pressed]="selectedTool === 'pen'"
+          [attr.aria-pressed]="tool() === 'pen'"
         >
           <svg
             width="16"
@@ -33,12 +33,12 @@
         <button
           data-testid="image-btn-highlighter"
           type="button"
-          (click)="selectTool('highlighter')"
-          [class.active]="selectedTool === 'highlighter'"
+          (click)="tool.set('highlighter')"
+          [class.active]="tool() === 'highlighter'"
           class="tool-icon-btn"
           title="Resaltador"
           aria-label="Resaltador"
-          [attr.aria-pressed]="selectedTool === 'highlighter'"
+          [attr.aria-pressed]="tool() === 'highlighter'"
         >
           <svg
             width="16"
@@ -58,12 +58,12 @@
         <button
           data-testid="image-btn-line"
           type="button"
-          (click)="selectTool('line')"
-          [class.active]="selectedTool === 'line'"
+          (click)="tool.set('line')"
+          [class.active]="tool() === 'line'"
           class="tool-icon-btn"
           title="Línea"
           aria-label="Línea"
-          [attr.aria-pressed]="selectedTool === 'line'"
+          [attr.aria-pressed]="tool() === 'line'"
         >
           <svg
             width="16"
@@ -82,12 +82,12 @@
         <button
           data-testid="image-btn-arrow"
           type="button"
-          (click)="selectTool('arrow')"
-          [class.active]="selectedTool === 'arrow'"
+          (click)="tool.set('arrow')"
+          [class.active]="tool() === 'arrow'"
           class="tool-icon-btn"
           title="Flecha"
           aria-label="Flecha"
-          [attr.aria-pressed]="selectedTool === 'arrow'"
+          [attr.aria-pressed]="tool() === 'arrow'"
         >
           <svg
             width="16"
@@ -107,12 +107,12 @@
         <button
           data-testid="image-btn-circle"
           type="button"
-          (click)="selectTool('circle')"
-          [class.active]="selectedTool === 'circle'"
+          (click)="tool.set('circle')"
+          [class.active]="tool() === 'circle'"
           class="tool-icon-btn"
           title="Círculo"
           aria-label="Círculo"
-          [attr.aria-pressed]="selectedTool === 'circle'"
+          [attr.aria-pressed]="tool() === 'circle'"
         >
           <svg
             width="16"
@@ -131,12 +131,12 @@
         <button
           data-testid="image-btn-rectangle"
           type="button"
-          (click)="selectTool('rectangle')"
-          [class.active]="selectedTool === 'rectangle'"
+          (click)="tool.set('rectangle')"
+          [class.active]="tool() === 'rectangle'"
           class="tool-icon-btn"
           title="Rectángulo"
           aria-label="Rectángulo"
-          [attr.aria-pressed]="selectedTool === 'rectangle'"
+          [attr.aria-pressed]="tool() === 'rectangle'"
         >
           <svg
             width="16"
@@ -155,12 +155,12 @@
         <button
           data-testid="image-btn-text"
           type="button"
-          (click)="selectTool('text')"
-          [class.active]="selectedTool === 'text'"
+          (click)="tool.set('text')"
+          [class.active]="tool() === 'text'"
           class="tool-icon-btn"
           title="Texto"
           aria-label="Texto"
-          [attr.aria-pressed]="selectedTool === 'text'"
+          [attr.aria-pressed]="tool() === 'text'"
         >
           <svg
             width="16"
@@ -181,12 +181,12 @@
         <button
           data-testid="image-btn-select"
           type="button"
-          (click)="selectTool('eraser')"
-          [class.active]="selectedTool === 'eraser'"
+          (click)="tool.set('eraser')"
+          [class.active]="tool() === 'eraser'"
           class="tool-icon-btn"
           title="Editar / Borrar"
           aria-label="Editar o borrar"
-          [attr.aria-pressed]="selectedTool === 'eraser'"
+          [attr.aria-pressed]="tool() === 'eraser'"
         >
           <svg
             width="16"
@@ -213,25 +213,25 @@
           type="range"
           min="1"
           max="20"
-          [(ngModel)]="strokeWidth"
+          [(ngModel)]="width"
           class="size-slider"
-          (change)="onSizeChange()"
+          (change)="applyWidth()"
           title="Tamaño del trazo"
           aria-label="Tamaño del trazo"
         />
-        <span class="size-badge" aria-hidden="true">{{ strokeWidth }}px</span>
+        <span class="size-badge" aria-hidden="true">{{ width() }}px</span>
         <div class="preset-colors" role="group" aria-label="Colores predefinidos">
           @for (c of presetColors; track c) {
             <button
               data-testid="image-btn-color"
               type="button"
-              (click)="setPresetColor(c)"
+              (click)="setColor(c)"
               class="color-swatch"
-              [class.color-swatch-active]="strokeColor === c"
+              [class.color-swatch-active]="color() === c"
               [style.background]="c"
               [title]="c"
               [attr.aria-label]="'Color ' + c"
-              [attr.aria-pressed]="strokeColor === c"
+              [attr.aria-pressed]="color() === c"
             ></button>
           }
         </div>
@@ -241,7 +241,7 @@
 
       <!-- Action buttons -->
       <div class="toolbar-group action-group" role="group" aria-label="Acciones">
-        <button data-testid="image-btn-clear" type="button" (click)="clearCanvas()" class="btn-clear" title="Limpiar todas las anotaciones">
+        <button data-testid="image-btn-clear" type="button" (click)="clear()" class="btn-clear" title="Limpiar todas las anotaciones">
           <svg
             width="13"
             height="13"
@@ -260,7 +260,7 @@
           </svg>
           Limpiar
         </button>
-        <button data-testid="image-btn-download" type="button" (click)="downloadImage()" class="btn-download" title="Descargar la imagen editada">
+        <button data-testid="image-btn-download" type="button" (click)="download()" class="btn-download" title="Descargar la imagen editada">
           <svg
             width="13"
             height="13"
@@ -277,7 +277,7 @@
           </svg>
           Descargar
         </button>
-        <button data-testid="image-btn-save" type="button" (click)="saveCanvas()" class="btn-save" title="Guardar los cambios">
+        <button data-testid="image-btn-save" type="button" (click)="save()" class="btn-save" title="Guardar los cambios">
           <svg
             width="13"
             height="13"
@@ -300,11 +300,11 @@
 
   <div class="canvas-container" #canvasContainer>
     <div class="canvas-wrapper">
-      <canvas id="fabricCanvas" class="drawing-canvas"></canvas>
+      <canvas #canvas id="fabricCanvas" class="drawing-canvas"></canvas>
     </div>
     <!-- Zoom overlay -->
     <div class="zoom-overlay" role="group" aria-label="Control de zoom">
-      <button data-testid="image-btn-zoom-out" type="button" (click)="setZoom(currentZoom - 0.2)" class="zoom-btn" title="Alejar" aria-label="Alejar">
+      <button data-testid="image-btn-zoom-out" type="button" (click)="changeZoom(-0.2)" class="zoom-btn" title="Alejar" aria-label="Alejar">
         <svg
           width="14"
           height="14"
@@ -317,8 +317,8 @@
           <line x1="5" y1="12" x2="19" y2="12" />
         </svg>
       </button>
-      <span class="zoom-value" aria-live="polite">{{ (currentZoom * 100).toFixed(0) }}%</span>
-      <button data-testid="image-btn-zoom-in" type="button" (click)="setZoom(currentZoom + 0.2)" class="zoom-btn" title="Acercar" aria-label="Acercar">
+      <span class="zoom-value" aria-live="polite">{{ (zoom() * 100).toFixed(0) }}%</span>
+      <button data-testid="image-btn-zoom-in" type="button" (click)="changeZoom(0.2)" class="zoom-btn" title="Acercar" aria-label="Acercar">
         <svg
           width="14"
           height="14"

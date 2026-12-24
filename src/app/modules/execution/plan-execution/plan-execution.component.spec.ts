@@ -52,13 +52,12 @@ class DataEditorStubComponent {
 @Component({ selector: 'app-evidence-manager', standalone: true, template: 'Gestionar evidencias' })
 class EvidenceManagerStubComponent {
   readonly execution = input<PlanExecution | null>(null);
-  readonly testRun = input<unknown>(null);
   readonly huData = input<HUData | null>(null);
   readonly prefillPlanId = input('');
   readonly autoOpen = input(false);
   readonly openSerenityHistory = output<void>();
   readonly downloadSerenityZip = output<void>();
-  readonly planValidated = output<{ planId: string; planTitle: string }>();
+  readonly planValidated = output<string>();
 }
 
 const REPORT: SerenityReportRecord = {
@@ -168,7 +167,6 @@ describe('PlanExecutionComponent (caracterización)', () => {
       'getFreshDownloadUrl',
       'downloadReport',
       'generateReport',
-      'stopPolling',
     ]);
     serenity.loadHistory.and.resolveTo([]);
     azure = jasmine.createSpyObj<AzureDevOpsEvidenceService>('AzureDevOpsEvidenceService', [
