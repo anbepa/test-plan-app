@@ -4,7 +4,8 @@ import { ApiError } from '../../_session';
 /** Lo que se usa de una sesión del SDK (así se prueba sin el SDK). */
 export interface SdkSession {
   on(handler: (event: { type: string; data: unknown }) => void): () => void;
-  send(options: { prompt: string }): Promise<string>;
+  /** Pide la respuesta a la conversación ya cargada, sin agregar ningún mensaje. */
+  answer(): Promise<unknown>;
 }
 
 interface ChatToolCall {
@@ -52,7 +53,7 @@ interface Failure {
 /** Cortes de red (sin código HTTP) que el SDK puede reintentar antes de avisar a la app. */
 const MAX_NETWORK_RETRIES = 2;
 
-export function readReply(session: SdkSession, prompt: string, options: ReplyOptions): Promise<SdkReply> {
+export function readReply(session: SdkSession, options: ReplyOptions): Promise<SdkReply> {
   return new Promise<SdkReply>((resolve, reject) => {
     const indexes = new Map<string, number>();
     let usage: ChatUsage | undefined;
@@ -120,7 +121,7 @@ export function readReply(session: SdkSession, prompt: string, options: ReplyOpt
       }
     });
 
-    session.send({ prompt }).catch((error: Error) => fail({ message: error.message }));
+    session.answer().catch((error: Error) => fail({ message: error.message }));
   });
 }
 

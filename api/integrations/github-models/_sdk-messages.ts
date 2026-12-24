@@ -26,8 +26,8 @@ export interface SdkTool {
 
 export interface SdkTurn {
   system: string;
+  /** Toda la conversación, incluida la última pregunta o los últimos resultados. */
   history: SdkHistoryEvent[];
-  prompt: string;
   tools: SdkTool[];
 }
 
@@ -35,12 +35,6 @@ interface OpenAiToolCall {
   id?: string;
   function?: { name?: string; arguments?: string };
 }
-
-/**
- * El SDK solo responde a un mensaje del usuario, así que tras los resultados de las herramientas va este.
- * Se repite en el mismo lugar en los pasos siguientes: la conversación solo crece y la caché del modelo sirve.
- */
-export const CONTINUE_PROMPT = 'Continúa con los resultados.';
 
 const JSON_ONLY = 'Responde únicamente con un objeto JSON válido, sin texto adicional ni bloques de código.';
 
@@ -50,19 +44,17 @@ export function toSdkTurn(request: GithubChatRequest): SdkTurn {
 
   const forced = (request.tool_choice as { function?: { name?: string } } | undefined)?.function?.name;
   const history = toHistory(request.messages.filter((m) => m.role !== 'system'));
-  // El último mensaje del usuario es la pregunta; lo anterior es historia.
-  const last = history[history.length - 1];
-  let prompt = CONTINUE_PROMPT;
-  if (last?.type === 'user.message') {
-    history.pop();
-    prompt = last.data.content;
+  if (forced) {
+    history.push({
+      type: 'user.message',
+      data: { content: `Responde ahora llamando a la herramienta \`${forced}\`.` },
+    });
   }
 
   return {
     system: system.filter(Boolean).join('\n\n'),
     history,
-    prompt: forced ? `${prompt}\n\nResponde ahora llamando a la herramienta \`${forced}\`.` : prompt,
-    // El SDK no puede obligar a usar una herramienta: se ofrece solo esa y se pide en el mensaje.
+    // El SDK no puede obligar a usar una herramienta: se ofrece solo esa y se pide en un mensaje.
     tools: toSdkTools(request.tools).filter((tool) => !forced || tool.name === forced),
   };
 }
@@ -74,9 +66,6 @@ function toHistory(messages: GithubChatMessage[]): SdkHistoryEvent[] {
     if (message.role === 'user') {
       events.push({ type: 'user.message', data: { content } });
     } else if (message.role === 'assistant') {
-      if (events[events.length - 1]?.type === 'tool.execution_complete') {
-        events.push({ type: 'user.message', data: { content: CONTINUE_PROMPT } });
-      }
       events.push(...assistantEvents(message, index, toolResults(messages, index)));
     }
     // Los mensajes "tool" ya salieron junto a la respuesta que los pidió.

@@ -1,7 +1,7 @@
 import type { VercelResponse } from '@vercel/node';
 import { http } from '../../../../../api/_http';
 import { answerChat, type ChatCall } from '../../../../../api/integrations/github-models/_chat';
-import { CONTINUE_PROMPT, toSdkTurn } from '../../../../../api/integrations/github-models/_sdk-messages';
+import { toSdkTurn } from '../../../../../api/integrations/github-models/_sdk-messages';
 import { readReply, type ChatDelta, type SdkSession } from '../../../../../api/integrations/github-models/_sdk-reply';
 import type { GithubChatMessage } from '../../../../../api/integrations/github-models/_copilot';
 import { ApiError } from '../../../../../api/_session';
@@ -33,19 +33,17 @@ describe('Copilot con el SDK: conversación', () => {
     { role: 'tool', tool_call_id: 'b', content: 'detalle' },
   ];
 
-  it('separa las instrucciones, la historia y la pregunta', () => {
+  it('separa las instrucciones de la conversación', () => {
     const turn = toSdkTurn({ model: 'm', messages: question, tools: [tool('buscar')] });
     expect(turn.system).toBe('Eres QA.');
-    expect(turn.history).toEqual([]);
-    expect(turn.prompt).toBe('¿Qué planes hay?');
+    expect(turn.history).toEqual([{ type: 'user.message', data: { content: '¿Qué planes hay?' } }]);
     expect(turn.tools).toEqual([
       { name: 'buscar', description: 'd', parameters: { type: 'object' }, skipPermission: true },
     ]);
   });
 
-  it('carga las herramientas ya usadas con su resultado y pide continuar', () => {
+  it('carga las herramientas ya usadas con su resultado, sin agregar mensajes', () => {
     const turn = toSdkTurn({ model: 'm', messages: afterTools });
-    expect(turn.prompt).toBe(CONTINUE_PROMPT);
     expect(turn.history.map((event) => event.type)).toEqual([
       'user.message',
       'assistant.message',
@@ -67,8 +65,7 @@ describe('Copilot con el SDK: conversación', () => {
         { role: 'tool', tool_call_id: 'a', content: 'otro detalle' },
       ],
     });
-    const sent = [...step.history, { type: 'user.message', data: { content: step.prompt } }];
-    expect(next.history.slice(0, sent.length)).toEqual(sent as typeof next.history);
+    expect(next.history.slice(0, step.history.length)).toEqual(step.history);
     // El mismo id en otro paso conserva su propio resultado.
     expect(next.history[next.history.length - 1].data).toEqual(
       jasmine.objectContaining({ result: { content: 'otro detalle' } }),
@@ -84,7 +81,7 @@ describe('Copilot con el SDK: conversación', () => {
     expect(turn.history[3].data).toEqual({ toolCallId: 'a', success: false, result: { content: 'Sin resultado.' } });
   });
 
-  it('la herramienta obligatoria se ofrece sola y se pide en el mensaje', () => {
+  it('la herramienta obligatoria se ofrece sola y se pide en un mensaje', () => {
     const turn = toSdkTurn({
       model: 'm',
       messages: question,
@@ -92,7 +89,8 @@ describe('Copilot con el SDK: conversación', () => {
       tool_choice: { type: 'function', function: { name: 'answer' } },
     });
     expect(turn.tools.map((t) => t.name)).toEqual(['answer']);
-    expect(turn.prompt).toContain('`answer`');
+    const last = turn.history[turn.history.length - 1];
+    expect(last.type === 'user.message' && last.data.content).toContain('`answer`');
   });
 
   it('la respuesta en JSON se pide en las instrucciones', () => {
@@ -102,7 +100,7 @@ describe('Copilot con el SDK: conversación', () => {
 });
 
 describe('Copilot con el SDK: respuesta', () => {
-  /** Sesión simulada: al enviar la pregunta emite los eventos dados. */
+  /** Sesión simulada: al pedir la respuesta emite los eventos dados. */
   function sessionWith(...events: [string, unknown][]): SdkSession {
     let handler: (event: { type: string; data: unknown }) => void = () => {};
     return {
@@ -110,10 +108,7 @@ describe('Copilot con el SDK: respuesta', () => {
         handler = fn;
         return () => (handler = () => {});
       },
-      send: async () => {
-        events.forEach(([type, data]) => handler({ type, data }));
-        return 'id';
-      },
+      answer: async () => events.forEach(([type, data]) => handler({ type, data })),
     };
   }
 
@@ -127,7 +122,7 @@ describe('Copilot con el SDK: respuesta', () => {
       ['assistant.usage', { model: 'm', inputTokens: 10, outputTokens: 4, cacheReadTokens: 6, finishReason: 'stop' }],
       ['assistant.message', { content: 'Hola QA', toolRequests: [] }],
     );
-    const reply = await readReply(session, '¿?', { timeoutMs: 1000, onDelta: (d) => deltas.push(d), onThinking });
+    const reply = await readReply(session, { timeoutMs: 1000, onDelta: (d) => deltas.push(d), onThinking });
     expect(deltas).toEqual([{ content: 'Hola ' }, { content: 'QA' }]);
     expect(onThinking).toHaveBeenCalledTimes(1);
     expect(reply).toEqual({
@@ -160,7 +155,7 @@ describe('Copilot con el SDK: respuesta', () => {
         },
       ],
     );
-    const reply = await readReply(session, '¿?', { timeoutMs: 1000, onDelta: (d) => deltas.push(d) });
+    const reply = await readReply(session, { timeoutMs: 1000, onDelta: (d) => deltas.push(d) });
     expect(deltas.map((d) => [d.tool_calls?.[0].index, d.tool_calls?.[0].function.arguments])).toEqual([
       [0, '{"t":'],
       [0, '"x"}'],
@@ -178,7 +173,7 @@ describe('Copilot con el SDK: respuesta', () => {
       ['assistant.usage', { finishReason: 'max_tokens' }],
       ['assistant.message', { content: 'a medias' }],
     );
-    expect((await readReply(session, '¿?', { timeoutMs: 1000 })).finishReason).toBe('length');
+    expect((await readReply(session, { timeoutMs: 1000 })).finishReason).toBe('length');
   });
 
   const failures: [string, unknown, number][] = [
@@ -193,7 +188,7 @@ describe('Copilot con el SDK: respuesta', () => {
   ];
   for (const [type, data, status] of failures) {
     it(`${type} ${JSON.stringify(data)} → ${status}`, async () => {
-      await expectAsync(readReply(sessionWith([type, data]), '¿?', { timeoutMs: 1000 })).toBeRejectedWith(
+      await expectAsync(readReply(sessionWith([type, data]), { timeoutMs: 1000 })).toBeRejectedWith(
         jasmine.objectContaining({ status }),
       );
     });
@@ -201,11 +196,11 @@ describe('Copilot con el SDK: respuesta', () => {
 
   it('un corte de red que el SDK aún puede reintentar no falla todavía', async () => {
     const session = sessionWith(['model.call_failure', { retryAttempt: 0 }], ['assistant.message', { content: 'ok' }]);
-    expect((await readReply(session, '¿?', { timeoutMs: 1000 })).content).toBe('ok');
+    expect((await readReply(session, { timeoutMs: 1000 })).content).toBe('ok');
   });
 
   it('sin respuesta a tiempo → 504', async () => {
-    await expectAsync(readReply(sessionWith(), '¿?', { timeoutMs: 5 })).toBeRejectedWith(
+    await expectAsync(readReply(sessionWith(), { timeoutMs: 5 })).toBeRejectedWith(
       jasmine.objectContaining({ status: 504 }),
     );
   });

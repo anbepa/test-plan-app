@@ -61,15 +61,17 @@ export function sdkChat(
         // El SDK se conecta solo a las herramientas de GitHub; la app no las usa y retrasan la respuesta.
         mcp: { disabledServers: ['github-mcp-server'] },
         tools: { definitions: turn.tools, availableTools: ['custom:*'], largeOutput: { enabled: false } },
-        // El SDK antepone la fecha a la pregunta; así llega tal como la escribió la app.
-        hooks: { handlers: { onUserPromptTransformed: () => ({ modifiedTransformedPrompt: turn.prompt }) } },
       })
       .catch((error: Error) => {
         throw toApiError({ message: error.message });
       });
     try {
-      if (turn.history.length) await session.rpc.history.importConversation({ events: turn.history });
-      const reply = await readReply(session as SdkSession, turn.prompt, { ...options, timeoutMs: REPLY_TIMEOUT_MS });
+      await session.rpc.history.importConversation({ events: turn.history });
+      const conversation: SdkSession = {
+        on: (handler) => session.on(handler),
+        answer: () => session.rpc.sendMessages({ messages: [] }),
+      };
+      const reply = await readReply(conversation, { ...options, timeoutMs: REPLY_TIMEOUT_MS });
       return { ...reply, ...(reasoningEffort ? { reasoningEffort } : {}) };
     } finally {
       await session.abort().catch(() => undefined);
