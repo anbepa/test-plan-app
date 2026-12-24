@@ -121,6 +121,11 @@ export function listSdkModels(token: string): Promise<GithubModelsListing> {
       throw new ApiError(502, `No se pudo consultar el catálogo de Copilot: ${error.message}`);
     });
     const { auto } = await client.rpc.models.list({}).catch(() => ({ auto: undefined }));
+    const probe = await client.rpc.models.list({}).then(
+      (list) => ({ auto: list.auto ?? null, ids: list.models.map((m) => m.id) }),
+      (error: Error) => ({ error: error.message.slice(0, 300) }),
+    );
+    const diagnostic = JSON.stringify({ listed: models.some((m) => m.id === AUTO_MODEL), ...probe });
     const tiers = (auto?.tiers ?? []).filter((tier) => tier.status.enabled).map((tier) => tier.id);
     const automatic: GithubModelInfo[] = tiers.includes(AUTO_TIER.quick)
       ? [
@@ -146,6 +151,6 @@ export function listSdkModels(token: string): Promise<GithubModelsListing> {
         reasoning: !!model.supportedReasoningEfforts?.length,
       }))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
-    return { source: 'copilot', models: [...automatic, ...concrete] };
+    return { source: 'copilot', models: [...automatic, ...concrete], error: diagnostic };
   });
 }
