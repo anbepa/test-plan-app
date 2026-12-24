@@ -1,0 +1,281 @@
+import { Injectable, inject, signal } from '@angular/core';
+import { ToastService } from '@core/services/toast.service';
+import { AssetEvidence } from '@domain/models/hu-data.model';
+import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
+import { readCsvTable } from '@shared/utils/csv-table';
+import { imageSize, readDataUrl, readText } from '@shared/utils/files';
+import { logError, logWarning } from '@shared/utils/log-error';
+import { ExecutionStore } from './execution.store';
+
+interface MenuPosition {
+  top: number;
+  left: number;
+}
+
+/** Evidencias del paso activo: subir, pegar, describir, ver, editar y eliminar. */
+@Injectable()
+export class EvidenceStore {
+  private readonly exec = inject(ExecutionStore);
+  private readonly storage = inject(ExecutionStorageService);
+  private readonly toast = inject(ToastService);
+
+  /** Aviso de espera a pantalla completa; `null` si no hay nada en curso. */
+  readonly busyText = signal<string | null>(null);
+  readonly uploadMenu = signal<MenuPosition | null>(null);
+  readonly reportSettings = signal<MenuPosition | null>(null);
+
+  /** Evidencia cuya descripción se escribe en la galería. */
+  readonly describingId = signal<string | null>(null);
+  readonly preview = signal<AssetEvidence | null>(null);
+  readonly imageInEditor = signal<AssetEvidence | null>(null);
+  readonly imageDescription = signal('');
+  readonly tableInEditor = signal<AssetEvidence | null>(null);
+
+  // ── Menús ──
+
+  toggleUploadMenu(event: MouseEvent): void {
+    const position = below(event);
+    this.uploadMenu.update((menu) => (menu ? null : position));
+    this.reportSettings.set(null);
+  }
+
+  toggleReportSettings(event: MouseEvent): void {
+    const position = below(event);
+    this.reportSettings.update((menu) => (menu ? null : position));
+    this.uploadMenu.set(null);
+  }
+
+  /** Columnas y filas con las que el reporte organiza las evidencias del paso (de 1 a 10). */
+  async setReportGrid(columns: unknown, rows: unknown): Promise<void> {
+    if (!this.exec.currentStep()) return;
+    const clamp = (value: unknown) => Math.min(10, Math.max(1, Number(value) || 1));
+    this.exec.patchCurrentStep({ evidenceColumns: clamp(columns), evidenceRows: clamp(rows) });
+    await this.exec.saveProgress();
+  }
+
+  // ── Subir ──
+
+  async uploadImage(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    if (!file) return;
+    await this.whileBusy('Leyendo archivo... por favor espera', async () => {
+      try {
+        await this.addImage(await readDataUrl(file));
+      } catch (error) {
+        logError('Error al leer la imagen', error);
+        this.toast.error('Error al leer el archivo');
+      }
+    });
+    input.value = '';
+  }
+
+  async pasteImage(): Promise<void> {
+    if (!navigator?.clipboard?.read) {
+      this.toast.warning('Tu navegador no soporta pegar imágenes desde portapapeles');
+      return;
+    }
+    await this.whileBusy('Obteniendo imagen del portapapeles... por favor espera', async () => {
+      try {
+        const image = await imageInClipboard();
+        if (image) await this.addImage(await readDataUrl(image));
+        else this.toast.warning('No se encontró ninguna imagen en el portapapeles');
+      } catch (error) {
+        logWarning('No se pudo leer el portapapeles', error);
+        this.toast.error('No se pudo leer el portapapeles. Verifica permisos del navegador');
+      }
+    });
+  }
+
+  async uploadCsv(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    if (!file || !this.exec.currentStep()) return;
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      this.toast.warning('Por favor selecciona un archivo .csv');
+      return;
+    }
+    await this.whileBusy('Procesando archivo CSV... por favor espera', async () => {
+      try {
+        const table: AssetEvidence = {
+          id: evidenceId('csv'),
+          stepId: this.exec.currentStep()!.stepId,
+          fileName: file.name,
+          type: 'csv',
+          tabularData: readCsvTable(await readText(file)),
+          csvConfig: { hasHeader: true, delimiter: ',' },
+          timestamp: Date.now(),
+        };
+        await this.add(table);
+        this.tableInEditor.set(table);
+        this.toast.success('CSV cargado y listo para editar');
+      } catch (error) {
+        logError('Error al procesar el CSV', error);
+        this.toast.error('Error al procesar el archivo CSV');
+      }
+    });
+    input.value = '';
+  }
+
+  /** Guarda la imagen y la abre en el editor. Quien llama espera hasta que quede guardada. */
+  private async addImage(base64: string): Promise<void> {
+    const step = this.exec.currentStep();
+    if (!step) {
+      this.toast.warning('No hay un paso activo para guardar la evidencia');
+      return;
+    }
+    this.busyText.set('Guardando evidencia... por favor espera');
+    const size = await imageSize(base64).catch(() => null);
+    if (!size) {
+      this.toast.error('No se pudo procesar la imagen');
+      return;
+    }
+    try {
+      const image: AssetEvidence = {
+        id: evidenceId('img'),
+        stepId: step.stepId,
+        fileName: `evidencia_${Date.now()}.png`,
+        type: 'image',
+        base64Data: base64,
+        originalBase64: base64,
+        naturalWidth: size.width,
+        naturalHeight: size.height,
+        timestamp: Date.now(),
+      };
+      await this.add(image);
+      // Sin aviso aquí: el editor se abre de inmediato y el aviso llega al pulsar Guardar.
+      this.imageDescription.set('');
+      this.imageInEditor.set(image);
+    } catch (error) {
+      logError('Error al guardar la evidencia', error);
+      this.toast.error('Error al guardar la evidencia');
+    }
+  }
+
+  private async add(evidence: AssetEvidence): Promise<void> {
+    this.exec.patchCurrentStep({ evidences: [...(this.exec.currentStep()?.evidences ?? []), evidence] });
+    await this.storage.saveImage(evidence);
+    await this.exec.saveProgress();
+  }
+
+  private async whileBusy(text: string, task: () => Promise<void>): Promise<void> {
+    this.busyText.set(text);
+    try {
+      await task();
+    } finally {
+      this.busyText.set(null);
+    }
+  }
+
+  // ── Ver y editar ──
+
+  view(evidence: AssetEvidence): void {
+    if (evidence.type === 'image') this.preview.set(evidence);
+    else this.edit(evidence);
+  }
+
+  edit(evidence: AssetEvidence): void {
+    if (evidence.type === 'csv') {
+      this.tableInEditor.set(evidence);
+      return;
+    }
+    this.imageDescription.set(evidence.description || '');
+    this.imageInEditor.set(evidence);
+  }
+
+  closeImageEditor(): void {
+    this.imageInEditor.set(null);
+    this.imageDescription.set('');
+  }
+
+  async saveEditedImage({ base64, stateJson }: { base64: string; stateJson: string }): Promise<void> {
+    const image = this.imageInEditor();
+    if (!image) return;
+    await this.whileBusy('Guardando cambios de la imagen... por favor espera', async () => {
+      try {
+        await this.replace({
+          ...image,
+          base64Data: base64,
+          originalBase64: image.originalBase64 || image.base64Data || base64,
+          editorStateJson: stateJson,
+          description: this.imageDescription().trim() || image.description,
+        });
+        this.closeImageEditor();
+        this.toast.success('Imagen guardada correctamente');
+      } catch (error) {
+        logError('Error al guardar la imagen editada', error);
+        this.toast.error('Error al guardar los cambios de la imagen');
+      }
+    });
+  }
+
+  async saveEditedTable(result: { data: unknown[][]; hasHeader: boolean; rowColors?: string[] }): Promise<void> {
+    const table = this.tableInEditor();
+    if (!table) return;
+    await this.replace({
+      ...table,
+      tabularData: result.data,
+      csvConfig: { hasHeader: result.hasHeader, delimiter: ',' },
+      rowColors: result.rowColors,
+    });
+    this.tableInEditor.set(null);
+    this.toast.success('Datos y anotaciones guardados correctamente');
+  }
+
+  async saveDescription(evidence: AssetEvidence, text: string): Promise<void> {
+    this.describingId.set(null);
+    const description = text.trim();
+    if ((evidence.description || '') === description) return;
+    try {
+      await this.replace({ ...evidence, description: description || undefined });
+    } catch (error) {
+      logError('Error al guardar la descripción', error);
+      this.toast.error('No se pudo guardar la descripción');
+    }
+  }
+
+  async remove(id: string): Promise<void> {
+    const evidences = this.exec.currentStep()?.evidences ?? [];
+    if (!evidences.some((evidence) => evidence.id === id)) return;
+    this.exec.patchCurrentStep({ evidences: evidences.filter((evidence) => evidence.id !== id) });
+    await this.storage.deleteImage(id);
+    await this.exec.saveProgress();
+    this.toast.success('Imagen eliminada');
+  }
+
+  /** Vuelve a pedir una imagen que no llegó a cargarse. */
+  async reload(evidence: AssetEvidence): Promise<void> {
+    this.exec.isHydrating.set(true);
+    try {
+      const loaded = await this.storage.getImage(evidence.id);
+      if (!loaded?.base64Data) return;
+      const { base64Data, originalBase64 } = loaded;
+      this.exec.replaceEvidences([{ ...evidence, base64Data, originalBase64: originalBase64 || base64Data }]);
+    } catch (error) {
+      logWarning('No se pudo descargar la evidencia', error);
+    } finally {
+      this.exec.isHydrating.set(false);
+    }
+  }
+
+  private async replace(evidence: AssetEvidence): Promise<void> {
+    const changed = { ...evidence, timestamp: Date.now() };
+    this.exec.replaceEvidences([changed]);
+    await this.storage.saveImage(changed);
+    await this.exec.saveProgress();
+  }
+}
+
+const evidenceId = (prefix: string): string => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+
+/** Lugar para un menú: debajo del botón que se pulsó, alineado a su derecha. */
+function below(event: MouseEvent): MenuPosition {
+  const { bottom, right } = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  return { top: bottom + 6, left: right };
+}
+
+async function imageInClipboard(): Promise<Blob | null> {
+  for (const item of await navigator.clipboard.read()) {
+    const type = item.types.find((name) => name.startsWith('image/'));
+    if (type) return item.getType(type);
+  }
+  return null;
+}

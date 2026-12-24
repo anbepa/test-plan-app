@@ -1,16 +1,26 @@
-import { BackdropDirective } from '@shared/directives/backdrop.directive';
-import { Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ReportExportState } from '../state/report-export.state';
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
+import { formatDateTime, timeAgo } from '@shared/utils/date-time';
+import { ReportAttachStore } from '../state/report-attach.store';
+import { SerenityHistoryStore } from '../state/serenity-history.store';
 
-/** Último reporte Serenity y su publicación en Azure DevOps. El estado vive en la pantalla (`vm`). */
+/** Último reporte Serenity y su publicación en Azure DevOps. */
 @Component({
   selector: 'app-serenity-history-modal',
-  standalone: true,
   imports: [BackdropDirective, FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './serenity-history-modal.component.html',
   styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './serenity-history-modal.component.scss'],
 })
 export class SerenityHistoryModalComponent {
-  @Input({ required: true }) vm!: ReportExportState;
+  protected readonly history = inject(SerenityHistoryStore);
+  protected readonly attach = inject(ReportAttachStore);
+  protected readonly formatDateTime = formatDateTime;
+  protected readonly timeAgo = timeAgo;
+  protected readonly statusLabel: Record<string, string> = {
+    pending: 'Generando...',
+    completed: 'Completado',
+    error: 'Error',
+  };
 }

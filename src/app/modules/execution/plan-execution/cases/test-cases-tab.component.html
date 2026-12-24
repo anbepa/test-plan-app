@@ -10,19 +10,22 @@
     </div>
 
     <!-- Accordion rows -->
-    @for (tc of vm.paginatedTestCases; track vm.trackByTestCaseId(i, tc); let i = $index) {
-      <div data-testid="exec-case-row" class="tc-row" [class.tc-row-expanded]="vm.expandedTestCaseIndex === vm.getOriginalIndex(tc)">
+    @for (row of list.paginated(); track row.tc.testCaseId) {
+      @let tc = row.tc;
+      @let isExpanded = list.expanded() === row.index;
+      @let isEditingTitle = editing.editingCaseId() === tc.testCaseId;
+      <div data-testid="exec-case-row" class="tc-row" [class.tc-row-expanded]="isExpanded">
         <!-- Collapsed row header -->
         <div
           class="tc-row-header"
-          (click)="vm.toggleAccordion(vm.getOriginalIndex(tc))"
-          (keydown.enter)="vm.toggleAccordion(vm.getOriginalIndex(tc))"
-          (keydown.space)="$event.preventDefault(); vm.toggleAccordion(vm.getOriginalIndex(tc))"
+          (click)="list.toggle(row.index)"
+          (keydown.enter)="list.toggle(row.index)"
+          (keydown.space)="$event.preventDefault(); list.toggle(row.index)"
           tabindex="0"
           role="button"
         >
           <div class="tc-col-expander">
-            <button data-testid="exec-btn-expand-case" class="tc-chevron" [class.tc-chevron-open]="vm.expandedTestCaseIndex === vm.getOriginalIndex(tc)">
+            <button data-testid="exec-btn-expand-case" class="tc-chevron" [class.tc-chevron-open]="isExpanded">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <path d="M9 18l6-6-6-6" />
               </svg>
@@ -35,24 +38,24 @@
             <div class="tc-title-wrapper">
               <span
                 class="tc-title-text"
-                [attr.contenteditable]="vm.editingTestCaseId === tc.testCaseId ? true : null"
-                (click)="vm.editingTestCaseId === tc.testCaseId ? $event.stopPropagation() : null"
-                (keydown.enter)="vm.editingTestCaseId === tc.testCaseId ? $any($event).stopPropagation() : null"
+                [attr.contenteditable]="isEditingTitle ? true : null"
+                (click)="isEditingTitle ? $event.stopPropagation() : null"
+                (keydown.enter)="isEditingTitle ? $any($event).stopPropagation() : null"
                 (keydown.space)="
-                  vm.editingTestCaseId === tc.testCaseId ? $any($event).stopPropagation() : $event.preventDefault()
+                  isEditingTitle ? $any($event).stopPropagation() : $event.preventDefault()
                 "
                 tabindex="0"
                 role="button"
-                (blur)="vm.finishEditingTitle(tc, $event)"
+                (blur)="editing.finishTitle(row.index, titleSpan)"
+                [textContent]="tc.title"
                 #titleSpan
-                >{{ tc.title }}</span
-              >
+              ></span>
             </div>
           </div>
           <div class="tc-col-status">
-            <span class="status-badge" [ngClass]="'status-badge-' + vm.getTestCaseStatus(tc)">
+            <span class="status-badge" [ngClass]="'status-badge-' + row.status">
               <span class="status-dot"></span>
-              {{ vm.getStatusDisplayLabel(vm.getTestCaseStatus(tc)) }}
+              {{ statusLabel[row.status] }}
             </span>
           </div>
           <div class="tc-col-actions" appClickBoundary>
@@ -64,8 +67,8 @@
               title="Más acciones"
               aria-label="Más acciones del caso de prueba"
               aria-haspopup="menu"
-              [attr.aria-expanded]="vm.openActionsMenuId === tc.testCaseId"
-              (click)="vm.toggleActionsMenu(tc.testCaseId, $event)"
+              [attr.aria-expanded]="list.menu()?.index === row.index"
+              (click)="list.toggleMenu(row.index, $event)"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                 <circle cx="12" cy="5" r="1.8" />
@@ -74,14 +77,14 @@
               </svg>
             </button>
 
-            @if (vm.openActionsMenuId === tc.testCaseId) {
-              <app-case-actions-menu [vm]="vm" [tc]="tc" [titleSpan]="titleSpan" />
+            @if (list.menu()?.index === row.index) {
+              <app-case-actions-menu [row]="row" [titleSpan]="titleSpan" />
             }
           </div>
         </div>
 
         <!-- Expanded body -->
-        @if (vm.expandedTestCaseIndex === vm.getOriginalIndex(tc)) {
+        @if (isExpanded) {
           <div class="tc-row-body">
             <div class="tc-detail-panel">
               <!-- Steps -->
@@ -89,22 +92,22 @@
                 <span class="steps-section-label">Pasos de Prueba</span>
               </div>
 
-              @for (step of tc.steps; track step; let si = $index) {
+              @for (step of tc.steps; track step.stepId; let si = $index) {
+                @let isActive = exec.activeStep() === si && exec.activeCase() === row.index;
+                @let isEditingStep = editing.editingStepId() === step.stepId;
                 <div
                   class="step-item"
-                  [class.step-item-active]="
-                    vm.activeStepIndex === si && vm.activeTestCaseIndex === vm.getOriginalIndex(tc)
-                  "
+                  [class.step-item-active]="isActive"
                   draggable="true"
-                  (dragstart)="vm.onStepDragStart(vm.getOriginalIndex(tc), si)"
-                  (dragover)="vm.onStepDragOver($event)"
-                  (drop)="vm.onStepDrop(vm.getOriginalIndex(tc), si)"
+                  (dragstart)="editing.startDrag(row.index, si)"
+                  (dragover)="$event.preventDefault()"
+                  (drop)="editing.dropStep(row.index, si)"
                 >
                   <div
                     class="step-item-row"
-                    (click)="vm.selectStepInAccordion(vm.getOriginalIndex(tc), si)"
-                    (keydown.enter)="vm.selectStepInAccordion(vm.getOriginalIndex(tc), si)"
-                    (keydown.space)="$event.preventDefault(); vm.selectStepInAccordion(vm.getOriginalIndex(tc), si)"
+                    (click)="list.selectStep(row.index, si)"
+                    (keydown.enter)="list.selectStep(row.index, si)"
+                    (keydown.space)="$event.preventDefault(); list.selectStep(row.index, si)"
                     tabindex="0"
                     role="button"
                   >
@@ -134,24 +137,23 @@
                       <div class="step-action-wrapper">
                         <div
                           class="step-action-text"
-                          [attr.contenteditable]="vm.editingStepId === step.stepId ? true : null"
-                          (click)="vm.editingStepId === step.stepId ? $event.stopPropagation() : null"
-                          (keydown.enter)="vm.editingStepId === step.stepId ? $any($event).stopPropagation() : null"
+                          [attr.contenteditable]="isEditingStep ? true : null"
+                          (click)="isEditingStep ? $event.stopPropagation() : null"
+                          (keydown.enter)="isEditingStep ? $any($event).stopPropagation() : null"
                           (keydown.space)="
-                            vm.editingStepId === step.stepId ? $any($event).stopPropagation() : $event.preventDefault()
+                            isEditingStep ? $any($event).stopPropagation() : $event.preventDefault()
                           "
                           tabindex="0"
                           role="button"
-                          (blur)="vm.finishEditingStepAction(step, $event)"
+                          (blur)="editing.finishStep(row.index, si, stepSpan)"
+                          [textContent]="step.accion"
                           #stepSpan
-                        >
-                          {{ step.accion }}
-                        </div>
-                        @if (vm.editingStepId !== step.stepId) {
+                        ></div>
+                        @if (!isEditingStep) {
                           <button
                             data-testid="exec-btn-edit-step"
                             class="btn-edit-step-minimal"
-                            (click)="vm.startEditingStepAction(step, $event, stepSpan); $event.stopPropagation()"
+                            (click)="$event.stopPropagation(); editing.editStep(step.stepId, stepSpan)"
                             title="Editar paso"
                           >
                             <svg
@@ -178,13 +180,13 @@
                       <div class="step-status-badge-wrap">
                         <span class="status-badge" [ngClass]="'status-badge-' + step.status">
                           <span class="status-dot"></span>
-                          {{ vm.getStatusDisplayLabel(step.status) }}
+                          {{ statusLabel[step.status] }}
                         </span>
                         <select
                           data-testid="exec-select-step-status"
                           class="step-status-overlay"
                           [ngModel]="step.status"
-                          (ngModelChange)="vm.updateStepStatusInAccordion(vm.getOriginalIndex(tc), si, $event)"
+                          (ngModelChange)="list.setStepStatus(row.index, si, $event)"
                           title="Cambiar estado del paso"
                         >
                           <option value="pending">Pendiente</option>
@@ -196,7 +198,7 @@
                       <button
                         data-testid="exec-btn-delete-step"
                         class="btn-delete-step-minimal"
-                        (click)="vm.deleteStep(vm.getOriginalIndex(tc), si, $event)"
+                        (click)="editing.deleteStep(row.index, si)"
                         title="Eliminar paso"
                       >
                         <svg
@@ -215,8 +217,8 @@
                   </div>
 
                   <!-- Evidence zone (active step only) -->
-                  @if (vm.activeStepIndex === si && vm.activeTestCaseIndex === vm.getOriginalIndex(tc)) {
-                    <app-step-evidence [vm]="vm" [step]="step" />
+                  @if (isActive) {
+                    <app-step-evidence [step]="step" />
                   }
                 </div>
               }
@@ -224,7 +226,7 @@
 
               <!-- Botón: Agregar paso al escenario -->
               <div class="add-step-row">
-                <button data-testid="exec-btn-add-step" type="button" class="btn-add-step" (click)="vm.addStep(vm.getOriginalIndex(tc), $event)">
+                <button data-testid="exec-btn-add-step" type="button" class="btn-add-step" (click)="editing.addStep(row.index)">
                   <svg
                     width="14"
                     height="14"
@@ -249,42 +251,42 @@
     }
     <!-- /tc-row -->
 
-    @if (vm.filteredTestCases.length === 0) {
+    @if (!list.filtered().length) {
       <div data-testid="exec-cases-empty" class="tc-empty-state">
         <p>No se encontraron casos de prueba con el filtro seleccionado.</p>
       </div>
     }
 
     <!-- Pagination -->
-    @if (!vm.isLoading && vm.filteredTestCases.length > 0) {
+    @if (list.filtered().length) {
       <div class="pagination-container">
         <div class="pagination-info">
           <p>
-            Mostrando <strong>{{ (vm.currentPage - 1) * vm.pageSize + 1 }}</strong> -
-            <strong>{{ vm.Math.min(vm.currentPage * vm.pageSize, vm.filteredTestCases.length) }}</strong> de
-            <strong>{{ vm.filteredTestCases.length }}</strong> casos
+            Mostrando <strong>{{ list.pageRange().from }}</strong> -
+            <strong>{{ list.pageRange().to }}</strong> de
+            <strong>{{ list.filtered().length }}</strong> casos
           </p>
         </div>
-        @if (vm.totalPages > 1) {
+        @if (list.totalPages() > 1) {
           <div class="pagination-controls">
             <button
               data-testid="exec-btn-cases-prev-page"
               class="pagination-button pagination-prev"
-              [disabled]="vm.currentPage === 1"
-              (click)="vm.previousPage()"
+              [disabled]="list.currentPage() === 1"
+              (click)="list.goToPage(list.currentPage() - 1)"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <path d="M15 18l-6-6 6-6" />
               </svg>
             </button>
             <div class="pagination-numbers">
-              @for (page of vm.visiblePages; track page) {
+              @for (page of list.pageNumbers(); track $index) {
                 @if (page > 0) {
                   <button
                     data-testid="exec-btn-cases-page"
                     class="pagination-number"
-                    [class.active]="page === vm.currentPage"
-                    (click)="vm.goToPage(page)"
+                    [class.active]="page === list.currentPage()"
+                    (click)="list.goToPage(page)"
                   >
                     {{ page }}
                   </button>
@@ -297,8 +299,8 @@
             <button
               data-testid="exec-btn-cases-next-page"
               class="pagination-button pagination-next"
-              [disabled]="vm.currentPage === vm.totalPages"
-              (click)="vm.nextPage()"
+              [disabled]="list.currentPage() === list.totalPages()"
+              (click)="list.goToPage(list.currentPage() + 1)"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <path d="M9 18l6-6-6-6" />
