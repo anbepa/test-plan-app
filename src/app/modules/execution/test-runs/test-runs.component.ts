@@ -1,22 +1,50 @@
-import { ChangeDetectionStrategy, Component, OnInit, OnDestroy, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { NgClass } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { HUData, TestRun, TestRunStatus } from '@domain/models/hu-data.model';
+import { ToastService } from '@core/services/toast.service';
+import { DetailedTestCase, HUData, TestRun } from '@domain/models/hu-data.model';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
-import { Subscription } from 'rxjs';
-import { TestRunCreateState } from './state/test-run-create.state';
-
-import { LoaderComponent } from '@ui/widgets/loader/loader.component';
 import { EmptyStateComponent } from '@ui/widgets/empty-state/empty-state.component';
-import { PaginatorComponent } from '@ui/widgets/paginator/paginator.component';
+import { LoaderComponent } from '@ui/widgets/loader/loader.component';
 import { ModalComponent } from '@ui/widgets/modal/modal.component';
-import { logError } from '@shared/utils/log-error';
+import { PaginatorComponent } from '@ui/widgets/paginator/paginator.component';
+import { MAX_TAGS, RunFormStore } from '../runs/run-form.store';
+import { RunSelectionStore } from '../runs/run-selection.store';
+import {
+  STATUS_OPTIONS,
+  huForRun,
+  longTimeAgo,
+  progressPercent,
+  runDate,
+  statusClass,
+  statusLabel,
+} from '../runs/run.utils';
+import { RunsStore } from '../runs/runs.store';
+
+/** De dónde se llegó a la pantalla. Se guarda en la pestaña para que sobreviva a una recarga. */
+interface RunsContext {
+  hu: HUData;
+  testPlanId: string;
+  testPlanTitle: string;
+}
+
+const CONTEXT_KEY = 'test_runs_context';
+
+/** Corridas de una HU: crear, ejecutar y eliminar. */
 @Component({
   selector: 'app-test-runs',
+  imports: [
+    NgClass,
+    FormsModule,
+    ConfirmationModalComponent,
+    LoaderComponent,
+    EmptyStateComponent,
+    PaginatorComponent,
+    ModalComponent,
+  ],
+  providers: [RunsStore, RunSelectionStore, RunFormStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  standalone: true,
-  imports: [CommonModule, FormsModule, ConfirmationModalComponent, LoaderComponent, EmptyStateComponent, PaginatorComponent, ModalComponent],
   templateUrl: './test-runs.component.html',
   styleUrls: [
     './styles/header-table.scss',
@@ -25,107 +53,92 @@ import { logError } from '@shared/utils/log-error';
     './styles/case-selector.scss',
     './styles/responsive.scss',
   ],
-  host: {
-    'document:click': 'onDocumentClick()',
-  },
 })
-export class TestRunsComponent extends TestRunCreateState implements OnInit, OnDestroy {
-  private router = inject(Router);
+export class TestRunsComponent implements OnInit {
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
+  readonly runs = inject(RunsStore);
+  readonly selection = inject(RunSelectionStore);
+  readonly form = inject(RunFormStore);
 
-  // Delete modal
-  showDeleteModal = false;
-  runsToDelete: TestRun[] = [];
-  deleteModalMessage = '';
+  private context: RunsContext | null = null;
+  readonly createTab = signal<'run' | 'notes'>('run');
+  readonly includeAllCases = signal(false);
+  readonly showCaseSelector = signal(false);
 
-  readonly statusOptions: TestRunStatus[] = ['Pending', 'In Progress', 'Completed', 'Failed', 'Blocked'];
-  private readonly CONTEXT_KEY = 'test_runs_context';
-
-  private huSyncSubscription: Subscription | null = null;
-
-  Math = Math;
+  protected readonly maxTags = MAX_TAGS;
+  protected readonly statusOptions = STATUS_OPTIONS;
+  protected readonly statusLabel = statusLabel;
+  protected readonly statusClass = statusClass;
+  protected readonly progressPercent = progressPercent;
+  protected readonly runDate = runDate;
+  protected readonly timeAgo = longTimeAgo;
 
   ngOnInit(): void {
-    // Only trust router state from an active navigation (not stale history.state)
-    const nav = this.router.getCurrentNavigation();
-    const navState = nav?.extras?.state;
-
-    if (navState?.['hu']) {
-      this.hu = navState['hu'] as HUData;
-      this.testPlanId = navState['testPlanId'] || '';
-      this.testPlanTitle = navState['testPlanTitle'] || '';
-      this.saveContext();
-      this.loadTestRuns();
-    } else {
-      // Always restore from sessionStorage when there's no active navigation
-      const restored = this.restoreContext();
-      if (restored) {
-        this.loadTestRuns();
-      } else {
-        this.toastService.warning('No se encontró la HU seleccionada');
-        this.isLoading = false;
-      }
+    this.context = this.contextFromNavigation() ?? restoreContext();
+    if (!this.context) {
+      this.toast.warning('No se encontró la HU seleccionada');
+      this.runs.isLoading.set(false);
+      return;
     }
+    const { hu, testPlanId, testPlanTitle } = this.context;
+    void this.runs.open({
+      huId: hu.id,
+      testPlanId,
+      testPlanTitle,
+      searchIn: (run) => [run.name, run.id, ...run.tags],
+    });
   }
 
-  private saveContext(): void {
-    try {
-      sessionStorage.setItem(
-        this.CONTEXT_KEY,
-        JSON.stringify({
-          hu: this.hu,
-          testPlanId: this.testPlanId,
-          testPlanTitle: this.testPlanTitle,
-        }),
-      );
-    } catch {
-      // Se ignora: el fallo no es crítico para el flujo.
-    }
+  /** Solo cuenta el estado de una navegación en curso, no el que haya quedado en `history.state`. */
+  private contextFromNavigation(): RunsContext | null {
+    const state = this.router.getCurrentNavigation()?.extras?.state;
+    if (!state?.['hu']) return null;
+    const context: RunsContext = {
+      hu: state['hu'],
+      testPlanId: state['testPlanId'] || '',
+      testPlanTitle: state['testPlanTitle'] || '',
+    };
+    saveContext(context);
+    return context;
   }
 
-  private restoreContext(): boolean {
-    try {
-      const raw = sessionStorage.getItem(this.CONTEXT_KEY);
-      if (!raw) return false;
-      const ctx = JSON.parse(raw);
-      if (ctx?.hu) {
-        this.hu = ctx.hu as HUData;
-        this.testPlanId = ctx.testPlanId || '';
-        this.testPlanTitle = ctx.testPlanTitle || '';
-        return true;
-      }
-    } catch {
-      // Se ignora: el fallo no es crítico para el flujo.
-    }
-    return false;
+  openCreateModal(): void {
+    this.form.open(this.context?.hu.detailedTestCases);
+    this.createTab.set('run');
+    this.includeAllCases.set(false);
+    this.showCaseSelector.set(false);
   }
 
-  ngOnDestroy(): void {
-    this.huSyncSubscription?.unsubscribe();
+  closeCreateModal(): void {
+    this.form.close();
+    this.showCaseSelector.set(false);
   }
 
-  onDocumentClick(): void {}
+  openCaseSelector(): void {
+    this.form.caseSearch.set('');
+    this.showCaseSelector.set(true);
+  }
 
-  // ── Actions ──
+  protected shortCaseId(tc: DetailedTestCase, index: number): string {
+    return 'tc-' + (tc.dbId ? tc.dbId.substring(0, 8) : index);
+  }
+
+  async createRun(): Promise<void> {
+    if (!this.form.name().trim() || !this.context) return;
+    const { hu, testPlanId, testPlanTitle } = this.context;
+    await this.form.create(
+      { hu, huId: hu.id, testPlanId, testPlanTitle, includeAllCases: this.includeAllCases() },
+      { success: 'Test Run creado exitosamente', error: 'Error al crear el Test Run' },
+    );
+  }
 
   executeRun(run: TestRun): void {
-    if (!this.hu) return;
-
-    // Filter HU test cases if specific ones were selected
-    let huForExecution = this.hu;
-    if (!run.includeAllTestCases && run.selectedTestCaseIds.length > 0 && this.hu.detailedTestCases) {
-      const selectedIds = new Set(run.selectedTestCaseIds);
-      const filteredCases = this.hu.detailedTestCases.filter((tc) => {
-        const id = tc.dbId || tc.title;
-        return selectedIds.has(id);
-      });
-      huForExecution = { ...this.hu, detailedTestCases: filteredCases };
-    }
-
+    if (!this.context) return;
     this.router.navigate(['/viewer/execute-plan'], {
       state: {
-        hu: huForExecution,
-        testPlanId: this.testPlanId,
-        testPlanTitle: this.testPlanTitle,
+        ...this.context,
+        hu: huForRun(this.context.hu, run),
         testRunId: run.id,
         testRunName: run.name,
         forceNewExecution: !run.executionId,
@@ -133,133 +146,40 @@ export class TestRunsComponent extends TestRunCreateState implements OnInit, OnD
     });
   }
 
-  confirmDeleteRun(run: TestRun): void {
-    this.runsToDelete = [run];
-    this.deleteModalMessage = `¿Estás seguro de que deseas eliminar la ejecución "${run.name}"? Esta acción no se puede deshacer.`;
-    this.showDeleteModal = true;
-  }
-
-  deleteSelectedRuns(): void {
-    this.runsToDelete = this.testRuns.filter((r) => this.selectedRunIds.includes(r.id));
-    const count = this.runsToDelete.length;
-    this.deleteModalMessage = `¿Estás seguro de que deseas eliminar ${count} ${count !== 1 ? 'ejecuciones' : 'ejecución'}? Esta acción no se puede deshacer.`;
-    this.showDeleteModal = true;
-  }
-
-  cancelDelete(): void {
-    this.showDeleteModal = false;
-    this.runsToDelete = [];
-    this.deleteModalMessage = '';
-  }
-
-  async deleteRun(): Promise<void> {
-    if (this.runsToDelete.length === 0) return;
-
-    try {
-      const userId = await this.getCurrentUserId();
-
-      for (const run of this.runsToDelete) {
-        // If it's a legacy execution (from plan_executions), delete from there
-        if (run.executionId) {
-          try {
-            await this.storageService.deleteExecution(run.executionId);
-          } catch {
-            // Se ignora: el fallo no es crítico para el flujo.
-          }
-        }
-        // Delete from test_runs table (may not exist for legacy runs)
-        try {
-          await this.testRunRepo.delete(run.id, userId);
-        } catch {
-          // Se ignora: el fallo no es crítico para el flujo.
-        }
-      }
-
-      const count = this.runsToDelete.length;
-      this.toastService.success(
-        `${count} ${count !== 1 ? 'ejecuciones' : 'ejecución'} eliminada${count !== 1 ? 's' : ''}`,
-      );
-      this.showDeleteModal = false;
-      this.runsToDelete = [];
-      this.selectedRunIds = [];
-      await this.loadTestRuns();
-    } catch (err) {
-      logError('Error deleting test runs', err);
-      this.toastService.error('Error al eliminar las ejecuciones');
-    }
-  }
-
-  // ── Helpers ──
-
-  getProgressPercent(run: TestRun): number {
-    if (!run.totalTestCases) return 0;
-    return Math.round((run.completedTestCases / run.totalTestCases) * 100);
-  }
-
-  getStatusClass(status: TestRunStatus): string {
-    const map: Record<TestRunStatus, string> = {
-      Pending: 'status-pending',
-      'In Progress': 'status-in-progress',
-      Completed: 'status-completed',
-      Failed: 'status-failed',
-      Blocked: 'status-blocked',
-    };
-    return map[status] || 'status-pending';
-  }
-
-  getStatusLabel(status: TestRunStatus): string {
-    const map: Record<TestRunStatus, string> = {
-      Pending: 'Pendiente',
-      'In Progress': 'En Progreso',
-      Completed: 'Completado',
-      Failed: 'Fallido',
-      Blocked: 'Bloqueado',
-    };
-    return map[status] || status;
-  }
-
-  formatDate(timestamp: number): string {
-    const d = new Date(timestamp);
-    return d.toLocaleDateString('es-CO', { month: 'numeric', day: 'numeric', year: 'numeric' });
-  }
-
-  formatTimeAgo(timestamp: number): string {
-    const diff = Date.now() - timestamp;
-    const minutes = Math.floor(diff / 60000);
-    if (minutes < 1) return 'hace un momento';
-    if (minutes < 60) return `hace ${minutes} minuto${minutes !== 1 ? 's' : ''}`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `hace ${hours} hora${hours !== 1 ? 's' : ''}`;
-    const days = Math.floor(hours / 24);
-    return `hace ${days} día${days !== 1 ? 's' : ''}`;
-  }
-
-  // ── Navigation ──
-
   goToPlansList(): void {
     this.router.navigate(['/viewer']);
   }
 
   goToPlanDetail(): void {
-    if (this.testPlanId) {
-      this.router.navigate(['/viewer'], { queryParams: { id: this.testPlanId } });
-    } else {
-      this.router.navigate(['/viewer']);
-    }
+    const id = this.context?.testPlanId;
+    if (id) this.router.navigate(['/viewer'], { queryParams: { id } });
+    else this.goToPlansList();
   }
 
   goToHuScenarios(): void {
-    if (!this.hu) return;
+    if (!this.context) return;
+    const { hu, testPlanId } = this.context;
     this.router.navigate(['/viewer/hu-scenarios'], {
-      queryParams: {
-        huId: this.hu.dbUuid || this.hu.id,
-        testPlanId: this.testPlanId,
-      },
-      state: {
-        hu: this.hu,
-        testPlanId: this.testPlanId,
-        testPlanTitle: this.testPlanTitle,
-      },
+      queryParams: { huId: hu.dbUuid || hu.id, testPlanId },
+      state: { ...this.context },
     });
+  }
+}
+
+function saveContext(context: RunsContext): void {
+  try {
+    sessionStorage.setItem(CONTEXT_KEY, JSON.stringify(context));
+  } catch {
+    // Sin espacio en el navegador: solo se pierde el contexto al recargar.
+  }
+}
+
+function restoreContext(): RunsContext | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(CONTEXT_KEY) || 'null');
+    if (!saved?.hu) return null;
+    return { hu: saved.hu, testPlanId: saved.testPlanId || '', testPlanTitle: saved.testPlanTitle || '' };
+  } catch {
+    return null;
   }
 }
