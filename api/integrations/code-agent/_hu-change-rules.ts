@@ -1,10 +1,108 @@
 /** Reglas puras para saber qué ramas y archivos pertenecen a una HU, comunes a Azure y GitHub. */
-const { isReadableFile } = require('./_code-common.js');
-const { chainsChangedLines, fileChains } = require('./_code-diff.js');
+import { isReadableFile, type RepoSource, truthy } from './_code-common';
+import { chainsChangedLines, type DiffSegment, fileChains } from './_code-diff';
+
+/** Archivo cambiado en un PR, commit o rama. */
+export interface FileChange {
+  path: string;
+  changeType: string;
+  originalPath?: string;
+}
+
+/** PR de la HU, como lo reportan Azure o GitHub. */
+export interface PrInfo {
+  id: number;
+  title: string;
+  status: string;
+  sourceBranch: string;
+  targetBranch: string;
+  /** Commit que quedó en la rama destino (GitHub, merge o squash). */
+  mergeCommit?: string;
+}
+
+export interface RepoRef {
+  projectId: string;
+  repositoryId: string;
+}
+
+export type SegmentKind = 'pr' | 'commits' | 'branch';
+
+/** Un PR, commit o rama de la HU con sus archivos, entre `baseCommit` y `targetCommit`. */
+export interface ChangeSegment extends RepoRef {
+  kind: SegmentKind;
+  pr: PrInfo | null;
+  repositoryName?: string;
+  targetBranch: string;
+  sourceBranch?: string;
+  baseBranch?: string;
+  sourceTip?: string;
+  date?: string | null;
+  baseCommit?: string | null;
+  targetCommit?: string | null;
+  files: FileChange[];
+  comment?: string;
+}
+
+type ReadySegment = ChangeSegment & { baseCommit: string; targetCommit: string };
+
+export interface OmittedPr {
+  repositoryName: string;
+  prId: number;
+  title: string;
+  reason: string;
+}
+
+export interface EmptyBranch {
+  repositoryName: string;
+  branch: string;
+  reason: string;
+}
+
+export interface GroupFile {
+  path: string;
+  changeType: string;
+  baseCommit: string;
+  targetCommit: string;
+  segments: DiffSegment[];
+  previousDefinition?: string;
+  exclude?: DiffSegment[];
+}
+
+/** Cambios de la HU en un repositorio y una rama destino. */
+export interface ChangeGroup {
+  kind: SegmentKind;
+  projectId: string;
+  repositoryId: string;
+  repositoryName: string;
+  targetBranch: string;
+  sourceBranches: string[];
+  prs: PrInfo[];
+  commits: { sha: string; comment?: string }[];
+  lastDate: string | null;
+  lastCommit: string;
+  files: GroupFile[];
+  alsoMergedInto: string[];
+  extraOver?: string;
+  defaultBranch?: { name: string; included: boolean };
+}
+
+export interface WorkItemChanges {
+  workItemId: number;
+  groups: ChangeGroup[];
+  omitted: OmittedPr[];
+  emptyBranches: EmptyBranch[];
+  limitedUntil?: string;
+}
 
 /** Paso común (Azure y GitHub): agrupa los tramos de la HU y quita lo repetido entre ramas. */
-async function finalizeWorkItemChanges(source, id, segments, omitted, emptyBranches) {
-  const built = buildGroups(segments.filter((item) => item.baseCommit && item.targetCommit));
+async function finalizeWorkItemChanges(
+  source: RepoSource,
+  id: number,
+  segments: ChangeSegment[],
+  omitted: OmittedPr[],
+  emptyBranches: EmptyBranch[],
+): Promise<WorkItemChanges> {
+  const built = buildGroups(segments.filter((item): item is ReadySegment => !!(item.baseCommit && item.targetCommit)));
   const { groups, covered } = selectGroups(await resolvePreviousDefinitions(source, built));
   return {
     workItemId: id,
@@ -31,8 +129,8 @@ const DATE_YYYYMMDD = /^20\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/;
 const DATE_DDMMYYYY = /^(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])20\d{2}$/;
 
 /** IDs de work item en el nombre de una rama: 6–8 dígitos sueltos (HU7794123, HA7932235, HU_7837004), sin fechas. */
-function workItemIdsInBranch(branch) {
-  const ids = [];
+function workItemIdsInBranch(branch: unknown): number[] {
+  const ids: number[] = [];
   for (const match of String(branch || '').matchAll(/(?:^|\D)(\d{6,8})(?!\d)/g)) {
     if (DATE_YYYYMMDD.test(match[1]) || DATE_DDMMYYYY.test(match[1])) continue;
     ids.push(Number(match[1]));
@@ -41,12 +139,12 @@ function workItemIdsInBranch(branch) {
 }
 
 /** Rama de paso a producción, nivelación o que agrupa varias HUs: no es el desarrollo de una HU. */
-function isPromotionBranch(branch) {
+function isPromotionBranch(branch: string): boolean {
   return INTEGRATION_BRANCH.test(branch) || PROMOTION_BRANCH.test(branch) || workItemIdsInBranch(branch).length > 1;
 }
 
 /** Motivo para no analizar un PR vinculado a la HU, o null si es trabajo de la HU. */
-function foreignPrReason(pr, linkedWorkItems, workItemId) {
+function foreignPrReason(pr: PrInfo, linkedWorkItems: number, workItemId: number): string | null {
   if (pr.status === 'abandoned') return 'PR abandonado';
   if (INTEGRATION_BRANCH.test(pr.sourceBranch)) return 'promoción entre ramas de integración';
   if (isPromotionBranch(pr.sourceBranch)) return 'paso a producción o nivelación (no es el desarrollo de la HU)';
@@ -58,10 +156,22 @@ function foreignPrReason(pr, linkedWorkItems, workItemId) {
   return null;
 }
 
-function parseDevelopmentLinks(relations) {
-  const prs = [];
-  const commits = [];
-  const branches = new Map();
+/** Relación de un work item de Azure Boards (solo lo que se lee). */
+export interface WorkItemRelation {
+  rel?: string;
+  url?: string;
+}
+
+export interface DevelopmentLinks {
+  prs: (RepoRef & { prId: string })[];
+  commits: (RepoRef & { sha: string })[];
+  branches: (RepoRef & { branch: string })[];
+}
+
+function parseDevelopmentLinks(relations: WorkItemRelation[] | null | undefined): DevelopmentLinks {
+  const prs: DevelopmentLinks['prs'] = [];
+  const commits: DevelopmentLinks['commits'] = [];
+  const branches = new Map<string, DevelopmentLinks['branches'][number]>();
   for (const relation of relations || []) {
     if (relation.rel !== 'ArtifactLink') continue;
     const url = decodeURIComponent(String(relation.url || ''));
@@ -84,20 +194,20 @@ function parseDevelopmentLinks(relations) {
 }
 
 /** Agrupa por repo + rama destino; por archivo, base del primer cambio y destino del último. */
-function buildGroups(segments) {
-  const groupsByKey = new Map();
+function buildGroups(segments: ReadySegment[]): ChangeGroup[] {
+  const groupsByKey = new Map<string, ReadySegment[]>();
   for (const segment of segments) {
     const key = `${segment.repositoryId}|${segment.targetBranch}`;
     if (!groupsByKey.has(key)) groupsByKey.set(key, []);
-    groupsByKey.get(key).push(segment);
+    groupsByKey.get(key)!.push(segment);
   }
 
-  const groups = [];
+  const groups: ChangeGroup[] = [];
   for (const groupSegments of groupsByKey.values()) {
     groupSegments.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
     const first = groupSegments[0];
     const last = groupSegments[groupSegments.length - 1];
-    const files = new Map();
+    const files = new Map<string, GroupFile>();
     for (const segment of groupSegments) {
       const label = segment.pr ? `PR ${segment.pr.id}` : segment.sourceBranch || segment.targetCommit.slice(0, 10);
       for (const file of segment.files) {
@@ -124,8 +234,8 @@ function buildGroups(segments) {
       repositoryId: first.repositoryId,
       repositoryName: groupSegments.map((item) => item.repositoryName).find(Boolean) || first.repositoryId,
       targetBranch: first.targetBranch,
-      sourceBranches: Array.from(new Set(groupSegments.map((item) => (item.pr ? item.pr.sourceBranch : item.sourceBranch)).filter(Boolean))),
-      prs: groupSegments.map((item) => item.pr).filter(Boolean),
+      sourceBranches: Array.from(new Set(groupSegments.map((item) => (item.pr ? item.pr.sourceBranch : item.sourceBranch)).filter(truthy))),
+      prs: groupSegments.map((item) => item.pr).filter(truthy),
       commits: groupSegments.filter((item) => !item.pr).map((item) => ({ sha: item.targetCommit, comment: item.comment })),
       lastDate: last.date || null,
       lastCommit: last.targetCommit,
@@ -136,7 +246,7 @@ function buildGroups(segments) {
   return groups;
 }
 
-function groupPriority(group) {
+function groupPriority(group: ChangeGroup): number[] {
   const kind = group.kind === 'pr' ? 0 : group.kind === 'commits' ? 1 : 2;
   const target = TARGET_PRIORITY.findIndex((pattern) => pattern.test(group.targetBranch));
   const port = group.sourceBranches.length > 0 && group.sourceBranches.every((branch) => PORT_BRANCH.test(branch)) ? 1 : 0;
@@ -147,11 +257,11 @@ function groupPriority(group) {
 const SQL_OBJECT_DEFINITION = /\bcreate\s+(?:or\s+replace\s+)?(?:materialized\s+)?(view|function|procedure|trigger)\s+(?:if\s+not\s+exists\s+)?((?:"?[\w$]+"?\.)?"?[\w$]+"?)/i;
 const MAX_PREVIOUS_DEFINITION_READS = 8;
 
-function sqlObjectOf(content) {
+function sqlObjectOf(content: string): { kind: string; name: string; shortName: string } | null {
   const match = SQL_OBJECT_DEFINITION.exec(content || '');
   if (!match) return null;
   const name = match[2].replace(/"/g, '').toLowerCase();
-  return { kind: match[1].toLowerCase(), name, shortName: name.split('.').pop() };
+  return { kind: match[1].toLowerCase(), name, shortName: name.split('.').pop() as string };
 }
 
 /**
@@ -159,17 +269,18 @@ function sqlObjectOf(content) {
  * código nuevo: se compara con la definición anterior del objeto en el repo para mostrar solo lo que cambió la
  * HU y no la vista/función completa (que incluye la lógica de otras HUs).
  */
-async function resolvePreviousDefinitions(source, groups) {
-  const trees = new Map();
-  const treeAt = (group, commit) => {
+async function resolvePreviousDefinitions(source: RepoSource, groups: ChangeGroup[]): Promise<ChangeGroup[]> {
+  const trees = new Map<string, Promise<string[]>>();
+  const treeAt = (group: ChangeGroup, commit: string): Promise<string[]> => {
     const key = `${group.repositoryId}|${commit}`;
     if (!trees.has(key)) {
-      trees.set(key, source.treeFiles(group.projectId, group.repositoryId, commit).catch(() => []));
+      trees.set(key, source.treeFiles(group.projectId, group.repositoryId, commit).catch((): string[] => []));
     }
-    return trees.get(key);
+    return trees.get(key)!;
   };
-  const read = (group, commit, path) => source.content(group.projectId, group.repositoryId, commit, path, 'commit').catch(() => '');
-  const baseName = (path) => path.split('/').pop().toLowerCase();
+  const read = (group: ChangeGroup, commit: string, path: string) =>
+    source.content(group.projectId, group.repositoryId, commit, path, 'commit').catch(() => '');
+  const baseName = (path: string) => (path.split('/').pop() as string).toLowerCase();
 
   for (const group of groups) {
     for (const file of group.files) {
@@ -197,7 +308,7 @@ async function resolvePreviousDefinitions(source, groups) {
 }
 
 /** Contenido comparable: sin espacios repetidos y, en SQL, sin comentarios (p. ej. el --changeset de Liquibase). */
-function comparableContent(path, content) {
+function comparableContent(path: string, content: string): string {
   const text = /\.sql$/i.test(path) ? String(content || '').replace(/--[^\n]*/g, '') : String(content || '');
   return text.replace(/\s+/g, ' ').trim().toLowerCase();
 }
@@ -207,11 +318,11 @@ function comparableContent(path, content) {
  * (copias, scripts renombrados). Esos archivos se descartan si su contenido ya está en un PR del mismo repo;
  * si no queda ninguno, la rama se informa como "también en".
  */
-async function dropRedundantBranchFiles(source, groups) {
-  const read = (group, file) => (file.changeType.includes('delete') ? Promise.resolve('')
+async function dropRedundantBranchFiles(source: RepoSource, groups: ChangeGroup[]): Promise<ChangeGroup[]> {
+  const read = (group: ChangeGroup, file: GroupFile): Promise<string> => (file.changeType.includes('delete') ? Promise.resolve('')
     : source.content(group.projectId, group.repositoryId, file.targetCommit, file.path, 'commit')
       .then((content) => comparableContent(file.path, content)).catch(() => ''));
-  const result = [];
+  const result: ChangeGroup[] = [];
   for (const group of groups) {
     const others = groups.filter((item) => item !== group && item.kind !== 'branch' && item.repositoryId === group.repositoryId);
     if (group.kind !== 'branch' || !others.length) {
@@ -236,7 +347,10 @@ async function dropRedundantBranchFiles(source, groups) {
  * se devuelve en `covered` junto a ese grupo para compararlos por contenido
  * (refineCoveredGroups) antes de informarlo como "también en".
  */
-function selectGroups(groups) {
+function selectGroups(groups: ChangeGroup[]): {
+  groups: ChangeGroup[];
+  covered: { group: ChangeGroup; keeper: ChangeGroup }[];
+} {
   const ordered = groups.slice().sort((a, b) => {
     const pa = groupPriority(a);
     const pb = groupPriority(b);
@@ -244,8 +358,8 @@ function selectGroups(groups) {
     return String(b.lastDate || '').localeCompare(String(a.lastDate || ''));
   });
 
-  const result = [];
-  const covered = [];
+  const result: ChangeGroup[] = [];
+  const covered: { group: ChangeGroup; keeper: ChangeGroup }[] = [];
   for (const group of ordered) {
     const codeFiles = group.files.filter((file) => !BUILD_CONFIG_FILE.test(file.path));
     const keeper = result.find((kept) => kept.repositoryId === group.repositoryId
@@ -263,16 +377,21 @@ function selectGroups(groups) {
  * Un grupo cubierto (p. ej. el port a trunk) solo se descarta si no trae líneas nuevas frente a su grupo
  * preferido; si las trae, se conserva con esos archivos y `exclude` para que el diff muestre solo lo adicional.
  */
-async function refineCoveredGroups(source, groups, covered) {
-  const changedLines = async (group, file) => chainsChangedLines(
+async function refineCoveredGroups(
+  source: RepoSource,
+  groups: ChangeGroup[],
+  covered: { group: ChangeGroup; keeper: ChangeGroup }[],
+): Promise<ChangeGroup[]> {
+  const changedLines = async (group: ChangeGroup, file: GroupFile) => chainsChangedLines(
     await fileChains(source, group.projectId, group.repositoryId, file.path, file.segments),
   );
-  const isSubset = (a, b) => [...a].every((item) => b.has(item));
+  const isSubset = (a: Set<string>, b: Set<string>) => [...a].every((item) => b.has(item));
   for (const { group, keeper } of covered) {
-    const extra = [];
+    const extra: GroupFile[] = [];
     for (const file of group.files) {
       if (BUILD_CONFIG_FILE.test(file.path)) continue;
-      const keptFile = keeper.files.find((item) => item.path === file.path);
+      // selectGroups ya comprobó que el grupo preferido tiene este archivo.
+      const keptFile = keeper.files.find((item) => item.path === file.path)!;
       const [own, kept] = await Promise.all([changedLines(group, file), changedLines(keeper, keptFile)]);
       if (!own || !kept || !isSubset(own.added, kept.added) || !isSubset(own.removed, kept.removed)) {
         extra.push({ ...file, exclude: keptFile.segments });
@@ -291,9 +410,24 @@ async function refineCoveredGroups(source, groups, covered) {
  * Commits propios de una rama frente a la base más cercana (la de menos commits por delante).
  * `diffs` = [{ candidate, diff: { aheadCount, commonCommit, … } }]; `filesOf` saca los archivos de cada proveedor.
  */
-function segmentFromClosestBase(branch, tip, diffs, filesOf) {
+export interface BaseDiff {
+  aheadCount?: number | string | null;
+  commonCommit?: string | null;
+}
+
+/** Commits propios de una rama (sin repositorio: lo agrega quien llama), o el motivo para no analizarla. */
+export type BranchSegment =
+  | { empty: string }
+  | (Omit<ChangeSegment, 'projectId' | 'repositoryId'> & { baseBranch: string; empty?: undefined });
+
+function segmentFromClosestBase<D extends BaseDiff>(
+  branch: { branch: string },
+  tip: string,
+  diffs: { candidate: string; diff: D }[],
+  filesOf: (diff: D) => FileChange[],
+): BranchSegment {
   if (!diffs.length) return { empty: 'no se encontró rama base para comparar' };
-  const ahead = ({ diff }) => Number(diff.aheadCount || 0);
+  const ahead = ({ diff }: { diff: D }) => Number(diff.aheadCount || 0);
   const closest = diffs.reduce((best, item) => (ahead(item) < ahead(best) ? item : best));
   const { candidate, diff } = closest;
   if (!ahead(closest)) return { empty: `sin commits propios frente a ${candidate}` };
@@ -306,7 +440,7 @@ function segmentFromClosestBase(branch, tip, diffs, filesOf) {
   };
 }
 
-module.exports = {
+export {
   BASE_BRANCH_CANDIDATES,
   buildGroups,
   finalizeWorkItemChanges,

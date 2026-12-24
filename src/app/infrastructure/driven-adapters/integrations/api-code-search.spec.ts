@@ -1,12 +1,9 @@
 /** Reglas de búsqueda y de ramas que comparten Azure Repos y GitHub. */
-export {}; // módulo propio, para que `require` no choque con el de otras pruebas
-declare const require: (path: string) => any;
-const {
-  cleanSearchTerms,
-  matchingLines,
-  rankMatches,
-} = require('../../../../../api/integrations/code-agent/_code-search.js');
-const { segmentFromClosestBase } = require('../../../../../api/integrations/code-agent/_hu-change-rules.js');
+import { cleanSearchTerms, matchingLines, rankMatches } from '../../../../../api/integrations/code-agent/_code-search';
+import * as rules from '../../../../../api/integrations/code-agent/_hu-change-rules';
+
+// Las pruebas pasan datos mínimos (sin todos los campos de Azure o GitHub).
+const segmentFromClosestBase = rules.segmentFromClosestBase as (...args: unknown[]) => any;
 
 describe('api/code-agent: reglas comunes de búsqueda', () => {
   it('limpia los términos y exige al menos uno de 2 caracteres', () => {

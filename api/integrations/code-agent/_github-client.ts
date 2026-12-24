@@ -1,12 +1,55 @@
 /** Consultas de solo lectura a GitHub: repositorios, ramas, árbol, archivos y comparaciones. */
-const http = require('./_code-http.js');
-const { CodeAgentError, LIMITS, isReadableFile } = require('./_code-common.js');
+import { http } from './_code-http';
+import { CodeAgentError, type ErrorLike, isReadableFile, LIMITS, type RepoSource, type RepoVersion } from './_code-common';
+import type { FileChange } from './_hu-change-rules';
+
+/** Copias de repos en memoria (`_repo-snapshot.ts`): archivo → texto. */
+export interface Snapshots {
+  peek(owner: string, repo: string, ref: string): Map<string, string> | null;
+  getSnapshot(token: string, owner: string, repo: string, ref: string): Promise<Map<string, string>>;
+}
 
 /**
- * Índice de código (_code-index.js) y copias de repos (_repo-snapshot.js) usan zlib (solo Node):
- * los pasa _github-connection.js en `services`. Sin ellos se lee archivo por archivo.
+ * Índice de código (_code-index.ts) y copias de repos (_repo-snapshot.ts) usan zlib (solo Node):
+ * los pasa _github-connection.ts en `services`. Sin ellos se lee archivo por archivo.
  */
-const NO_SNAPSHOTS = { peek: () => null, getSnapshot: () => Promise.reject(new CodeAgentError(500, 'La copia del repositorio no está disponible.')) };
+const NO_SNAPSHOTS: Snapshots = { peek: () => null, getSnapshot: () => Promise.reject(new CodeAgentError(500, 'La copia del repositorio no está disponible.')) };
+
+/** Repositorio de GitHub (solo lo que se lee). */
+export interface GithubRepo {
+  name: string;
+  default_branch?: string;
+  archived?: boolean;
+  disabled?: boolean;
+}
+
+/** Archivo de un commit o comparación de GitHub (solo lo que se lee). */
+export interface GithubFile {
+  filename: string;
+  status?: string;
+  previous_filename?: string;
+}
+
+export interface RepoSummary {
+  id: string;
+  name: string;
+  defaultBranch: string;
+  projectId: string;
+}
+
+export interface Comparison {
+  commonCommit: string | undefined;
+  aheadCount: number;
+  behindCount: number;
+  files: GithubFile[];
+}
+
+interface CompareResponse {
+  merge_base_commit?: { sha?: string };
+  ahead_by?: number;
+  behind_by?: number;
+  files?: GithubFile[];
+}
 
 const API = 'https://api.github.com';
 const DEFAULT_TIMEOUT_MS = 15000;
@@ -15,8 +58,16 @@ const MAX_SEARCH_REPOS = 100;
 const MAX_BRANCH_PAGES = 10;    // 1000 ramas
 const MAX_COMPARE_FILE_PAGES = 4; // compare devuelve 300 archivos por página
 
-async function githubRequest(token, path, { raw = false, allow404 = false } = {}) {
-  const timeoutMs = Number(process.env.GITHUB_TIMEOUT_MS || DEFAULT_TIMEOUT_MS);
+/**
+ * Consulta a la API de GitHub. `T` es la forma esperada del JSON (sin validar); con `raw` devuelve el
+ * texto y con `allow404` devuelve null si no existe.
+ */
+async function githubRequest<T = unknown>(
+  token: string,
+  path: string,
+  { raw = false, allow404 = false }: { raw?: boolean; allow404?: boolean } = {},
+): Promise<T> {
+  const timeoutMs = Number(process.env['GITHUB_TIMEOUT_MS'] || DEFAULT_TIMEOUT_MS);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -30,9 +81,9 @@ async function githubRequest(token, path, { raw = false, allow404 = false } = {}
       signal: controller.signal,
     });
 
-    if (response.status === 404 && allow404) return null;
+    if (response.status === 404 && allow404) return null as T;
     if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
+      const body: { message?: unknown } = await response.json().catch(() => ({}));
       const detail = String(body.message || '');
       if (response.status === 401) throw new CodeAgentError(401, 'Token de GitHub inválido, vencido o revocado.');
       if (response.status === 403 && /saml|sso/i.test(detail)) {
@@ -49,16 +100,16 @@ async function githubRequest(token, path, { raw = false, allow404 = false } = {}
       if (response.status === 422) throw new CodeAgentError(422, detail || 'GitHub rechazó la consulta.');
       throw new CodeAgentError(502, 'No fue posible consultar GitHub en este momento.');
     }
-    if (raw) return response.text();
+    if (raw) return (await response.text()) as T;
     const json = await response.json();
     if (path === '/user' && json && typeof json === 'object') {
       json.__scopes = response.headers.get('x-oauth-scopes');
       json.__classic = /^ghp_/.test(token);
     }
-    return json;
+    return json as T;
   } catch (error) {
     if (error instanceof CodeAgentError) throw error;
-    const message = error && error.message ? error.message : String(error);
+    const message = (error as ErrorLike)?.message || String(error);
     if (message.includes('aborted')) throw new CodeAgentError(504, 'La consulta a GitHub excedió el tiempo de espera.');
     throw new CodeAgentError(502, 'Error de conexión con GitHub.');
   } finally {
@@ -66,11 +117,16 @@ async function githubRequest(token, path, { raw = false, allow404 = false } = {}
   }
 }
 
-async function paginate(token, path, maxPages, pick = (data) => data) {
-  const items = [];
+async function paginate<T, P = T[]>(
+  token: string,
+  path: string,
+  maxPages: number,
+  pick: (data: P) => T[] | undefined = (data) => data as unknown as T[],
+): Promise<T[]> {
+  const items: T[] = [];
   for (let page = 1; page <= maxPages; page++) {
     const sep = path.includes('?') ? '&' : '?';
-    const data = await githubRequest(token, `${path}${sep}per_page=100&page=${page}`);
+    const data = await githubRequest<P>(token, `${path}${sep}per_page=100&page=${page}`);
     const list = pick(data) || [];
     items.push(...list);
     if (list.length < 100) break;
@@ -79,18 +135,18 @@ async function paginate(token, path, maxPages, pick = (data) => data) {
 }
 
 const enc = encodeURIComponent;
-const repoPath = (owner, repo) => `/repos/${enc(owner)}/${enc(repo)}`;
-const toRepoPath = (path) => '/' + String(path || '').replace(/^\/+/, '');
-const fromRepoPath = (path) => String(path || '').replace(/^\/+/, '');
-const encodePath = (path) => fromRepoPath(path).split('/').map(enc).join('/');
+const repoPath = (owner: string, repo: string) => `/repos/${enc(owner)}/${enc(repo)}`;
+const toRepoPath = (path: unknown) => '/' + String(path || '').replace(/^\/+/, '');
+const fromRepoPath = (path: unknown) => String(path || '').replace(/^\/+/, '');
+const encodePath = (path: string) => fromRepoPath(path).split('/').map(enc).join('/');
 
 /** Prefijos configurados ("NU0139001_SAF, NU0139001_X") en minúsculas. */
-function parseFilter(repoFilter) {
+function parseFilter(repoFilter: unknown): string[] {
   return String(repoFilter || '').split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
 }
-const matchesFilter = (name, prefixes) => !prefixes.length || prefixes.some((prefix) => String(name).toLowerCase().startsWith(prefix));
+const matchesFilter = (name: unknown, prefixes: string[]) => !prefixes.length || prefixes.some((prefix) => String(name).toLowerCase().startsWith(prefix));
 
-function changeTypeOf(status) {
+function changeTypeOf(status: unknown): string {
   switch (status) {
     case 'added': return 'add';
     case 'removed': return 'delete';
@@ -103,34 +159,34 @@ function changeTypeOf(status) {
 // Operaciones básicas
 // ---------------------------------------------------------------------------
 
-function githubSource(token, snapshots = NO_SNAPSHOTS) {
+function githubSource(token: string, snapshots: Snapshots = NO_SNAPSHOTS): RepoSource {
   return {
     // Si el repo@versión ya se descargó completo (search_code), se lee de ahí sin consultar GitHub.
     content: (owner, repo, ref, path) => {
       const files = snapshots.peek(owner, repo, ref);
       const key = toRepoPath(path);
-      return files && files.has(key) ? Promise.resolve(files.get(key)) : fetchFileContent(token, owner, repo, ref, path);
+      return files && files.has(key) ? Promise.resolve(files.get(key) as string) : fetchFileContent(token, owner, repo, ref, path);
     },
     treeFiles: (owner, repo, commit) => getTree(token, owner, repo, { version: commit }, '/').then((tree) => tree.files),
   };
 }
 
-async function fetchFileContent(token, owner, repo, ref, path) {
-  const text = await githubRequest(token, `${repoPath(owner, repo)}/contents/${encodePath(path)}?ref=${enc(ref)}`, { raw: true });
+async function fetchFileContent(token: string, owner: string, repo: string, ref: string, path: string): Promise<string> {
+  const text = await githubRequest<unknown>(token, `${repoPath(owner, repo)}/contents/${encodePath(path)}?ref=${enc(ref)}`, { raw: true });
   return typeof text === 'string' ? text : '';
 }
 
-async function listRepositories(token, owner, repoFilter) {
+async function listRepositories(token: string, owner: string, repoFilter: unknown): Promise<RepoSummary[]> {
   const prefixes = parseFilter(repoFilter);
-  let repos = [];
+  let repos: GithubRepo[] = [];
   // Con filtro: búsqueda por nombre (rápida aun en organizaciones con miles de repos).
   for (const prefix of prefixes) {
-    const found = await paginate(token, `/search/repositories?q=${enc(`${prefix} in:name org:${owner}`)}`, 3, (data) => data.items)
-      .catch(() => []);
+    const found = await paginate<GithubRepo, { items?: GithubRepo[] }>(token, `/search/repositories?q=${enc(`${prefix} in:name org:${owner}`)}`, 3, (data) => data.items)
+      .catch((): GithubRepo[] => []);
     repos.push(...found);
     // Un filtro que es el nombre exacto de un repo se agrega aunque la búsqueda no lo indexe aún.
     if (!found.some((repo) => repo.name.toLowerCase() === prefix)) {
-      const exact = await githubRequest(token, `${repoPath(owner, prefix)}`, { allow404: true }).catch(() => null);
+      const exact = await githubRequest<GithubRepo | null>(token, `${repoPath(owner, prefix)}`, { allow404: true }).catch(() => null);
       if (exact) repos.push(exact);
     }
   }
@@ -138,13 +194,13 @@ async function listRepositories(token, owner, repoFilter) {
     // Sin filtro: en organizaciones con miles de repos se listan los de actividad más reciente;
     // el resto se encuentra con el buscador (searchRepositories).
     try {
-      repos = await paginate(token, `/orgs/${enc(owner)}/repos?type=all&sort=pushed&direction=desc`, MAX_REPO_PAGES);
+      repos = await paginate<GithubRepo>(token, `/orgs/${enc(owner)}/repos?type=all&sort=pushed&direction=desc`, MAX_REPO_PAGES);
     } catch (error) {
       if (!(error instanceof CodeAgentError) || error.status !== 404) throw error;
-      repos = await paginate(token, `/users/${enc(owner)}/repos?type=all&sort=pushed&direction=desc`, MAX_REPO_PAGES);
+      repos = await paginate<GithubRepo>(token, `/users/${enc(owner)}/repos?type=all&sort=pushed&direction=desc`, MAX_REPO_PAGES);
     }
   }
-  const byName = new Map();
+  const byName = new Map<string, RepoSummary>();
   for (const repo of repos) {
     if (repo.archived || repo.disabled || !matchesFilter(repo.name, prefixes)) continue;
     byName.set(repo.name, { id: repo.name, name: repo.name, defaultBranch: repo.default_branch || 'main', projectId: owner });
@@ -153,30 +209,36 @@ async function listRepositories(token, owner, repoFilter) {
 }
 
 /** Busca repositorios de la organización por nombre (para orgs con miles de repos). */
-async function searchRepositories(token, owner, text) {
+async function searchRepositories(token: string, owner: string, text: unknown): Promise<RepoSummary[]> {
   const term = String(text || '').trim();
   if (term.length < 2) throw new CodeAgentError(400, 'Escribe al menos 2 caracteres para buscar repositorios.');
-  const data = await githubRequest(token, `/search/repositories?per_page=${MAX_SEARCH_REPOS}&q=${enc(`${term} in:name org:${owner}`)}`);
+  const data = await githubRequest<{ items?: GithubRepo[] }>(token, `/search/repositories?per_page=${MAX_SEARCH_REPOS}&q=${enc(`${term} in:name org:${owner}`)}`);
   const found = (data.items || []).filter((repo) => !repo.archived && !repo.disabled);
   // Nombre exacto (o URL pegada) aunque la búsqueda no lo indexe.
   const exactName = term.replace(/^.*github\.com\/[^/]+\//i, '').replace(/[/?#].*$/, '');
   if (!found.some((repo) => repo.name.toLowerCase() === exactName.toLowerCase())) {
-    const exact = await githubRequest(token, repoPath(owner, exactName), { allow404: true }).catch(() => null);
+    const exact = await githubRequest<GithubRepo | null>(token, repoPath(owner, exactName), { allow404: true }).catch(() => null);
     if (exact && !exact.archived) found.unshift(exact);
   }
   return found.map((repo) => ({ id: repo.name, name: repo.name, defaultBranch: repo.default_branch || 'main', projectId: owner }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function listBranches(token, owner, repo) {
-  const branches = await paginate(token, `${repoPath(owner, repo)}/branches`, MAX_BRANCH_PAGES);
+async function listBranches(token: string, owner: string, repo: string): Promise<{ name: string; commitId: string | undefined }[]> {
+  const branches = await paginate<{ name: string; commit?: { sha?: string } }>(token, `${repoPath(owner, repo)}/branches`, MAX_BRANCH_PAGES);
   return branches.map((branch) => ({ name: branch.name, commitId: branch.commit && branch.commit.sha }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function getTree(token, owner, repo, ver, scopePath) {
+async function getTree(
+  token: string,
+  owner: string,
+  repo: string,
+  ver: Pick<RepoVersion, 'version'>,
+  scopePath: unknown,
+): Promise<{ scopePath: string; totalFiles: number; readableFiles: number; truncated: boolean; files: string[] }> {
   const scope = scopePath && scopePath !== '/' ? toRepoPath(scopePath).replace(/\/+$/, '') : '/';
-  const data = await githubRequest(token, `${repoPath(owner, repo)}/git/trees/${enc(ver.version)}?recursive=1`);
+  const data = await githubRequest<{ tree?: { type?: string; path?: string }[]; truncated?: boolean }>(token, `${repoPath(owner, repo)}/git/trees/${enc(ver.version)}?recursive=1`);
   const allFiles = (data.tree || []).filter((item) => item.type === 'blob').map((item) => toRepoPath(item.path))
     .filter((path) => scope === '/' || path.startsWith(`${scope}/`));
   const readable = allFiles.filter(isReadableFile);
@@ -190,14 +252,14 @@ async function getTree(token, owner, repo, ver, scopePath) {
 }
 
 /** compare base...head: ancestro común, commits propios y archivos cambiados (paginado). */
-async function compare(token, owner, repo, base, head) {
+async function compare(token: string, owner: string, repo: string, base: string, head: string): Promise<Comparison> {
   const path = `${repoPath(owner, repo)}/compare/${enc(base)}...${enc(head)}`;
-  const first = await githubRequest(token, `${path}?per_page=100&page=1`);
+  const first = await githubRequest<CompareResponse>(token, `${path}?per_page=100&page=1`);
   const files = [...(first.files || [])];
   for (let page = 2; page <= MAX_COMPARE_FILE_PAGES && files.length === (page - 1) * 300; page++) {
-    const next = await githubRequest(token, `${path}?per_page=100&page=${page}`).catch(() => null);
+    const next = await githubRequest<CompareResponse>(token, `${path}?per_page=100&page=${page}`).catch(() => null);
     if (!next || !(next.files || []).length) break;
-    files.push(...next.files);
+    files.push(...(next.files as GithubFile[]));
   }
   return {
     commonCommit: first.merge_base_commit && first.merge_base_commit.sha,
@@ -207,18 +269,18 @@ async function compare(token, owner, repo, base, head) {
   };
 }
 
-const fileChangesOf = (files) => (files || []).map((file) => ({
+const fileChangesOf = (files: GithubFile[] | null | undefined): FileChange[] => (files || []).map((file) => ({
   path: toRepoPath(file.filename),
   changeType: changeTypeOf(file.status),
   originalPath: file.previous_filename ? toRepoPath(file.previous_filename) : undefined,
 }));
 
-async function branchTip(token, owner, repo, branch) {
-  const data = await githubRequest(token, `${repoPath(owner, repo)}/branches/${enc(branch)}`, { allow404: true });
+async function branchTip(token: string, owner: string, repo: string, branch: string): Promise<string | null> {
+  const data = await githubRequest<{ commit?: { sha: string } } | null>(token, `${repoPath(owner, repo)}/branches/${enc(branch)}`, { allow404: true });
   return data && data.commit ? data.commit.sha : null;
 }
 
-async function getBranchDiff(token, owner, repo, baseBranch, branch) {
+async function getBranchDiff(token: string, owner: string, repo: string, baseBranch: string, branch: string) {
   const tip = await branchTip(token, owner, repo, branch);
   if (!tip) throw new CodeAgentError(404, `No existe la rama "${branch}" en ${repo}.`);
   const diff = await compare(token, owner, repo, baseBranch, tip);
@@ -236,7 +298,7 @@ async function getBranchDiff(token, owner, repo, baseBranch, branch) {
   };
 }
 
-module.exports = {
+export {
   branchTip,
   changeTypeOf,
   compare,

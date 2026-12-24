@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.api.json",
+  "compilerOptions": { "noEmit": false, "outDir": "dist-api", "rootDir": ".", "module": "node20", "moduleResolution": "node16" },
+  "include": ["api/**/*.ts", "server/**/*.ts"]
+}

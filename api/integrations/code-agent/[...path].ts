@@ -1,19 +1,16 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
+import { codeIndexStore } from '../../_adapters/supabase/code-index';
+import { githubReposConnections } from '../../_adapters/supabase/github-repos-connections';
 import {
   ApiError,
   getAuthenticatedUser,
   getAzureConnectionWithSecret,
-  getSupabaseClients,
   markAzureConnectionExpired,
   toErrorResponse,
   AZURE_PAT_EXPIRED_MESSAGE,
 } from '../azure-devops/_shared';
-
-// Núcleo CommonJS compartido con local-api-server.js (ver _azure-repos-core.js).
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const core = require('./_azure-repos-core.js');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const githubSource = require('./_github-connection.js');
+import * as core from './_azure-repos-core';
+import * as githubSource from './_github-connection';
 
 /**
  * Router catch-all del Agente de exploración de código (Azure Repos o GitHub).
@@ -43,7 +40,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     // Origen GitHub (cabecera X-Code-Provider: github) y su conexión.
     const githubResult = await githubSource.maybeHandleGithub({
-      adminClient: getSupabaseClients().adminClient,
+      connections: githubReposConnections,
+      codeIndexStore,
       userId: user.id,
       route,
       method,
@@ -79,7 +77,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     res.status(200).json(result);
   } catch (error: unknown) {
     // PAT rechazado por Azure: se marca la conexión como vencida (como en Serenity).
-    if (error instanceof core.CodeAgentError && (error as any).status === 401 && userId && String(req.headers['x-code-provider'] || '').toLowerCase() !== 'github') {
+    if (error instanceof core.CodeAgentError && error.status === 401 && userId && String(req.headers['x-code-provider'] || '').toLowerCase() !== 'github') {
       await markAzureConnectionExpired(userId, organization);
       res.status(424).json({ message: AZURE_PAT_EXPIRED_MESSAGE, code: 'AZURE_PAT_INVALID' });
       return;
@@ -91,7 +89,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
 function toApiError(error: unknown): unknown {
   if (error instanceof core.CodeAgentError) {
-    return new ApiError((error as any).status, (error as Error).message);
+    return new ApiError(error.status, error.message);
   }
   return error;
 }

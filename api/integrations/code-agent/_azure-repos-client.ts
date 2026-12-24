@@ -1,25 +1,72 @@
 /** Consultas de solo lectura a Azure Repos: proyectos, repositorios, ramas, árbol y archivos. */
-const http = require('./_code-http.js');
-const { CodeAgentError, isReadableFile, LIMITS, normalizeRepoPath } = require('./_code-common.js');
+import { http } from './_code-http';
+import {
+  CodeAgentError,
+  type ErrorLike,
+  isReadableFile,
+  LIMITS,
+  normalizeRepoPath,
+  type RepoSource,
+  type RepoVersion,
+  type VersionType,
+} from './_code-common';
 
 const API_VERSION = '7.1';
 const DEFAULT_TIMEOUT_MS = 15000;
 
-function buildBaseUrl(organization) {
+/** Lista de Azure DevOps (`{ value: [...] }`). */
+export interface AzureList<T> {
+  value?: T[];
+  count?: number;
+}
+
+/** Repositorio de Azure Repos (solo lo que se lee). */
+export interface AzureRepo {
+  id: string;
+  name: string;
+  isDisabled?: boolean;
+  defaultBranch?: string;
+  project?: { id?: string };
+}
+
+/** Cambio de archivo en un commit o comparación (solo lo que se lee). */
+export interface AzureChange {
+  changeType?: string;
+  originalPath?: string;
+  item?: { path: string; isFolder?: boolean; gitObjectType?: string };
+}
+
+interface AzureItem {
+  path: string;
+  isFolder?: boolean;
+  gitObjectType?: string;
+  content?: unknown;
+}
+
+export interface RepoTree {
+  scopePath: string;
+  totalFiles: number;
+  readableFiles: number;
+  truncated: boolean;
+  files: string[];
+}
+
+function buildBaseUrl(organization: string): string {
   return `https://dev.azure.com/${encodeURIComponent(organization)}`;
 }
 
-function azureRepoGet(url, pat) {
-  return azureRepoRequest(url, pat);
+/** GET a Azure Repos; `T` es la forma esperada de la respuesta (JSON de Azure, sin validar). */
+function azureRepoGet<T = unknown>(url: string, pat: string): Promise<T> {
+  return azureRepoRequest<T>(url, pat);
 }
 
 /** POST de solo lectura (p. ej. Code Search). */
-function azureRepoPost(url, pat, body) {
-  return azureRepoRequest(url, pat, body);
+function azureRepoPost<T = unknown>(url: string, pat: string, body: unknown): Promise<T> {
+  return azureRepoRequest<T>(url, pat, body);
 }
 
-async function azureRepoRequest(url, pat, body) {
-  const timeoutMs = Number(process.env.AZURE_DEVOPS_TIMEOUT_MS || DEFAULT_TIMEOUT_MS);
+async function azureRepoRequest<T>(url: string, pat: string, body?: unknown): Promise<T> {
+  const timeoutMs = Number(process.env['AZURE_DEVOPS_TIMEOUT_MS'] || DEFAULT_TIMEOUT_MS);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -41,7 +88,7 @@ async function azureRepoRequest(url, pat, body) {
       throw new CodeAgentError(401, 'PAT inválido, vencido o revocado.');
     }
 
-    const data = await response.json().catch(() => ({}));
+    const data: T = await response.json().catch(() => ({}));
 
     if (!response.ok) {
       // 401 = PAT vencido/revocado; 403 = PAT válido sin el alcance de código.
@@ -60,7 +107,7 @@ async function azureRepoRequest(url, pat, body) {
     return data;
   } catch (error) {
     if (error instanceof CodeAgentError) throw error;
-    const message = error && error.message ? error.message : String(error);
+    const message = (error as ErrorLike)?.message || String(error);
     if (message.includes('aborted')) {
       throw new CodeAgentError(504, 'La consulta a Azure Repos excedió el tiempo de espera.');
     }
@@ -70,21 +117,16 @@ async function azureRepoRequest(url, pat, body) {
   }
 }
 
-function versionQuery(version, versionType = 'branch') {
+function versionQuery(version: string, versionType: VersionType = 'branch'): string {
   return `versionDescriptor.version=${encodeURIComponent(version)}&versionDescriptor.versionType=${versionType}`;
 }
 
-function repoBase(organization, project, repositoryId) {
+function repoBase(organization: string, project: string, repositoryId: string): string {
   return `${buildBaseUrl(organization)}/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repositoryId)}`;
 }
 
-/**
- * Acceso mínimo al repositorio que necesitan las funciones genéricas (diffs,
- * búsqueda, agrupación de cambios). Azure y GitHub implementan el mismo contrato.
- *   content(projectId, repositoryId, commit, path) -> texto del archivo en ese commit
- *   treeFiles(projectId, repositoryId, commit)     -> rutas legibles del árbol en ese commit
- */
-function azureSource(organization, pat) {
+/** Acceso mínimo al repositorio (`RepoSource`) sobre Azure Repos. */
+function azureSource(organization: string, pat: string): RepoSource {
   return {
     content: (project, repositoryId, version, path, versionType = 'commit') =>
       fetchFileContent(organization, pat, project, repositoryId, version, path, versionType),
@@ -97,15 +139,18 @@ function azureSource(organization, pat) {
 // Operaciones de Azure Repos
 // ---------------------------------------------------------------------------
 
-async function listProjects(organization, pat) {
-  const data = await azureRepoGet(`${buildBaseUrl(organization)}/_apis/projects?$top=500&api-version=${API_VERSION}`, pat);
+async function listProjects(organization: string, pat: string): Promise<{ id: string; name: string }[]> {
+  const data = await azureRepoGet<AzureList<{ id: string; name: string }>>(
+    `${buildBaseUrl(organization)}/_apis/projects?$top=500&api-version=${API_VERSION}`,
+    pat,
+  );
   return (data.value || [])
     .map((project) => ({ id: project.id, name: project.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function listRepositories(organization, pat, project) {
-  const data = await azureRepoGet(
+async function listRepositories(organization: string, pat: string, project: string) {
+  const data = await azureRepoGet<AzureList<AzureRepo>>(
     `${buildBaseUrl(organization)}/${encodeURIComponent(project)}/_apis/git/repositories?api-version=${API_VERSION}`,
     pat
   );
@@ -120,8 +165,8 @@ async function listRepositories(organization, pat, project) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function listBranches(organization, pat, project, repositoryId) {
-  const data = await azureRepoGet(
+async function listBranches(organization: string, pat: string, project: string, repositoryId: string) {
+  const data = await azureRepoGet<AzureList<{ name?: string; objectId?: string }>>(
     `${repoBase(organization, project, repositoryId)}/refs?filter=heads/&$top=1000&api-version=${API_VERSION}`,
     pat
   );
@@ -134,11 +179,18 @@ async function listBranches(organization, pat, project, repositoryId) {
  * Árbol de archivos legibles de la rama (un solo llamado a Azure).
  * Devuelve solo rutas de código/texto, sin carpetas excluidas ni secretos.
  */
-async function getTree(organization, pat, project, repositoryId, ver, scopePath) {
+async function getTree(
+  organization: string,
+  pat: string,
+  project: string,
+  repositoryId: string,
+  ver: RepoVersion,
+  scopePath: unknown,
+): Promise<RepoTree> {
   const scope = normalizeRepoPath(scopePath);
   const url = `${repoBase(organization, project, repositoryId)}/items?scopePath=${encodeURIComponent(scope)}`
     + `&recursionLevel=Full&${versionQuery(ver.version, ver.versionType)}&api-version=${API_VERSION}`;
-  const data = await azureRepoGet(url, pat);
+  const data = await azureRepoGet<AzureList<AzureItem>>(url, pat);
 
   const allFiles = (data.value || []).filter((item) => !item.isFolder && item.gitObjectType !== 'tree');
   const readable = allFiles.map((item) => item.path).filter(isReadableFile);
@@ -152,14 +204,22 @@ async function getTree(organization, pat, project, repositoryId, ver, scopePath)
   };
 }
 
-async function fetchFileContent(organization, pat, project, repositoryId, version, path, versionType = 'branch') {
+async function fetchFileContent(
+  organization: string,
+  pat: string,
+  project: string,
+  repositoryId: string,
+  version: string,
+  path: string,
+  versionType: VersionType = 'branch',
+): Promise<string> {
   const url = `${repoBase(organization, project, repositoryId)}/items?path=${encodeURIComponent(path)}`
     + `&includeContent=true&${versionQuery(version, versionType)}&api-version=${API_VERSION}`;
-  const data = await azureRepoGet(url, pat);
+  const data = await azureRepoGet<AzureItem>(url, pat);
   return typeof data.content === 'string' ? data.content : '';
 }
 
-module.exports = {
+export {
   API_VERSION,
   azureRepoGet,
   azureRepoPost,

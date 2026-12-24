@@ -560,7 +560,7 @@ Build de producción OK; carga inicial +2,1 KB (645,4 → 647,6 KB); LangGraph s
 **Qué validar (Claude):** las preguntas de ejemplo; crear, reabrir y eliminar conversaciones; Esc detiene; ancho 360 px; regresión del agente HU.
 
 **Limitaciones conocidas:**
-- `local-api-server.js` no expone `devops/*` (probar en Vercel).
+- La API local de entonces no exponía `devops/*` (probar en Vercel). Hoy `npm run start:api` corre las mismas funciones de Vercel.
 - `search_test_plans` filtra solo la primera página de Azure.
 - Sin escritura todavía (Fase 3).
 

@@ -63,7 +63,11 @@ const LIMITS = {
 };
 
 class CodeAgentError extends Error {
-  constructor(status, message) {
+  readonly status: number;
+  /** Límite de consultas de GitHub: cuándo se libera (ms), si se sabe. */
+  declare resetAt?: number | null;
+
+  constructor(status: number, message: string) {
     super(message);
     this.name = 'CodeAgentError';
     this.status = status;
@@ -71,16 +75,78 @@ class CodeAgentError extends Error {
 }
 
 // ---------------------------------------------------------------------------
+// Tipos comunes
+// ---------------------------------------------------------------------------
+
+/** Lo que se lee de un error capturado (puede no ser un `Error`). */
+export type ErrorLike = { message?: string } | null | undefined;
+
+export type VersionType = 'branch' | 'commit';
+
+/** Versión a leer: rama o commit exacto. */
+export interface RepoVersion {
+  version: string;
+  versionType: VersionType;
+}
+
+/**
+ * Acceso mínimo al repositorio que necesitan las funciones genéricas (diffs,
+ * búsqueda, agrupación de cambios). Azure y GitHub implementan el mismo contrato.
+ */
+export interface RepoSource {
+  /** Texto del archivo en esa versión. */
+  content(project: string, repositoryId: string, version: string, path: string, versionType?: VersionType): Promise<string>;
+  /** Rutas legibles del árbol en ese commit. */
+  treeFiles(project: string, repositoryId: string, commit: string): Promise<string[]>;
+}
+
+/** Parámetros de la URL, sin validar: cada ruta valida los que usa. */
+export interface RouteQuery {
+  project?: unknown;
+  repositoryId?: unknown;
+  workItemId?: unknown;
+  search?: unknown;
+}
+
+/** Cuerpo de la petición, sin validar: cada ruta valida los campos que usa. */
+export interface RouteBody {
+  project?: unknown;
+  projectId?: unknown;
+  repositoryId?: unknown;
+  branch?: unknown;
+  commit?: unknown;
+  scopePath?: unknown;
+  files?: unknown;
+  terms?: unknown;
+  paths?: unknown;
+  baseBranch?: unknown;
+  path?: unknown;
+  changeType?: unknown;
+  originalPath?: unknown;
+  baseCommit?: unknown;
+  targetCommit?: unknown;
+  segments?: unknown;
+  exclude?: unknown;
+  repoPrefixes?: unknown;
+  prefixes?: unknown;
+  repo?: unknown;
+  owner?: unknown;
+  repoFilter?: unknown;
+  token?: unknown;
+  enabled?: unknown;
+}
+
+// ---------------------------------------------------------------------------
 // Utilidades de rutas y filtros
 // ---------------------------------------------------------------------------
 
-function requireString(value, fieldName) {
+function requireString(value: unknown, fieldName: string): string {
   const str = typeof value === 'string' ? value.trim() : '';
   if (!str) throw new CodeAgentError(400, `El campo "${fieldName}" es obligatorio.`);
   return str;
 }
 
-function normalizeRepoPath(path) {
+function normalizeRepoPath(path: unknown): string {
   const raw = String(path || '').trim().replace(/\\/g, '/');
   if (!raw || raw === '/') return '/';
   if (raw.split('/').some((segment) => segment === '..')) {
@@ -89,21 +155,21 @@ function normalizeRepoPath(path) {
   return '/' + raw.replace(/^\/+/, '').replace(/\/+$/, '');
 }
 
-function normalizeBranch(branch) {
+function normalizeBranch(branch: unknown): string {
   return requireString(branch, 'branch').replace(/^refs\/heads\//i, '');
 }
 
-function getExtension(path) {
+function getExtension(path: string): string {
   const fileName = path.split('/').pop() || '';
   const dotIndex = fileName.lastIndexOf('.');
   return dotIndex > 0 ? fileName.slice(dotIndex + 1).toLowerCase() : '';
 }
 
-function isSecretFile(path) {
+function isSecretFile(path: string): boolean {
   return SECRET_FILE_PATTERNS.some((pattern) => pattern.test(path));
 }
 
-function isReadableFile(path) {
+function isReadableFile(path: string): boolean {
   const segments = path.toLowerCase().split('/').filter(Boolean);
   if (segments.slice(0, -1).some((segment) => EXCLUDED_DIRS.has(segment))) return false;
   if (isSecretFile(path)) return false;
@@ -111,10 +177,10 @@ function isReadableFile(path) {
   return ALLOWED_EXTENSIONS.has(getExtension(path));
 }
 
-function redactSecrets(content) {
+function redactSecrets(content: string): string {
   let result = content;
   for (const pattern of SECRET_VALUE_PATTERNS) {
-    result = result.replace(pattern, (_match, prefix) => `${prefix}***REDACTED***`);
+    result = result.replace(pattern, (_match: string, prefix: string) => `${prefix}***REDACTED***`);
   }
   return result;
 }
@@ -123,24 +189,27 @@ function redactSecrets(content) {
  * Versión a leer: commit exacto (si viene "commit") o rama. Leer por commit
  * permite analizar justo el código que entró con los PRs de la HU.
  */
-function resolveVersion(body) {
+function resolveVersion(body: { commit?: unknown; branch?: unknown }): RepoVersion {
   const commit = typeof body.commit === 'string' ? body.commit.trim() : '';
   if (commit) return { version: requireCommit(commit, 'commit'), versionType: 'commit' };
   return { version: normalizeBranch(body.branch), versionType: 'branch' };
 }
 
-function requireCommit(value, fieldName) {
+function requireCommit(value: unknown, fieldName: string): string {
   const commit = requireString(value, fieldName);
   if (!/^[0-9a-f]{40}$/i.test(commit)) throw new CodeAgentError(400, `El campo "${fieldName}" no es un commit válido.`);
   return commit;
 }
 
-function stripHeads(refName) {
+function stripHeads(refName: unknown): string {
   return String(refName || '').replace(/^refs\/heads\//, '');
 }
 
-async function mapLimit(items, limit, fn) {
-  const results = new Array(items.length);
+/** `Boolean` como filtro, que además quita `null`/`undefined` del tipo. */
+const truthy = <T>(value: T): value is NonNullable<T> => Boolean(value);
+
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
   let index = 0;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
     while (index < items.length) {
@@ -152,7 +221,7 @@ async function mapLimit(items, limit, fn) {
   return results;
 }
 
-module.exports = {
+export {
   ALLOWED_EXTENSIONS,
   CodeAgentError,
   isReadableFile,
@@ -165,4 +234,5 @@ module.exports = {
   requireString,
   resolveVersion,
   stripHeads,
+  truthy,
 };

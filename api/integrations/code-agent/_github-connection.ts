@@ -1,7 +1,7 @@
 /**
  * Conexión de GitHub (origen del código) por usuario y despacho de rutas
- * GitHub del agente de código. CommonJS para usarse desde Vercel
- * ([...path].ts) y desde local-api-server.js.
+ * GitHub del agente de código. Lo usa [...path].ts; la conexión se guarda con
+ * `GithubReposConnectionGateway` y el índice con `CodeIndexGateway`.
  *
  * Rutas propias (bajo /api/integrations/code-agent):
  *   GET    github/connection   -> vista de la conexión (sin token) o null
@@ -10,12 +10,33 @@
  *
  * El resto de rutas usa GitHub cuando el cliente envía "X-Code-Provider: github".
  */
-const github = require('./_github-repos-core.js');
-const { CodeAgentError } = require('./_azure-repos-core.js');
-// Índice y copias de repos: usan zlib, por eso los conecta este módulo y no el núcleo de GitHub.
-const services = { codeIndex: require('./_code-index.js'), snapshots: require('./_repo-snapshot.js') };
+import type {
+  CodeIndexGateway,
+  GithubReposConnection,
+  GithubReposConnectionGateway,
+} from '../../_core/ports';
+import { CodeAgentError, type RouteBody, type RouteQuery } from './_code-common';
+import * as codeIndex from './_code-index';
+import type { AzureLinks } from './_github-hu-changes';
+import * as github from './_github-repos-core';
+import * as snapshots from './_repo-snapshot';
 
-function toView(row, extra = {}) {
+// Índice y copias de repos: usan zlib, por eso los conecta este módulo y no el núcleo de GitHub.
+const services: github.GithubServices = { codeIndex, snapshots };
+
+export interface GithubRequest {
+  connections: GithubReposConnectionGateway;
+  codeIndexStore: CodeIndexGateway;
+  userId: string;
+  route: string;
+  method: string;
+  query?: RouteQuery | null;
+  body?: RouteBody | null;
+  headers?: Record<string, string | string[] | undefined>;
+  loadAzureLinks?: (workItemId: unknown) => Promise<AzureLinks | null>;
+}
+
+function toView(row: GithubReposConnection | null | undefined, extra: Record<string, unknown> = {}) {
   if (!row) return null;
   return {
     id: row.id,
@@ -30,38 +51,24 @@ function toView(row, extra = {}) {
   };
 }
 
-async function getGithubConnectionWithSecret(adminClient, userId) {
-  const { data, error } = await adminClient.rpc('github_repos_get_connection_secret', { p_user_id: userId });
-  if (error) {
-    console.error('[GITHUB_REPOS][GET_SECRET]', error.code, error.message, error.details, error.hint);
-    throw new CodeAgentError(500, `No se pudo consultar la conexión de GitHub en la BD: ${error.message || error.code}${error.hint ? ` (${error.hint})` : ''}.`);
-  }
-  const row = Array.isArray(data) ? data[0] : data;
-  return row || null;
-}
-
-async function markExpired(adminClient, userId) {
-  try {
-    await adminClient.rpc('github_repos_update_connection_status', { p_user_id: userId, p_status: 'expired' });
-  } catch {
-    // Marcar como vencida es informativo: no debe ocultar el error original.
-  }
-}
-
-async function handleConnectionRoute(adminClient, userId, method, body) {
+async function handleConnectionRoute(
+  connections: GithubReposConnectionGateway,
+  userId: string,
+  method: string,
+  body: RouteBody | null | undefined,
+) {
   if (method === 'GET') {
-    return toView(await getGithubConnectionWithSecret(adminClient, userId));
+    return toView(await connections.findWithSecret(userId));
   }
   if (method === 'DELETE') {
-    const { error } = await adminClient.rpc('github_repos_disconnect_connection', { p_user_id: userId });
-    if (error) throw new CodeAgentError(500, 'No se pudo desconectar GitHub.');
+    await connections.remove(userId);
     return { success: true };
   }
   if (method === 'POST') {
-    const b = body || {};
+    const b: RouteBody = body || {};
     const parsed = github.parseOwnerInput(b.owner);
     const repoFilter = String(b.repoFilter != null && String(b.repoFilter).trim() ? b.repoFilter : parsed.repo || '').trim();
-    const existing = await getGithubConnectionWithSecret(adminClient, userId);
+    const existing = await connections.findWithSecret(userId);
     const newToken = String(b.token || '').trim();
     const token = newToken || (existing && existing.token) || '';
     if (!token) throw new CodeAgentError(400, 'El token de GitHub es obligatorio.');
@@ -76,19 +83,13 @@ async function handleConnectionRoute(adminClient, userId, method, body) {
         : `El token no ve repositorios de ${parsed.owner}.`);
     }
 
-    const { data, error } = await adminClient.rpc('github_repos_upsert_connection', {
-      p_user_id: userId,
-      p_owner: parsed.owner,
-      p_repo_filter: repoFilter,
-      p_enabled: b.enabled !== false,
-      p_token: newToken || null,
-      p_status: 'connected',
+    const row = await connections.save(userId, {
+      owner: parsed.owner,
+      repoFilter,
+      enabled: b.enabled !== false,
+      token: newToken || null,
+      status: 'connected',
     });
-    if (error) {
-      console.error('[GITHUB_REPOS][UPSERT]', error.code, error.message, error.details, error.hint);
-      throw new CodeAgentError(500, `No se pudo guardar la conexión de GitHub en la BD: ${error.message || error.code}${error.hint ? ` (${error.hint})` : ''}.`);
-    }
-    const row = Array.isArray(data) ? data[0] : data;
     return toView(row, { login: summary.login, repositories: summary.repositories, sample: summary.sample });
   }
   throw new CodeAgentError(405, 'Método no permitido.');
@@ -98,15 +99,25 @@ async function handleConnectionRoute(adminClient, userId, method, body) {
  * Atiende la petición si le corresponde a GitHub. Devuelve { handled: false }
  * para que el llamador siga con Azure.
  */
-async function maybeHandleGithub({ adminClient, userId, route, method, query, body, headers, loadAzureLinks }) {
+async function maybeHandleGithub({
+  connections,
+  codeIndexStore,
+  userId,
+  route,
+  method,
+  query,
+  body,
+  headers,
+  loadAzureLinks,
+}: GithubRequest): Promise<{ handled: false } | { handled: true; result: unknown }> {
   if (route === 'github/connection') {
-    return { handled: true, result: await handleConnectionRoute(adminClient, userId, method, body) };
+    return { handled: true, result: await handleConnectionRoute(connections, userId, method, body) };
   }
   const raw = headers && (headers['x-code-provider'] || headers['X-Code-Provider']);
   const provider = String(Array.isArray(raw) ? raw[0] : raw || '').toLowerCase();
   if (provider !== 'github') return { handled: false };
 
-  const connection = await getGithubConnectionWithSecret(adminClient, userId);
+  const connection = await connections.findWithSecret(userId);
   if (!connection || !connection.token) {
     throw new CodeAgentError(404, 'GitHub no está configurado: agrega la conexión en Configuración → GitHub (código).');
   }
@@ -116,16 +127,16 @@ async function maybeHandleGithub({ adminClient, userId, route, method, query, bo
       ? await loadAzureLinks(query && query.workItemId).catch(() => null)
       : null;
     const result = await github.handleGithubRoute({
-      route, method, query, body, owner: connection.owner, repoFilter: connection.repo_filter, token: connection.token, db: adminClient, azureLinks, services,
+      route, method, query, body, owner: connection.owner, repoFilter: connection.repo_filter, token: connection.token, db: codeIndexStore, azureLinks, services,
     });
     return { handled: true, result };
   } catch (error) {
     if (error instanceof CodeAgentError && error.status === 401) {
-      await markExpired(adminClient, userId);
+      await connections.markExpired(userId);
       throw new CodeAgentError(424, 'El token de GitHub fue rechazado (vencido o revocado). Actualízalo en Configuración → GitHub (código).');
     }
     throw error;
   }
 }
 
-module.exports = { maybeHandleGithub };
+export { maybeHandleGithub };
