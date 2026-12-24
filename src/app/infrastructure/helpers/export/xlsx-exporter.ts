@@ -5,7 +5,6 @@ import type { ExecutionStorageService } from '@domain/usecases/data/execution-st
 import {
   configuredGrid,
   forEachScenario,
-  loadedEvidences,
   stepHeading,
   stepsToRender,
   type ExecutionStep,
@@ -53,7 +52,7 @@ export async function exportExecutionToXLSX(
     const view = evidenceSheet(workbook, addSheet(workbook, sheetName(title)), cols);
 
     addScenarioHeader(view, title);
-    steps.forEach((step, i) => addStep(view, storageService, step, stepHeading(step, i)));
+    steps.forEach((step, i) => addStep(view, step, stepHeading(step, i)));
     addExpectedResult(view.sheet, testCase.expectedResults);
   });
 
@@ -114,17 +113,15 @@ function addScenarioHeader({ sheet, cols, lastCol }: EvidenceSheet, title: strin
   headRow.height = 20;
 }
 
-function addStep(view: EvidenceSheet, storage: ExecutionStorageService, step: ExecutionStep, heading: string): void {
+function addStep(view: EvidenceSheet, step: ExecutionStep, heading: string): void {
   const { sheet, lastCol } = view;
-  const images = loadedEvidences(storage, step).filter(
-    (ev) => ev.type !== 'csv' && typeof ev.base64Data === 'string' && ev.base64Data,
-  );
+  const evidences = step.evidences.filter((ev) => (ev.type === 'csv' ? ev.tabularData?.length : ev.base64Data));
   const firstRow = sheet.rowCount + 1;
 
-  if (images.length === 0) {
+  if (evidences.length === 0) {
     addPlaceholderRow(view, heading);
   } else {
-    addEvidenceRows(view, images, configuredGrid(step));
+    addEvidenceRows(view, evidences, configuredGrid(step));
     // "Paso a paso" ocupa todas las filas de evidencia del paso.
     if (sheet.rowCount > firstRow) sheet.mergeCells(firstRow, 1, sheet.rowCount, 1);
     const cell = sheet.getCell(firstRow, 1);

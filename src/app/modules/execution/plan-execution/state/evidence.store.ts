@@ -3,6 +3,7 @@ import { ToastService } from '@core/services/toast.service';
 import { AssetEvidence } from '@domain/models/hu-data.model';
 import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
 import { readCsvTable } from '@shared/utils/csv-table';
+import type { ExcelFile, ExcelTable } from '@shared/utils/excel-table';
 import { imageSize, readDataUrl, readText } from '@shared/utils/files';
 import { logError, logWarning } from '@shared/utils/log-error';
 import { ExecutionStore } from './execution.store';
@@ -31,6 +32,8 @@ export class EvidenceStore {
   readonly imageInEditor = signal<AssetEvidence | null>(null);
   readonly imageDescription = signal('');
   readonly tableInEditor = signal<AssetEvidence | null>(null);
+  /** Excel con varias hojas: el usuario elige cuál cargar. */
+  readonly sheetChoice = signal<{ fileName: string; excel: ExcelFile } | null>(null);
 
   // ── Menús ──
 
@@ -87,33 +90,80 @@ export class EvidenceStore {
     });
   }
 
-  async uploadCsv(input: HTMLInputElement): Promise<void> {
+  /** Carga una tabla desde un CSV o un Excel; del Excel se conserva el formato. */
+  async uploadTable(input: HTMLInputElement): Promise<void> {
     const file = input.files?.[0];
     if (!file || !this.exec.currentStep()) return;
-    if (!file.name.toLowerCase().endsWith('.csv')) {
-      this.toast.warning('Por favor selecciona un archivo .csv');
-      return;
-    }
-    await this.whileBusy('Procesando archivo CSV... por favor espera', async () => {
+    const extension = file.name.toLowerCase().split('.').pop();
+    if (extension === 'csv') await this.uploadCsv(file);
+    else if (extension === 'xlsx' || extension === 'xlsm') await this.openExcel(file);
+    else if (extension === 'xls') {
+      this.toast.warning('Los archivos .xls no se pueden leer. Ábrelo en Excel y guárdalo como .xlsx');
+    } else this.toast.warning('Por favor selecciona un archivo .csv o .xlsx');
+    input.value = '';
+  }
+
+  private uploadCsv(file: File): Promise<void> {
+    return this.whileBusy('Procesando archivo CSV... por favor espera', async () => {
       try {
-        const table: AssetEvidence = {
-          id: evidenceId('csv'),
-          stepId: this.exec.currentStep()!.stepId,
-          fileName: file.name,
-          type: 'csv',
-          tabularData: readCsvTable(await readText(file)),
-          csvConfig: { hasHeader: true, delimiter: ',' },
-          timestamp: Date.now(),
-        };
-        await this.add(table);
-        this.tableInEditor.set(table);
+        const tabularData = readCsvTable(await readText(file));
+        await this.addTable(file.name, { tabularData, csvConfig: { hasHeader: true, delimiter: ',' } });
         this.toast.success('CSV cargado y listo para editar');
       } catch (error) {
         logError('Error al procesar el CSV', error);
         this.toast.error('Error al procesar el archivo CSV');
       }
     });
-    input.value = '';
+  }
+
+  private openExcel(file: File): Promise<void> {
+    return this.whileBusy('Leyendo el Excel... por favor espera', async () => {
+      try {
+        const { openExcel } = await import('@shared/utils/excel-table');
+        const excel = await openExcel(await file.arrayBuffer());
+        if (!excel.sheets.length) this.toast.warning('El archivo no tiene datos para mostrar');
+        else if (excel.sheets.length === 1) await this.addSheet(file.name, excel.read(excel.sheets[0]));
+        else this.sheetChoice.set({ fileName: file.name, excel });
+      } catch (error) {
+        logError('Error al leer el Excel', error);
+        this.toast.error('No se pudo leer el archivo. Si tiene contraseña, guárdalo sin ella e inténtalo de nuevo.');
+      }
+    });
+  }
+
+  async chooseSheet(sheet: string): Promise<void> {
+    const choice = this.sheetChoice();
+    this.sheetChoice.set(null);
+    if (!choice) return;
+    await this.whileBusy('Cargando la hoja... por favor espera', async () => {
+      try {
+        await this.addSheet(`${choice.fileName} - ${sheet}`, choice.excel.read(sheet));
+      } catch (error) {
+        logError('Error al cargar la hoja del Excel', error);
+        this.toast.error('No se pudo cargar la hoja');
+      }
+    });
+  }
+
+  private async addSheet(fileName: string, { data, format, isTruncated }: ExcelTable): Promise<void> {
+    // Sin "Encabezado": taparía el formato que ya trae la primera fila.
+    const csvConfig = { hasHeader: false, delimiter: ',' };
+    await this.addTable(fileName, { tabularData: data, tableFormat: format, csvConfig });
+    if (isTruncated) this.toast.warning('El Excel es muy grande: se cargaron las primeras 1.000 filas y 60 columnas');
+    else this.toast.success('Excel cargado y listo para editar');
+  }
+
+  private async addTable(fileName: string, content: Partial<AssetEvidence>): Promise<void> {
+    const table: AssetEvidence = {
+      id: evidenceId('csv'),
+      stepId: this.exec.currentStep()!.stepId,
+      fileName,
+      type: 'csv',
+      timestamp: Date.now(),
+      ...content,
+    };
+    await this.add(table);
+    this.tableInEditor.set(table);
   }
 
   /** Guarda la imagen y la abre en el editor. Quien llama espera hasta que quede guardada. */

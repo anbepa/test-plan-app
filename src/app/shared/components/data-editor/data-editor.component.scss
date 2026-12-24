@@ -136,6 +136,31 @@ td {
   min-width: 130px;
 }
 
+/* Con el formato del Excel: anchos de columna y celdas combinadas */
+.with-format {
+  table-layout: fixed;
+  width: max-content;
+}
+.with-format td {
+  min-width: 0;
+  height: 32px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.with-format .cell-editor-input {
+  padding: 2px 4px;
+  color: #0f172a;
+}
+.paint-column {
+  width: 10px;
+}
+.joins-above {
+  border-top-color: transparent;
+}
+.joins-below {
+  border-bottom-color: transparent;
+}
+
 /* Paint strip */
 .paint-strip {
   width: 10px;

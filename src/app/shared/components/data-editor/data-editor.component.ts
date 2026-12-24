@@ -12,6 +12,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { TableCellStyle, TableFormat } from '@domain/models/hu-data.model';
+import { tableView } from '@shared/utils/table-view';
 
 const ROW_HEIGHT = 32;
 const NO_COLOR = 'transparent';
@@ -44,6 +46,8 @@ export class DataEditorComponent {
   readonly data = input<unknown[][]>([]);
   readonly hasHeader = model<boolean>(true);
   readonly rowColors = input<string[]>();
+  /** Formato del Excel del que viene la tabla. */
+  readonly tableFormat = input<TableFormat>();
   readonly save = output<{ data: unknown[][]; hasHeader: boolean; rowColors?: string[] }>();
   readonly cancelled = output<void>();
 
@@ -75,10 +79,11 @@ export class DataEditorComponent {
   protected readonly totalHeight = computed(() => this.rows().length * ROW_HEIGHT);
   protected readonly visibleRows = computed(() => {
     const first = this.firstRow();
+    const cellsOf = tableView({ tabularData: this.rows(), tableFormat: this.tableFormat() });
     const count = Math.ceil(this.viewportHeight() / ROW_HEIGHT) + EXTRA_ROWS * 2;
     return this.rows()
       .slice(first, first + count)
-      .map((cells, offset) => ({ cells, index: first + offset }));
+      .map((_, offset) => ({ cells: cellsOf(first + offset), index: first + offset }));
   });
 
   /** Columnas con solo números en las primeras filas: se alinean a la derecha. */
@@ -114,8 +119,14 @@ export class DataEditorComponent {
     return this.hasHeader() && row === 0;
   }
 
+  /** Lo que pintó el usuario se ve por encima del color que trae el Excel. */
+  protected fillOf(row: number, { fill }: TableCellStyle): string | null {
+    const painted = this.colors()[row] !== NO_COLOR;
+    return painted || this.isHeader(row) ? null : (fill ?? null);
+  }
+
   protected isNumeric(row: number, column: number): boolean {
-    return !this.isHeader(row) && (this.numericColumns()[column] ?? true);
+    return !this.tableFormat() && !this.isHeader(row) && (this.numericColumns()[column] ?? true);
   }
 
   // ── Cambios ──

@@ -1,30 +1,37 @@
 import type jsPDF from 'jspdf';
-import autoTable, { type CellHookData, type RowInput } from 'jspdf-autotable';
+import autoTable, { __createTable, type CellHookData, type RowInput, type UserOptions } from 'jspdf-autotable';
 import type { AssetEvidence } from '@domain/models/hu-data.model';
+import { logError } from '@shared/utils/log-error';
+import { type TableCellView, columnWidths, tableView } from '@shared/utils/table-view';
 import { configuredGrid, type ExecutionStep } from './execution-steps';
 import { EVIDENCE_PLACEHOLDER, scaleImageDimensions } from './export-image.utils';
-import { logError } from '@shared/utils/log-error';
 
 /** Ancho de la columna "Evidencias" (75% del ancho imprimible) y separación entre evidencias, en pt. */
 export const EVIDENCE_COLUMN_WIDTH = 1079.81;
-const CELL_GAP = 25;
+const GAP = 25;
 const IMAGE_PADDING = 8;
-const DESCRIPTION_HEIGHT = 20;
+const LINE_HEIGHT = 12;
+const PLACEHOLDER_HEIGHT = 90;
+/** Alto que reparten las filas de una cuadrícula, para que hasta tres queden en la misma página. */
+const GRID_HEIGHT = 1100;
+const MAX_IMAGE_HEIGHT = 675;
+const MAX_IMAGE_HEIGHT_IN_COLUMNS = 450;
+const MIN_IMAGE_HEIGHT = 360;
+const MAX_IMAGE_WIDTH = 900;
+/** Lo más alto que cabe en una página debajo del título: una tabla más larga sigue en la siguiente. */
+const MAX_TABLE_HEIGHT = 1250;
+const PT_PER_PX = 0.75;
+/** Letra de las tablas de datos, en pt: la de Excel por defecto, y la de un CSV. */
+const EXCEL_FONT_SIZE = 11;
+const CSV_FONT_SIZE = 8;
+const MIN_FONT_SIZE = 4;
 
-/** Distribución de las evidencias de un paso dentro de su celda del PDF. */
-export interface PdfStepLayout {
-  evidences: AssetEvidence[];
-  grid: (AssetEvidence | null)[][];
-  rowHeights: number[];
-  cols: number;
-  rows: number;
-  colWidth: number;
-  /** Alto total que necesita la celda, con separaciones y nota. */
+/** Parte de una evidencia que se dibuja en un espacio de la cuadrícula. */
+interface Piece {
   height: number;
-  notes?: string;
+  draw(doc: jsPDF, slot: Slot): void;
 }
 
-/** Hueco de la cuadrícula donde se dibuja una evidencia. */
 interface Slot {
   x: number;
   y: number;
@@ -32,61 +39,75 @@ interface Slot {
   height: number;
 }
 
-const naturalSize = (ev: AssetEvidence): [number, number] => [ev.naturalWidth || 1280, ev.naturalHeight || 720];
-
-function maxImageHeight(cols: number, rows: number): number {
-  if (cols > 1) return Math.min(450, 1100 / rows);
-  return rows === 1 ? 675 : Math.min(675, 1100 / rows);
+/** Fila del documento. Un paso ocupa varias, y cada una cabe en una página: así nada se corta. */
+export interface EvidenceRow {
+  height: number;
+  draw(doc: jsPDF, cell: CellHookData['cell']): void;
 }
 
-function evidenceHeight(ev: AssetEvidence, maxWidth: number, maxHeight: number, isSingle: boolean): number {
-  if (ev.type === 'csv') return (ev.tabularData?.length || 0) * 18 + 10;
-  const { height } = scaleImageDimensions(...naturalSize(ev), maxWidth, maxHeight);
-  return height + (isSingle ? 20 : 0) + (ev.description?.trim() ? DESCRIPTION_HEIGHT : 0);
+/** Reparte las evidencias de un paso en filas, con el alto que necesita cada una. */
+export function evidenceRows(doc: jsPDF, step: ExecutionStep): EvidenceRow[] {
+  const evidences = step.evidences || [];
+  if (!evidences.length) return [{ height: PLACEHOLDER_HEIGHT, draw: drawPlaceholder }, ...noteRow(doc, step.notes)];
+
+  const { cols, rows: configured } = configuredGrid(step);
+  const total = Math.max(configured, Math.ceil(evidences.length / cols));
+  const width = (EVIDENCE_COLUMN_WIDTH - (cols + 1) * GAP) / cols;
+  const maxHeight = Math.min(
+    cols > 1 ? MAX_IMAGE_HEIGHT_IN_COLUMNS : MAX_IMAGE_HEIGHT,
+    Math.max(MIN_IMAGE_HEIGHT, GRID_HEIGHT / total),
+  );
+
+  const rows = Array.from({ length: Math.ceil(evidences.length / cols) }, (_, r) => {
+    const pieces = evidences
+      .slice(r * cols, (r + 1) * cols)
+      .map((evidence) => piecesOf(doc, evidence, width, maxHeight));
+    // Una tabla larga trae varias partes: cada una va en su propia fila.
+    const parts = Math.max(...pieces.map((list) => list.length));
+    return Array.from({ length: parts }, (_unused, part) =>
+      gridRow(
+        pieces.map((list) => list[part]),
+        cols,
+        width,
+      ),
+    );
+  }).flat();
+  return [...rows, ...noteRow(doc, step.notes)];
 }
 
-/** Calcula la cuadrícula y las alturas antes de dibujar la tabla. */
-export function layoutStep(step: ExecutionStep, evidences: AssetEvidence[]): PdfStepLayout {
-  const { cols, rows: configuredRows } = configuredGrid(step);
-  const rows = Math.max(configuredRows, Math.ceil(evidences.length / cols));
-  const colWidth = (EVIDENCE_COLUMN_WIDTH - (cols + 1) * CELL_GAP) / cols;
-  const maxWidth = Math.min(colWidth, 900 / cols);
-  const maxHeight = maxImageHeight(cols, rows);
-
-  const grid = evidences.length
-    ? Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => evidences[r * cols + c] ?? null))
-    : [];
-  const rowHeights = evidences.length
-    ? grid.map((row) =>
-        Math.max(0, ...row.map((ev) => (ev ? evidenceHeight(ev, maxWidth, maxHeight, cols === 1 && rows === 1) : 0))),
-      )
-    : [40]; // alto del texto que reemplaza a la evidencia
-
-  const height =
-    rowHeights.reduce((sum, value) => sum + value, 0) +
-    (rowHeights.length + 1) * CELL_GAP +
-    (step.notes?.trim() ? 25 : 0);
-  return { evidences, grid, rowHeights, cols, rows, colWidth, height, notes: step.notes };
+function gridRow(pieces: (Piece | undefined)[], cols: number, width: number): EvidenceRow {
+  const height = Math.max(...pieces.map((piece) => piece?.height ?? 0));
+  return {
+    height: height + GAP,
+    draw: (doc, cell) => {
+      for (let c = 0; c < cols; c++) {
+        const slot = { x: cell.x + GAP + c * (width + GAP), y: cell.y + GAP / 2, width, height };
+        drawBorder(doc, slot);
+        try {
+          pieces[c]?.draw(doc, slot);
+        } catch (err) {
+          logError('Error al dibujar una evidencia en el PDF', err);
+        }
+      }
+    },
+  };
 }
 
-/** Dibuja la celda "Evidencias" de un paso: su cuadrícula y su nota, o el texto de "sin evidencia". */
-export function drawEvidenceCell(doc: jsPDF, layout: PdfStepLayout, cell: CellHookData['cell']): void {
-  if (layout.evidences.length === 0) {
-    drawPlaceholder(doc, cell);
-    return;
-  }
-  let y = cell.y + CELL_GAP;
-  for (let r = 0; r < layout.rows; r++) {
-    const height = layout.rowHeights[r];
-    for (let c = 0; c < layout.cols; c++) {
-      const slot = { x: cell.x + CELL_GAP + c * (layout.colWidth + CELL_GAP), y, width: layout.colWidth, height };
-      if (layout.cols > 1 || layout.rows > 1) drawBorder(doc, slot);
-      const evidence = layout.grid[r]?.[c];
-      if (evidence) drawEvidence(doc, evidence, slot);
-    }
-    y += height + CELL_GAP;
-  }
-  if (layout.notes?.trim()) drawNote(doc, layout.notes, cell.x + CELL_GAP, y);
+function noteRow(doc: jsPDF, note: string | undefined): EvidenceRow[] {
+  if (!note?.trim()) return [];
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(10);
+  const lines: string[] = doc.splitTextToSize(`Nota: ${note.trim()}`, EVIDENCE_COLUMN_WIDTH - 2 * GAP);
+  return [
+    {
+      height: lines.length * LINE_HEIGHT + GAP / 2,
+      draw: (target, cell) => {
+        target.setFont('helvetica', 'italic');
+        target.setFontSize(10);
+        target.text(lines, cell.x + GAP, cell.y + LINE_HEIGHT);
+      },
+    },
+  ];
 }
 
 function drawPlaceholder(doc: jsPDF, cell: CellHookData['cell']): void {
@@ -107,83 +128,129 @@ function drawBorder(doc: jsPDF, slot: Slot): void {
   doc.rect(slot.x, slot.y, slot.width, slot.height);
 }
 
-function drawNote(doc: jsPDF, note: string, x: number, y: number): void {
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.text('Nota: ', x, y);
-  const labelWidth = doc.getTextWidth('Nota: ');
+// ── Contenido de cada evidencia ──
+
+function piecesOf(doc: jsPDF, evidence: AssetEvidence, width: number, maxHeight: number): Piece[] {
+  const inner = width - 2 * IMAGE_PADDING;
+  const description = descriptionLines(doc, evidence, inner);
+  const top = IMAGE_PADDING + description.length * LINE_HEIGHT;
+  const drawDescription = (target: jsPDF, slot: Slot) => {
+    if (!description.length) return;
+    target.setFont('helvetica', 'italic');
+    target.setFontSize(9);
+    target.setTextColor(85, 85, 85);
+    target.text(description, slot.x + slot.width / 2, slot.y + IMAGE_PADDING + 8, { align: 'center' });
+    target.setTextColor(0, 0, 0);
+  };
+  if (evidence.type === 'csv') return tablePieces(doc, evidence, inner, top, drawDescription);
+
+  const base64 = evidence.base64Data;
+  if (!base64) return [{ height: PLACEHOLDER_HEIGHT, draw: drawDescription }];
+  const natural = [evidence.naturalWidth || 1280, evidence.naturalHeight || 720] as const;
+  const size = scaleImageDimensions(...natural, Math.min(inner, MAX_IMAGE_WIDTH), maxHeight);
+  const draw = (target: jsPDF, slot: Slot) => {
+    drawDescription(target, slot);
+    // Centrada en lo que queda debajo de la descripción.
+    const free = slot.height - top - IMAGE_PADDING - size.height;
+    const format = base64.match(/data:image\/([a-zA-Z]+);/)?.[1] || 'PNG';
+    const x = slot.x + (slot.width - size.width) / 2;
+    target.addImage(base64, format, x, slot.y + top + free / 2, size.width, size.height);
+  };
+  return [{ height: top + size.height + IMAGE_PADDING, draw }];
+}
+
+function descriptionLines(doc: jsPDF, { description }: AssetEvidence, width: number): string[] {
+  if (!description?.trim()) return [];
   doc.setFont('helvetica', 'italic');
-  doc.text(note, x + labelWidth, y);
+  doc.setFontSize(9);
+  return doc.splitTextToSize(description.trim(), width) as string[];
 }
 
-function drawEvidence(doc: jsPDF, evidence: AssetEvidence, slot: Slot): void {
-  if (evidence.type === 'csv') {
-    drawData(doc, evidence, slot);
-    return;
-  }
-  if (!evidence.base64Data) return;
-  try {
-    drawImage(doc, evidence, evidence.base64Data, slot);
-  } catch (err) {
-    logError('Error drawing image inside autoTable cell', err);
-  }
-}
+/** Tabla con el formato del Excel: se reduce si no cabe a lo ancho y se parte si no cabe a lo alto. */
+function tablePieces(
+  doc: jsPDF,
+  evidence: AssetEvidence,
+  width: number,
+  top: number,
+  drawDescription: Piece['draw'],
+): Piece[] {
+  const total = evidence.tabularData?.length ?? 0;
+  if (!total) return [{ height: PLACEHOLDER_HEIGHT, draw: drawDescription }];
+  const natural = columnWidths(evidence).map((px) => px * PT_PER_PX);
+  const naturalWidth = natural.reduce((sum, value) => sum + value, 0);
+  const scale = Math.min(1, width / naturalWidth);
+  const options = tableOptions(evidence, natural, scale);
+  const rowOf = rowInput(evidence, scale);
+  const rows = Array.from({ length: total }, (_, row) => rowOf(row));
+  const heights = __createTable(doc, { ...options, body: rows }).body.map((row) => row.height);
 
-function drawImage(doc: jsPDF, evidence: AssetEvidence, base64: string, slot: Slot): void {
-  // El borde va primero: siempre cubre toda la celda de la cuadrícula.
-  drawBorder(doc, slot);
-
-  const description = evidence.description?.trim() || '';
-  if (description) {
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(9);
-    doc.setTextColor(85, 85, 85);
-    const x = slot.x + (slot.width - doc.getTextWidth(description)) / 2;
-    doc.text(description, x, slot.y + IMAGE_PADDING + 10);
-    doc.setTextColor(0, 0, 0);
-  }
-
-  // Imagen centrada debajo de la descripción.
-  const top = description ? DESCRIPTION_HEIGHT : 0;
-  const availableHeight = slot.height - top - 2 * IMAGE_PADDING;
-  const size = scaleImageDimensions(...naturalSize(evidence), slot.width - 2 * IMAGE_PADDING, availableHeight);
-  const x = slot.x + (slot.width - size.width) / 2;
-  const y = slot.y + top + IMAGE_PADDING + Math.max(0, (availableHeight - size.height) / 2);
-  const format = base64.match(/data:image\/([a-zA-Z]+);/)?.[1] || 'PNG';
-  doc.addImage(base64, format, x, y, size.width, size.height);
-}
-
-function rgb(hexColor: string): [number, number, number] {
-  const hex = hexColor.replace('#', '');
-  return [0, 2, 4].map((i) => parseInt(hex.substring(i, i + 2), 16)) as [number, number, number];
-}
-
-/**
- * Tabla de datos dentro de la celda. No se usa `tableWidth`: con muchas columnas cada una quedaría
- * de unos pocos pt. Se limita con el margen derecho para que las columnas se repartan el espacio.
- */
-function drawData(doc: jsPDF, evidence: AssetEvidence, slot: Slot): void {
   const hasHeader = evidence.csvConfig?.hasHeader ?? true;
-  const rows = (evidence.tabularData ?? []) as RowInput[];
-  const right = doc.internal.pageSize.getWidth() - (slot.x + slot.width);
-  autoTable(doc, {
-    startY: slot.y,
-    margin: { left: slot.x, right: Math.max(right, 0) },
-    head: hasHeader ? [rows[0]] : undefined,
-    body: hasHeader ? rows.slice(1) : rows,
-    theme: 'grid',
-    styles: {
-      fontSize: 6,
-      cellPadding: 1.5,
-      lineWidth: 0.3,
-      lineColor: [226, 232, 240],
-      overflow: 'linebreak',
-      minCellWidth: 15,
+  return splitByHeight(heights, MAX_TABLE_HEIGHT - top, hasHeader).map(({ from, to, height }, part) => ({
+    height: top + height + IMAGE_PADDING,
+    draw: (target, slot) => {
+      if (part === 0) drawDescription(target, slot);
+      const left = slot.x + (slot.width - naturalWidth * scale) / 2;
+      const body = [...(part > 0 && hasHeader ? [rows[0]] : []), ...rows.slice(from, to)];
+      autoTable(target, { ...options, body, startY: slot.y + top, margin: { left, right: 0, top: 0, bottom: 0 } });
     },
-    headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: 'bold', fontSize: 6 },
-    didParseCell: ({ row, cell }) => {
-      const color = evidence.rowColors?.[row.index + (hasHeader ? 1 : 0)];
-      if (color && color !== 'transparent') cell.styles.fillColor = rgb(color);
-    },
+  }));
+}
+
+/** Agrupa las filas en partes que no pasen del alto indicado; el encabezado se repite en cada una. */
+function splitByHeight(heights: number[], max: number, hasHeader: boolean) {
+  const parts = [{ from: 0, to: 0, height: 0 }];
+  heights.forEach((height, row) => {
+    let part = parts[parts.length - 1];
+    if (part.to > part.from && part.height + height > max) {
+      part = { from: row, to: row, height: hasHeader ? heights[0] : 0 };
+      parts.push(part);
+    }
+    part.to = row + 1;
+    part.height += height;
   });
+  return parts;
+}
+
+function tableOptions({ tableFormat }: AssetEvidence, widths: number[], scale: number): UserOptions {
+  return {
+    theme: 'plain',
+    tableWidth: 'wrap',
+    styles: {
+      font: 'helvetica',
+      fontSize: Math.max(MIN_FONT_SIZE, (tableFormat ? EXCEL_FONT_SIZE : CSV_FONT_SIZE) * scale),
+      cellPadding: Math.max(1, 3 * scale),
+      lineColor: [203, 213, 225],
+      lineWidth: 0.4,
+      textColor: 0,
+      overflow: 'linebreak',
+      valign: 'middle',
+    },
+    columnStyles: Object.fromEntries(
+      widths.map((value, column) => [column, { cellWidth: value * scale, minCellWidth: 0 }]),
+    ),
+  };
+}
+
+function rowInput(evidence: AssetEvidence, scale: number): (row: number) => RowInput {
+  const hasHeader = evidence.csvConfig?.hasHeader ?? true;
+  const cellsOf = tableView(evidence);
+  const content = (cell: TableCellView, isHeader: boolean) => {
+    const { style } = cell;
+    const isBold = style.bold ?? isHeader;
+    const fontStyle = `${isBold ? 'bold' : ''}${style.italic ? 'italic' : ''}` || 'normal';
+    const fill = style.fill ?? (isHeader ? '#F1F5F9' : undefined);
+    return {
+      content: cell.text,
+      colSpan: cell.colSpan,
+      styles: {
+        fontStyle: fontStyle as 'normal' | 'bold' | 'italic' | 'bolditalic',
+        halign: style.align ?? ('left' as const),
+        lineWidth: { top: cell.joinsAbove ? 0 : 0.4, bottom: cell.joinsBelow ? 0 : 0.4, left: 0.4, right: 0.4 },
+        ...(fill && { fillColor: fill }),
+        ...(style.color && { textColor: style.color }),
+        ...(style.size && { fontSize: Math.max(MIN_FONT_SIZE, style.size * scale) }),
+      },
+    };
+  };
+  return (row) => cellsOf(row).map((cell) => content(cell, hasHeader && row === 0));
 }

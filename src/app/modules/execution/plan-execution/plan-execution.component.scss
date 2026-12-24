@@ -475,6 +475,35 @@
   height: 90vh !important;
   overflow: hidden !important;
 }
+.sheet-modal {
+  max-width: 420px;
+}
+.sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px 20px;
+}
+.sheet-file {
+  font-size: 13px;
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+.sheet-option {
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 14px;
+  color: #0f172a;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.sheet-option:hover,
+.sheet-option:focus-visible {
+  background: #eff6ff;
+  border-color: #3b82f6;
+}
 @media (max-width: 640px) {
   .exec-body {
     padding: 12px 12px 24px;

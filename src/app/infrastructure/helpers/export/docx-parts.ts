@@ -55,7 +55,12 @@ export function cover(
       alignment: AlignmentType.CENTER,
       spacing: { after: 400 },
     }),
-    new Table({ layout: TableLayoutType.AUTOFIT, alignment: AlignmentType.CENTER, rows: [header, ...rows] }),
+    new Table({
+      layout: TableLayoutType.AUTOFIT,
+      columnWidths: [900, 12000],
+      alignment: AlignmentType.CENTER,
+      rows: [header, ...rows],
+    }),
   ];
 }
 
@@ -73,11 +78,20 @@ export function scenarioTitle(title: string | undefined, index: number, anchor: 
   });
 }
 
-/** Tabla "Paso a paso | Evidencias" (25% y 75% del ancho). */
+/** Página cuadrada de 55.8 cm con márgenes de una pulgada, en twips (15 por píxel). */
+export const PAGE_SIZE = 31675;
+const TABLE_WIDTH = PAGE_SIZE - 2 * 1440;
+const STEP_WIDTH = Math.round(TABLE_WIDTH * 0.25);
+export const EVIDENCE_WIDTH = TABLE_WIDTH - STEP_WIDTH;
+
+/**
+ * Tabla "Paso a paso | Evidencias" (25% y 75% del ancho). Los anchos van fijos: si no, Word los reparte
+ * según el contenido y las imágenes no caben en su celda.
+ */
 export function stepsTable(rows: TableRow[]): Table {
   const headerCell = (text: string, size: number) =>
     new TableCell({
-      width: { size, type: WidthType.PERCENTAGE },
+      width: { size, type: WidthType.DXA },
       children: [
         new Paragraph({
           alignment: AlignmentType.CENTER,
@@ -85,19 +99,26 @@ export function stepsTable(rows: TableRow[]): Table {
         }),
       ],
     });
-  const header = new TableRow({ children: [headerCell('Paso a paso', 25), headerCell('Evidencias', 75)] });
-  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [header, ...rows] });
+  const header = new TableRow({
+    children: [headerCell('Paso a paso', STEP_WIDTH), headerCell('Evidencias', EVIDENCE_WIDTH)],
+  });
+  return new Table({
+    width: { size: TABLE_WIDTH, type: WidthType.DXA },
+    columnWidths: [STEP_WIDTH, EVIDENCE_WIDTH],
+    layout: TableLayoutType.FIXED,
+    rows: [header, ...rows],
+  });
 }
 
 export function stepRow(step: string, evidence: (Paragraph | Table)[], isGrid = false): TableRow {
   return new TableRow({
     children: [
       new TableCell({
-        width: { size: 25, type: WidthType.PERCENTAGE },
+        width: { size: STEP_WIDTH, type: WidthType.DXA },
         children: [new Paragraph({ text: step, alignment: AlignmentType.LEFT })],
       }),
       new TableCell({
-        width: { size: 75, type: WidthType.PERCENTAGE },
+        width: { size: EVIDENCE_WIDTH, type: WidthType.DXA },
         margins: isGrid ? { top: 0, bottom: 0, left: 0, right: 0 } : undefined,
         children: evidence,
       }),

@@ -300,6 +300,24 @@
     </div>
   }
 
+  <!-- Hoja del Excel -->
+  @if (evidence.sheetChoice(); as choice) {
+    <div class="modal-backdrop" appBackdrop (dismiss)="evidence.sheetChoice.set(null)">
+      <div class="modal-box sheet-modal" role="dialog" aria-modal="true" aria-labelledby="sheet-choice-title">
+        <div class="modal-top">
+          <span id="sheet-choice-title" class="modal-title-strong">¿Qué hoja quieres cargar?</span>
+          <button data-testid="exec-btn-close-sheets" class="modal-close" aria-label="Cerrar" (click)="evidence.sheetChoice.set(null)">✕</button>
+        </div>
+        <div class="sheet-list">
+          <span class="sheet-file">{{ choice.fileName }}</span>
+          @for (sheet of choice.excel.sheets; track sheet) {
+            <button data-testid="exec-btn-sheet" class="sheet-option" (click)="evidence.chooseSheet(sheet)">{{ sheet }}</button>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
   <!-- Data Editor Modal -->
   @if (evidence.tableInEditor(); as table) {
     <div class="modal-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="evidence.tableInEditor.set(null)">
@@ -328,6 +346,7 @@
           [data]="table.tabularData || []"
           [hasHeader]="table.csvConfig?.hasHeader ?? true"
           [rowColors]="table.rowColors"
+          [tableFormat]="table.tableFormat"
           (save)="evidence.saveEditedTable($event)"
           (cancelled)="evidence.tableInEditor.set(null)"
         >

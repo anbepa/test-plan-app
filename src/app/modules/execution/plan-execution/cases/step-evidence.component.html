@@ -13,7 +13,7 @@
             [style.left.px]="menu.left"
           >
             <button data-testid="exec-btn-upload-photo" (click)="fileInput.click(); evidence.uploadMenu.set(null)" class="menu-item">📷 Subir Foto</button>
-            <button data-testid="exec-btn-upload-csv" (click)="csvInput.click(); evidence.uploadMenu.set(null)" class="menu-item">📄 Subir CSV</button>
+            <button data-testid="exec-btn-upload-csv" (click)="csvInput.click(); evidence.uploadMenu.set(null)" class="menu-item">📄 Subir Excel o CSV</button>
           </div>
         }
       </div>
@@ -75,7 +75,7 @@
     </div>
     <!-- /btn-group-segmented -->
     <input data-testid="exec-input-file-image" #fileInput type="file" accept="image/*" (change)="evidence.uploadImage(fileInput)" hidden />
-    <input data-testid="exec-input-file-csv" #csvInput type="file" accept=".csv" (change)="evidence.uploadCsv(csvInput)" hidden />
+    <input data-testid="exec-input-file-csv" #csvInput type="file" accept=".csv,.xlsx,.xlsm" (change)="evidence.uploadTable(csvInput)" hidden />
 
     <div class="ev-header-right">
       <span class="evidence-zone-label"
@@ -161,10 +161,15 @@
                 @if (ev.tabularData) {
                   <div class="csv-peek">
                     <table data-testid="exec-table-evidence-csv">
-                      @for (row of ev.tabularData.slice(0, 3); track $index) {
+                      @for (row of peek(ev); track $index) {
                         <tr>
-                          @for (cell of row.slice(0, 2); track $index) {
-                            <td>{{ cell }}</td>
+                          @for (cell of row; track $index) {
+                            <td
+                              [attr.colspan]="cell.colSpan > 1 ? cell.colSpan : null"
+                              [style.background-color]="cell.style.fill"
+                              [style.color]="cell.style.color"
+                              [style.font-weight]="cell.style.bold ? 700 : null"
+                            >{{ cell.text }}</td>
                           }
                         </tr>
                       }

@@ -1,3 +1,4 @@
+import { Workbook } from 'exceljs';
 import { Component, input, output } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { HttpClient } from '@angular/common/http';
@@ -45,6 +46,7 @@ class DataEditorStubComponent {
   readonly data = input<unknown[][]>([]);
   readonly hasHeader = input(true);
   readonly rowColors = input<string[] | undefined>();
+  readonly tableFormat = input<string[] | undefined>();
   readonly save = output<{ data: unknown[][]; hasHeader: boolean }>();
   readonly cancelled = output<void>();
 }
@@ -668,16 +670,44 @@ describe('PlanExecutionComponent (caracterización)', () => {
       await component.ngOnInit();
       const upload = async (name: string) => {
         const file = new File(['account,valor,nota\n123456,1500000,hola'], name);
-        await component.evidence.uploadCsv({ files: [file], value: name } as unknown as HTMLInputElement);
+        await component.evidence.uploadTable({ files: [file], value: name } as unknown as HTMLInputElement);
       };
       await upload('datos.txt');
-      expect(toast.warning).toHaveBeenCalledWith('Por favor selecciona un archivo .csv');
+      expect(toast.warning).toHaveBeenCalledWith('Por favor selecciona un archivo .csv o .xlsx');
+      await upload('viejo.xls');
+      expect(toast.warning).toHaveBeenCalledWith(jasmine.stringMatching('guárdalo como .xlsx'));
       await upload('datos.csv');
       expect(component.evidence.tableInEditor()?.tabularData).toEqual([
         ['account', 'valor', 'nota'],
         ['123456', '1,500,000', 'hola'],
       ]);
       expect(component.exec.currentStep()!.evidences[0].type).toBe('csv');
+    });
+
+    it('de un Excel con varias hojas se elige cuál cargar, y conserva su formato', async () => {
+      router.getCurrentNavigation.and.returnValue({
+        extras: { state: { hu: buildHu(), executionId: 'exec_1' } },
+      } as unknown as ReturnType<Router['getCurrentNavigation']>);
+      fixture = TestBed.createComponent(PlanExecutionComponent);
+      component = fixture.componentInstance;
+      await component.ngOnInit();
+      const workbook = new Workbook();
+      workbook.addWorksheet('Resumen').addRow(['Total']);
+      const cell = workbook.addWorksheet('Detalle').getCell('A1');
+      cell.value = 'Aprobada';
+      cell.font = { bold: true };
+      const file = new File([await workbook.xlsx.writeBuffer()], 'datos.xlsx');
+      await component.evidence.uploadTable({ files: [file], value: '' } as unknown as HTMLInputElement);
+      expect(component.evidence.sheetChoice()?.excel.sheets).toEqual(['Resumen', 'Detalle']);
+      await component.evidence.chooseSheet('Detalle');
+      const [evidence] = component.exec.currentStep()!.evidences;
+      expect(evidence.fileName).toBe('datos.xlsx - Detalle');
+      expect(evidence.tabularData).toEqual([['Aprobada']]);
+      expect(evidence.tableFormat?.styles[evidence.tableFormat.cells[0][0]]).toEqual(
+        jasmine.objectContaining({ bold: true }),
+      );
+      expect(evidence.csvConfig?.hasHeader).toBeFalse();
+      expect(component.evidence.sheetChoice()).toBeNull();
     });
   });
 

@@ -121,7 +121,14 @@ describe('ExportEngine', () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(await blob.arrayBuffer());
 
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['Escenarios', '1. Pago exitoso', '2. Escenario 2']);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual([
+      'Escenarios',
+      '1. Pago exitoso',
+      'Datos 1',
+      '2. Escenario 2',
+    ]);
+    // Los datos van en su hoja, y el paso enlaza a ella.
+    expect(workbook.getWorksheet('Datos 1')!.getCell('B2').value).toBe('50');
     const sheet = workbook.worksheets[1];
     expect(sheet.getImages().length).toBe(3);
     const values: string[] = [];
@@ -136,6 +143,106 @@ describe('ExportEngine', () => {
     expect(blob.type).toBe('application/pdf');
     const pages = (await blob.text()).match(/\/Type \/Page\b/g)?.length ?? 0;
     expect(pages).toBeGreaterThanOrEqual(3);
+  });
+
+  describe('nada se recorta', () => {
+    const picture = (width: number, height: number, type = 'png') => {
+      const canvas = Object.assign(document.createElement('canvas'), { width, height });
+      canvas.getContext('2d')!.fillRect(0, 0, width, height);
+      return canvas.toDataURL(`image/${type}`);
+    };
+    const withStep = (extra: object) => {
+      const data = execution();
+      data.testCases = [{ ...data.testCases[0], steps: [step(1, 'Paso', extra)] }] as never;
+      return data;
+    };
+
+    it('Word: la tabla lleva anchos fijos y cada imagen cabe en su columna, con sus medidas reales', async () => {
+      // La evidencia dice 800x600, pero la imagen es de 1200x300.
+      const evidences = [1, 2, 3].map((n) => evidence(`e${n}`, { base64Data: picture(1200, 300, 'webp') }));
+      const data = withStep({ evidences, evidenceColumns: 3 });
+      const blob = (await engine.exportExecutionToDOCX(data, null, undefined, true)) as Blob;
+      const xml = await documentXml(blob);
+      expect(xml).toContain('<w:tblLayout w:type="fixed"/>');
+      const columns = [...xml.matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map(([, width]) => Number(width)).slice(-3);
+      const sizes = [...xml.matchAll(/<wp:extent cx="(\d+)" cy="(\d+)"\/>/g)];
+      expect(sizes.length).toBe(3);
+      sizes.forEach(([, width, height], i) => {
+        expect(Number(width) / 635).toBeLessThan(columns[i]); // 635 EMU por twip
+        expect(Number(width) / Number(height)).toBeCloseTo(4, 0);
+      });
+      const files = Object.keys((await JSZip.loadAsync(await blob.arrayBuffer())).files);
+      expect(files.some((file) => file.endsWith('.webp'))).toBeFalse();
+      expect(files.some((file) => file.endsWith('.jpg'))).toBeTrue();
+    });
+
+    it('Excel: ninguna fila pasa del máximo de 409 pt ni la imagen se sale de su fila', async () => {
+      const data = withStep({ evidences: [evidence('e1', { base64Data: picture(400, 1200) })] });
+      const blob = (await engine.exportExecutionToXLSX(data, null, undefined, true)) as Blob;
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(await blob.arrayBuffer());
+      const sheet = workbook.worksheets[1];
+      const { ext } = sheet.getImages()[0].range as unknown as { ext: { height: number } };
+      const tallest = Math.max(...[1, 2, 3, 4, 5].map((row) => sheet.getRow(row).height ?? 0));
+      expect(tallest).toBeLessThanOrEqual(409);
+      expect(ext.height * 0.75).toBeLessThan(tallest);
+    });
+
+    it('PDF: una tabla que no cabe en una página sigue en la siguiente', async () => {
+      const pagesWith = async (rows: number) => {
+        const tabularData = Array.from({ length: rows }, (_, i) => [`fila ${i}`, 'dato']);
+        const data = withStep({ evidences: [{ id: 'c', type: 'csv', tabularData }], notes: 'Nota larga '.repeat(80) });
+        const blob = (await engine.exportExecutionToPDF(data, null, undefined, true)) as Blob;
+        return (await blob.text()).match(/\/Type \/Page\b/g)!.length;
+      };
+      expect(await pagesWith(5)).toBe(2);
+      expect(await pagesWith(300)).toBeGreaterThan(4);
+    });
+
+    it('PDF: con muchas filas las imágenes pasan a otra página en vez de encogerse', async () => {
+      const evidences = Array.from({ length: 7 }, (_, n) => evidence(`e${n}`, { base64Data: picture(1600, 900) }));
+      const blob = (await engine.exportExecutionToPDF(withStep({ evidences }), null, undefined, true)) as Blob;
+      expect((await blob.text()).match(/\/Type \/Page\b/g)!.length).toBe(4);
+    });
+  });
+
+  it('las tablas de Excel conservan colores, letra y celdas combinadas', async () => {
+    const table = {
+      id: 'x',
+      type: 'csv',
+      fileName: 'facturas.xlsx',
+      tabularData: [
+        ['Reporte', ''],
+        ['Aprobada', '$ 10'],
+      ],
+      csvConfig: { hasHeader: false, delimiter: ',' },
+      tableFormat: {
+        columnWidths: [120, 80],
+        styles: [{}, { fill: '#1F4E78', color: '#FFFFFF', bold: true, align: 'center' }, { fill: '#C6EFCE' }],
+        cells: [
+          [1, 1],
+          [2, 0],
+        ],
+        merges: [{ row: 0, column: 0, rows: 1, columns: 2 }],
+      },
+    } as AssetEvidence;
+    const data = execution();
+    data.testCases[0].steps[2].evidences = [table];
+
+    const xml = await documentXml((await engine.exportExecutionToDOCX(data, null, undefined, true)) as Blob);
+    expect(xml).toContain('<w:gridSpan w:val="2"/>');
+    expect(xml).toMatch(/w:fill="1F4E78"/);
+    expect(xml).toMatch(/w:fill="C6EFCE"/);
+    expect(xml).toMatch(/w:color w:val="FFFFFF"/);
+
+    const workbook = new ExcelJS.Workbook();
+    const blob = (await engine.exportExecutionToXLSX(data, null, undefined, true)) as Blob;
+    await workbook.xlsx.load(await blob.arrayBuffer());
+    const sheet = workbook.getWorksheet('Datos 1')!;
+    expect(sheet.getCell('B1').master.address).toBe('A1');
+    expect(sheet.getCell('A1').font.bold).toBeTrue();
+    expect((sheet.getCell('A2').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFC6EFCE');
+    await expectAsync(engine.exportExecutionToPDF(data, null, undefined, true)).toBeResolved();
   });
 
   it('usa la imagen en caché cuando la evidencia no la trae', async () => {

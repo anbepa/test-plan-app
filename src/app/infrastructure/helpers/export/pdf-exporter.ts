@@ -2,17 +2,9 @@ import jsPDF from 'jspdf';
 import autoTable, { type UserOptions } from 'jspdf-autotable';
 import type { HUData, PlanExecution } from '@domain/models/hu-data.model';
 import type { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
-import {
-  forEachScenario,
-  loadedEvidences,
-  scenarioHeading,
-  stepHeading,
-  stepsToRender,
-  type ProgressFn,
-} from './execution-steps';
-import { EVIDENCE_PLACEHOLDER } from './export-image.utils';
+import { forEachScenario, scenarioHeading, stepHeading, stepsToRender, type ProgressFn } from './execution-steps';
 import { escapeFilename } from './export-utils';
-import { drawEvidenceCell, EVIDENCE_COLUMN_WIDTH, layoutStep } from './pdf-evidence';
+import { EVIDENCE_COLUMN_WIDTH, evidenceRows } from './pdf-evidence';
 import { drawScenarioMatrix, MATRIX_MARGIN, scenarioRows } from './pdf-matrix';
 
 /**
@@ -75,7 +67,7 @@ export async function exportExecutionToPDF(
   await forEachScenario(storageService, execution, onProgress, (testCase, index) => {
     doc.addPage();
     const tableY = drawScenarioTitle(doc, scenarioHeading(testCase.title, index));
-    drawSteps(doc, storageService, testCase, tableY);
+    drawSteps(doc, testCase, tableY);
     drawExpectedResult(doc, testCase.expectedResults);
   });
 
@@ -117,24 +109,26 @@ function drawScenarioTitle(doc: jsPDF, title: string): number {
   return MARGIN + 20 + lines.length * 22 + 10; // ~22 pt por línea con letra 18
 }
 
-function drawSteps(
-  doc: jsPDF,
-  storageService: ExecutionStorageService,
-  testCase: PlanExecution['testCases'][number],
-  startY: number,
-): void {
-  const steps = stepsToRender(testCase);
-  const layouts = steps.map((step) => layoutStep(step, loadedEvidences(storageService, step)));
+/** Tabla "Paso a paso | Evidencias". Un paso ocupa varias filas unidas, para que pueda seguir en otra página. */
+function drawSteps(doc: jsPDF, testCase: PlanExecution['testCases'][number], startY: number): void {
+  const rows = stepsToRender(testCase).flatMap((step, i) => {
+    const evidence = evidenceRows(doc, step);
+    return evidence.map((row, part) => ({
+      ...row,
+      heading: part === 0 ? stepHeading(step, i) : '',
+      lineWidth: { top: part === 0 ? 0.5 : 0, bottom: part === evidence.length - 1 ? 0.5 : 0, left: 0.5, right: 0.5 },
+    }));
+  });
 
   autoTable(doc, {
     startY,
     margin: { left: MARGIN, right: MARGIN },
     head: [['Paso a paso', 'Evidencias']],
-    body: steps.map((step, i) => {
-      const styles = { minCellHeight: layouts[i].height };
+    body: rows.map(({ heading, height, lineWidth }) => {
+      const styles = { minCellHeight: height, lineWidth };
       return [
-        { content: stepHeading(step, i), styles },
-        { content: layouts[i].evidences.length === 0 ? EVIDENCE_PLACEHOLDER : '', styles },
+        { content: heading, styles },
+        { content: '', styles },
       ];
     }),
     theme: 'grid',
@@ -151,7 +145,14 @@ function drawSteps(
     },
     columnStyles: { 0: { cellWidth: STEP_COLUMN_WIDTH }, 1: { cellWidth: EVIDENCE_COLUMN_WIDTH } },
     didDrawCell: ({ section, column, row, cell }) => {
-      if (section === 'body' && column.index === 1) drawEvidenceCell(doc, layouts[row.index], cell);
+      if (section === 'body' && column.index === 1) rows[row.index]?.draw(doc, cell);
+    },
+    // Cierra la tabla cuando un paso sigue en la página siguiente.
+    didDrawPage: ({ cursor }) => {
+      if (!cursor) return;
+      doc.setDrawColor(...BLACK);
+      doc.setLineWidth(0.5);
+      doc.line(MARGIN, cursor.y, MARGIN + STEP_COLUMN_WIDTH + EVIDENCE_COLUMN_WIDTH, cursor.y);
     },
   });
 }

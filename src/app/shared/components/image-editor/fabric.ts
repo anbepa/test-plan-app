@@ -57,7 +57,6 @@ export interface FabricCanvas {
   getPointer(event: MouseEvent): Point;
   getZoom(): number;
   setZoom(zoom: number): void;
-  zoomToPoint(point: Point, zoom: number): void;
   setWidth(width: number): void;
   setHeight(height: number): void;
   renderAll(): void;

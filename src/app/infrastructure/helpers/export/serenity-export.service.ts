@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { PlanExecution, TestRun, TestCaseExecution } from '@domain/models/hu-data.model';
+import { AssetEvidence, PlanExecution, TestRun, TestCaseExecution } from '@domain/models/hu-data.model';
+import { tableView } from '@shared/utils/table-view';
 
 /** A single step inside a Gherkin scenario. */
 interface BundleStep {
@@ -200,10 +201,7 @@ export class SerenityExportService {
           // Las tablas (CSV) se dibujan como imagen: así aparecen en el reporte
           // como cualquier captura, sin depender de que el convertidor del
           // pipeline soporte tablas de datos de Gherkin.
-          const dataUrl =
-            ev.type === 'csv'
-              ? this.renderTableImage(ev.tabularData, ev.csvConfig?.hasHeader !== false, ev.rowColors, ev.description)
-              : ev.base64Data || ev.originalBase64;
+          const dataUrl = ev.type === 'csv' ? this.renderTableImage(ev) : ev.base64Data || ev.originalBase64;
           if (dataUrl && (ev.type === 'image' || ev.type === 'csv')) {
             const ext = this.extFromDataUrl(dataUrl);
             const name = `ev-${sIdx}-${i}-${evIdx}.${ext}`;
@@ -317,12 +315,9 @@ export class SerenityExportService {
    * Dibuja una evidencia tabular como PNG (encabezado, colores de fila y hasta
    * 40 filas). Devuelve '' si no hay datos o no hay canvas (fuera del navegador).
    */
-  private renderTableImage(
-    rows: unknown[][] | undefined,
-    hasHeader: boolean,
-    rowColors?: string[],
-    title?: string,
-  ): string {
+  private renderTableImage(evidence: AssetEvidence): string {
+    const { tabularData: rows, rowColors, description: title } = evidence;
+    const hasHeader = evidence.csvConfig?.hasHeader !== false;
     if (!rows?.length || typeof document === 'undefined') return '';
     const MAX_ROWS = 40,
       MAX_CELL = 48,
@@ -342,8 +337,13 @@ export class SerenityExportService {
     const ctx = canvas.getContext('2d');
     if (!ctx) return '';
     ctx.font = `${FONT}px Arial, sans-serif`;
+    const isMerged = (row: number, column: number) =>
+      evidence.tableFormat?.merges.some((m) => m.columns > 1 && row === m.row && column === m.column);
     const widths = Array.from({ length: cols }, (_, c) =>
-      Math.min(360, Math.max(48, ...shown.map((r) => ctx.measureText(r[c] || '').width + PAD * 2))),
+      Math.min(
+        360,
+        Math.max(48, ...shown.map((r, ri) => (isMerged(ri, c) ? 0 : ctx.measureText(r[c] || '').width + PAD * 2))),
+      ),
     );
     const titleH = title ? 30 : 0;
     const footH = hidden > 0 ? 26 : 0;
@@ -357,6 +357,7 @@ export class SerenityExportService {
       ctx.fillStyle = '#111827';
       ctx.fillText(cell(title), PAD, titleH / 2);
     }
+    const cellsOf = tableView(evidence);
     shown.forEach((r, ri) => {
       const y = titleH + ri * ROW_H;
       const isHeader = hasHeader && ri === 0;
@@ -364,14 +365,23 @@ export class SerenityExportService {
       ctx.fillStyle = bg;
       ctx.fillRect(1, y, canvas.width - 2, ROW_H);
       let x = 1;
-      for (let c = 0; c < cols; c++) {
+      for (const { column, colSpan, style, joinsAbove } of cellsOf(ri)) {
+        const width = widths.slice(column, column + colSpan).reduce((a, b) => a + b, 0);
+        if (style.fill && !isHeader) {
+          ctx.fillStyle = style.fill;
+          ctx.fillRect(x, y, width, ROW_H);
+        }
         ctx.strokeStyle = '#d1d5db';
-        ctx.strokeRect(x, y, widths[c], ROW_H);
-        ctx.font = `${isHeader ? 'bold ' : ''}${FONT}px Arial, sans-serif`;
-        ctx.fillStyle = isHeader ? '#ffffff' : '#111827';
-        ctx.fillText(r[c] || '', x + PAD, y + ROW_H / 2, widths[c] - PAD * 2);
-        x += widths[c];
+        ctx.strokeRect(x, y, width, ROW_H);
+        ctx.font = `${style.italic ? 'italic ' : ''}${isHeader || style.bold ? 'bold ' : ''}${FONT}px Arial, sans-serif`;
+        ctx.fillStyle = isHeader ? '#ffffff' : style.color || '#111827';
+        const align = style.align ?? 'left';
+        ctx.textAlign = align;
+        const textX = { left: x + PAD, center: x + width / 2, right: x + width - PAD }[align];
+        if (!joinsAbove) ctx.fillText(r[column] || '', textX, y + ROW_H / 2, width - PAD * 2);
+        x += width;
       }
+      ctx.textAlign = 'left';
     });
     if (hidden > 0) {
       ctx.font = `italic ${FONT}px Arial, sans-serif`;

@@ -83,7 +83,7 @@ export class ImageEditorComponent {
     });
     canvas.on('mouse:wheel', ({ e }) => {
       if (!canvas.backgroundImage) return;
-      this.zoomTo(canvas, canvas.getZoom() * 0.999 ** e.deltaY, { x: e.offsetX, y: e.offsetY });
+      this.zoomAround(canvas, canvas.getZoom() * 0.999 ** e.deltaY, e);
       e.preventDefault();
       e.stopPropagation();
     });
@@ -120,11 +120,21 @@ export class ImageEditorComponent {
     if (canvas?.backgroundImage) this.zoomTo(canvas, this.zoom() + step);
   }
 
-  private zoomTo(canvas: FabricCanvas, value: number, center?: { x: number; y: number }): void {
+  /**
+   * Acerca o aleja dejando quieto el punto bajo el cursor. Se mueve la barra de desplazamiento, no el
+   * dibujo dentro del lienzo: si no, parte de la imagen quedaría por fuera y no se guardaría.
+   */
+  private zoomAround(canvas: FabricCanvas, value: number, { offsetX, offsetY }: WheelEvent): void {
+    const before = canvas.getZoom();
+    this.zoomTo(canvas, value);
+    const growth = canvas.getZoom() / before - 1;
+    this.container().nativeElement.scrollBy(offsetX * growth, offsetY * growth);
+  }
+
+  private zoomTo(canvas: FabricCanvas, value: number): void {
     const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
     this.zoom.set(zoom);
-    if (center) canvas.zoomToPoint(center, zoom);
-    else canvas.setZoom(zoom);
+    canvas.setZoom(zoom);
     canvas.setWidth(canvas.backgroundImage!.width * zoom);
     canvas.setHeight(canvas.backgroundImage!.height * zoom);
     canvas.renderAll();
@@ -236,10 +246,14 @@ export class ImageEditorComponent {
     link.click();
   }
 
+  /** La imagen completa y a su tamaño real, sin importar cuánto se haya acercado. */
   private exportPng(canvas: FabricCanvas): string {
     canvas.discardActiveObject();
-    canvas.renderAll();
-    return canvas.toDataURL({ format: 'png', quality: 1, multiplier: 1 / this.zoom() });
+    const zoom = this.zoom();
+    if (canvas.backgroundImage) this.zoomTo(canvas, 1);
+    const png = canvas.toDataURL({ format: 'png', quality: 1, multiplier: 1 });
+    if (canvas.backgroundImage) this.zoomTo(canvas, zoom);
+    return png;
   }
 }
 

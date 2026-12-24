@@ -381,6 +381,7 @@ export class EvidenceImageStore {
       type: asset.type,
       tabularData: asset.tabularData,
       rowColors: asset.rowColors,
+      tableFormat: asset.tableFormat,
       csvConfig: asset.csvConfig,
       timestamp: asset.timestamp,
     };

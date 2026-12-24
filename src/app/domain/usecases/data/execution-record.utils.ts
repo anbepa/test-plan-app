@@ -59,6 +59,7 @@ export function compactExecutionForStorage(execution: PlanExecution): PlanExecut
           originalBase64: '',
           tabularData: evidence.tabularData,
           rowColors: evidence.rowColors,
+          tableFormat: evidence.tableFormat,
           csvConfig: evidence.csvConfig,
         })),
       })),
