@@ -3,7 +3,6 @@ import { CODE_AGENT_PROMPTS, CODE_AGENT_TOOLS, type CodeEvidenceSource } from '.
 import type { AzureBranchDiff, CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.model';
 import {
   buildCriteriaContext,
-  compactOldToolResults,
   judgeFacts,
   mergeJudgeVotes,
   reconcileChangeLabels,
@@ -240,7 +239,7 @@ export class CodeAgentRunner {
       }
 
       emit({ type: 'progress', message: overBudget ? 'Sintetizando contexto técnico…' : `Paso ${step}: analizando…` });
-      const { message: reply, usage } = await this.gateway.llm(compactOldToolResults(messages), {
+      const { message: reply, usage } = await this.gateway.llm(messages, {
         tools: CODE_AGENT_TOOLS,
         forceFinish: overBudget,
       });
