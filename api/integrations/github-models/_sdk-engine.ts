@@ -182,3 +182,30 @@ export function listSdkModels(token: string): Promise<GithubModelsListing> {
     return { source: 'copilot', models: offered ? [automatic, ...concrete] : concrete };
   });
 }
+
+/** Diagnóstico temporal: qué niveles anuncia cada modelo y cuáles acepta el SDK, sin llamar a ningún modelo. */
+export function probeEfforts(token: string): Promise<unknown> {
+  return withClient(token, async (client) => {
+    const models = await client.listModels();
+    const levels = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'inventado'];
+    const turn = toSdkTurn({ model: 'x', messages: [{ role: 'user', content: 'hola' }] });
+    return Promise.all(
+      models.map(async (model) => {
+        const accepted: string[] = [];
+        const rejected: Record<string, string> = {};
+        for (const level of levels) {
+          await withSession(client, { model: model.id, turn, inference: { reasoningEffort: level } }, async () => {
+            accepted.push(level);
+          }).catch((error: Error) => (rejected[level] = error.message.slice(-140)));
+        }
+        return {
+          id: model.id,
+          announced: model.supportedReasoningEfforts,
+          byDefault: model.defaultReasoningEffort,
+          accepted,
+          rejected,
+        };
+      }),
+    );
+  });
+}

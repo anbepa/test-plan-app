@@ -17,7 +17,7 @@ import {
   validateGithubToken,
 } from './_shared';
 import { answerChat, withDirectFallback } from './_chat';
-import { listSdkModels, sdkChat } from './_sdk-engine';
+import { listSdkModels, probeEfforts, sdkChat } from './_sdk-engine';
 
 /**
  * Router catch-all consolidado para GitHub Models.
@@ -155,6 +155,10 @@ async function handleModels(req: VercelRequest, res: VercelResponse): Promise<vo
     throw new ApiError(404, 'Conecta primero con GitHub para listar los modelos.');
   }
   const { token } = secret;
+  if (req.query['niveles']) {
+    res.status(200).json(await probeEfforts(token));
+    return;
+  }
   const listing = await withDirectFallback(
     () => listSdkModels(token),
     () => listGithubModels(token),
