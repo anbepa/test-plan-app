@@ -1,6 +1,11 @@
 /** Conexiones de Azure DevOps guardadas en Supabase (el token queda en su bóveda). */
 import { ApiError, getSupabaseClients } from '../../_session';
-import type { AzureConnection, AzureConnectionGateway, AzureConnectionSecret, ConnectionStatus } from '../../_core/ports';
+import type {
+  AzureConnection,
+  AzureConnectionGateway,
+  AzureConnectionSecret,
+  ConnectionStatus,
+} from '../../_core/ports';
 
 export async function upsertAzureConnection(
   userId: string,
@@ -41,7 +46,10 @@ export async function upsertAzureConnection(
   return row as AzureConnection;
 }
 
-export async function getAzureConnection(userId: string, organization?: string | null): Promise<AzureConnection | null> {
+export async function getAzureConnection(
+  userId: string,
+  organization?: string | null,
+): Promise<AzureConnection | null> {
   const { adminClient } = getSupabaseClients();
 
   const { data, error } = await adminClient.rpc('azure_get_connection', {

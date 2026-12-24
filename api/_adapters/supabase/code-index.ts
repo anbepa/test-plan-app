@@ -30,6 +30,11 @@ export const codeIndexStore: CodeIndexGateway = {
   },
 
   async search(owner, repos, term, limit) {
-    return (await rpc('code_index_search', { p_owner: owner, p_repos: repos, p_term: term, p_limit: limit })) as CodeIndexMatch[];
+    return (await rpc('code_index_search', {
+      p_owner: owner,
+      p_repos: repos,
+      p_term: term,
+      p_limit: limit,
+    })) as CodeIndexMatch[];
   },
 };

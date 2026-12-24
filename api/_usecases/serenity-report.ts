@@ -19,7 +19,9 @@ const bundlePathOf = (userId: string, jobId: string) => `${userId}/serenity-bund
 const ownsBundle = (userId: string, path: string) => {
   const prefix = `${userId}/serenity-bundles/`;
   return (
-    path.startsWith(prefix) && /^[A-Za-z0-9_-][A-Za-z0-9._-]*\.json$/.test(path.slice(prefix.length)) && !path.includes('..')
+    path.startsWith(prefix) &&
+    /^[A-Za-z0-9_-][A-Za-z0-9._-]*\.json$/.test(path.slice(prefix.length)) &&
+    !path.includes('..')
   );
 };
 
@@ -206,7 +208,8 @@ export async function startReport(
 
   const { bundle, bundlePath, executionId } = body || {};
   if (!bundle && !bundlePath) throw legacyError(400, 'Se requiere un bundle');
-  if (bundlePath && !ownsBundle(userId, String(bundlePath))) throw legacyError(400, 'El bundle no pertenece a tu usuario.');
+  if (bundlePath && !ownsBundle(userId, String(bundlePath)))
+    throw legacyError(400, 'El bundle no pertenece a tu usuario.');
 
   const jobId = `serenity-azure-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
 
@@ -251,7 +254,11 @@ export async function startReport(
       throw legacyError(424, e.message, { code: e.debug?.['code'] });
     }
     const message =
-      e instanceof ApiError ? e.message : e?.message ? `Error al crear release: ${e.message}` : 'Error al crear release.';
+      e instanceof ApiError
+        ? e.message
+        : e?.message
+          ? `Error al crear release: ${e.message}`
+          : 'Error al crear release.';
     throw legacyError(502, message);
   }
 

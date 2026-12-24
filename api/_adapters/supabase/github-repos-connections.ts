@@ -29,7 +29,10 @@ async function findWithSecret(userId: string): Promise<GithubReposConnectionSecr
   const { data, error } = await adminClient.rpc('github_repos_get_connection_secret', { p_user_id: userId });
   if (error) {
     console.error('[GITHUB_REPOS][GET_SECRET]', error.code, error.message, error.details, error.hint);
-    throw new ApiError(500, `No se pudo consultar la conexión de GitHub en la BD: ${error.message || error.code}${error.hint ? ` (${error.hint})` : ''}.`);
+    throw new ApiError(
+      500,
+      `No se pudo consultar la conexión de GitHub en la BD: ${error.message || error.code}${error.hint ? ` (${error.hint})` : ''}.`,
+    );
   }
   const row = Array.isArray(data) ? data[0] : data;
   return row || null;
@@ -50,7 +53,10 @@ export const githubReposConnections: GithubReposConnectionGateway = {
     });
     if (error) {
       console.error('[GITHUB_REPOS][UPSERT]', error.code, error.message, error.details, error.hint);
-      throw new ApiError(500, `No se pudo guardar la conexión de GitHub en la BD: ${error.message || error.code}${error.hint ? ` (${error.hint})` : ''}.`);
+      throw new ApiError(
+        500,
+        `No se pudo guardar la conexión de GitHub en la BD: ${error.message || error.code}${error.hint ? ` (${error.hint})` : ''}.`,
+      );
     }
     const row = Array.isArray(data) ? data[0] : data;
     return row || null;
