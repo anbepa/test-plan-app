@@ -1,13 +1,14 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { DbUserStoryWithRelations } from '@domain/models/database.model';
-import { HUData } from '@domain/models/hu-data.model';
+import { HUData, TestRun } from '@domain/models/hu-data.model';
 import { DatabaseService } from '@domain/usecases/data/database.service';
 import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
 import { HuSyncService } from '@domain/usecases/settings-sync/hu-sync.service';
 import { logError } from '@shared/utils/log-error';
 import { filter } from 'rxjs';
 import { ExecutionStore } from './execution.store';
+import { huForRun } from '../../runs/run.utils';
 import { casesFromHu, huFromRecord, uuidOf } from './execution.utils';
 
 /**
@@ -32,13 +33,15 @@ export class HuSnapshotStore {
     if (uuid && !this.knownHu(hu!.id)) this.prefetched = { uuid, record: this.readRecord(uuid) };
   }
 
-  /** Trae los datos de la HU si solo se conoce su id. */
-  async completeHu(): Promise<void> {
+  /** Trae los datos de la HU si solo se conoce su id, con los casos elegidos en la corrida. */
+  async completeHu(run?: TestRun): Promise<void> {
     const hu = this.exec.hu();
     const uuid = uuidOf(hu);
     if (!uuid || hu?.detailedTestCases?.length) return;
     const record = await this.readRecord(uuid);
-    if (record) this.exec.hu.set(huFromRecord(record));
+    if (!record) return;
+    const complete = huFromRecord(record);
+    this.exec.hu.set(run ? huForRun(complete, run) : complete);
   }
 
   async applyLatest(): Promise<void> {

@@ -273,17 +273,21 @@ describe('PlanExecutionComponent (caracterización)', () => {
       flush();
     }));
 
-    it('si esa ejecución ya no existe, completa la HU antes de buscar otra: nunca crea una vacía', fakeAsync(() => {
-      const record = {
+    it('si esa ejecución ya no existe crea otra con los casos elegidos en la corrida, nunca vacía', fakeAsync(() => {
+      const test_cases = [
+        { id: 'tc-1', title: 'Caso elegido' },
+        { id: 'tc-2', title: 'Caso sin elegir' },
+      ];
+      database.getUserStoryWithTestCases.and.resolveTo({
         id: UUID,
         custom_id: 'HU-1',
         title: 'Login',
-        test_cases: [{ id: 'tc-1', title: 'Caso de la HU' }],
-      };
-      database.getUserStoryWithTestCases.and.resolveTo(record as never);
-      open({ hu: buildHu({ id: UUID, dbUuid: undefined, detailedTestCases: [] }), executionId: 'exec_borrada' });
+        test_cases,
+      } as never);
+      const run = { includeAllTestCases: false, selectedTestCaseIds: ['tc-1'] };
+      open({ hu: buildHu({ id: UUID, dbUuid: undefined, detailedTestCases: [] }), executionId: 'exec_borrada', run });
       expect(storage.getExecutionsByHU).toHaveBeenCalledOnceWith('HU-1');
-      expect(titles()).toEqual(['Caso de la HU']);
+      expect(titles()).toEqual(['Caso elegido']);
       flush();
     }));
 

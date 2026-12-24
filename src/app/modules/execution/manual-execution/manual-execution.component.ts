@@ -132,6 +132,7 @@ export class ManualExecutionComponent implements OnInit {
           testRunId: run.id,
           testRunName: run.name,
           executionId: run.executionId,
+          run,
           forceNewExecution: !run.executionId,
           origin: 'manual-execution',
         },

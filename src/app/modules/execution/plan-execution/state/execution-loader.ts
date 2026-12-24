@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ToastService } from '@core/services/toast.service';
-import { HUData, PlanExecution } from '@domain/models/hu-data.model';
+import { HUData, PlanExecution, TestRun } from '@domain/models/hu-data.model';
 import { TestRunGateway } from '@domain/models/test-run/gateway/test-run.gateway';
 import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
 import { logError } from '@shared/utils/log-error';
@@ -16,6 +16,8 @@ export interface ExecutionTarget {
   testPlanTitle?: string;
   origin?: string;
   testRunId?: string;
+  /** La corrida, cuando la HU llega sin sus casos: dice cuáles se eligieron. */
+  run?: TestRun;
   executionId?: string;
   forceNewExecution?: boolean;
   evidencePlanId?: string;
@@ -108,7 +110,7 @@ export class ExecutionLoader {
     const chosen = await get(target.executionId);
     if (chosen) return chosen;
     // Para buscar otra o crearla hacen falta el número y los casos de la HU.
-    if (target.executionId) await this.snapshot.completeHu();
+    if (target.executionId) await this.snapshot.completeHu(target.run);
     return (
       (await get(hasTarget(target) ? '' : saved?.executionId)) ??
       (await get(await this.executionOfRun())) ??
