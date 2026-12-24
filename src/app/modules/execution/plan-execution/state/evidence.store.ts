@@ -6,6 +6,7 @@ import { readCsvTable } from '@shared/utils/csv-table';
 import { imageSize, readDataUrl, readText } from '@shared/utils/files';
 import { logError, logWarning } from '@shared/utils/log-error';
 import { ExecutionStore } from './execution.store';
+import { hasContent } from './execution.utils';
 
 interface MenuPosition {
   top: number;
@@ -167,18 +168,29 @@ export class EvidenceStore {
 
   // ── Ver y editar ──
 
-  view(evidence: AssetEvidence): void {
-    if (evidence.type === 'image') this.preview.set(evidence);
-    else this.edit(evidence);
+  async view(evidence: AssetEvidence): Promise<void> {
+    if (evidence.type !== 'image') return this.edit(evidence);
+    const image = await this.withContent(evidence);
+    if (image) this.preview.set(image);
   }
 
-  edit(evidence: AssetEvidence): void {
-    if (evidence.type === 'csv') {
-      this.tableInEditor.set(evidence);
+  async edit(evidence: AssetEvidence): Promise<void> {
+    const loaded = await this.withContent(evidence);
+    if (!loaded) return;
+    if (loaded.type === 'csv') {
+      this.tableInEditor.set(loaded);
       return;
     }
-    this.imageDescription.set(evidence.description || '');
-    this.imageInEditor.set(evidence);
+    this.imageDescription.set(loaded.description || '');
+    this.imageInEditor.set(loaded);
+  }
+
+  /** La evidencia con su imagen o sus datos: abierta sin ellos, al guardar quedaría vacía. */
+  private async withContent(evidence: AssetEvidence): Promise<AssetEvidence | null> {
+    if (hasContent(evidence)) return evidence;
+    const loaded = await this.reload(evidence);
+    if (!loaded) this.toast.error('No se pudo cargar la evidencia. Inténtalo de nuevo.');
+    return loaded;
   }
 
   closeImageEditor(): void {
@@ -241,16 +253,18 @@ export class EvidenceStore {
     this.toast.success('Imagen eliminada');
   }
 
-  /** Vuelve a pedir una imagen que no llegó a cargarse. */
-  async reload(evidence: AssetEvidence): Promise<void> {
+  /** Vuelve a pedir una evidencia que no llegó a cargarse. */
+  async reload(evidence: AssetEvidence): Promise<AssetEvidence | null> {
     this.exec.isHydrating.set(true);
     try {
-      const loaded = await this.storage.getImage(evidence.id);
-      if (!loaded?.base64Data) return;
-      const { base64Data, originalBase64 } = loaded;
-      this.exec.replaceEvidences([{ ...evidence, base64Data, originalBase64: originalBase64 || base64Data }]);
+      const saved = await this.storage.getImage(evidence.id);
+      if (!saved || !hasContent(saved)) return null;
+      const loaded = { ...evidence, ...saved, stepId: evidence.stepId, description: evidence.description };
+      this.exec.fillEvidences([loaded]);
+      return loaded;
     } catch (error) {
       logWarning('No se pudo descargar la evidencia', error);
+      return null;
     } finally {
       this.exec.isHydrating.set(false);
     }
@@ -259,7 +273,8 @@ export class EvidenceStore {
   private async replace(evidence: AssetEvidence): Promise<void> {
     const changed = { ...evidence, timestamp: Date.now() };
     this.exec.replaceEvidences([changed]);
-    await this.storage.saveImage(changed);
+    // Sin su contenido en memoria solo cambió la descripción, que va en la ejecución.
+    if (hasContent(changed)) await this.storage.saveImage(changed);
     await this.exec.saveProgress();
   }
 }

@@ -72,6 +72,11 @@ export function cloneExecution(execution: PlanExecution): PlanExecution {
   };
 }
 
+/** Si la imagen o los datos de la evidencia ya están en memoria (se descargan aparte de la ejecución). */
+export function hasContent({ type, tabularData, base64Data }: AssetEvidence): boolean {
+  return !!(type === 'csv' ? tabularData : base64Data);
+}
+
 /** Cambia las evidencias que tengan esos ids, estén en el paso que estén. */
 export function withEvidences(execution: PlanExecution, changed: AssetEvidence[]): PlanExecution {
   const byId = new Map(changed.map((evidence) => [evidence.id, evidence]));

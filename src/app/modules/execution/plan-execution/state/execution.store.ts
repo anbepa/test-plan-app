@@ -5,7 +5,7 @@ import { TestRunGateway, testRunProgressOf } from '@domain/models/test-run/gatew
 import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
 import { logError, logWarning } from '@shared/utils/log-error';
 import { saveExecutionContext } from './execution-context';
-import { executionStats, withEvidences } from './execution.utils';
+import { executionStats, hasContent, withEvidences } from './execution.utils';
 
 /** Ejecución abierta: escenarios, paso activo, guardado y avance de la corrida (test run). */
 @Injectable()
@@ -140,19 +140,26 @@ export class ExecutionStore {
     }
   }
 
-  // ── Evidencias del paso activo ──
+  // ── Evidencias ──
+
+  /** Completa las evidencias que siguen sin contenido; lo que se escribió o editó mientras se descargaban se conserva. */
+  fillEvidences(downloaded: AssetEvidence[]): void {
+    const evidences = this.cases().flatMap((tc) => tc.steps.flatMap((step) => step.evidences ?? []));
+    const missing = new Map(evidences.filter((evidence) => !hasContent(evidence)).map((ev) => [ev.id, ev]));
+    this.replaceEvidences(
+      downloaded
+        .filter(({ id }) => missing.has(id))
+        .map((evidence) => ({ ...evidence, description: missing.get(evidence.id)!.description })),
+    );
+  }
 
   /** Descarga solo las evidencias del paso activo que falten en memoria. */
   async hydrateCurrentStep(): Promise<void> {
     const evidences = this.currentStep()?.evidences ?? [];
-    const isMissing = (evidence: AssetEvidence) =>
-      evidence.id &&
-      !(evidence.type === 'csv' ? evidence.tabularData : evidence.base64Data) &&
-      !this.storage.getCachedImage(evidence.id);
-    if (!evidences.some(isMissing)) return;
+    if (evidences.every(hasContent)) return;
     this.isHydrating.set(true);
     try {
-      this.replaceEvidences(await this.storage.hydrateStepEvidence(evidences));
+      this.fillEvidences(await this.storage.hydrateStepEvidence(evidences));
     } catch (error) {
       logWarning('No se pudieron descargar las evidencias del paso', error);
     } finally {

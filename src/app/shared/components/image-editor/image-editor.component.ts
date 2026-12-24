@@ -211,7 +211,7 @@ export class ImageEditorComponent {
     const canvas = this.canvas();
     if (!canvas) return;
     canvas.clear();
-    const original = this.clearBase64() || this.imageBase64();
+    const original = backgroundIn(this.editorStateJson()) || this.clearBase64() || this.imageBase64();
     if (original) this.loadImage(canvas, original);
     else canvas.backgroundColor = '#ffffff';
   }
@@ -240,6 +240,16 @@ export class ImageEditorComponent {
     canvas.discardActiveObject();
     canvas.renderAll();
     return canvas.toDataURL({ format: 'png', quality: 1, multiplier: 1 / this.zoom() });
+  }
+}
+
+/** Imagen original dentro del estado guardado: la evidencia que se descarga ya trae las anotaciones encima. */
+export function backgroundIn(stateJson?: string): string | undefined {
+  if (!stateJson) return undefined;
+  try {
+    return (JSON.parse(stateJson) as { backgroundImage?: { src?: string } }).backgroundImage?.src;
+  } catch {
+    return undefined;
   }
 }
 

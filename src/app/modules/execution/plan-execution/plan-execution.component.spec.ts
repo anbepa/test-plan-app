@@ -549,6 +549,43 @@ describe('PlanExecutionComponent (caracterización)', () => {
       flush();
     }));
 
+    it('editar una que aún no se descarga espera su imagen; si no llega, no abre el editor vacío', fakeAsync(() => {
+      execution.testCases[0].steps[0].evidences = [buildEvidence('ev-1', { base64Data: undefined })];
+      storage.hydrateStepEvidence.and.returnValue(new Promise(() => undefined));
+      storage.getImage.and.resolveTo(null);
+      openExecution();
+      void component.evidence.edit(component.exec.currentStep()!.evidences[0]);
+      settle();
+      expect(component.evidence.imageInEditor()).toBeNull();
+      expect(toast.error).toHaveBeenCalledWith('No se pudo cargar la evidencia. Inténtalo de nuevo.');
+
+      storage.getImage.and.resolveTo(buildEvidence('ev-1', { base64Data: PNG, editorStateJson: '{}' }));
+      void component.evidence.edit(component.exec.currentStep()!.evidences[0]);
+      settle();
+      expect(component.evidence.imageInEditor()).toEqual(
+        jasmine.objectContaining({ base64Data: PNG, editorStateJson: '{}' }),
+      );
+      expect(component.exec.currentStep()!.evidences[0].base64Data).toBe(PNG);
+      flush();
+    }));
+
+    it('la descripción escrita mientras se descarga la imagen se conserva', fakeAsync(() => {
+      execution.testCases[0].steps[0].evidences = [buildEvidence('ev-1', { base64Data: undefined })];
+      storage.hydrateStepEvidence.and.callFake(async (list) => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return list.map((ev) => ({ ...ev, base64Data: PNG }));
+      });
+      openExecution();
+      void component.evidence.saveDescription(component.exec.currentStep()!.evidences[0], 'Con saldo');
+      settle();
+      expect(storage.saveImage).not.toHaveBeenCalled();
+      tick(1000);
+      expect(component.exec.currentStep()!.evidences[0]).toEqual(
+        jasmine.objectContaining({ base64Data: PNG, description: 'Con saldo' }),
+      );
+      flush();
+    }));
+
     it('guardar la imagen editada conserva la original', fakeAsync(() => {
       execution.testCases[0].steps[0].evidences = [buildEvidence('ev-1', { base64Data: PNG })];
       openExecution();
