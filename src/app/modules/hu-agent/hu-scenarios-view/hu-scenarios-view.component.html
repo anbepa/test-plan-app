@@ -7,13 +7,13 @@
         Detalle del Plan
       </button>
       <span class="breadcrumb-separator">/</span>
-      <span data-testid="scenarios-title" class="breadcrumb-current-text">{{ isEditingMode ? 'Editar Matriz' : 'Ver escenarios de prueba' }}</span>
+      <span data-testid="scenarios-title" class="breadcrumb-current-text">{{ editing.isOpen() ? 'Editar Matriz' : 'Ver escenarios de prueba' }}</span>
     </div>
   </div>
 
-  @if (hu) {
+  @if (scenarios.hu(); as hu) {
     <div class="scenarios-content">
-      @if (!isEditingMode) {
+      @if (!editing.isOpen()) {
         <div class="context-block">
           <p><strong>HU:</strong> {{ hu.id }} - {{ hu.title }}</p>
         </div>
@@ -22,13 +22,13 @@
       <!-- Collapsible scope panel -->
       @if (hu.generatedScope && hu.generatedScope.trim()) {
         <div class="plan-section-block">
-          <button data-testid="scenarios-btn-toggle-scope" type="button" class="scope-toggle" (click)="scopeExpanded = !scopeExpanded">
+          <button data-testid="scenarios-btn-toggle-scope" type="button" class="scope-toggle" (click)="scopeExpanded.set(!scopeExpanded())">
             <span class="scope-toggle-title">Alcance Generado</span>
-            <span class="scope-toggle-chevron" [class.rotated]="scopeExpanded">
+            <span class="scope-toggle-chevron" [class.rotated]="scopeExpanded()">
               <span class="icon-chevron"></span>
             </span>
           </button>
-          @if (scopeExpanded) {
+          @if (scopeExpanded()) {
             <div class="plan-section-content">
               <div class="generated-text">{{ hu.generatedScope }}</div>
             </div>
@@ -38,50 +38,50 @@
 
       <div class="test-cases-section">
         <!-- ==================== MODO NORMAL (solo lectura) ==================== -->
-        @if (!isEditingMode) {
+        @if (!editing.isOpen()) {
           <div class="actions table-actions">
-            <button data-testid="scenarios-btn-edit-matrix" (click)="editHuScenarios()" class="button-ai-primary">Editar Matriz</button>
+            <button data-testid="scenarios-btn-edit-matrix" (click)="editMatrix()" class="button-ai-primary">Editar Matriz</button>
             <button
               data-testid="scenarios-btn-refine-ai"
               type="button"
-              (click)="toggleRefinePanel()"
+              (click)="refine.toggle()"
               class="button-secondary"
-              [class.is-active]="isRefinePanelOpen"
-              [attr.aria-expanded]="isRefinePanelOpen"
-              [disabled]="isRefining || !hu.detailedTestCases || hu.detailedTestCases.length === 0"
+              [class.is-active]="refine.isOpen()"
+              [attr.aria-expanded]="refine.isOpen()"
+              [disabled]="refine.isRefining() || !scenarios.cases().length"
               title="Ajusta los escenarios con una indicación tuya; se conservan los que no la afectan"
             >
               ✦ Editar Matriz con IA y Contexto
             </button>
             <div
               class="export-menu"
-              [class.open]="exportMenuOpen"
-              (document:click)="exportMenuOpen = false"
-              (document:keydown.escape)="exportMenuOpen = false"
+              [class.open]="exportMenuOpen()"
+              (document:click)="exportMenuOpen.set(false)"
+              (document:keydown.escape)="exportMenuOpen.set(false)"
             >
               <button
                 data-testid="scenarios-btn-export-menu"
                 type="button"
                 class="button-secondary export-menu-trigger"
                 (click)="toggleExportMenu($event)"
-                [attr.aria-expanded]="exportMenuOpen"
+                [attr.aria-expanded]="exportMenuOpen()"
                 aria-haspopup="menu"
-                [disabled]="!hu.detailedTestCases || hu.detailedTestCases.length === 0"
+                [disabled]="!scenarios.cases().length"
               >
                 <span>Exportar Matriz</span>
-                <span class="export-menu-chevron" [class.rotated]="exportMenuOpen">
+                <span class="export-menu-chevron" [class.rotated]="exportMenuOpen()">
                   <span class="icon-chevron"></span>
                 </span>
               </button>
-              @if (exportMenuOpen) {
+              @if (exportMenuOpen()) {
                 <div class="export-menu-panel" role="menu" appClickBoundary>
-                  <button data-testid="scenarios-btn-export-pdf" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('pdf', $event)">
+                  <button data-testid="scenarios-btn-export-pdf" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('pdf')">
                     Descargar escenarios PDF
                   </button>
-                  <button data-testid="scenarios-btn-export-docx" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('docx', $event)">
+                  <button data-testid="scenarios-btn-export-docx" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('docx')">
                     Exportar como .docx
                   </button>
-                  <button data-testid="scenarios-btn-export-xlsx" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('xlsx', $event)">
+                  <button data-testid="scenarios-btn-export-xlsx" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('xlsx')">
                     Exportar como .xlsx
                   </button>
                 </div>
@@ -89,7 +89,7 @@
             </div>
           </div>
 
-          @if (isRefinePanelOpen) {
+          @if (refine.isOpen()) {
             <section class="refine-panel" aria-labelledby="refinePanelTitle">
               <h3 id="refinePanelTitle" class="refine-panel-title">Editar Matriz con IA y Contexto</h3>
               <p class="refine-panel-hint">
@@ -100,49 +100,49 @@
                 data-testid="scenarios-input-refine-context"
                 class="refine-panel-textarea"
                 rows="4"
-                [(ngModel)]="refineContext"
-                [disabled]="isRefining"
+                [(ngModel)]="refine.context"
+                [disabled]="refine.isRefining()"
                 placeholder="Ej: Prioriza casos negativos de las validaciones de negocio y deja máximo 5 escenarios."
               ></textarea>
               <div class="refine-panel-tags">
-                @for (tag of refineQuickTags; track tag) {
+                @for (tag of refine.quickTags; track tag) {
                   <button
                     data-testid="scenarios-btn-refine-tag"
                     type="button"
                     class="refine-tag"
-                    [class.is-active]="isRefineTagActive(tag)"
-                    [attr.aria-pressed]="isRefineTagActive(tag)"
-                    (click)="toggleRefineTag(tag)"
-                    [disabled]="isRefining"
+                    [class.is-active]="refine.hasTag(tag)"
+                    [attr.aria-pressed]="refine.hasTag(tag)"
+                    (click)="refine.toggleTag(tag)"
+                    [disabled]="refine.isRefining()"
                   >
-                    {{ isRefineTagActive(tag) ? '✓' : '+' }} {{ tag }}
+                    {{ refine.hasTag(tag) ? '✓' : '+' }} {{ tag }}
                   </button>
                 }
               </div>
               <p class="refine-panel-warning">
-                Reemplazará los {{ hu.detailedTestCases?.length || 0 }} escenarios actuales de la matriz.
+                Reemplazará los {{ scenarios.cases().length }} escenarios actuales de la matriz.
               </p>
-              @if (refineError) {
-                <p data-testid="scenarios-refine-error" class="refine-panel-error" role="alert">{{ refineError }}</p>
+              @if (refine.error()) {
+                <p data-testid="scenarios-refine-error" class="refine-panel-error" role="alert">{{ refine.error() }}</p>
               }
               <div class="refine-panel-actions">
-                <button data-testid="scenarios-btn-cancel-refine" type="button" class="button-secondary" (click)="closeRefinePanel()" [disabled]="isRefining">
+                <button data-testid="scenarios-btn-cancel-refine" type="button" class="button-secondary" (click)="refine.close()" [disabled]="refine.isRefining()">
                   Cancelar
                 </button>
                 <button
                   data-testid="scenarios-btn-submit-refine"
                   type="button"
                   class="button-primary"
-                  (click)="refineWithContext()"
-                  [disabled]="isRefining || !refineContext.trim()"
+                  (click)="refine.refine()"
+                  [disabled]="refine.isRefining() || !refine.context().trim()"
                 >
-                  @if (isRefining) {
+                  @if (refine.isRefining()) {
                     <span class="refine-spinner" aria-hidden="true"></span>
                   }
-                  {{ isRefining ? 'Aplicando…' : '✦ Aplicar con IA y guardar' }}
+                  {{ refine.isRefining() ? 'Aplicando…' : '✦ Aplicar con IA y guardar' }}
                 </button>
               </div>
-              @if (isRefining) {
+              @if (refine.isRefining()) {
                 <p class="refine-panel-progress" aria-live="polite">
                   Aplicando tu indicación a los escenarios… puede tardar hasta un minuto.
                 </p>
@@ -151,14 +151,14 @@
           }
 
           <!-- Loading state for scenarios -->
-          @if (isLoadingScenarios) {
+          @if (scenarios.isLoading()) {
             <div class="loading-scenarios-container">
               <div class="scenarios-spinner"></div>
               <p>Cargando escenarios desde la base de datos...</p>
             </div>
           }
 
-          @if (!isLoadingScenarios && (!hu.detailedTestCases || hu.detailedTestCases.length === 0)) {
+          @if (!scenarios.isLoading() && !scenarios.cases().length) {
             <div class="no-test-cases-state">
               <p class="no-tc-message">
                 Esta HU no tiene casos de prueba. Usa <strong>Editar Matriz</strong> para agregarlos.
@@ -166,10 +166,10 @@
             </div>
           }
 
-          @if (!isLoadingScenarios && hu.detailedTestCases && hu.detailedTestCases.length > 0) {
+          @if (!scenarios.isLoading() && scenarios.cases().length) {
             <div>
               <div class="tc-header-bar">
-                <h4 class="section-subtitle">Casos de Prueba ({{ hu.detailedTestCases.length }})</h4>
+                <h4 class="section-subtitle">Casos de Prueba ({{ scenarios.cases().length }})</h4>
                 <div class="tc-search-wrap">
                   <svg
                     class="tc-search-icon"
@@ -183,7 +183,7 @@
                       clip-rule="evenodd"
                     />
                   </svg>
-                  <input data-testid="scenarios-input-search" type="text" class="tc-search-input" placeholder="Buscar caso..." [(ngModel)]="tcSearch" />
+                  <input data-testid="scenarios-input-search" type="text" class="tc-search-input" placeholder="Buscar caso..." [(ngModel)]="search" />
                 </div>
               </div>
               <div class="detailed-test-cases-table-container">
@@ -198,23 +198,24 @@
                     </tr>
                   </thead>
                   <tbody>
-                    @for (tc of filteredTestCases(); track tc; let i = $index) {
+                    @for (row of foundCases(); track row.index; let i = $index) {
+                      @let tc = row.tc;
                       <tr data-testid="scenarios-row" [class.row-even]="i % 2 === 1">
-                        <td data-label="ID Caso" class="id-col">{{ hu.id }}_CP{{ getOriginalIndex(tc) + 1 }}</td>
+                        <td data-label="ID Caso" class="id-col">{{ hu.id }}_CP{{ row.index + 1 }}</td>
                         <td data-label="Escenario de Prueba (Titulo)" class="title-col">{{ tc.title }}</td>
                         <td data-label="Precondiciones">
                           <pre class="table-pre">{{ tc.preconditions }}</pre>
                         </td>
                         <td data-label="Paso a Paso">
                           <ol class="step-list">
-                            @for (step of tc.steps; track step) {
+                            @for (step of tc.steps; track $index) {
                               <li>{{ step.accion }}</li>
                             }
                           </ol>
                         </td>
                         <td data-label="Resultado Esperado">
                           <ul class="result-list">
-                            @for (line of splitLines(tc.expectedResults); track line) {
+                            @for (line of lines(tc.expectedResults); track $index) {
                               <li>{{ line }}</li>
                             }
                           </ul>
@@ -229,13 +230,13 @@
         }
 
         <!-- ==================== MODO EDICION (trasladado de refiner) ==================== -->
-        @if (isEditingMode) {
+        @if (editing.isOpen()) {
           <div class="actions table-actions" style="margin-top: 0; margin-bottom: 1rem">
-            <button data-testid="scenarios-btn-add-case" (click)="addNewTestCase()" [disabled]="isLoading" class="button-secondary">+ Agregar Caso</button>
-            <button data-testid="scenarios-btn-view-mode" (click)="cancelEditingMode()" class="button-secondary">Volver a vista</button>
+            <button data-testid="scenarios-btn-add-case" (click)="editing.addCase()" class="button-secondary">+ Agregar Caso</button>
+            <button data-testid="scenarios-btn-view-mode" (click)="editing.close()" class="button-secondary">Volver a vista</button>
           </div>
 
-          @if (hu.detailedTestCases && hu.detailedTestCases.length > 0) {
+          @if (editing.rows().length) {
             <div class="test-cases-section">
               <div class="detailed-test-cases-table-container">
                 <table data-testid="scenarios-table-edit" class="detailed-test-cases-table">
@@ -245,9 +246,8 @@
                         <input
                           data-testid="scenarios-check-all"
                           type="checkbox"
-                          [checked]="areAllTestCasesSelected()"
-                          (change)="onToggleSelectAllTestCases($any($event.target).checked)"
-                          [disabled]="isLoading"
+                          [checked]="selection.allSelected()"
+                          (change)="selection.toggleAll($any($event.target).checked)"
                         />
                       </th>
                       <th>ID Caso</th>
@@ -259,68 +259,69 @@
                     </tr>
                   </thead>
                   <tbody>
-                    @for (tc of hu.detailedTestCases; track tc; let i = $index) {
-                      <tr data-testid="scenarios-edit-row" [class.row-editing]="isEditingTestCase(i)" [class.row-selected]="isTestCaseSelected(i)">
+                    @for (row of editing.rows(); track row.index; let i = $index) {
+                      @let tc = row.tc;
+                      <tr data-testid="scenarios-edit-row" [class.row-editing]="row.editing" [class.row-selected]="selection.selected().includes(row.index)">
                         <td class="check-col" data-label="Seleccionar">
                           <input
                             data-testid="scenarios-check-row"
                             type="checkbox"
-                            [checked]="isTestCaseSelected(i)"
-                            (change)="onTestCaseSelectionChange(i, $any($event.target).checked)"
-                            [disabled]="isLoading"
+                            [checked]="selection.selected().includes(row.index)"
+                            (change)="selection.toggle(row.index, $any($event.target).checked)"
+                            [disabled]="row.index < 0"
                           />
                         </td>
                         <td data-label="ID Caso">{{ hu.id }}_CP{{ i + 1 }}</td>
                         <td data-label="Escenario de Prueba (Titulo)">
-                          @if (isEditingTestCase(i)) {
+                          @if (row.editing) {
                             <textarea
                               data-testid="scenarios-input-title"
                               class="table-field"
                               rows="2"
-                              [(ngModel)]="tc.title"
-                              [disabled]="isLoading"
+                              [ngModel]="tc.title"
+                              (ngModelChange)="editing.patch({ title: $event })"
                             ></textarea>
                           } @else {
                             {{ tc.title }}
                           }
                         </td>
                         <td data-label="Precondiciones">
-                          @if (isEditingTestCase(i)) {
+                          @if (row.editing) {
                             <textarea
                               data-testid="scenarios-input-preconditions"
                               class="table-field"
                               rows="4"
-                              [(ngModel)]="tc.preconditions"
-                              [disabled]="isLoading"
+                              [ngModel]="tc.preconditions"
+                              (ngModelChange)="editing.patch({ preconditions: $event })"
                             ></textarea>
                           } @else {
                             <pre class="table-pre">{{ tc.preconditions }}</pre>
                           }
                         </td>
                         <td data-label="Paso a Paso">
-                          @if (isEditingTestCase(i)) {
+                          @if (row.editing) {
                             <div class="steps-editor" [attr.data-tc-index]="i">
                               @for (
                                 step of tc.steps;
-                                track step;
+                                track $index;
                                 let stepIndex = $index;
                                 let first = $first;
                                 let last = $last
                               ) {
                                 <div
                                   class="step-editor-row"
-                                  [class.is-dragging]="dragStep?.tc === i && dragStep?.index === stepIndex"
-                                  [class.drop-above]="stepDropPosition(i, stepIndex) === 'above'"
-                                  [class.drop-below]="stepDropPosition(i, stepIndex) === 'below'"
-                                  (dragover)="onStepDragOver($event, i, stepIndex)"
-                                  (drop)="onStepDrop($event, i, stepIndex)"
+                                  [class.is-dragging]="editing.draggedStep() === stepIndex"
+                                  [class.drop-above]="editing.dropPosition(stepIndex) === 'above'"
+                                  [class.drop-below]="editing.dropPosition(stepIndex) === 'below'"
+                                  (dragover)="editing.onDragOver($event, stepIndex)"
+                                  (drop)="editing.onDrop($event, stepIndex)"
                                 >
                                   <span
                                     class="step-handle"
                                     draggable="true"
                                     title="Arrastra para reordenar"
-                                    (dragstart)="onStepDragStart($event, i, stepIndex)"
-                                    (dragend)="onStepDragEnd()"
+                                    (dragstart)="editing.onDragStart($event, stepIndex)"
+                                    (dragend)="editing.onDragEnd()"
                                     aria-hidden="true"
                                   >
                                     <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
@@ -336,11 +337,11 @@
                                   <textarea
                                     data-testid="scenarios-input-step-action"
                                     class="table-field step-textarea"
-                                    [(ngModel)]="step.accion"
-                                    [disabled]="isLoading"
+                                    [ngModel]="step.accion"
+                                    (ngModelChange)="editing.setStep(stepIndex, $event)"
                                     rows="1"
                                     [attr.aria-label]="'Paso ' + (stepIndex + 1)"
-                                    (keydown)="onStepKeydown($event, i, stepIndex)"
+                                    (keydown)="editing.onStepKeydown($event, stepIndex)"
                                   ></textarea>
                                   <div class="step-tools">
                                     <span class="step-move">
@@ -348,8 +349,8 @@
                                         data-testid="scenarios-btn-step-up"
                                         type="button"
                                         class="step-tool"
-                                        (click)="moveStep(i, stepIndex, -1)"
-                                        [disabled]="isLoading || first"
+                                        (click)="editing.moveStep(stepIndex, stepIndex - 1)"
+                                        [disabled]="first"
                                         title="Subir paso (Alt+↑)"
                                         [attr.aria-label]="'Subir paso ' + (stepIndex + 1)"
                                       >
@@ -371,8 +372,8 @@
                                         data-testid="scenarios-btn-step-down"
                                         type="button"
                                         class="step-tool"
-                                        (click)="moveStep(i, stepIndex, 1)"
-                                        [disabled]="isLoading || last"
+                                        (click)="editing.moveStep(stepIndex, stepIndex + 1)"
+                                        [disabled]="last"
                                         title="Bajar paso (Alt+↓)"
                                         [attr.aria-label]="'Bajar paso ' + (stepIndex + 1)"
                                       >
@@ -395,8 +396,7 @@
                                       data-testid="scenarios-btn-delete-step"
                                       type="button"
                                       class="step-tool danger"
-                                      (click)="removeStepFromTestCase(i, stepIndex)"
-                                      [disabled]="isLoading"
+                                      (click)="editing.removeStep(stepIndex)"
                                       title="Eliminar paso"
                                       [attr.aria-label]="'Eliminar paso ' + (stepIndex + 1)"
                                     >
@@ -410,8 +410,7 @@
                                   data-testid="scenarios-btn-add-step"
                                   class="step-btn-add"
                                   type="button"
-                                  (click)="addStepToTestCase(i)"
-                                  [disabled]="isLoading"
+                                  (click)="editing.addStep()"
                                 >
                                   + Agregar paso
                                 </button>
@@ -423,33 +422,32 @@
                             </div>
                           } @else {
                             <ul class="steps-readonly">
-                              @for (step of tc.steps; track step) {
+                              @for (step of tc.steps; track $index) {
                                 <li>{{ step.accion }}</li>
                               }
                             </ul>
                           }
                         </td>
                         <td data-label="Resultado Esperado">
-                          @if (isEditingTestCase(i)) {
+                          @if (row.editing) {
                             <textarea
                               data-testid="scenarios-input-expected-results"
                               class="table-field"
                               rows="4"
-                              [(ngModel)]="tc.expectedResults"
-                              [disabled]="isLoading"
+                              [ngModel]="tc.expectedResults"
+                              (ngModelChange)="editing.patch({ expectedResults: $event })"
                             ></textarea>
                           } @else {
                             <pre class="table-pre">{{ tc.expectedResults }}</pre>
                           }
                         </td>
                         <td class="actions-col" data-label="Acciones">
-                          @if (isEditingTestCase(i)) {
+                          @if (row.editing) {
                             <div class="row-actions">
                               <button
                                 data-testid="scenarios-btn-save-case"
                                 class="action-btn-save"
-                                (click)="saveEditTestCase(i)"
-                                [disabled]="isLoading"
+                                (click)="editing.save()"
                                 title="Guardar cambios"
                               >
                                 ✓
@@ -457,8 +455,7 @@
                               <button
                                 data-testid="scenarios-btn-cancel-case"
                                 class="action-btn-cancel"
-                                (click)="cancelEditTestCase(i)"
-                                [disabled]="isLoading"
+                                (click)="editing.cancel()"
                                 title="Cancelar edición"
                               >
                                 ✕
@@ -471,8 +468,7 @@
                                 type="button"
                                 class="row-edit-btn"
                                 title="Editar caso"
-                                (click)="handleMenuEdit(i, $event)"
-                                [disabled]="isLoading"
+                                (click)="editing.edit(row.index)"
                               >
                                 <span class="icon-pencil-blue"></span>
                               </button>
@@ -485,18 +481,17 @@
                 </table>
               </div>
 
-              @if (selectedTestCaseIndexes.length > 0) {
+              @if (selection.selected().length > 0) {
                 <div class="bulk-delete-bar">
                   <span class="bulk-count">
-                    {{ selectedTestCaseIndexes.length }}
-                    {{ selectedTestCaseIndexes.length === 1 ? 'caso seleccionado' : 'casos seleccionados' }}
+                    {{ selection.selected().length }}
+                    {{ selection.selected().length === 1 ? 'caso seleccionado' : 'casos seleccionados' }}
                   </span>
                   <button
                     data-testid="scenarios-btn-delete-selected"
                     type="button"
                     class="bulk-delete-btn"
-                    (click)="requestDeleteSelectedTestCases()"
-                    [disabled]="isLoading"
+                    (click)="selection.askToDelete()"
                   >
                     <span class="icon-trash-white"></span>
                     Eliminar seleccionados
@@ -505,8 +500,7 @@
                     data-testid="scenarios-btn-cancel-selection"
                     type="button"
                     class="bulk-cancel-btn"
-                    (click)="selectedTestCaseIndexes = []"
-                    [disabled]="isLoading"
+                    (click)="selection.clear()"
                   >
                     Cancelar
                   </button>
@@ -515,7 +509,7 @@
             </div>
           }
 
-          @if (!hu.detailedTestCases || hu.detailedTestCases.length === 0) {
+          @if (!editing.rows().length) {
             <div data-testid="scenarios-empty" class="empty-state">
               <h3>No hay casos de prueba</h3>
               <p>Usa "+ Agregar Caso" para crear un escenario.</p>
@@ -528,25 +522,27 @@
     <div data-testid="scenarios-no-data" class="empty-state">
       <h3>No hay datos para mostrar</h3>
       <p>Regresa a la tabla de HU y selecciona una HU para ver sus escenarios.</p>
-      <button data-testid="scenarios-btn-back" class="button-secondary" (click)="goBackToHuTable()">Regresar</button>
+      <button data-testid="scenarios-btn-back" class="button-secondary" (click)="goToPlanDetail()">Regresar</button>
     </div>
   }
 
-  @if (hu && !isEditingMode) {
-    <app-hu-agent-chat [hu]="hu" [applyScenarios]="applyAgentScenarios"></app-hu-agent-chat>
+  @if (scenarios.hu(); as hu) {
+    @if (!editing.isOpen()) {
+      <app-hu-agent-chat [hu]="hu" [applyScenarios]="refine.applyFromAgent"></app-hu-agent-chat>
+    }
   }
 
   <app-excel-matrix-exporter #matrixExporter></app-excel-matrix-exporter>
 
   <app-confirmation-modal
-    [isOpen]="isDeleteModalOpen"
-    [title]="deleteModalTitle"
-    [message]="deleteModalMessage"
+    [isOpen]="selection.showDeleteModal()"
+    title="Eliminar Casos de Prueba"
+    [message]="selection.deleteMessage()"
     confirmText="Eliminar"
     cancelText="Cancelar"
     type="danger"
-    (confirm)="onConfirmDeleteTestCase()"
-    (cancelled)="onCancelDeleteTestCase()"
+    (confirm)="selection.confirmDelete()"
+    (cancelled)="selection.cancelDelete()"
   >
   </app-confirmation-modal>
 </div>
