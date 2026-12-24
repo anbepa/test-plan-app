@@ -55,7 +55,11 @@ export function sdkChat(
       .createSession({
         model: request.model,
         systemMessage: { mode: 'replace', content: turn.system },
-        inference: reasoningEffort ? { reasoningEffort } : {},
+        inference: {
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+          // Sin este tope el modelo puede escribir hasta su máximo y tardar minutos.
+          ...(request.max_tokens ? { capabilities: { limits: { max_output_tokens: request.max_tokens } } } : {}),
+        },
         events: { streaming: true },
         state: { infiniteSessions: { enabled: false } },
         // El SDK se conecta solo a las herramientas de GitHub; la app no las usa y retrasan la respuesta.
