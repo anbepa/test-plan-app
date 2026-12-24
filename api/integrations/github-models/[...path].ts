@@ -19,7 +19,7 @@ import {
 } from './_shared';
 import { answerChat, withDirectFallback } from './_chat';
 import { readEfforts, saveEffort } from './_efforts';
-import { listSdkModels, sdkChat } from './_sdk-engine';
+import { listSdkModels, readQuota, sdkChat } from './_sdk-engine';
 
 /**
  * Router catch-all consolidado para GitHub Models.
@@ -162,6 +162,10 @@ async function handleModels(req: VercelRequest, res: VercelResponse): Promise<vo
   const secret = await getGithubConnectionWithSecret(user.id);
   if (!secret || !secret.token) {
     throw new ApiError(404, 'Conecta primero con GitHub para listar los modelos.');
+  }
+  if (req.query['quota'] === '1') {
+    res.status(200).json(await readQuota(secret.token));
+    return;
   }
   const listing = await listModels(secret.token);
   res.status(200).json({
