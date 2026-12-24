@@ -38,7 +38,7 @@ export interface GatewayCallOptions extends BaseChatModelCallOptions {
   forceTool?: string;
   /** Texto de la respuesta mientras se escribe (streaming del proveedor). */
   onText?: (text: string) => void;
-  /** Pide razonamiento del modelo en esta llamada (si el proveedor lo permite). */
+  /** DeepSeek razona en esta llamada. Copilot usa el esfuerzo elegido en Configuración. */
   thinking?: boolean;
 }
 
@@ -133,8 +133,8 @@ export function fromProviderMessage(message: ChatMessage, usage?: LlmUsage, trun
   ai.response_metadata = {
     ...ai.response_metadata,
     finish_reason: truncated ? 'length' : 'stop',
-    // DeepSeek devuelve lo que pensó; Copilot, el nivel que aplicó.
-    reasoned: !!(message.reasoning_content || usage?.reasoning_effort),
+    reasoned: !!message.reasoning_content,
+    ...(usage?.reasoning_effort ? { effort: usage.reasoning_effort } : {}),
     ...(usage?.auto_model ? { auto_model: usage.auto_model } : {}),
   };
   return ai;

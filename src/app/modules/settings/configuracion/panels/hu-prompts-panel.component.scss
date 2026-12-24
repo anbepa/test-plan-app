@@ -39,15 +39,6 @@
   flex: 1 1 220px;
   min-width: 0;
 }
-.prompt-deep {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: #3a3a3c;
-  white-space: nowrap;
-  cursor: pointer;
-}
 .prompt-actions {
   display: inline-flex;
   gap: 0.3rem;
@@ -103,9 +94,6 @@
   }
   .prompt-number {
     order: 1;
-  }
-  .prompt-deep {
-    order: 3;
   }
   .prompt-actions {
     order: 1;

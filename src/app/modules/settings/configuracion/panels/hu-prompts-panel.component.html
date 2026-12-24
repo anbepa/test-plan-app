@@ -24,9 +24,6 @@
             placeholder="Nombre del botón (ej: Flujo E2E)"
             [attr.aria-label]="'Nombre del botón del prompt ' + (i + 1)"
           />
-          <label class="prompt-deep">
-            <input data-testid="settings-check-prompt-deep" type="checkbox" [name]="'promptDeep' + i" [(ngModel)]="prompt.deep" /> Pensar a fondo
-          </label>
           <div class="prompt-actions">
             <button
               data-testid="settings-btn-prompt-up"

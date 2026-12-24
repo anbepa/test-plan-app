@@ -94,6 +94,7 @@ export interface HuAgentStats {
   completionTokens: number;
   durationMs: number;
   deep?: boolean;
+  effort?: string;
   cachedTokens?: number;
   autoModel?: string;
 }
@@ -112,7 +113,7 @@ export class HuAgentRunner {
     memory: HuAgentMemory,
     emit: (event: HuAgentEvent) => void = () => {},
     isCancelled: () => boolean = () => false,
-    /** deep: "Pensar a fondo" (plan obligatorio y verificación). Sin él, el modelo elige el esfuerzo. */
+    /** deep: plan obligatorio y verificación (DeepSeek). Sin él, el modelo investiga solo si hace falta. */
     options: { deep?: boolean } = {},
   ): Promise<HuAgentAnswer | null> {
     const { runHuAgentGraph } = await import('./hu-agent-graph');

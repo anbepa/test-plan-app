@@ -12,10 +12,6 @@ export const QA_AGENT_TEXTS = {
   confirmDeleteHint: 'No se puede deshacer.',
   deleteAction: 'Eliminar',
   cancelAction: 'Cancelar',
-  deep: 'Profundo',
-  deepOn: 'Profundo activado: razona en cada paso. Más preciso, más lento y gasta más tokens.',
-  deepOff:
-    'Profundo apagado: responde directo. En automatización y pipelines razona igual, porque ahí se equivoca menos.',
   showConversations: 'Conversaciones',
   hideConversations: 'Ocultar conversaciones',
   loadingList: 'Cargando conversaciones…',

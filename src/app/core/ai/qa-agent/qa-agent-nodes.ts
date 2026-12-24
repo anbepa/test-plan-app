@@ -103,14 +103,6 @@ function forcedStatusTool(state: QaAgentGraphState, question: string, tools: unk
   return freshStatusTool(question, names);
 }
 
-/** Dominios donde el modelo razona aunque «Profundo» esté apagado: escribir/corregir código y diagnosticar fallos. */
-export const THINKING_DOMAINS = ['automatizacion', 'pipelines'];
-
-/** Razonamiento en este paso: no al forzar la respuesta final (ahí solo se redacta). */
-export function thinkingFor(domains: readonly string[], overBudget: boolean): boolean {
-  return !overBudget && domains.some((d) => THINKING_DOMAINS.includes(d));
-}
-
 export async function agentNode(state: QaAgentGraphState, config: LangGraphRunnableConfig): Promise<Update> {
   const ctx = runContext(config);
   const emit = emitter(config);
@@ -134,12 +126,14 @@ export async function agentNode(state: QaAgentGraphState, config: LangGraphRunna
   emit({ type: 'draft', text: '' });
 
   const tools = toolsFor(ctx, state.domains);
+  const forceTool = overBudget ? 'answer' : forcedStatusTool(state, ctx.question, tools);
   const modelReply = await ctx.model.invoke(
     [systemFor(ctx, state.domains), ...compact([...state.messages, ...added], state.domains)],
     {
       tools,
-      forceTool: overBudget ? 'answer' : forcedStatusTool(state, ctx.question, tools),
-      thinking: thinkingFor(state.domains, overBudget),
+      forceTool,
+      // Con la herramienta ya decidida no hay nada que razonar.
+      thinking: !forceTool,
       onText: (draft: string) => emit({ type: 'draft', text: draft }),
       signal: ctx.signal,
     },

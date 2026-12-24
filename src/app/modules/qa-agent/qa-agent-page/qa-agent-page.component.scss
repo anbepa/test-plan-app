@@ -103,61 +103,6 @@ h1 {
   font-size: var(--font-size-sm, 0.85rem);
   color: var(--text-secondary);
 }
-.deep-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-height: 36px;
-  padding: 0.3rem 0.7rem;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-full, 999px);
-  background: var(--surface-color);
-  box-shadow: none;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--font-size-sm, 0.85rem);
-  font-weight: var(--font-weight-semibold, 600);
-  cursor: pointer;
-}
-.deep-toggle[aria-checked='true'] {
-  border-color: var(--primary-color);
-  color: var(--primary-color);
-}
-.deep-toggle:focus-visible {
-  outline: 2px solid var(--primary-color);
-  outline-offset: 2px;
-}
-.deep-track {
-  position: relative;
-  width: 30px;
-  height: 17px;
-  border-radius: 999px;
-  background: var(--border-color);
-  transition: background-color 0.15s ease;
-}
-.deep-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 0.15s ease;
-}
-.deep-toggle[aria-checked='true'] .deep-track {
-  background: var(--primary-color);
-}
-.deep-toggle[aria-checked='true'] .deep-thumb {
-  transform: translateX(13px);
-}
-@media (prefers-reduced-motion: reduce) {
-  .deep-track,
-  .deep-thumb {
-    transition: none;
-  }
-}
 .domains {
   display: flex;
   gap: 0.35rem;

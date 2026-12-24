@@ -148,7 +148,7 @@ export async function runHuAgentGraph(
   const final = last.final ?? { answer: FALLBACK_ANSWER, sources: [] };
   const sources = new Set<string>(last.sources);
   final.sources.forEach((source) => source && sources.add(source));
-  const stats: HuAgentStats = { ...last.stats, durationMs: Date.now() - ctx.startedAt, deep };
+  const stats: HuAgentStats = { ...last.stats, durationMs: Date.now() - ctx.startedAt };
   const proposal: HuScenarioProposal | undefined = last.proposedChanges.length
     ? {
         changes: last.proposedChanges,

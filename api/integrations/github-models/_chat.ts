@@ -101,7 +101,7 @@ async function answerWithSdk(
 function usageOf(reply: SdkChatReply) {
   return {
     ...reply.usage,
-    ...(reply.reasoningEffort ? { reasoning_effort: reply.reasoningEffort } : {}),
+    ...(reply.effort ? { reasoning_effort: reply.effort } : {}),
     ...(reply.autoModel ? { auto_model: reply.autoModel } : {}),
   };
 }

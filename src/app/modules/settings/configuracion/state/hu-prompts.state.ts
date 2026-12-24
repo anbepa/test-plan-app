@@ -33,7 +33,7 @@ export abstract class HuPromptsState extends PlanDataState {
 
   addPrompt(): void {
     if (this.promptRows.length >= HU_AGENT_PROMPT_LIMITS.maxPrompts) return;
-    this.promptRows = [...this.promptRows, { id: newPromptId(), label: '', text: '', deep: true }];
+    this.promptRows = [...this.promptRows, { id: newPromptId(), label: '', text: '' }];
     this.promptsInfoMessage = null;
   }
 

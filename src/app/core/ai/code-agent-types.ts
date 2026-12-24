@@ -37,7 +37,7 @@ export interface LlmUsage {
   prompt_cache_hit_tokens?: number;
   /** OpenAI / GitHub Models: tokens del prompt leídos de la caché. */
   prompt_tokens_details?: { cached_tokens?: number };
-  /** GitHub Copilot: nivel con el que razonó el modelo; no viene si respondió sin «Profundo». */
+  /** GitHub Copilot: nivel de esfuerzo con el que respondió el modelo. */
   reasoning_effort?: string;
   /** GitHub Copilot en «Automático»: el modelo que eligió. */
   auto_model?: string;

@@ -118,14 +118,8 @@ export class QaAgentService {
    * Responde un pedido: eventos del grafo y, al final, `done` con la respuesta o `approval` si
    * quedó esperando que el usuario apruebe acciones de escritura.
    */
-  ask(
-    question: string,
-    conversation: QaConversation,
-    signal: AbortSignal,
-    deep = false,
-  ): AsyncGenerator<QaAgentStreamEvent> {
+  ask(question: string, conversation: QaConversation, signal: AbortSignal): AsyncGenerator<QaAgentStreamEvent> {
     const providerId = this.codeAgent.agentProviderId();
-    this.deep = deep;
     return this.pump(conversation.id, signal, null, (hooks) =>
       import('./qa-agent-graph').then(({ startQaAgentGraph }) =>
         startQaAgentGraph(
@@ -144,10 +138,7 @@ export class QaAgentService {
     pause: QaAgentPause,
     decisions: QaApprovalDecision[],
     signal: AbortSignal,
-    deep = false,
   ): AsyncGenerator<QaAgentStreamEvent> {
-    // El hilo reanudado usa el modelo de la pregunta original; «Profundo» se lee al llamar.
-    this.deep = deep;
     void this.audit(() => this.repository.recordDecisions(conversation.id, auditDecisions(pause, decisions)));
     return this.pump(conversation.id, signal, pause.threadId, (hooks) =>
       import('./qa-agent-graph').then(({ resumeQaAgentGraph }) => resumeQaAgentGraph(pause.threadId, decisions, hooks)),
@@ -216,8 +207,7 @@ export class QaAgentService {
   private gateway(providerId: string, emit: (event: QaAgentEvent) => void): QaAgentGateway {
     const auto: AutoChoice = {};
     return {
-      llm: (messages, options) =>
-        this.callLlm(providerId, { thinking: this.deep || !!options.thinking, auto }, messages, options),
+      llm: (messages, options) => this.callLlm(providerId, { thinking: !!options.thinking, auto }, messages, options),
       openCode: (scope) => this.openCode(scope, providerId, emit),
       tools: {
         azure: this.azure,
@@ -315,13 +305,10 @@ export class QaAgentService {
     );
   }
 
-  /** «Profundo» de la pregunta en curso (razonamiento en todos los pasos). */
-  private deep = false;
-
   /**
-   * Streaming si el proveedor lo permite; si falla, la llamada normal (con reintentos). Con
-   * razonamiento (Profundo, o automatización/pipelines) el modelo piensa antes de responder; si una
-   * llamada excede el tiempo, se repite sin razonamiento (igual que el agente de HU).
+   * Streaming si el proveedor lo permite; si falla, la llamada normal (con reintentos). DeepSeek razona
+   * en cada paso; si una llamada excede el tiempo, se repite sin razonamiento (igual que el agente de HU).
+   * En Copilot manda el esfuerzo elegido en Configuración.
    */
   private async callLlm(
     providerId: string,

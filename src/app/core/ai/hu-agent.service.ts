@@ -126,12 +126,13 @@ export class HuAgentService {
    * Responde una pregunta. Emite el plan, las herramientas que usa y el resultado final.
    * Al terminar guarda la conversación y los hechos nuevos en la memoria de la HU.
    */
-  /** deep = "Pensar a fondo": plan obligatorio y razonamiento del modelo. */
-  ask(question: string, hu: HuAgentHu, record: HuAgentRecord, deep = false): Observable<HuAgentStreamEvent> {
+  ask(question: string, hu: HuAgentHu, record: HuAgentRecord): Observable<HuAgentStreamEvent> {
     return new Observable<HuAgentStreamEvent>((observer) => {
       let cancelled = false;
       (async () => {
         const providerId = this.codeAgent.agentProviderId();
+        // DeepSeek siempre planifica y razona. En Copilot manda el esfuerzo elegido en Configuración.
+        const deep = providerId !== 'github-models';
         const emit = (event: HuAgentEvent) => {
           if (!cancelled) observer.next(event);
         };
@@ -229,7 +230,7 @@ export class HuAgentService {
   /**
    * Llamada del agente: en streaming (la respuesta aparece mientras se escribe) y, si falla, la llamada
    * normal, que reintenta y se adapta (modelo que no acepta forzar herramienta, timeout con razonamiento).
-   * En "Pensar a fondo" el modelo razona; si una llamada excede el tiempo, se repite sin razonamiento.
+   * DeepSeek razona en cada paso; si una llamada excede el tiempo, se repite sin razonamiento.
    */
   private async callLlm(
     providerId: string,

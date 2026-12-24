@@ -17,8 +17,10 @@ export interface GithubModelInfo {
   streaming?: boolean;
   tools?: boolean;
   maxOutputTokens?: number;
-  /** Puede razonar antes de responder («Profundo»). */
-  reasoning?: boolean;
+  /** Niveles de esfuerzo que admite; no viene si el modelo no deja elegirlo. */
+  efforts?: string[];
+  /** El nivel que usa si el usuario no elige otro. */
+  defaultEffort?: string;
 }
 
 export interface GithubModelsListing {
@@ -233,7 +235,7 @@ export interface GithubChatRequest {
   tools?: unknown[];
   tool_choice?: unknown;
   stream_options?: { include_usage?: boolean };
-  /** «Profundo»: cuánto debe razonar el modelo. Solo lo aplica el SDK. */
+  /** Esfuerzo elegido en Configuración: cuánto debe razonar el modelo. Solo lo aplica el SDK. */
   reasoning_effort?: string;
 }
 

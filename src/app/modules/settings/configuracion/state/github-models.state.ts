@@ -6,6 +6,7 @@ import {
   GitHubModelsConnectionResponse,
   GitHubModelsConnectionView,
   GitHubModel,
+  effortLabel,
 } from '@domain/models/github-models.model';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
 
@@ -23,6 +24,8 @@ export abstract class GithubModelsState extends GithubCodeState {
   githubEnabled = false;
   githubSelectedModel = '';
   githubModels: GitHubModel[] = [];
+  /** Nivel de esfuerzo guardado para cada modelo. */
+  private githubEfforts: Record<string, string> = {};
   githubConnection: GitHubModelsConnectionView | null = null;
 
   loadingGithub = false;
@@ -85,16 +88,29 @@ export abstract class GithubModelsState extends GithubCodeState {
     return this.githubModels.filter((model) => model.id !== AUTO_MODEL).length;
   }
 
-  /** Qué hace «Automático» o si «Profundo» tendrá efecto con el modelo elegido. */
-  get githubReasoningHint(): string {
-    if (this.githubSelectedModel === AUTO_MODEL) {
-      return 'Copilot elige el modelo en cada pregunta y la respuesta dice cuál usó. «Profundo» le pide razonar más.';
-    }
-    const reasoning = this.githubModels.find((model) => model.id === this.githubSelectedModel)?.reasoning;
-    if (reasoning === undefined) return '';
-    return reasoning
-      ? 'Este modelo puede razonar: enciende «Profundo» en los agentes.'
-      : 'Este modelo no razona: «Profundo» no tendrá efecto.';
+  private get githubModel(): GitHubModel | undefined {
+    return this.githubModels.find((model) => model.id === this.githubSelectedModel);
+  }
+
+  /** «Automático» no deja elegir el esfuerzo: Copilot decide el modelo en cada pregunta. */
+  get githubIsAutomatic(): boolean {
+    return this.githubSelectedModel === AUTO_MODEL;
+  }
+
+  /** Niveles que admite el modelo elegido, con el predeterminado marcado. Vacío si no deja elegirlo. */
+  get githubEffortOptions(): { level: string; label: string }[] {
+    const model = this.githubModel;
+    return (model?.efforts ?? []).map((level) => ({
+      level,
+      label: effortLabel(level) + (level === model?.defaultEffort ? ' (predeterminado)' : ''),
+    }));
+  }
+
+  /** El nivel con el que trabaja el modelo elegido: el guardado o su predeterminado. */
+  get githubEffort(): string {
+    const model = this.githubModel;
+    const saved = this.githubEfforts[this.githubSelectedModel];
+    return saved && model?.efforts?.includes(saved) ? saved : (model?.defaultEffort ?? '');
   }
 
   protected fetchGithubConnection(): void {
@@ -251,6 +267,7 @@ export abstract class GithubModelsState extends GithubCodeState {
       .subscribe({
         next: (response) => {
           this.githubModels = response?.models ?? [];
+          this.githubEfforts = response?.efforts ?? {};
           // Si el modelo seleccionado ya no existe en el catálogo, resetear.
           if (this.githubSelectedModel && !this.githubModels.some((m) => m.id === this.githubSelectedModel)) {
             this.githubSelectedModel = this.githubModels[0]?.id ?? '';
@@ -270,7 +287,13 @@ export abstract class GithubModelsState extends GithubCodeState {
     this.saveGithubPreferences();
   }
 
-  private saveGithubPreferences(): void {
+  onGithubEffortChange(level: string): void {
+    const previous = this.githubEfforts;
+    this.githubEfforts = { ...previous, [this.githubSelectedModel]: level };
+    this.saveGithubPreferences(level, () => (this.githubEfforts = previous));
+  }
+
+  private saveGithubPreferences(effort?: string, undo?: () => void): void {
     // Solo persistimos preferencias si ya hay conexión guardada.
     if (!this.githubConnection) {
       this.syncGithubProviderState();
@@ -282,6 +305,7 @@ export abstract class GithubModelsState extends GithubCodeState {
       .updatePreferences({
         enabled: this.githubEnabled,
         selectedModel: this.githubSelectedModel || undefined,
+        ...(effort ? { effort } : {}),
       })
       .pipe(finalize(() => (this.loadingGithub = false)))
       .subscribe({
@@ -291,6 +315,7 @@ export abstract class GithubModelsState extends GithubCodeState {
           this.toastService.success('Preferencias de GitHub Models actualizadas.');
         },
         error: (error: unknown) => {
+          undo?.();
           this.githubErrorMessage = this.getErrorMessage(error, 'No se pudieron actualizar las preferencias.');
           this.toastService.error(this.githubErrorMessage);
         },

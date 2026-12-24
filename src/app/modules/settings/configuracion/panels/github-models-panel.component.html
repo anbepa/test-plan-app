@@ -99,11 +99,35 @@
             ? vm.githubModelCount + ' modelos disponibles en tu cuenta.'
             : 'Usa el ícono ↻ para cargar la lista.'
         }}
-        @if (vm.githubReasoningHint) {
-          <span data-testid="settings-hint-github-reasoning">{{ vm.githubReasoningHint }}</span>
+        @if (vm.githubIsAutomatic) {
+          <span data-testid="settings-hint-github-auto">
+            Copilot elige el modelo en cada pregunta y la respuesta dice cuál usó. No permite elegir el esfuerzo.
+          </span>
         }
       </p>
     </div>
+    @if (vm.githubEffortOptions.length) {
+      <div class="form-group full-width">
+        <label for="githubEffort">Esfuerzo</label>
+        <select
+          data-testid="settings-select-github-effort"
+          id="githubEffort"
+          name="githubEffort"
+          class="form-control"
+          [ngModel]="vm.githubEffort"
+          (ngModelChange)="vm.onGithubEffortChange($event)"
+          [disabled]="vm.isGithubBusy"
+          aria-describedby="githubEffort-hint"
+        >
+          @for (option of vm.githubEffortOptions; track option.level) {
+            <option [value]="option.level">{{ option.label }}</option>
+          }
+        </select>
+        <p class="field-hint" id="githubEffort-hint">
+          Cuánto razona el modelo antes de responder. Más esfuerzo es más preciso, pero más lento y gasta más créditos.
+        </p>
+      </div>
+    }
   </div>
 }
 

@@ -19,7 +19,6 @@ import { AgentChatComponent } from '@shared/components/agent-chat/agent-chat.com
 import { AgentInputComponent } from '@shared/components/agent-chat/agent-input/agent-input.component';
 import { AgentChatRun, AgentChatTurn } from '@shared/components/agent-chat/agent-chat.models';
 
-const DEEP_KEY = 'hu-agent-deep';
 import { ScenarioChange, scenariosSignature } from '@core/ai/hu-scenario-ops';
 
 /** Guarda la matriz propuesta por el agente; lo implementa la vista de escenarios. */
@@ -62,8 +61,6 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
   runProposalCount = 0;
   /** Respuesta mientras el modelo la escribe (streaming). */
   runDraftHtml = '';
-  /** "Pensar a fondo": plan obligatorio y razonamiento del modelo. Se recuerda en este navegador. */
-  deep = readDeepPreference();
   applyingIndex: number | null = null;
   /** Propuesta que elimina escenarios esperando la segunda confirmación. */
   confirmIndex: number | null = null;
@@ -203,11 +200,10 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     }
   }
 
-  /** Llena la pregunta con un prompt frecuente (sin enviarla) y enciende "Pensar a fondo" si lo necesita. */
+  /** Llena la pregunta con un prompt frecuente, sin enviarla. */
   useFavorite(favorite: HuAgentPrompt): void {
     if (this.running) return;
     this.question = favorite.text;
-    if (favorite.deep && !this.deep) this.toggleDeep();
     setTimeout(() => this.inputBox()?.focus(true));
   }
 
@@ -231,7 +227,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     this.scrollToEnd();
 
     const record = this.record;
-    this.sub = this.agent.ask(question, this.toAgentHu(hu), record, this.deep).subscribe({
+    this.sub = this.agent.ask(question, this.toAgentHu(hu), record).subscribe({
       next: (event) => {
         if (event.type === 'plan') {
           this.runPlan = event.steps;
@@ -388,15 +384,6 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     savePanelPreference(false, this.panelWidth);
   }
 
-  toggleDeep(): void {
-    this.deep = !this.deep;
-    try {
-      localStorage.setItem(DEEP_KEY, this.deep ? '1' : '0');
-    } catch {
-      /* sin almacenamiento: solo esta sesión */
-    }
-  }
-
   proposalStatusLabel(status: HuScenarioProposal['status']): string {
     return { pending: 'Pendiente', applied: 'Aplicada', discarded: 'Descartada', expired: 'Vencida' }[status] || status;
   }
@@ -444,14 +431,6 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
 
   private scrollToEnd(): void {
     this.chat()?.scrollToEnd();
-  }
-}
-
-function readDeepPreference(): boolean {
-  try {
-    return localStorage.getItem(DEEP_KEY) !== '0';
-  } catch {
-    return true;
   }
 }
 

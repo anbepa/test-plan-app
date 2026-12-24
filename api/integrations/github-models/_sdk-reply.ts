@@ -130,27 +130,6 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
   });
 }
 
-/** El modelo que eligió Copilot con «Automático». Se sabe antes de que empiece a escribir. */
-export function readChosenModel(session: SdkSession, timeoutMs: number): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    const finish = (model?: string): void => {
-      clearTimeout(timer);
-      unsubscribe();
-      resolve(model);
-    };
-    const timer = setTimeout(() => finish(), timeoutMs);
-    const unsubscribe = session.on(({ type, data }) => {
-      const model = (data as { model?: string } | undefined)?.model;
-      if (/^(session\.tools_updated|model\.call_start|assistant\.usage)$/.test(type) && model && model !== 'auto') {
-        finish(model);
-      }
-      // El motivo lo dará la respuesta, que pasa por el mismo error.
-      if (type === 'session.error') finish();
-    });
-    session.answer().catch(() => finish());
-  });
-}
-
 interface ToolCallDelta {
   toolCallId: string;
   toolName?: string;

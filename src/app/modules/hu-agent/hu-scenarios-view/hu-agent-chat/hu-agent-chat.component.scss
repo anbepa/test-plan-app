@@ -506,65 +506,6 @@ app-agent-chat {
   }
 }
 
-/* Interruptor "Pensar a fondo" */
-.deep-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-left: auto;
-  flex: 0 0 auto;
-  white-space: nowrap;
-  border: 0;
-  background: none;
-  padding: 0.15rem 0;
-  box-shadow: none;
-  min-height: 0;
-  border-radius: 6px;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--text-secondary, var(--color-text-secondary));
-  cursor: pointer;
-}
-.deep-toggle:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.deep-track {
-  position: relative;
-  width: 30px;
-  height: 18px;
-  border-radius: 999px;
-  background: #d2d2d7;
-  transition: background 0.15s;
-  flex: 0 0 auto;
-}
-.deep-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 0.15s;
-}
-.deep-toggle[aria-checked='true'] {
-  color: var(--agent-blue);
-}
-.deep-toggle[aria-checked='true'] .deep-track {
-  background: var(--agent-blue);
-}
-.deep-toggle[aria-checked='true'] .deep-thumb {
-  transform: translateX(12px);
-}
-.deep-toggle:focus-visible {
-  outline: 2px solid var(--agent-blue);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-
 .memory-link,
 .agent-icon-btn,
 .proposal-btn {

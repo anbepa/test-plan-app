@@ -52,7 +52,7 @@ export {
   compact,
   type QaTurnBudget,
 } from './qa-agent-state';
-export { toolsFor, stepsFor, systemFor, needsWriteNudge, THINKING_DOMAINS, thinkingFor } from './qa-agent-nodes';
+export { toolsFor, stepsFor, systemFor, needsWriteNudge } from './qa-agent-nodes';
 
 // ─── Grafo ────────────────────────────────────────────────────────────────────
 

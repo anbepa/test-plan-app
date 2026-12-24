@@ -377,7 +377,7 @@ export class CodeExplorerAgentService {
           response = await firstValueFrom(
             this.http.post<ChatCompletionResponse>(apiUrl(API.ai.deepseek), {
               action: 'codeAgent',
-              // thinking solo lo pide el agente de la HU; el generador sigue sin razonamiento (límite de 60 s de Vercel).
+              // Razonan los chats de los agentes; el generador no (límite de 60 s de Vercel).
               payload: {
                 model: 'deepseek-flash',
                 thinking: { type: options.thinking ? 'enabled' : 'disabled' },
@@ -413,7 +413,7 @@ export class CodeExplorerAgentService {
           );
         }
         // Con razonamiento, un timeout no se arregla reintentando igual: quien llama repite sin thinking.
-        if (options.thinking && isTimeoutError(error)) {
+        if (options.thinking && providerId !== 'github-models' && isTimeoutError(error)) {
           throw Object.assign(new Error('El modelo con razonamiento excedió el tiempo de la función.'), {
             thinkingTimeout: true,
           });
@@ -446,16 +446,16 @@ export class CodeExplorerAgentService {
 
 /** Opciones de una llamada de los agentes. */
 interface LlmOptions {
+  /** Solo DeepSeek: razona antes de responder. */
   thinking?: boolean;
   /** Con Copilot en «Automático»: el modelo de la pregunta en curso. */
   auto?: AutoChoice;
 }
 
-/** Lo que solo entiende Copilot: «Profundo» (si el modelo puede razonar) y el modelo ya elegido por «Automático». */
-function forCopilot<T extends object>(body: T, { thinking, auto }: LlmOptions) {
+/** Lo que solo entiende Copilot: el modelo ya elegido por «Automático». El esfuerzo lo pone el servidor. */
+function forCopilot<T extends object>(body: T, { auto }: LlmOptions) {
   return {
     ...body,
-    ...(thinking ? { reasoning_effort: 'high' } : {}),
     ...(auto?.model ? { auto_model: auto.model } : {}),
   };
 }

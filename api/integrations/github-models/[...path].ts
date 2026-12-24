@@ -17,6 +17,7 @@ import {
   validateGithubToken,
 } from './_shared';
 import { answerChat, withDirectFallback } from './_chat';
+import { readEfforts, saveEffort } from './_efforts';
 import { listSdkModels, sdkChat } from './_sdk-engine';
 
 /**
@@ -117,6 +118,7 @@ async function handlePreferences(req: VercelRequest, res: VercelResponse): Promi
   const enabled = typeof body.enabled === 'boolean' ? body.enabled : null;
   const selectedModel = body.selectedModel ? String(body.selectedModel) : null;
 
+  if (selectedModel && body.effort) await saveEffort(user, selectedModel, String(body.effort));
   const row = await upsertGithubConnection(user.id, { token: null, enabled, selectedModel, status: null });
   res.status(200).json(toConnectionView(row));
 }
@@ -164,6 +166,7 @@ async function handleModels(req: VercelRequest, res: VercelResponse): Promise<vo
     source: listing.source,
     error: listing.error,
     selectedModel: secret.selected_model || null,
+    efforts: readEfforts(user),
   });
 }
 
@@ -248,11 +251,12 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
     throw new ApiError(400, 'Faltan los mensajes para la inferencia.');
   }
 
+  // El modelo efectivo: el que mande el cliente o el seleccionado en la conexión.
+  const chain = buildModelChain(body.model, secret.selected_model);
   await answerChat(
     {
       token: secret.token,
-      // El modelo efectivo: el que mande el cliente o el seleccionado en la conexión.
-      chain: pinAutoChoice(buildModelChain(body.model, secret.selected_model), body.auto_model),
+      chain: pinAutoChoice(chain, body.auto_model),
       stream: body.stream === true,
       request: {
         messages,
@@ -262,7 +266,8 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
         tools: Array.isArray(body.tools) ? body.tools : undefined,
         tool_choice: body.tool_choice,
         stream_options: body.stream_options?.include_usage ? { include_usage: true } : undefined,
-        reasoning_effort: typeof body.reasoning_effort === 'string' ? body.reasoning_effort : undefined,
+        // «Automático» no tiene esfuerzo propio, ni siquiera con el modelo que Copilot ya eligió.
+        reasoning_effort: readEfforts(user)[chain[0]],
       },
     },
     res,

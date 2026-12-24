@@ -11,8 +11,6 @@ export interface HuAgentPrompt {
   label: string;
   /** Pregunta que se escribe en la caja de texto. */
   text: string;
-  /** Enciende "Pensar a fondo" al usarlo. */
-  deep: boolean;
 }
 
 export const HU_AGENT_PROMPT_LIMITS = { maxPrompts: 12, maxLabel: 40, maxText: 4000 };
@@ -25,7 +23,6 @@ export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
   {
     id: 'default-e2e',
     label: 'Flujo E2E y datos desde cero',
-    deep: true,
     text: [
       'Necesito entender esta HU de punta a punta (E2E) para preparar la data desde cero y probarla. Respóndeme con diagramas, sin tablas.',
       'Revisa el código (los PR de la HU y, si algo queda fuera, el índice del aplicativo) y arma:',
@@ -39,7 +36,6 @@ export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
   {
     id: 'default-validations',
     label: 'Diagrama de validaciones',
-    deep: true,
     text: [
       'Revisa el código de esta HU y dame un diagrama de flujo (flowchart TD), sin tablas, con cada validación que se hace al dato (por fila, factura o registro) en orden.',
       'Cada validación es un rombo con la condición real y el campo que revisa; si pasa sigue a la siguiente; si falla va a un nodo rojo con la tabla, el estado y el mensaje exacto.',
@@ -51,7 +47,6 @@ export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
   {
     id: 'default-explain',
     label: 'Explicar + queries',
-    deep: true,
     text: [
       'Explícame esta HU breve y directo, como a un funcional que no conoce el sistema: qué hace por cada criterio de aceptación.',
       'Por cada ítem dame el query SQL literal del código que lo implementa (en bloque sql) con su fuente archivo:línea. Si un ítem no tiene query, dilo.',
@@ -60,7 +55,6 @@ export const DEFAULT_HU_AGENT_PROMPTS: HuAgentPrompt[] = [
   {
     id: 'default-clean-data',
     label: 'Quitar data de prueba',
-    deep: false,
     text:
       'Sin cambiar la lógica de los escenarios, quita la data de prueba (radicados, NIT, nombres, números de factura, fechas, ' +
       'plantillas, celdas y filas) de las precondiciones y de los pasos de todos los escenarios, para dejarlos más directos. ' +
@@ -87,7 +81,7 @@ export function normalizeHuAgentPrompts(value: unknown): HuAgentPrompt[] {
     let id = String(item.id ?? '').trim() || newPromptId();
     while (seen.has(id)) id = newPromptId();
     seen.add(id);
-    out.push({ id, label, text, deep: !!item.deep });
+    out.push({ id, label, text });
     if (out.length >= HU_AGENT_PROMPT_LIMITS.maxPrompts) break;
   }
   return out;

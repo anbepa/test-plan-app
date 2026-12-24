@@ -5,6 +5,8 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 export interface AuthenticatedUser {
   id: string;
   email?: string;
+  /** Datos del propio usuario guardados en Supabase Auth (preferencias). */
+  metadata?: Record<string, unknown>;
 }
 
 export class ApiError extends Error {
@@ -70,7 +72,7 @@ export async function getAuthenticatedUser(
   if (error || !data.user) {
     throw new ApiError(401, 'Sesión inválida o expirada. Inicia sesión nuevamente.');
   }
-  return { id: data.user.id, email: data.user.email };
+  return { id: data.user.id, email: data.user.email, metadata: data.user.user_metadata };
 }
 
 export function toErrorResponse(error: unknown): {
