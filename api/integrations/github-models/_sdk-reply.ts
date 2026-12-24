@@ -35,6 +35,7 @@ export interface SdkReply {
   usage?: ChatUsage;
   /** Nivel con el que razonó el modelo, según el SDK. */
   effort?: string;
+  probe?: unknown;
 }
 
 export interface ReplyOptions {
@@ -61,6 +62,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
     let usage: ChatUsage | undefined;
     let model: string | undefined;
     let effort: string | undefined;
+    let probe: unknown;
     let truncated = false;
 
     const timer = setTimeout(
@@ -90,6 +92,16 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
           usage = toUsage(event);
           model = event.model;
           effort = event.reasoningEffort;
+          const raw = data as Record<string, unknown>;
+          probe = {
+            nano: (raw['copilotUsage'] as { totalNanoAiu?: number } | undefined)?.totalNanoAiu,
+            m: event.model,
+            auto: raw['isAuto'],
+            i: event.inputTokens,
+            r: event.cacheReadTokens,
+            w: raw['cacheWriteTokens'],
+            o: event.outputTokens,
+          };
           truncated = /length|max_tokens/.test(event.finishReason ?? '');
           break;
         }
@@ -107,6 +119,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
               finishReason: truncated ? 'length' : calls.length ? 'tool_calls' : 'stop',
               usage,
               ...(effort ? { effort } : {}),
+              ...(probe ? { probe } : {}),
             }),
           );
           break;

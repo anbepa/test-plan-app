@@ -103,6 +103,7 @@ function usageOf(reply: SdkChatReply) {
     ...reply.usage,
     ...(reply.reasoningEffort ? { reasoning_effort: reply.reasoningEffort } : {}),
     ...(reply.autoModel ? { auto_model: reply.autoModel } : {}),
+    ...(reply.probe ? { probe: reply.probe } : {}),
   };
 }
 
