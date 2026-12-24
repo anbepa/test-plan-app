@@ -2,7 +2,7 @@
   <h3 class="card-title sr-only">GitHub Models (Copilot)</h3>
   <div class="card-header-actions">
     <!-- Toggle global de activación, junto al título -->
-    @if (vm.githubConnection) {
+    @if (copilot.githubConnection()) {
       <div class="header-toggle">
         <span class="header-toggle-text" id="githubEnabled-label">Usar GitHub Models</span>
         <label class="switch">
@@ -11,40 +11,42 @@
             id="githubEnabled"
             name="githubEnabled"
             type="checkbox"
-            [(ngModel)]="vm.githubEnabled"
-            (change)="vm.onGithubEnabledChange()"
+            [(ngModel)]="copilot.githubEnabled"
+            (change)="copilot.onGithubEnabledChange()"
             aria-labelledby="githubEnabled-label"
             aria-describedby="githubEnabled-hint"
-            [disabled]="vm.isGithubBusy"
+            [disabled]="copilot.isGithubBusy()"
           />
           <span class="slider"></span>
         </label>
       </div>
     }
-    <app-status-tag [tone]="vm.githubStatusTone">{{ vm.githubStatusLabel }}</app-status-tag>
+    <app-status-tag [tone]="copilot.githubStatusTone()">{{ copilot.githubStatusLabel() }}</app-status-tag>
   </div>
 </div>
 
 <!-- Panel de autorización del Device Flow -->
-@if (vm.githubConnecting && vm.githubUserCode) {
+@if (copilot.githubConnecting() && copilot.githubUserCode()) {
   <div class="github-device-panel" role="status" aria-live="polite">
     <p class="device-instructions">Se abrió GitHub en una pestaña nueva. Introduce este código para autorizar:</p>
     <div class="device-code-row">
-      <div class="device-code">{{ vm.githubUserCode }}</div>
+      <div class="device-code">{{ copilot.githubUserCode() }}</div>
       <button
         data-testid="settings-btn-copy-device-code"
         type="button"
         class="btn-copy-code"
-        (click)="vm.copyDeviceCode()"
-        [attr.aria-label]="'Copiar código ' + vm.githubUserCode"
+        (click)="copilot.copyDeviceCode()"
+        [attr.aria-label]="'Copiar código ' + copilot.githubUserCode()"
         title="Copiar código al portapapeles"
       >
-        {{ vm.deviceCodeCopied ? '✓ Copiado' : 'Copiar' }}
+        {{ copilot.deviceCodeCopied() ? '✓ Copiado' : 'Copiar' }}
       </button>
     </div>
     <p class="device-link">
       ¿No se abrió?
-      <a [href]="vm.githubVerificationUri" target="_blank" rel="noopener noreferrer">Abrir github.com/login/device</a>
+      <a [href]="copilot.githubVerificationUri()" target="_blank" rel="noopener noreferrer"
+        >Abrir github.com/login/device</a
+      >
     </p>
     <p class="device-waiting">
       <span class="device-spinner" aria-hidden="true"></span>
@@ -54,14 +56,14 @@
       data-testid="settings-btn-cancel-github-connect"
       class="btn-secondary"
       type="button"
-      (click)="vm.cancelGithubConnect()"
+      (click)="copilot.cancelGithubConnect()"
     >
       Cancelar
     </button>
   </div>
 }
 
-@if (vm.githubConnection) {
+@if (copilot.githubConnection()) {
   <p class="field-hint model-note" data-testid="settings-hint-github-model">
     El modelo y su esfuerzo se eligen bajo la caja de texto del <a routerLink="/agente-qa">Agente de QA</a> o del agente
     de la HU. Ese modelo también genera los planes de prueba.
@@ -70,81 +72,83 @@
 
 <div class="actions-row">
   <!-- Sin conexión: botón de conectar (Device Flow) -->
-  @if (!vm.githubConnection) {
+  @if (!copilot.githubConnection()) {
     <button
       data-testid="settings-btn-github-connect"
       class="btn-primary"
       type="button"
-      (click)="vm.connectWithGithub()"
-      [disabled]="vm.isGithubBusy"
+      (click)="copilot.connectWithGithub()"
+      [disabled]="copilot.isGithubBusy()"
     >
-      {{ vm.githubConnecting ? 'Esperando autorización...' : 'Conectar con GitHub Copilot' }}
+      {{ copilot.githubConnecting() ? 'Esperando autorización...' : 'Conectar con GitHub Copilot' }}
     </button>
   }
 
   <!-- Con conexión: reconectar (primario) + menú secundario (•••) + desconectar -->
-  @if (vm.githubConnection) {
+  @if (copilot.githubConnection()) {
     <button
       data-testid="settings-btn-github-reconnect"
       class="btn-secondary"
       type="button"
-      (click)="vm.connectWithGithub()"
-      [disabled]="vm.isGithubBusy"
+      (click)="copilot.connectWithGithub()"
+      [disabled]="copilot.isGithubBusy()"
     >
-      {{ vm.githubConnecting ? 'Esperando autorización...' : 'Reconectar cuenta' }}
+      {{ copilot.githubConnecting() ? 'Esperando autorización...' : 'Reconectar cuenta' }}
     </button>
   }
 
-  @if (vm.githubConnection) {
+  @if (copilot.githubConnection()) {
     <div class="overflow-menu">
       <button
         data-testid="settings-btn-github-menu"
         type="button"
         class="btn-secondary overflow-menu-trigger"
-        (click)="vm.toggleGithubMenu()"
-        [attr.aria-expanded]="vm.githubMenuOpen"
+        (click)="copilot.toggleGithubMenu()"
+        [attr.aria-expanded]="copilot.githubMenuOpen()"
         aria-haspopup="true"
         aria-controls="github-overflow-menu"
-        [disabled]="vm.isGithubBusy"
+        [disabled]="copilot.isGithubBusy()"
         title="Más acciones"
         aria-label="Más acciones"
       >
         •••
       </button>
-      @if (vm.githubMenuOpen) {
+      @if (copilot.githubMenuOpen()) {
         <div class="overflow-menu-list" id="github-overflow-menu" role="menu">
           <button
             data-testid="settings-btn-github-validate"
             type="button"
             class="overflow-menu-item"
             role="menuitem"
-            (click)="vm.validateGithubConnection(); vm.closeGithubMenu()"
-            [disabled]="vm.isGithubBusy || !vm.githubConnection"
+            (click)="copilot.validateGithubConnection(); copilot.closeGithubMenu()"
+            [disabled]="copilot.isGithubBusy() || !copilot.githubConnection()"
           >
-            {{ vm.validatingGithub ? 'Validando...' : 'Validar conexión' }}
+            {{ copilot.validatingGithub() ? 'Validando...' : 'Validar conexión' }}
           </button>
         </div>
       }
     </div>
   }
 
-  @if (vm.githubConnection) {
+  @if (copilot.githubConnection()) {
     <button
       data-testid="settings-btn-github-disconnect"
       class="btn-danger"
       type="button"
       (click)="disconnectRequest.emit()"
-      [disabled]="vm.isGithubBusy || !vm.githubConnection"
-      [title]="!vm.githubConnection ? 'No hay conexión activa para desconectar' : 'Elimina la conexión con GitHub'"
+      [disabled]="copilot.isGithubBusy() || !copilot.githubConnection()"
+      [title]="
+        !copilot.githubConnection() ? 'No hay conexión activa para desconectar' : 'Elimina la conexión con GitHub'
+      "
     >
-      {{ vm.disconnectingGithub ? 'Desconectando...' : 'Desconectar' }}
+      {{ copilot.disconnectingGithub() ? 'Desconectando...' : 'Desconectar' }}
     </button>
   }
 </div>
 
-@if (vm.githubInfoMessage) {
-  <p class="message success" role="status" aria-live="polite">{{ vm.githubInfoMessage }}</p>
+@if (copilot.githubInfoMessage()) {
+  <p class="message success" role="status" aria-live="polite">{{ copilot.githubInfoMessage() }}</p>
 }
-@if (vm.githubErrorMessage) {
-  <p data-testid="settings-github-error" class="message error" role="alert">{{ vm.githubErrorMessage }}</p>
+@if (copilot.githubErrorMessage()) {
+  <p data-testid="settings-github-error" class="message error" role="alert">{{ copilot.githubErrorMessage() }}</p>
 }

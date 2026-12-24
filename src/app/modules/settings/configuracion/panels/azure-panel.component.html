@@ -1,32 +1,31 @@
+@let connection = azure.connection();
 <div class="card-header">
   <h3 class="card-title sr-only">Azure DevOps</h3>
-  <app-status-tag [tone]="vm.azureStatusTone">{{ vm.azureStatusLabel }}</app-status-tag>
+  <app-status-tag [tone]="azure.azureStatusTone()">{{ azure.azureStatusLabel() }}</app-status-tag>
 </div>
 
-@if (vm.connection) {
+@if (connection) {
   <div class="inline-status-grid">
     <div class="inline-status-item">
       <span class="inline-status-label">Organización</span>
-      <strong class="inline-status-value">{{ vm.connection.organization }}</strong>
+      <strong class="inline-status-value">{{ connection.organization }}</strong>
     </div>
     <div class="inline-status-item">
       <span class="inline-status-label">Token</span>
-      <strong class="inline-status-value">{{ vm.connection.tokenHint }}</strong>
+      <strong class="inline-status-value">{{ connection.tokenHint }}</strong>
     </div>
     <div class="inline-status-item">
       <span class="inline-status-label">Última validación</span>
       <strong class="inline-status-value">{{
-        vm.connection.lastValidatedAt
-          ? (vm.connection.lastValidatedAt | date: 'dd/MM/yyyy HH:mm')
-          : 'Sin validación reciente'
+        connection.lastValidatedAt ? (connection.lastValidatedAt | date: 'dd/MM/yyyy HH:mm') : 'Sin validación reciente'
       }}</strong>
     </div>
   </div>
 }
 
-@if (vm.connection?.status === 'expired' || vm.connection?.status === 'invalid') {
+@if (connection?.status === 'expired' || connection?.status === 'invalid') {
   <p data-testid="settings-azure-error" class="message error" role="alert">
-    Azure DevOps rechazó el token {{ vm.connection?.tokenHint }}: está vencido o fue revocado. Genera un PAT nuevo
+    Azure DevOps rechazó el token {{ connection?.tokenHint }}: está vencido o fue revocado. Genera un PAT nuevo
     (permisos Work Items, Test Management y Release: Read, write &amp; execute), pégalo abajo y guarda la conexión.
   </p>
 }
@@ -40,8 +39,8 @@
       name="organization"
       class="form-control"
       type="text"
-      [(ngModel)]="vm.organization"
-      [disabled]="vm.isBusy"
+      [(ngModel)]="azure.organization"
+      [disabled]="azure.isBusy()"
       aria-describedby="organization-hint"
       placeholder="GrupoBancolombia"
     />
@@ -56,9 +55,9 @@
         id="personalAccessToken"
         name="personalAccessToken"
         class="form-control"
-        [type]="vm.showPat ? 'text' : 'password'"
-        [(ngModel)]="vm.personalAccessToken"
-        [disabled]="vm.isBusy"
+        [type]="azure.showPat() ? 'text' : 'password'"
+        [(ngModel)]="azure.personalAccessToken"
+        [disabled]="azure.isBusy()"
         autocomplete="new-password"
         aria-describedby="pat-hint"
         placeholder="Ingresa o reemplaza tu PAT"
@@ -67,12 +66,12 @@
         data-testid="settings-btn-azure-toggle-pat"
         type="button"
         class="input-action-btn"
-        (click)="vm.togglePatVisibility()"
-        [attr.aria-pressed]="vm.showPat"
-        [title]="vm.showPat ? 'Ocultar token' : 'Mostrar token'"
-        [attr.aria-label]="vm.showPat ? 'Ocultar token' : 'Mostrar token'"
+        (click)="azure.togglePatVisibility()"
+        [attr.aria-pressed]="azure.showPat()"
+        [title]="azure.showPat() ? 'Ocultar token' : 'Mostrar token'"
+        [attr.aria-label]="azure.showPat() ? 'Ocultar token' : 'Mostrar token'"
       >
-        {{ vm.showPat ? '🙈' : '👁️' }}
+        {{ azure.showPat() ? '🙈' : '👁️' }}
       </button>
     </div>
     <p class="field-hint" id="pat-hint">Requiere permisos de lectura/escritura sobre Work Items.</p>
@@ -84,20 +83,20 @@
     data-testid="settings-btn-azure-save"
     class="btn-primary"
     type="button"
-    (click)="vm.saveConnection()"
-    [disabled]="vm.isBusy"
+    (click)="azure.saveConnection()"
+    [disabled]="azure.isBusy()"
     title="Guarda y valida el PAT indicado"
   >
-    {{ vm.savingConnection || vm.validatingConnection ? 'Guardando y validando...' : 'Guardar y validar' }}
+    {{ azure.savingConnection() || azure.validatingConnection() ? 'Guardando y validando...' : 'Guardar y validar' }}
   </button>
   <button
     data-testid="settings-btn-azure-disconnect"
     class="btn-danger"
     type="button"
     (click)="disconnectRequest.emit()"
-    [disabled]="vm.isBusy || !vm.connection"
-    [title]="!vm.connection ? 'No hay conexión activa para desconectar' : 'Elimina el PAT almacenado'"
+    [disabled]="azure.isBusy() || !connection"
+    [title]="!connection ? 'No hay conexión activa para desconectar' : 'Elimina el PAT almacenado'"
   >
-    {{ vm.disconnectingConnection ? 'Desconectando...' : 'Desconectar' }}
+    {{ azure.disconnectingConnection() ? 'Desconectando...' : 'Desconectar' }}
   </button>
 </div>

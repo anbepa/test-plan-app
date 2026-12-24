@@ -3,32 +3,33 @@
   Se aplican automáticamente a cada plan que crees: el <strong>nombre del test plan</strong> y las secciones
   <strong>Repositorio</strong> y <strong>Equipo de trabajo</strong>.
 </p>
-<p class="persistence-status" [attr.data-source]="vm.generalMeta.source" role="status">
-  <span class="persistence-dot" aria-hidden="true"></span>{{ vm.generalStatusText }}
+<p class="persistence-status" [attr.data-source]="params.generalMeta().source" role="status">
+  <span class="persistence-dot" aria-hidden="true"></span>{{ params.generalStatusText() }}
 </p>
 <div class="form-grid">
   <div class="form-group full-width">
     <label for="planTitleTemplate">Nombre del test plan</label>
     <input
       data-testid="settings-input-plan-title"
+      #titleInput
       id="planTitleTemplate"
       name="planTitleTemplate"
       class="form-control"
       type="text"
       maxlength="150"
-      [(ngModel)]="vm.planTitleTemplate"
-      [attr.aria-invalid]="!!vm.planTitleTemplateError"
+      [(ngModel)]="params.planTitleTemplate"
+      [attr.aria-invalid]="!!params.planTitleTemplateError()"
       aria-describedby="planTitleTemplate-hint planTitleTemplate-preview"
-      [placeholder]="vm.defaultPlanTitleTemplate"
+      [placeholder]="params.defaultPlanTitleTemplate"
     />
     <p class="field-hint" id="planTitleTemplate-hint">
       Marcadores:
-      @for (ph of vm.planTitlePlaceholders; track ph) {
+      @for (ph of params.planTitlePlaceholders; track ph) {
         <button
           data-testid="settings-btn-insert-token"
           type="button"
           class="token-chip"
-          (click)="vm.insertPlanTitleToken(ph.token)"
+          (click)="insertToken(ph.token)"
           [title]="'Insertar ' + ph.token"
         >
           {{ ph.token }}
@@ -38,13 +39,15 @@
         >{{ '{HU}' }} = ID de la HU · {{ '{SPRINT}' }} = número del sprint (sin repetir “Sprint”).</span
       >
     </p>
-    @if (!vm.planTitleTemplateError) {
+    @if (!params.planTitleTemplateError()) {
       <p data-testid="settings-plan-title-preview" class="title-preview" id="planTitleTemplate-preview">
-        Vista previa: <strong>{{ vm.planTitlePreview }}</strong>
+        Vista previa: <strong>{{ params.planTitlePreview() }}</strong>
       </p>
     }
-    @if (vm.planTitleTemplateError) {
-      <p data-testid="settings-plan-title-error" class="field-error" role="alert">{{ vm.planTitleTemplateError }}</p>
+    @if (params.planTitleTemplateError()) {
+      <p data-testid="settings-plan-title-error" class="field-error" role="alert">
+        {{ params.planTitleTemplateError() }}
+      </p>
     }
   </div>
 
@@ -56,15 +59,15 @@
       name="repositoryLink"
       class="form-control"
       type="text"
-      [(ngModel)]="vm.repositoryLink"
-      [title]="vm.repositoryLink"
+      [(ngModel)]="params.repositoryLink"
+      [title]="params.repositoryLink()"
       placeholder="https://dev.azure.com/..."
     />
   </div>
 
   <div class="form-group full-width">
     <span class="group-label">Equipo de trabajo</span>
-    @if (vm.hasTeamRows) {
+    @if (params.hasTeamRows()) {
       <table data-testid="settings-table-team" class="team-config-table">
         <thead>
           <tr>
@@ -74,7 +77,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of vm.teamRows; track row; let i = $index) {
+          @for (row of params.teamRows(); track $index; let i = $index) {
             <tr>
               <td data-label="Rol">
                 <input
@@ -83,7 +86,8 @@
                   type="text"
                   [name]="'teamRole' + i"
                   [attr.aria-label]="'Rol del integrante ' + (i + 1)"
-                  [(ngModel)]="row.role"
+                  [ngModel]="row.role"
+                  (ngModelChange)="params.updateTeamRow(i, { role: $event })"
                   placeholder="Ej: Analista de Pruebas – TCS"
                 />
               </td>
@@ -94,7 +98,8 @@
                   type="text"
                   [name]="'teamName' + i"
                   [attr.aria-label]="'Nombre del integrante ' + (i + 1)"
-                  [(ngModel)]="row.name"
+                  [ngModel]="row.name"
+                  (ngModelChange)="params.updateTeamRow(i, { name: $event })"
                   placeholder="Ej: Andrés Antonio Bernal Padilla"
                 />
               </td>
@@ -105,7 +110,7 @@
                   class="btn-remove-row"
                   title="Eliminar fila"
                   [attr.aria-label]="'Eliminar integrante ' + (i + 1)"
-                  (click)="vm.removeTeamRow(i)"
+                  (click)="params.removeTeamRow(i)"
                 >
                   ✕
                 </button>
@@ -115,10 +120,12 @@
         </tbody>
       </table>
     }
-    @if (!vm.hasTeamRows) {
+    @if (!params.hasTeamRows()) {
       <p class="empty-note">Aún no hay integrantes. Agrega al menos uno para que aparezca en el plan exportado.</p>
     }
-    <button data-testid="settings-btn-add-team-row" type="button" class="btn-add-row" (click)="vm.addTeamRow()">+ Agregar integrante</button>
+    <button data-testid="settings-btn-add-team-row" type="button" class="btn-add-row" (click)="params.addTeamRow()">
+      + Agregar integrante
+    </button>
   </div>
 </div>
 
@@ -127,20 +134,20 @@
     data-testid="settings-btn-save-general"
     class="btn-primary"
     type="button"
-    (click)="vm.saveGeneralSectionsConfig()"
-    [disabled]="vm.savingGeneral || !vm.generalDirty"
-    [title]="vm.generalDirty ? 'Guardar en tu cuenta' : 'No hay cambios por guardar'"
+    (click)="params.saveGeneralSectionsConfig()"
+    [disabled]="params.savingGeneral() || !params.generalDirty()"
+    [title]="params.generalDirty() ? 'Guardar en tu cuenta' : 'No hay cambios por guardar'"
   >
-    {{ vm.savingGeneral ? 'Guardando...' : 'Guardar parámetros' }}
+    {{ params.savingGeneral() ? 'Guardando...' : 'Guardar parámetros' }}
   </button>
-  @if (vm.generalDirty && !vm.savingGeneral) {
+  @if (params.generalDirty() && !params.savingGeneral()) {
     <span class="dirty-hint" role="status">Tienes cambios sin guardar</span>
   }
 </div>
 
-@if (vm.generalInfoMessage) {
-  <p class="message success" role="status" aria-live="polite">{{ vm.generalInfoMessage }}</p>
+@if (params.generalInfoMessage()) {
+  <p class="message success" role="status" aria-live="polite">{{ params.generalInfoMessage() }}</p>
 }
-@if (vm.generalErrorMessage) {
-  <p data-testid="settings-general-error" class="message error" role="alert">{{ vm.generalErrorMessage }}</p>
+@if (params.generalErrorMessage()) {
+  <p data-testid="settings-general-error" class="message error" role="alert">{{ params.generalErrorMessage() }}</p>
 }
