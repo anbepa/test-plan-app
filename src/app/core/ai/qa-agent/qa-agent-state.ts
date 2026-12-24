@@ -29,6 +29,7 @@ export interface QaAgentRunContext {
   /** Código abierto por HU: se abre una vez por pregunta. */
   code: Map<number | string, Promise<HuCodeAccess>>;
   isCancelled: () => boolean;
+  isFinalError: (error: unknown) => boolean;
   signal?: AbortSignal;
   /** Hilo del checkpointer (una pregunta = un hilo). */
   threadId: string;

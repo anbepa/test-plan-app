@@ -2,7 +2,9 @@ import { ComponentFixture, TestBed, fakeAsync, flush, flushMicrotasks, tick } fr
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, NEVER, Observable, of, throwError } from 'rxjs';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
-import { HuAgentPrompt, HuAgentPromptsService } from '@core/ai/hu-agent-prompts.service';
+import type { AgentPrompt } from '@domain/models/agent-prompts/agent-prompt.model';
+import { HuAgentPromptsService } from '@core/ai/hu-agent-prompts.service';
+import { QaAgentPromptsService } from '@core/ai/qa-agent/qa-agent-prompts.service';
 import { AzureDevOpsIntegrationService } from '@infrastructure/driven-adapters/integrations/azure-devops-integration.service';
 import { AzureReposService } from '@infrastructure/driven-adapters/integrations/azure-repos.service';
 import { GitHubModelsIntegrationService } from '@infrastructure/driven-adapters/integrations/github-models-integration.service';
@@ -49,7 +51,7 @@ const GENERAL: GeneralSectionsConfig = {
   teamContent: 'Analista – TCS: Ana\nLíder: Luis',
   planTitleTemplate: 'Plan {HU} {SPRINT}',
 };
-const PROMPTS: HuAgentPrompt[] = [
+const PROMPTS: AgentPrompt[] = [
   { id: 'p1', label: 'Uno', text: 'texto 1' },
   { id: 'p2', label: 'Dos', text: 'texto 2' },
 ];
@@ -72,6 +74,7 @@ describe('ConfiguracionComponent (caracterización)', () => {
   let cells$: BehaviorSubject<string[]>;
   let settings: jasmine.SpyObj<PlanSettingsService>;
   let prompts: jasmine.SpyObj<HuAgentPromptsService>;
+  let qaPrompts: jasmine.SpyObj<QaAgentPromptsService>;
   let toast: jasmine.SpyObj<ToastService>;
   let query: Record<string, string>;
 
@@ -146,10 +149,17 @@ describe('ConfiguracionComponent (caracterización)', () => {
     settings = jasmine.createSpyObj<PlanSettingsService>('PlanSettingsService', ['loadRiskMatrix', 'saveRiskMatrix']);
     settings.loadRiskMatrix.and.resolveTo({ ...EMPTY_RISK_MATRIX, appCode: 'APP001' });
     settings.saveRiskMatrix.and.resolveTo();
-    prompts = jasmine.createSpyObj<HuAgentPromptsService>('HuAgentPromptsService', ['load', 'save', 'reset']);
+    prompts = jasmine.createSpyObj<HuAgentPromptsService>('HuAgentPromptsService', ['load', 'save', 'reset'], {
+      defaults: PROMPTS,
+    });
     prompts.load.and.resolveTo(PROMPTS);
     prompts.save.and.callFake(async (rows) => rows);
     prompts.reset.and.resolveTo([PROMPTS[0]]);
+    qaPrompts = jasmine.createSpyObj<QaAgentPromptsService>('QaAgentPromptsService', ['load', 'save', 'reset'], {
+      defaults: PROMPTS,
+    });
+    qaPrompts.load.and.resolveTo([PROMPTS[1]]);
+    qaPrompts.save.and.callFake(async (rows) => rows);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning', 'info']);
 
     await TestBed.configureTestingModule({
@@ -163,6 +173,7 @@ describe('ConfiguracionComponent (caracterización)', () => {
         { provide: CellsConfigService, useValue: cells },
         { provide: PlanSettingsService, useValue: settings },
         { provide: HuAgentPromptsService, useValue: prompts },
+        { provide: QaAgentPromptsService, useValue: qaPrompts },
         { provide: ToastService, useValue: toast },
         {
           provide: ActivatedRoute,
@@ -176,8 +187,8 @@ describe('ConfiguracionComponent (caracterización)', () => {
     open();
     expect(text()).toContain('Conexiones');
     expect(text()).toContain('Datos de los planes');
-    const summary = (['azure', 'githubCode', 'github', 'global', 'cells', 'risk', 'prompts'] as const).map((s) =>
-      component.sectionSummary(s),
+    const summary = (['azure', 'githubCode', 'github', 'global', 'cells', 'risk', 'prompts', 'qaPrompts'] as const).map(
+      (s) => component.sectionSummary(s),
     );
     expect(summary).toEqual([
       'Sin configurar',
@@ -187,6 +198,7 @@ describe('ConfiguracionComponent (caracterización)', () => {
       '2 células',
       'APP001',
       '2 prompts',
+      '1 prompt',
     ]);
     component.toggleSection('cells');
     expect(Object.entries(component.accordionOpen).filter(([, isOpen]) => isOpen)).toEqual([['cells', true]]);
@@ -206,7 +218,8 @@ describe('ConfiguracionComponent (caracterización)', () => {
       ['global', '+ Agregar integrante'],
       ['cells', '+ Agregar célula'],
       ['risk', 'Matriz de riesgos'],
-      ['prompts', 'Prompts del agente de la HU'],
+      ['prompts', 'Ver escenarios de prueba'],
+      ['qaPrompts', '+ Agregar prompt'],
     ] as const) {
       component.toggleSection(section);
       fixture.detectChanges();
@@ -221,6 +234,19 @@ describe('ConfiguracionComponent (caracterización)', () => {
     tick(100);
     expect(component.accordionOpen.prompts).toBeTrue();
     expect(component.accordionOpen.azure).toBeFalse();
+  }));
+
+  it('con ?seccion=qaPrompts abre los del Agente de QA y los guarda aparte', fakeAsync(() => {
+    query = { seccion: 'qaPrompts' };
+    open();
+    tick(100);
+    expect(component.accordionOpen.qaPrompts).toBeTrue();
+    expect(text()).toContain('Prompts del Agente de QA');
+    void component.qaPrompts.save();
+    flushMicrotasks();
+    expect(qaPrompts.save).toHaveBeenCalledOnceWith([PROMPTS[1]]);
+    expect(prompts.save).not.toHaveBeenCalled();
+    expect(component.qaPrompts.infoMessage).toContain('chat del Agente de QA');
   }));
 
   describe('Azure DevOps', () => {
@@ -594,24 +620,24 @@ describe('ConfiguracionComponent (caracterización)', () => {
 
   it('prompts del agente: ordenar, agregar, validar, guardar y restaurar', fakeAsync(() => {
     open();
-    const ids = () => component.promptRows.map((p) => p.id);
-    component.movePrompt(0, -1);
+    const ids = () => component.huPrompts.rows.map((p) => p.id);
+    component.huPrompts.move(0, -1);
     expect(ids()).toEqual(['p1', 'p2']);
-    component.movePrompt(0, 1);
+    component.huPrompts.move(0, 1);
     expect(ids()).toEqual(['p2', 'p1']);
-    component.addPrompt();
-    void component.saveHuAgentPrompts();
-    expect(component.promptsErrorMessage).toBe('El prompt 3 necesita nombre del botón y texto.');
-    component.removePrompt(2);
-    void component.saveHuAgentPrompts();
+    component.huPrompts.add();
+    void component.huPrompts.save();
+    expect(component.huPrompts.errorMessage).toBe('El prompt 3 necesita nombre del botón y texto.');
+    component.huPrompts.removeAt(2);
+    void component.huPrompts.save();
     flushMicrotasks();
     expect(prompts.save).toHaveBeenCalledTimes(1);
-    expect(component.promptsInfoMessage).toContain('Prompts guardados');
-    void component.confirmResetPrompts();
+    expect(component.huPrompts.infoMessage).toContain('Prompts guardados');
+    void component.huPrompts.confirmReset();
     flushMicrotasks();
     expect(ids()).toEqual(['p1']);
-    for (let i = 0; i < 20; i++) component.addPrompt();
-    expect(component.promptRows.length).toBe(component.promptLimits.maxPrompts);
+    for (let i = 0; i < 20; i++) component.huPrompts.add();
+    expect(component.huPrompts.rows.length).toBe(component.huPrompts.limits.maxPrompts);
   }));
 
   it('el botón de cada sección la abre desde la pantalla', fakeAsync(() => {

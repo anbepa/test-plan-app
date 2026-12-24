@@ -97,25 +97,47 @@
     heading="Prompts del agente de la HU"
     [summary]="sectionSummary('prompts')"
     [open]="accordionOpen.prompts"
-    [busy]="savingPrompts || loadingPrompts"
+    [busy]="huPrompts.saving || huPrompts.loading"
     (toggled)="toggleSection('prompts')"
   >
     @if (accordionOpen.prompts) {
-      <app-hu-prompts-panel [vm]="this" />
+      <app-prompts-panel [list]="huPrompts" place="Ver escenarios de prueba" />
     }
   </app-config-section>
 
-  <app-confirmation-modal
-    [isOpen]="isResetPromptsConfirmOpen"
-    title="Restaurar prompts predeterminados"
-    message="Se reemplazará tu lista de prompts del agente por los 4 predeterminados y se perderán los que agregaste o editaste. ¿Quieres continuar?"
-    confirmText="Restaurar"
-    cancelText="Cancelar"
-    type="warning"
-    (confirm)="confirmResetPrompts()"
-    (cancelled)="isResetPromptsConfirmOpen = false"
+  <app-config-section
+    data-testid="settings-section-qa-prompts"
+    sectionKey="qaPrompts"
+    heading="Prompts del Agente de QA"
+    [summary]="sectionSummary('qaPrompts')"
+    [open]="accordionOpen.qaPrompts"
+    [busy]="qaPrompts.saving || qaPrompts.loading"
+    (toggled)="toggleSection('qaPrompts')"
   >
-  </app-confirmation-modal>
+    @if (accordionOpen.qaPrompts) {
+      <app-prompts-panel [list]="qaPrompts" place="Agente de QA" />
+    }
+  </app-config-section>
+
+  @for (list of promptLists; track list.agentName) {
+    <app-confirmation-modal
+      [isOpen]="list.isResetConfirmOpen"
+      title="Restaurar prompts predeterminados"
+      [message]="
+        'Se reemplazará tu lista de prompts del ' +
+        list.agentName +
+        ' por los ' +
+        list.defaultsCount +
+        ' predeterminados y se perderán los que agregaste o editaste. ¿Quieres continuar?'
+      "
+      confirmText="Restaurar"
+      cancelText="Cancelar"
+      type="warning"
+      (confirm)="list.confirmReset()"
+      (cancelled)="list.isResetConfirmOpen = false"
+    >
+    </app-confirmation-modal>
+  }
 
   <app-confirmation-modal
     [isOpen]="isResetCellsConfirmOpen"

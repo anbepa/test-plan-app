@@ -10,7 +10,6 @@ import {
   input,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { DetailedTestCase, HUData } from '@domain/models/hu-data.model';
 import { HuAgentRecord, HuAgentService } from '@core/ai/hu-agent.service';
@@ -24,7 +23,8 @@ import { ScenarioChange, scenariosSignature } from '@core/ai/hu-scenario-ops';
 /** Guarda la matriz propuesta por el agente; lo implementa la vista de escenarios. */
 export type ApplyScenariosFn = (cases: DetailedTestCase[], summary: string) => Promise<boolean>;
 import { renderAgentMarkdown } from '@shared/utils/agent-markdown';
-import { DEFAULT_HU_AGENT_PROMPTS, HuAgentPrompt, HuAgentPromptsService } from '@core/ai/hu-agent-prompts.service';
+import type { AgentPrompt } from '@domain/models/agent-prompts/agent-prompt.model';
+import { DEFAULT_HU_AGENT_PROMPTS, HuAgentPromptsService } from '@core/ai/hu-agent-prompts.service';
 import { errorMessage } from '@shared/utils/error-message';
 
 /** Chat del agente de la HU: responde preguntas sobre la HU y el código que la implementó. */
@@ -32,7 +32,7 @@ import { errorMessage } from '@shared/utils/error-message';
   selector: 'app-hu-agent-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [BackdropDirective, RouterLink, AgentChatComponent, AgentInputComponent],
+  imports: [BackdropDirective, AgentChatComponent, AgentInputComponent],
   templateUrl: './hu-agent-chat.component.html',
   styleUrls: ['./hu-agent-chat.component.scss'],
 })
@@ -74,7 +74,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
   private loadedKey = '';
 
   /** Prompts frecuentes del usuario (Configuración → Prompts del agente de la HU), siempre visibles sobre la caja de texto. */
-  favorites: HuAgentPrompt[] = DEFAULT_HU_AGENT_PROMPTS;
+  favorites: AgentPrompt[] = DEFAULT_HU_AGENT_PROMPTS;
   private favoritesSub?: Subscription;
 
   constructor() {
@@ -198,13 +198,6 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
       this.cdr.detectChanges();
       this.scrollToEnd();
     }
-  }
-
-  /** Llena la pregunta con un prompt frecuente, sin enviarla. */
-  useFavorite(favorite: HuAgentPrompt): void {
-    if (this.running) return;
-    this.question = favorite.text;
-    setTimeout(() => this.inputBox()?.focus(true));
   }
 
   async send(): Promise<void> {

@@ -1,5 +1,4 @@
 /** Nodos del grafo del Agente de QA: ruteo, modelo, texto, herramientas, aprobación y continuación. */
-import { isQuotaError } from '../ai-quota';
 import { type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
@@ -62,7 +61,7 @@ export async function routeNode(state: QaAgentGraphState, config: LangGraphRunna
       const parsed = call ? parseToolArgs(selectDomainsTool, parseArgs(call.function.arguments)) : null;
       domains = parsed?.ok ? cleanDomains(parsed.args.domains) : null;
     } catch (error: unknown) {
-      if (isQuotaError(error)) throw error;
+      if (ctx.isFinalError(error)) throw error;
       domains = null;
     }
   }

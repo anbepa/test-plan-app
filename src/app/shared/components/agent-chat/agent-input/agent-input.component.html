@@ -1,3 +1,16 @@
+@if (promptsSection()) {
+  <app-agent-prompt-bar
+    [prompts]="prompts()"
+    [section]="promptsSection()"
+    [disabled]="running() || disabled()"
+    (picked)="usePrompt($event)"
+  />
+}
+@if (missingBlank()) {
+  <p data-testid="chat-missing-blank" class="agent-missing" role="alert">
+    Completa {{ missingBlank() }} antes de enviar.
+  </p>
+}
 <footer class="agent-composer">
   <textarea
     data-testid="chat-input-message"
@@ -10,8 +23,12 @@
     [attr.aria-label]="label()"
   ></textarea>
   @if (running()) {
-    <button data-testid="chat-btn-stop" type="button" class="agent-send is-stop" (click)="stopped.emit()">Detener</button>
+    <button data-testid="chat-btn-stop" type="button" class="agent-send is-stop" (click)="stopped.emit()">
+      Detener
+    </button>
   } @else {
-    <button data-testid="chat-btn-send" type="button" class="agent-send" (click)="submitted.emit()" [disabled]="!canSend()">Enviar</button>
+    <button data-testid="chat-btn-send" type="button" class="agent-send" (click)="submit()" [disabled]="!canSend()">
+      Enviar
+    </button>
   }
 </footer>

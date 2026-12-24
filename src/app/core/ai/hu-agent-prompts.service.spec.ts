@@ -1,22 +1,18 @@
 import { TestBed } from '@angular/core/testing';
-import { HuAgentPromptsGateway } from '@domain/models/hu-agent-prompts/gateway/hu-agent-prompts.gateway';
+import { AgentPromptsGateway } from '@domain/models/agent-prompts/gateway/agent-prompts.gateway';
 import { SessionService } from '@core/auth/session.service';
-import {
-  DEFAULT_HU_AGENT_PROMPTS,
-  HU_AGENT_PROMPT_LIMITS,
-  HuAgentPromptsService,
-  normalizeHuAgentPrompts,
-} from './hu-agent-prompts.service';
+import { AGENT_PROMPT_LIMITS, normalizeAgentPrompts } from './agent-prompts.service';
+import { DEFAULT_HU_AGENT_PROMPTS, HuAgentPromptsService } from './hu-agent-prompts.service';
 
 function fakeDb(row: { prompts: unknown } | null, userId = 'u1') {
   const calls: any[] = [];
-  const port: HuAgentPromptsGateway = {
+  const port: AgentPromptsGateway = {
     get: async () => row,
-    save: async (uid: string, prompts: unknown[]) => {
-      calls.push(['save', uid, prompts]);
+    save: async (uid, agent, prompts) => {
+      calls.push(['save', uid, agent, prompts]);
     },
-    remove: async (uid: string) => {
-      calls.push(['remove', uid]);
+    remove: async (uid, agent) => {
+      calls.push(['remove', uid, agent]);
     },
   };
   const session = {
@@ -26,7 +22,7 @@ function fakeDb(row: { prompts: unknown } | null, userId = 'u1') {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: HuAgentPromptsGateway, useValue: port },
+      { provide: AgentPromptsGateway, useValue: port },
       { provide: SessionService, useValue: session },
     ],
   });
@@ -42,13 +38,13 @@ describe('HuAgentPromptsService', () => {
     expect(DEFAULT_HU_AGENT_PROMPTS[1].text).toContain('si falla va a un nodo rojo');
     expect(new Set(DEFAULT_HU_AGENT_PROMPTS.map((p) => p.id)).size).toBe(4);
     DEFAULT_HU_AGENT_PROMPTS.forEach((p) => {
-      expect(p.label.length).toBeLessThanOrEqual(HU_AGENT_PROMPT_LIMITS.maxLabel);
-      expect(p.text.length).toBeLessThanOrEqual(HU_AGENT_PROMPT_LIMITS.maxText);
+      expect(p.label.length).toBeLessThanOrEqual(AGENT_PROMPT_LIMITS.maxLabel);
+      expect(p.text.length).toBeLessThanOrEqual(AGENT_PROMPT_LIMITS.maxText);
     });
   });
 
   it('normaliza: descarta vacíos, recorta, repite ids y limita la cantidad', () => {
-    const list = normalizeHuAgentPrompts([
+    const list = normalizeAgentPrompts([
       { id: 'a', label: '  Mi   prompt ', text: ' Hola ', deep: 1 },
       { id: 'a', label: 'Otro', text: 'Texto' },
       { id: 'b', label: '', text: 'sin nombre' },
@@ -58,8 +54,8 @@ describe('HuAgentPromptsService', () => {
     ]);
     expect(list[0]).toEqual({ id: 'a', label: 'Mi prompt', text: 'Hola' });
     expect(list[1].id).not.toBe('a');
-    expect(list.length).toBe(HU_AGENT_PROMPT_LIMITS.maxPrompts);
-    expect(normalizeHuAgentPrompts('nada' as any)).toEqual([]);
+    expect(list.length).toBe(AGENT_PROMPT_LIMITS.maxPrompts);
+    expect(normalizeAgentPrompts('nada' as any)).toEqual([]);
   });
 
   it('sin fila guardada usa los predeterminados; con fila usa la del usuario (y una lista vacía es vacía)', async () => {
@@ -76,9 +72,10 @@ describe('HuAgentPromptsService', () => {
     await service.save([{ id: 'x', label: 'Mío', text: 'Pregunta' }]);
     const saved = calls.find((c) => c[0] === 'save');
     expect(saved[1]).toBe('u1');
-    expect(saved[2]).toEqual([{ id: 'x', label: 'Mío', text: 'Pregunta' }]);
+    expect(saved[2]).toBe('hu');
+    expect(saved[3]).toEqual([{ id: 'x', label: 'Mío', text: 'Pregunta' }]);
     await service.reset();
-    expect(calls).toContain(['remove', 'u1']);
+    expect(calls).toContain(['remove', 'u1', 'hu']);
     expect(seen).toEqual([4, 1, 4]);
   });
 });

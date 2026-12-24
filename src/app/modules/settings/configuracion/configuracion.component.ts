@@ -9,8 +9,10 @@ import { GithubModelsPanelComponent } from './panels/github-models-panel.compone
 import { GeneralParamsPanelComponent } from './panels/general-params-panel.component';
 import { CellsPanelComponent } from './panels/cells-panel.component';
 import { RiskMatrixPanelComponent } from './panels/risk-matrix-panel.component';
-import { HuPromptsPanelComponent } from './panels/hu-prompts-panel.component';
-import { HuPromptsState } from './state/hu-prompts.state';
+import { PromptsPanelComponent } from './panels/prompts-panel.component';
+import { PromptsState } from './state/prompts.state';
+
+type SectionKey = 'azure' | 'githubCode' | 'github' | 'global' | 'cells' | 'risk' | 'prompts' | 'qaPrompts';
 
 @Component({
   selector: 'app-configuracion',
@@ -24,12 +26,12 @@ import { HuPromptsState } from './state/hu-prompts.state';
     GeneralParamsPanelComponent,
     CellsPanelComponent,
     RiskMatrixPanelComponent,
-    HuPromptsPanelComponent,
+    PromptsPanelComponent,
   ],
   templateUrl: './configuracion.component.html',
   styleUrl: './configuracion.component.scss',
 })
-export class ConfiguracionComponent extends HuPromptsState implements OnInit, OnDestroy {
+export class ConfiguracionComponent extends PromptsState implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
 
   isDisconnectConfirmOpen = false;
@@ -37,18 +39,15 @@ export class ConfiguracionComponent extends HuPromptsState implements OnInit, On
   disconnectConfirmTitle = 'Confirmar desconexión';
   disconnectConfirmMessage = '¿Estás seguro de que deseas desconectar esta integración?';
 
-  accordionOpen: Record<
-    'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts',
-    boolean
-  > = {
+  accordionOpen: Record<SectionKey, boolean> = {
     azure: true,
     risk: false,
     githubCode: false,
     github: false,
     global: false,
-    status: false,
     cells: false,
     prompts: false,
+    qaPrompts: false,
   };
 
   ngOnInit(): void {
@@ -58,12 +57,13 @@ export class ConfiguracionComponent extends HuPromptsState implements OnInit, On
     this.loadGeneralSectionsConfig();
     this.loadCellsConfig();
     this.loadRiskMatrix();
-    void this.loadHuAgentPrompts();
-    // Desde el chat del agente ("Editar") se llega con ?seccion=prompts.
-    if (this.route.snapshot.queryParamMap.get('seccion') === 'prompts') {
-      this.toggleSection('prompts');
+    this.promptLists.forEach((list) => void list.load());
+    // Desde el chat de cada agente ("Editar") se llega con ?seccion=prompts o ?seccion=qaPrompts.
+    const section = this.route.snapshot.queryParamMap.get('seccion');
+    if (section === 'prompts' || section === 'qaPrompts') {
+      this.toggleSection(section);
       setTimeout(
-        () => document.getElementById('toggle-prompts')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        () => document.getElementById(`toggle-${section}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
         100,
       );
     }
@@ -74,20 +74,16 @@ export class ConfiguracionComponent extends HuPromptsState implements OnInit, On
     this.generalSubs.forEach((sub) => sub.unsubscribe());
   }
 
-  toggleSection(section: 'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts'): void {
+  toggleSection(section: SectionKey): void {
     const shouldOpen = !this.accordionOpen[section];
 
-    (
-      Object.keys(this.accordionOpen) as Array<
-        'azure' | 'githubCode' | 'github' | 'global' | 'status' | 'cells' | 'risk' | 'prompts'
-      >
-    ).forEach((key) => (this.accordionOpen[key] = false));
+    (Object.keys(this.accordionOpen) as SectionKey[]).forEach((key) => (this.accordionOpen[key] = false));
 
     this.accordionOpen[section] = shouldOpen;
   }
 
   /** Resumen corto que se muestra en la cabecera de cada sección. */
-  sectionSummary(section: 'azure' | 'githubCode' | 'github' | 'global' | 'cells' | 'risk' | 'prompts'): string {
+  sectionSummary(section: SectionKey): string {
     switch (section) {
       case 'azure':
         return this.connection ? this.connection.organization : 'Sin configurar';
@@ -102,7 +98,9 @@ export class ConfiguracionComponent extends HuPromptsState implements OnInit, On
       case 'risk':
         return this.riskMatrix.appCode.trim() ? this.riskMatrix.appCode.trim() : 'Sin configurar';
       case 'prompts':
-        return `${this.promptRows.length} prompt${this.promptRows.length === 1 ? '' : 's'}`;
+        return this.huPrompts.summary;
+      case 'qaPrompts':
+        return this.qaPrompts.summary;
       default:
         return '';
     }

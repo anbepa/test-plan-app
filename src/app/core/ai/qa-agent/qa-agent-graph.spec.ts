@@ -132,6 +132,14 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(llm).toHaveBeenCalledTimes(1);
   });
 
+  it('si Copilot agota el tiempo al elegir herramientas, tampoco sigue preguntando', async () => {
+    const llm = jasmine.createSpy('llm').and.rejectWith({ status: 504 });
+    const isFinalError = (error: unknown) => (error as { status?: number }).status === 504;
+    const asking = run({ llm, openCode: null, tools: fakeReaders(), isFinalError }, 'Hola, ¿qué puedes hacer?');
+    await expectAsync(asking).toBeRejected();
+    expect(llm).toHaveBeenCalledTimes(1);
+  });
+
   it('una herramienta de otro dominio no se ejecuta hasta llamar a switch_domains', async () => {
     const readers = fakeReaders();
     readers.azure.getWorkItem.and.resolveTo({

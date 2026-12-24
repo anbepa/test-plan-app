@@ -64,7 +64,15 @@
         >
           <span aria-hidden="true">{{ wide ? '⇥' : '⇤' }}</span>{{ wide ? 'Reducir' : 'Ampliar' }}
         </button>
-        <button data-testid="hu-agent-btn-close" type="button" class="agent-icon-btn agent-close" (click)="toggle()" aria-label="Cerrar">✕</button>
+        <button
+          data-testid="hu-agent-btn-close"
+          type="button"
+          class="agent-icon-btn agent-close"
+          (click)="toggle()"
+          aria-label="Cerrar"
+        >
+          ✕
+        </button>
       </div>
     </header>
 
@@ -74,7 +82,13 @@
           <span class="memory-dot"></span>{{ memoryLabel }}
         </span>
         @if (record.notes.length) {
-          <button data-testid="hu-agent-btn-notes" type="button" class="memory-link" (click)="showNotes = !showNotes" [attr.aria-expanded]="showNotes">
+          <button
+            data-testid="hu-agent-btn-notes"
+            type="button"
+            class="memory-link"
+            (click)="showNotes = !showNotes"
+            [attr.aria-expanded]="showNotes"
+          >
             {{ record.notes.length }} hecho(s) aprendido(s)
           </button>
         }
@@ -85,7 +99,13 @@
             <li>{{ note }}</li>
           }
           <li class="memory-forget">
-            <button data-testid="hu-agent-btn-forget-notes" type="button" class="memory-link" (click)="forgetNotes()" [disabled]="running">
+            <button
+              data-testid="hu-agent-btn-forget-notes"
+              type="button"
+              class="memory-link"
+              (click)="forgetNotes()"
+              [disabled]="running"
+            >
               Olvidar lo aprendido de esta HU
             </button>
           </li>
@@ -197,33 +217,12 @@
       </ng-template>
     </app-agent-chat>
 
-    @if (favorites.length) {
-      <div class="agent-favorites" aria-label="Prompts frecuentes">
-        @for (favorite of favorites; track favorite.id) {
-          <button
-            data-testid="hu-agent-btn-favorite"
-            type="button"
-            class="favorite-chip"
-            (click)="useFavorite(favorite)"
-            [disabled]="running || !record"
-            title="Llena la pregunta"
-          >
-            {{ favorite.label }}
-          </button>
-        }
-        <a
-          class="favorite-manage"
-          routerLink="/configuracion"
-          [queryParams]="{ seccion: 'prompts' }"
-          title="Agregar o editar estos prompts"
-          >Editar</a
-        >
-      </div>
-    }
     <app-agent-input
       [(value)]="question"
       [running]="running"
       [disabled]="!record || loadingMemory"
+      [prompts]="favorites"
+      promptsSection="prompts"
       placeholder="Escribe tu pregunta sobre la HU…"
       (submitted)="send()"
       (stopped)="stop()"

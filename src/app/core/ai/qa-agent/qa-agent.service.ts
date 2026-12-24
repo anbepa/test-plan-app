@@ -208,6 +208,7 @@ export class QaAgentService {
     const auto: AutoChoice = {};
     return {
       llm: (messages, options) => this.callLlm(providerId, { thinking: !!options.thinking, auto }, messages, options),
+      isFinalError: (error) => isFinalError(providerId, error),
       openCode: (scope) => this.openCode(scope, providerId, emit),
       tools: {
         azure: this.azure,
@@ -327,7 +328,7 @@ export class QaAgentService {
           options.onText,
         );
       } catch (error) {
-        if (isQuotaError(error) || isCopilotTimeout(providerId, error)) throw error;
+        if (isFinalError(providerId, error)) throw error;
         console.warn('[QA_AGENT] Streaming no disponible, se usa la llamada normal:', errorMessage(error) || error);
         options.onText('');
       }
@@ -340,6 +341,11 @@ export class QaAgentService {
       });
     });
   }
+}
+
+/** Seguir preguntando gastaría cupo para fallar igual. */
+function isFinalError(providerId: string, error: unknown): boolean {
+  return isQuotaError(error) || isCopilotTimeout(providerId, error);
 }
 
 export const QA_MAX_CHAT_FILE_BYTES = 3 * 1024 * 1024;

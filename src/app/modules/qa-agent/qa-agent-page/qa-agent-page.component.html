@@ -63,13 +63,6 @@
       <div data-testid="qa-agent-empty" agentChatEmpty class="empty">
         <p class="empty-title">{{ texts.emptyTitle }}</p>
         <p class="muted">{{ texts.emptyHint }}</p>
-        <ul class="examples">
-          @for (example of texts.examples; track example) {
-            <li>
-              <button data-testid="qa-agent-btn-example" type="button" class="example" (click)="useExample(example)">{{ example }}</button>
-            </li>
-          }
-        </ul>
       </div>
     </app-agent-chat>
 
@@ -86,7 +79,9 @@
     @if (store.handoff(); as handoff) {
       <div class="handoff" role="status">
         <span class="muted">{{ texts.handoffHint }}</span>
-        <button data-testid="qa-agent-btn-handoff" type="button" class="handoff-button" (click)="openHandoff(handoff)">{{ handoff.label }}</button>
+        <button data-testid="qa-agent-btn-handoff" type="button" class="handoff-button" (click)="openHandoff(handoff)">
+          {{ handoff.label }}
+        </button>
       </div>
     }
 
@@ -131,6 +126,8 @@
       [disabled]="store.loadingConversation() || store.awaitingApproval()"
       [placeholder]="texts.placeholder"
       [label]="texts.inputLabel"
+      [prompts]="prompts()"
+      promptsSection="qaPrompts"
       (submitted)="store.send()"
       (stopped)="store.cancel()"
     />

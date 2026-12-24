@@ -117,6 +117,8 @@ export interface QaAgentGateway {
   /** Abre el código de una HU (id del work item) o de un repo por su nombre. null si no hay acceso a código. */
   openCode: ((scope: number | string) => Promise<HuCodeAccess>) | null;
   tools: QaToolContext;
+  /** Errores con los que no tiene sentido seguir la pregunta (cupo, tiempo agotado de Copilot). */
+  isFinalError?: (error: unknown) => boolean;
 }
 
 export type QaAgentEvent =

@@ -19,15 +19,7 @@ export const QA_AGENT_TEXTS = {
   placeholder: 'Escribe tu pedido… (Enter envía, Shift+Enter salto de línea, Esc detiene)',
   inputLabel: 'Pedido para el Agente de QA',
   emptyTitle: '¿En qué te ayudo?',
-  emptyHint: 'Ejemplos:',
-  examples: [
-    '¿Qué planes tengo de la HU 8104789?',
-    'Muéstrame el Test Plan 12345 de Azure con sus suites',
-    '¿Qué valida el CP2 del plan de la HU 8104789?',
-    'Crea un Test Plan para la HU 8104789 y agrega su link a la HU',
-    '¿Por qué falló este pipeline? (pega la URL)',
-    '¿Cómo van mis Test Runs de la HU 8104789?',
-  ],
+  emptyHint: 'Elige una de tus preguntas frecuentes, aquí abajo, o escribe tu pedido.',
   files: {
     attach: 'Adjuntar archivo (máx. 3 MB) para subirlo a un work item',
     label: 'Archivos adjuntos',

@@ -17,6 +17,7 @@
  */
 import { END, MemorySaver } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage } from '@langchain/core/messages';
+import { isQuotaError } from '../ai-quota';
 import { QA_AGENT_BUDGET, QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
 import {
   createAgentGraph,
@@ -158,6 +159,7 @@ export async function startQaAgentGraph(
     question,
     startedAt: Date.now(),
     openCode: gateway.openCode,
+    isFinalError: gateway.isFinalError ?? isQuotaError,
     code: new Map(),
     isCancelled: hooks.isCancelled,
     threadId,
