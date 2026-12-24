@@ -100,3 +100,9 @@
     {{ azure.disconnectingConnection() ? 'Desconectando...' : 'Desconectar' }}
   </button>
 </div>
+@if (azure.infoMessage()) {
+  <p class="message success" role="status" aria-live="polite">{{ azure.infoMessage() }}</p>
+}
+@if (azure.errorMessage()) {
+  <p data-testid="settings-azure-form-error" class="message error" role="alert">{{ azure.errorMessage() }}</p>
+}

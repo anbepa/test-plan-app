@@ -271,6 +271,21 @@ describe('ConfiguracionComponent (caracterización)', () => {
       expect([component.azure.azureStatusLabel(), component.azure.azureStatusTone()]).toEqual(['Conectado', 'success']);
     }));
 
+    it('el panel dice qué falta y confirma al guardar', fakeAsync(() => {
+      open();
+      component.openSection.set('azure');
+      fixture.detectChanges();
+      button('Guardar y validar').click();
+      fixture.detectChanges();
+      expect(text()).toContain('Debes ingresar un PAT para guardar o reemplazar la conexión.');
+      azure.saveConnection.and.returnValue(of(AZURE));
+      component.azure.personalAccessToken.set('pat-falso');
+      button('Guardar y validar').click();
+      fixture.detectChanges();
+      expect(text()).not.toContain('Debes ingresar un PAT');
+      expect(text()).toContain('Conexión guardada y validada correctamente.');
+    }));
+
     it('muestra el mensaje del servidor si falla', fakeAsync(() => {
       open();
       component.azure.personalAccessToken.set('pat-falso');
