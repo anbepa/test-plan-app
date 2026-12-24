@@ -1,10 +1,19 @@
 /** Copilot con el SDK oficial, dentro de la misma función: una sesión nueva por petición, que se borra al terminar. */
 import { ApiError } from '../../_session';
 import { AUTO_MODEL, type GithubChatRequest, type GithubModelInfo, type GithubModelsListing } from './_copilot';
-import { readReply, type ReplyOptions, type SdkReply, type SdkSession, toApiError } from './_sdk-reply';
+import {
+  readChosenModel,
+  readReply,
+  type ReplyOptions,
+  type SdkReply,
+  type SdkSession,
+  toApiError,
+} from './_sdk-reply';
 import { toSdkTurn } from './_sdk-messages';
 
 type CopilotClient = import('@microsoft/copilot-sdk').CopilotClient;
+type SessionInferenceOptions = import('@microsoft/copilot-sdk').SessionInferenceOptions;
+type SdkTurn = ReturnType<typeof toSdkTurn>;
 
 /** El SDK no arrancó en esta función: se puede atender la petición por la conexión directa. */
 export class SdkUnavailableError extends Error {
@@ -13,6 +22,9 @@ export class SdkUnavailableError extends Error {
 
 /** Por debajo del maxDuration de la función (300 s), para poder responder con un error claro. */
 const REPLY_TIMEOUT_MS = 280_000;
+
+/** Copilot elige el modelo en menos de un segundo; pasado este tiempo responde sin «Profundo». */
+const CHOICE_TIMEOUT_MS = 10_000;
 
 /** Lo único que se puede escribir en Vercel. Cada sesión se borra al responder. */
 const DATA_DIRECTORY = '/tmp/copilot';
@@ -46,11 +58,14 @@ async function withClient<T>(token: string, use: (client: CopilotClient) => Prom
  */
 const QUICK_EFFORT = 'low';
 
+/** El nivel que pide la app con «Profundo». */
+const DEEP_EFFORT = 'high';
+
 /** Niveles que admite cada modelo. Son datos del catálogo, iguales para todos los usuarios. */
 const effortsByModel = new Map<string, readonly string[]>();
 
 /** `reasoningEffort` solo viene si se pidió «Profundo» y el modelo lo aplicó; `autoModel`, con «Automático». */
-export type SdkChatReply = SdkReply & { reasoningEffort?: string; autoModel?: string; probe?: string[] };
+export type SdkChatReply = SdkReply & { reasoningEffort?: string; autoModel?: string };
 
 /** Responde un paso del chat. Las herramientas solo se declaran: las ejecuta el navegador. */
 export function sdkChat(
@@ -60,49 +75,73 @@ export function sdkChat(
 ): Promise<SdkChatReply> {
   return withClient(token, async (client) => {
     const turn = toSdkTurn(request);
-    const deep = await supportedEffort(client, request.model, request.reasoning_effort);
-    const reasoningEffort = deep ?? (await supportedEffort(client, request.model, QUICK_EFFORT));
-    const session = await client
-      .createSession({
-        model: request.model,
-        systemMessage: { mode: 'replace', content: turn.system },
-        inference: {
-          ...(reasoningEffort ? { reasoningEffort } : {}),
-          // Sin este tope el modelo puede escribir hasta su máximo y tardar minutos.
-          ...(request.max_tokens ? { capabilities: { limits: { max_output_tokens: request.max_tokens } } } : {}),
-        },
-        events: { streaming: true },
-        state: { infiniteSessions: { enabled: false } },
-        // El SDK se conecta solo a las herramientas de GitHub; la app no las usa y retrasan la respuesta.
-        mcp: { disabledServers: ['github-mcp-server'] },
-        tools: { definitions: turn.tools, availableTools: ['custom:*'], largeOutput: { enabled: false } },
-      })
-      .catch((error: Error) => {
-        throw toApiError({ message: error.message });
-      });
-    try {
-      await session.rpc.history.importConversation({ events: turn.history });
-      const started = Date.now();
-      const probe: string[] = [];
-      session.on((event) => {
-        const data = event.data as { model?: string };
-        if (!/delta/.test(event.type)) probe.push(`${Date.now() - started} ${event.type} ${data?.model ?? ''}`);
-      });
-      const conversation: SdkSession = {
-        on: (handler) => session.on(handler),
-        answer: () => session.rpc.sendMessages({ messages: [] }),
-      };
-      const reply = await readReply(conversation, { ...options, timeoutMs: REPLY_TIMEOUT_MS });
-      return { ...reply, ...(deep ? { reasoningEffort: deep } : {}), probe };
-    } finally {
-      await session.abort().catch(() => undefined);
-      await session.disconnect().catch(() => undefined);
-      await client.deleteSession(session.sessionId).catch(() => undefined);
-    }
+    const model = await modelToAnswer(client, request, turn);
+    const deep = await supportedEffort(client, model, request.reasoning_effort);
+    const reasoningEffort = deep ?? (await supportedEffort(client, model, QUICK_EFFORT));
+    const inference = {
+      ...(reasoningEffort ? { reasoningEffort } : {}),
+      // Sin este tope el modelo puede escribir hasta su máximo y tardar minutos.
+      ...(request.max_tokens ? { capabilities: { limits: { max_output_tokens: request.max_tokens } } } : {}),
+    };
+    return withSession(client, { model, turn, inference }, async (session) => {
+      const reply = await readReply(session, { ...options, timeoutMs: REPLY_TIMEOUT_MS });
+      return { ...reply, ...(deep ? { reasoningEffort: reply.effort ?? deep } : {}) };
+    });
   });
 }
 
-/** El nivel pedido, solo si el modelo lo admite: con otro, o con «Automático», el SDK rechaza la sesión. */
+/**
+ * El SDK rechaza el nivel de razonamiento con «Automático». Para «Profundo», Copilot elige primero (se corta
+ * antes de que escriba) y ese modelo responde después con el nivel pedido.
+ */
+async function modelToAnswer(client: CopilotClient, request: GithubChatRequest, turn: SdkTurn): Promise<string> {
+  if (request.model !== AUTO_MODEL || !request.reasoning_effort) return request.model;
+  const chosen = await withSession(client, { model: AUTO_MODEL, turn }, (session) =>
+    readChosenModel(session, CHOICE_TIMEOUT_MS),
+  );
+  return chosen ?? AUTO_MODEL;
+}
+
+interface SessionSetup {
+  model: string;
+  turn: SdkTurn;
+  inference?: SessionInferenceOptions;
+}
+
+/** Una sesión con la conversación ya cargada, que se borra al terminar. */
+async function withSession<T>(
+  client: CopilotClient,
+  { model, turn, inference }: SessionSetup,
+  use: (session: SdkSession) => Promise<T>,
+): Promise<T> {
+  const session = await client
+    .createSession({
+      model,
+      systemMessage: { mode: 'replace', content: turn.system },
+      inference: inference ?? {},
+      events: { streaming: true },
+      state: { infiniteSessions: { enabled: false } },
+      // El SDK se conecta solo a las herramientas de GitHub; la app no las usa y retrasan la respuesta.
+      mcp: { disabledServers: ['github-mcp-server'] },
+      tools: { definitions: turn.tools, availableTools: ['custom:*'], largeOutput: { enabled: false } },
+    })
+    .catch((error: Error) => {
+      throw toApiError({ message: error.message });
+    });
+  try {
+    await session.rpc.history.importConversation({ events: turn.history });
+    return await use({
+      on: (handler) => session.on(handler),
+      answer: () => session.rpc.sendMessages({ messages: [] }),
+    });
+  } finally {
+    await session.abort().catch(() => undefined);
+    await session.disconnect().catch(() => undefined);
+    await client.deleteSession(session.sessionId).catch(() => undefined);
+  }
+}
+
+/** El nivel pedido, solo si el modelo lo admite: con otro, el SDK rechaza la sesión. */
 async function supportedEffort(client: CopilotClient, model: string, wanted?: string): Promise<string | undefined> {
   if (!wanted) return undefined;
   if (!effortsByModel.has(model)) {
@@ -137,7 +176,7 @@ export function listSdkModels(token: string): Promise<GithubModelsListing> {
         multiplier: model.billing?.multiplier,
         tools: model.capabilities?.supports?.toolCalls,
         maxOutputTokens: model.capabilities?.limits?.max_output_tokens,
-        reasoning: !!model.supportedReasoningEfforts?.length,
+        reasoning: !!model.supportedReasoningEfforts?.includes(DEEP_EFFORT),
       }))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
     return { source: 'copilot', models: offered ? [automatic, ...concrete] : concrete };

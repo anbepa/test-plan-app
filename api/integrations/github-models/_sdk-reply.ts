@@ -33,6 +33,8 @@ export interface SdkReply {
   toolCalls: ChatToolCall[];
   finishReason: 'stop' | 'tool_calls' | 'length';
   usage?: ChatUsage;
+  /** Nivel con el que razonó el modelo, según el SDK. */
+  effort?: string;
 }
 
 export interface ReplyOptions {
@@ -58,6 +60,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
     const indexes = new Map<string, number>();
     let usage: ChatUsage | undefined;
     let model: string | undefined;
+    let effort: string | undefined;
     let truncated = false;
 
     const timer = setTimeout(
@@ -86,6 +89,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
           const event = data as UsageEvent;
           usage = toUsage(event);
           model = event.model;
+          effort = event.reasoningEffort;
           truncated = /length|max_tokens/.test(event.finishReason ?? '');
           break;
         }
@@ -102,6 +106,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
               toolCalls: calls.map(({ index: _index, ...call }) => call),
               finishReason: truncated ? 'length' : calls.length ? 'tool_calls' : 'stop',
               usage,
+              ...(effort ? { effort } : {}),
             }),
           );
           break;
@@ -125,6 +130,27 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
   });
 }
 
+/** El modelo que eligió Copilot con «Automático». Se sabe antes de que empiece a escribir. */
+export function readChosenModel(session: SdkSession, timeoutMs: number): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const finish = (model?: string): void => {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(model);
+    };
+    const timer = setTimeout(() => finish(), timeoutMs);
+    const unsubscribe = session.on(({ type, data }) => {
+      const model = (data as { model?: string } | undefined)?.model;
+      if (/^(session\.tools_updated|model\.call_start|assistant\.usage)$/.test(type) && model && model !== 'auto') {
+        finish(model);
+      }
+      // El motivo lo dará la respuesta, que pasa por el mismo error.
+      if (type === 'session.error') finish();
+    });
+    session.answer().catch(() => finish());
+  });
+}
+
 interface ToolCallDelta {
   toolCallId: string;
   toolName?: string;
@@ -137,6 +163,7 @@ interface UsageEvent {
   outputTokens?: number;
   cacheReadTokens?: number;
   finishReason?: string;
+  reasoningEffort?: string;
 }
 
 interface AssistantMessage {

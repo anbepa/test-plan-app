@@ -2,7 +2,12 @@ import type { VercelResponse } from '@vercel/node';
 import { http } from '../../../../../api/_http';
 import { answerChat, type ChatCall } from '../../../../../api/integrations/github-models/_chat';
 import { toSdkTurn } from '../../../../../api/integrations/github-models/_sdk-messages';
-import { readReply, type ChatDelta, type SdkSession } from '../../../../../api/integrations/github-models/_sdk-reply';
+import {
+  readChosenModel,
+  readReply,
+  type ChatDelta,
+  type SdkSession,
+} from '../../../../../api/integrations/github-models/_sdk-reply';
 import {
   buildModelChain,
   type GithubChatMessage,
@@ -123,7 +128,17 @@ describe('Copilot con el SDK: respuesta', () => {
       ['assistant.reasoning_delta', { deltaContent: 'mmm' }],
       ['assistant.message_delta', { deltaContent: 'Hola ' }],
       ['assistant.message_delta', { deltaContent: 'QA' }],
-      ['assistant.usage', { model: 'm', inputTokens: 10, outputTokens: 4, cacheReadTokens: 6, finishReason: 'stop' }],
+      [
+        'assistant.usage',
+        {
+          model: 'm',
+          inputTokens: 10,
+          outputTokens: 4,
+          cacheReadTokens: 6,
+          finishReason: 'stop',
+          reasoningEffort: 'low',
+        },
+      ],
       ['assistant.message', { content: 'Hola QA', toolRequests: [] }],
     );
     const reply = await readReply(session, { timeoutMs: 1000, onDelta: (d) => deltas.push(d), onThinking });
@@ -140,6 +155,7 @@ describe('Copilot con el SDK: respuesta', () => {
         total_tokens: 14,
         prompt_tokens_details: { cached_tokens: 6 },
       },
+      effort: 'low',
     });
   });
 
@@ -170,6 +186,15 @@ describe('Copilot con el SDK: respuesta', () => {
       { name: 'buscar', arguments: '{"t":"x"}' },
       { name: 'leer', arguments: '{}' },
     ]);
+  });
+
+  it('sabe qué modelo eligió «Automático» antes de que escriba', async () => {
+    const chosen = (...events: Parameters<typeof sessionWith>) => readChosenModel(sessionWith(...events), 20);
+    expect(await chosen(['session.tools_updated', { model: 'auto' }], ['model.call_start', { model: 'liviano' }])).toBe(
+      'liviano',
+    );
+    expect(await chosen(['session.error', { message: 'cupo' }])).toBeUndefined();
+    expect(await chosen(['assistant.turn_start', {}])).toBeUndefined();
   });
 
   it('avisa si la respuesta se cortó por largo', async () => {
