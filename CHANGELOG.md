@@ -3,6 +3,12 @@
 Preparación para la migración al proyecto corporativo (Angular 20, carpetas por capas).
 Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente a la más antigua.
 
+## Pantalla congelada al preparar el contexto técnico
+
+### Corregido
+
+- Si el código de la HU cargaba antes de que la IA terminara de interpretar los criterios, la página se quedaba congelada. Ahora espera a que terminen y sigue sola.
+
 ## Contexto técnico con LangGraph.js
 
 ### Cambiado

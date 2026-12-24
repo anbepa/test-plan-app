@@ -97,4 +97,38 @@ describe('TestCaseGeneratorComponent · código de la HU desde GitHub', () => {
       expect(explore).not.toHaveBeenCalled();
     });
   });
+
+  it('si los criterios aún se están interpretando, espera a que terminen y explora una sola vez', async () => {
+    let finish!: (text: string) => void;
+    const normalize = jasmine.createSpy('normalize').and.returnValue(new Promise<string>((done) => (finish = done)));
+    const explore = jasmine.createSpy('explore').and.returnValue(of());
+    const component = createTestCaseGenerator({
+      cdr: cdrStub,
+      elementRef: elementRefStub,
+      codeAgent: { explore },
+      criteriaNormalizer: { normalize, doubts: () => [] },
+      ngZone: zoneStub,
+    });
+    component.contextSource = 'criteria-code';
+    spyOnProperty(component, 'isCodeTargetReady').and.returnValue(true);
+    component.currentDescription = 'Como usuario quiero…';
+    component.currentAcceptanceCriteria = 'El sistema debe validar el archivo';
+    // Tope: si vuelve el ciclo sin fin, la prueba falla en vez de congelar el navegador.
+    const refresh = component.refreshNormalizedCriteria.bind(component);
+    const calls = spyOn(component, 'refreshNormalizedCriteria').and.callFake(() =>
+      calls.calls.count() > 20 ? new Promise<void>(() => {}) : refresh(),
+    );
+
+    void component.refreshNormalizedCriteria();
+    component.exploreCode();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(explore).not.toHaveBeenCalled();
+
+    finish('- [CA-01] Validar el archivo');
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(normalize).toHaveBeenCalledTimes(1);
+    expect(explore).toHaveBeenCalledTimes(1);
+    expect(explore.calls.mostRecent().args[0].acceptanceCriteria).toBe('- [CA-01] Validar el archivo');
+  });
 });
