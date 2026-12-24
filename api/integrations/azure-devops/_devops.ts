@@ -84,10 +84,11 @@ export async function routeDevops(req: DevopsRequest, env: DevopsEnv): Promise<u
     return rawId ? getWorkItem(env, parseId(rawId)) : searchWorkItems(env, req.query);
   }
   if (resource === 'test-plans') {
-    const project = await resolveProject(env, req.query['project']);
-    return rawId
-      ? getTestPlan(env, project, parseId(rawId), req.query['includeCases'] !== 'false')
-      : searchTestPlans(env, project, req.query);
+    if (!rawId) return searchTestPlans(env, req.query);
+    const id = parseId(rawId);
+    return findInProjects(env, req.query['project'], (project) =>
+      getTestPlan(env, project, id, req.query['includeCases'] !== 'false'),
+    );
   }
   throw new DevopsError(404, 'Ruta no encontrada.');
 }
@@ -146,17 +147,25 @@ export async function findInProjects<T extends { project: string }>(
   read: (project: string) => Promise<T>,
   found: (result: T) => boolean = () => true,
 ): Promise<T> {
+  const answers = await readProjects(env, raw, read);
+  const hit = answers.found.find(found);
+  if (hit) return hit;
+  if (answers.error) throw answers.error;
+  return { ...answers.found[0], project: answers.names.join(', ') };
+}
+
+/** Lee lo mismo en el proyecto indicado o en todos a la vez; `error` es el fallo que vale la pena contar. */
+async function readProjects<T>(env: DevopsEnv, raw: string | undefined, read: (project: string) => Promise<T>) {
   const names = await projectCandidates(env, raw);
-  if (names.length === 1) return read(names[0]);
   if (!names.length || names.length > MAX_PROJECT_SCAN) throw projectRequired(names);
   const results = await Promise.allSettled(names.map(read));
-  const answers = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-  const hit = answers.find(found);
-  if (hit) return hit;
   const errors = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as { status?: number }] : []));
-  // Un 404 solo dice que no está en ese proyecto; cualquier otro fallo sí hay que contarlo.
-  if (errors.length) throw errors.find((e) => e.status !== 404) ?? errors[0];
-  return { ...answers[0], project: names.join(', ') };
+  return {
+    names,
+    found: results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])),
+    // Un 404 solo dice que no está en ese proyecto; cualquier otro fallo sí hay que contarlo.
+    error: errors.find((e) => e.status !== 404) ?? errors[0],
+  };
 }
 
 // ─── Work items ─────────────────────────────────────────────────────────────
@@ -263,11 +272,17 @@ function toPlan(p: AzurePlan) {
   };
 }
 
-async function searchTestPlans(env: DevopsEnv, project: string, query: DevopsRequest['query']) {
+/** Sin proyecto indicado busca en todos: quien pregunta no suele saber en cuál está el plan. */
+async function searchTestPlans(env: DevopsEnv, query: DevopsRequest['query']) {
   const name = safeText(query['name'])?.toLowerCase();
-  const data = (await azure(env, `${projectUrl(env, project)}/_apis/testplan/plans`)) as { value?: AzurePlan[] };
-  const plans = (data.value ?? []).filter((p) => !name || p.name.toLowerCase().includes(name));
-  return { plans: plans.slice(0, safeTop(query['top'])).map(toPlan) };
+  const answers = await readProjects(env, query['project'], async (project) => {
+    const data = (await azure(env, `${projectUrl(env, project)}/_apis/testplan/plans`)) as { value?: AzurePlan[] };
+    const plans = (data.value ?? []).filter((p) => !name || p.name.toLowerCase().includes(name));
+    return plans.map((p) => ({ ...toPlan(p), project }));
+  });
+  const plans = answers.found.flat();
+  if (!plans.length && answers.error) throw answers.error;
+  return { plans: plans.slice(0, safeTop(query['top'])) };
 }
 
 async function getTestPlan(env: DevopsEnv, project: string, id: number, includeCases: boolean) {
@@ -285,7 +300,7 @@ async function getTestPlan(env: DevopsEnv, project: string, id: number, includeC
       testCases: includeCases ? await suiteCases(env, base, s.id) : [],
     })),
   );
-  return { ...toPlan(plan), suites: withCases };
+  return { ...toPlan(plan), project, suites: withCases };
 }
 
 async function suiteCases(env: DevopsEnv, planUrl: string, suiteId: number) {

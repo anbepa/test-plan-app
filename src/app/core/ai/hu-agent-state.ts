@@ -5,7 +5,6 @@ import { GatewayChatModel, fromChatMessage, toChatMessage } from './gateway-chat
 import { emptyStats } from './agent-kit/create-agent-graph';
 import { ScenarioChange } from './hu-scenario-ops';
 import type { HuAgentEvent, HuAgentStats, HuCodeAccess } from './hu-agent-runner';
-import { compactToolResults } from './hu-agent-runner';
 import type { DetailedTestCase } from '@domain/models/hu-data.model';
 
 /** Dependencias de una ejecución (no son estado: no se serializan). */
@@ -75,9 +74,4 @@ export function emitter(config: LangGraphRunnableConfig) {
   return (event: HuAgentEvent) => {
     if (!ctx.isCancelled()) config.writer?.(event);
   };
-}
-
-/** Lo que el modelo ve en cada paso: solo los últimos resultados de herramientas viajan completos. */
-export function compact(messages: BaseMessage[]): BaseMessage[] {
-  return compactToolResults(messages.map(toChatMessage)).map(fromChatMessage);
 }

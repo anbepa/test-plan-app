@@ -200,8 +200,11 @@ function runCommonTool(
     case 'switch_domains': {
       const requested = cleanDomains(listOf(raw['domains']));
       if (!requested.length) return { result: `Dominios no válidos. Usa: ${QA_DOMAINS.join(', ')}.` };
-      // Agrega (los pedidos primero) sin perder los que ya estaban activos, hasta el máximo.
-      const domains = cleanDomains([...requested, ...state.domains], Math.max(3, state.domains.length));
+      // Agrega (los pedidos primero) sin perder los que ya estaban activos, hasta el máximo. Si ya estaban
+      // todos, no se reordenan: cambiar las instrucciones obliga a pagar de nuevo toda la conversación.
+      const domains = requested.every((d) => state.domains.includes(d))
+        ? state.domains
+        : cleanDomains([...requested, ...state.domains], Math.max(3, state.domains.length));
       emit({ type: 'domains', domains });
       const workItemId = Number(raw['work_item_id']) || state.workItemId;
       const hint = domains.includes(CODE_DOMAIN) && workItemId ? ` Empieza por hu_changes (HU ${workItemId}).` : '';

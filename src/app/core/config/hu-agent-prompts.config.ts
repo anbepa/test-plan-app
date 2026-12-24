@@ -10,10 +10,11 @@ export const HU_AGENT_BUDGET = {
   maxSteps: 8,
   maxDurationMs: 180_000,
   maxToolResultChars: 12_000,
+  /**
+   * Tope de lo leído en una pregunta. Los resultados anteriores no se recortan entre pasos: el proveedor
+   * cobra 10-20 veces menos lo que llega idéntico al paso anterior, y un recorte obliga a pagarlo todo otra vez.
+   */
   maxToolOutputChars: 50_000,
-  /** Resultados de herramientas que viajan completos; los anteriores se recortan (cada paso reenvía todo). */
-  keepRecentToolResults: 3,
-  oldToolResultChars: 800,
   /** Turnos anteriores de la conversación que viajan en el prompt (pregunta + respuesta). */
   historyTurns: 4,
   /** Recorte de cada turno anterior: la respuesta completa ya se mostró; el modelo solo necesita el hilo. */

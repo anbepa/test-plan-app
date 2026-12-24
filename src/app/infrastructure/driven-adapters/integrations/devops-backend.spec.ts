@@ -173,10 +173,30 @@ describe('Backend devops/[...path] · lecturas de Azure DevOps', () => {
     expect(result.plans.map((p) => p.id)).toEqual([1]);
   });
 
-  it('test plans: con varios proyectos pide indicar cuál', async () => {
-    const { env: e } = env(() => ({ body: { value: [{ name: 'A' }, { name: 'B' }] } }));
+  it('test plans: con varios proyectos busca en todos y dice en cuál está cada plan', async () => {
+    const { env: e } = env((url) => {
+      if (url.includes('/_apis/projects')) return { body: { value: [{ name: 'A' }, { name: 'B' }] } };
+      return url.includes('/A/') ? { status: 404, body: {} } : { body: { value: [{ id: 5, name: 'Plan 8104789' }] } };
+    });
+    const { plans } = (await routeDevops(get(['test-plans'], { name: '8104789' }), e)) as { plans: object[] };
+    expect(plans).toEqual([jasmine.objectContaining({ id: 5, project: 'B' })]);
+    const plan = await routeDevops(get(['test-plans', '5'], { includeCases: 'false' }), e);
+    expect(plan).toEqual(jasmine.objectContaining({ project: 'B' }));
+  });
+
+  it('test plans: si un proyecto falla y en los demás no hay nada, cuenta el fallo', async () => {
+    const { env: e } = env((url) => {
+      if (url.includes('/_apis/projects')) return { body: { value: [{ name: 'A' }, { name: 'B' }] } };
+      return url.includes('/A/') ? { status: 500, body: { message: 'caído' } } : { body: { value: [] } };
+    });
+    await expectAsync(routeDevops(get(['test-plans']), e)).toBeRejected();
+  });
+
+  it('test plans: con demasiados proyectos pide indicar cuál', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ name: `P${i}` }));
+    const { env: e } = env(() => ({ body: { value: many } }));
     await expectAsync(routeDevops(get(['test-plans']), e)).toBeRejectedWith(
-      jasmine.objectContaining({ status: 400, message: jasmine.stringContaining('Disponibles: A, B') }),
+      jasmine.objectContaining({ status: 400, message: jasmine.stringContaining('Disponibles: P0, P1') }),
     );
   });
 

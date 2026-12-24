@@ -8,7 +8,6 @@ import {
   joinContinuation,
   claimsMissingProposal,
   compactScenarios,
-  compactToolResults,
   looksLikeIntent,
   mergeNotes,
   recentHistory,
@@ -164,6 +163,11 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(result!.sources).toContain('/src/CommissionRepository.java:40-60');
     expect(result!.stats.toolCalls).toBe(2);
     expect(received[1].toolNames).toContain('read_files');
+    // Cada paso reenvía idéntico lo anterior: así el proveedor lo cobra como repetido.
+    received.slice(1).forEach((step, i) => {
+      const before = received[i].messages;
+      expect(step.messages.slice(0, before.length)).toEqual(before);
+    });
   });
 
   it('sin acceso al código no ofrece herramientas de código y responde con la memoria', async () => {
@@ -542,18 +546,6 @@ describe('HuAgentRunner · razonamiento', () => {
     );
     expect(events.filter((e) => e.type === 'draft').map((e) => e.text)).toEqual(['', 'Sale de', 'Sale de `tbl_x`.']);
     expect(result!.stats.cachedTokens).toBe(4096);
-  });
-
-  it('solo los últimos resultados de herramientas viajan completos', () => {
-    const big = 'x'.repeat(5000);
-    const messages: any[] = [
-      { role: 'system', content: 's' },
-      ...Array.from({ length: 5 }, (_, i) => ({ role: 'tool', tool_call_id: String(i), content: big })),
-    ];
-    const out = compactToolResults(messages);
-    const sizes = out.filter((m) => m.role === 'tool').map((m) => String(m.content).length);
-    expect(sizes.slice(-HU_AGENT_BUDGET.keepRecentToolResults).every((n) => n === 5000)).toBeTrue();
-    expect(sizes[0]).toBeLessThan(1000);
   });
 
   it('el historial viaja recortado', () => {

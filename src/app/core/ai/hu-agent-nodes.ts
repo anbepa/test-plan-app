@@ -6,7 +6,6 @@ import { partialJsonString } from './chat-stream';
 import { addUsage, isTruncated, partialAnswer, rawCalls, replyText as text } from './agent-kit/create-agent-graph';
 import { asksMatrixEdit, claimsMissingProposal, joinContinuation, looksLikeIntent } from './hu-agent-runner';
 import {
-  compact,
   emitter,
   FALLBACK_ANSWER,
   type HuAgentGraphState,
@@ -69,7 +68,7 @@ export async function agentNode(state: HuAgentGraphState, config: LangGraphRunna
   emit({ type: 'draft', text: '' });
 
   // Solo se fuerza "answer" al final: forzar "plan" al inicio hacía que DeepSeek creyera que no podía editar.
-  const reply = await ctx.model.invoke(compact([...state.messages, ...added]), {
+  const reply = await ctx.model.invoke([...state.messages, ...added], {
     tools: ctx.tools,
     forceTool: overBudget ? 'answer' : undefined,
     onText: (draft: string) => emit({ type: 'draft', text: draft }),
@@ -122,7 +121,7 @@ export async function continueAnswerNode(state: HuAgentGraphState, config: LangG
   for (let round = 0; round < 2 && !ctx.isCancelled(); round++) {
     emit({ type: 'progress', message: 'La respuesta es larga: continuando donde quedó…' });
     const sent = [
-      ...compact(state.messages),
+      ...state.messages,
       new AIMessage(full),
       new HumanMessage(HU_AGENT_PROMPTS.CONTINUE_CUT(full.slice(-300))),
     ];

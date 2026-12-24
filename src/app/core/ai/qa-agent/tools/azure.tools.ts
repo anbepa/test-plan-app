@@ -119,8 +119,13 @@ export const searchTestPlans = defineTool({
   run: async (args, ctx: QaToolContext) => {
     const plans = await ctx.azure.searchTestPlans({ name: args.name, top: args.top ?? 15, project: args.project });
     if (!plans.length) return { ok: true, data: 'No hay Test Plans que coincidan.' };
-    const rows = plans.map((p) => `| ${p.id} | ${p.name} | ${p.state || ''} | ${p.iteration || ''} |`);
-    return { ok: true, data: ['| Id | Nombre | Estado | Iteración |', '|---|---|---|---|', ...rows].join('\n') };
+    const rows = plans.map(
+      (p) => `| ${p.id} | ${p.name} | ${p.state || ''} | ${p.iteration || ''} | ${p.project || ''} |`,
+    );
+    return {
+      ok: true,
+      data: ['| Id | Nombre | Estado | Iteración | Proyecto |', '|---|---|---|---|---|', ...rows].join('\n'),
+    };
   },
 });
 

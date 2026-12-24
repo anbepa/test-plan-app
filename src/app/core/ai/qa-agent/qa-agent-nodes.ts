@@ -16,7 +16,6 @@ import { withDraftCalls } from './qa-agent-draft';
 import { AUTOMATION_DOMAIN } from './tools/automation.tools';
 import {
   budgetFor,
-  compact,
   emitter,
   type QaAgentGraphState,
   type QaAgentRunContext,
@@ -126,17 +125,14 @@ export async function agentNode(state: QaAgentGraphState, config: LangGraphRunna
 
   const tools = toolsFor(ctx, state.domains);
   const forceTool = overBudget ? 'answer' : forcedStatusTool(state, ctx.question, tools);
-  const modelReply = await ctx.model.invoke(
-    [systemFor(ctx, state.domains), ...compact([...state.messages, ...added], state.domains)],
-    {
-      tools,
-      forceTool,
-      // Con la herramienta ya decidida no hay nada que razonar.
-      thinking: !forceTool,
-      onText: (draft: string) => emit({ type: 'draft', text: draft }),
-      signal: ctx.signal,
-    },
-  );
+  const modelReply = await ctx.model.invoke([systemFor(ctx, state.domains), ...state.messages, ...added], {
+    tools,
+    forceTool,
+    // Con la herramienta ya decidida no hay nada que razonar.
+    thinking: !forceTool,
+    onText: (draft: string) => emit({ type: 'draft', text: draft }),
+    signal: ctx.signal,
+  });
   if (ctx.isCancelled()) return { cancelled: true };
   // validate/commit sin archivos (o con from_draft) usan el borrador guardado: se resuelve antes de aprobar.
   const reply = withDraftCalls(modelReply, state.automationDraft);
@@ -238,7 +234,7 @@ export async function continueAnswer(state: QaAgentGraphState, config: LangGraph
       reply = await ctx.model.invoke(
         [
           systemFor(ctx, state.domains),
-          ...compact(state.messages, state.domains),
+          ...state.messages,
           new AIMessage(full),
           new HumanMessage(QA_AGENT_PROMPTS.CONTINUE_CUT(full.slice(-300))),
         ],

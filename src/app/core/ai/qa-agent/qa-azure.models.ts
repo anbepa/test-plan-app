@@ -50,6 +50,7 @@ export interface QaWorkItemDetail extends QaWorkItemSummary {
 export interface QaTestPlanSummary {
   id: number;
   name: string;
+  project?: string;
   state?: string;
   iteration?: string;
   areaPath?: string;

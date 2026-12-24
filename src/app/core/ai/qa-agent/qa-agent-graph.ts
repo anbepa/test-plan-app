@@ -50,7 +50,6 @@ export {
   type QaAgentGraphState,
   runContext,
   emitter,
-  compact,
   type QaTurnBudget,
 } from './qa-agent-state';
 export { toolsFor, stepsFor, systemFor, needsWriteNudge } from './qa-agent-nodes';

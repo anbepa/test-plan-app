@@ -179,6 +179,24 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(result?.context.domains).toContain('pipelines');
   });
 
+  it('cada paso reenvía idéntico lo anterior: así el proveedor lo cobra como repetido', async () => {
+    const readers = fakeReaders();
+    readers.plans.searchPlans.and.rejectWith(new Error('dato largo '.repeat(600)));
+    const { llm, seen } = scripted([
+      ...Array.from({ length: 5 }, () => reply([call('search_plans', {})])),
+      // Pedir dominios que ya están activos no puede cambiar las instrucciones.
+      reply([call('switch_domains', { domains: ['plan'] })]),
+      reply([call('answer', { answer: 'Listo.' })]),
+    ]);
+    await run({ llm, openCode: null, tools: readers }, 'lista mis planes y busca la HU en azure');
+    expect(seen.length).toBe(7);
+    seen.slice(1).forEach((step, i) => {
+      const before = seen[i].messages;
+      expect(step.messages.slice(0, before.length)).toEqual(before);
+      expect(step.options.tools).toEqual(seen[i].options.tools);
+    });
+  });
+
   it('los errores de la herramienta llegan al modelo como texto, sin romper el grafo', async () => {
     const readers = fakeReaders();
     readers.plans.searchPlans.and.rejectWith(new Error('sin red'));

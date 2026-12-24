@@ -7,7 +7,6 @@ import { CODE_DOMAIN } from './tools/code.tools';
 import { type ToolRegistry } from '../agent-kit/tool-definition';
 import type { ApprovalDecision } from '../agent-kit/approval';
 import { GatewayChatModel, fromChatMessage, toChatMessage } from '../gateway-chat-model';
-import { compactToolResults } from '../hu-agent-runner';
 import type { HuCodeAccess } from '../hu-agent-runner';
 import type {
   QaActionOutcome,
@@ -90,19 +89,12 @@ export function emitter(config: LangGraphRunnableConfig): (event: QaAgentEvent) 
   };
 }
 
-export function compact(messages: BaseMessage[], domains: readonly string[] = []): BaseMessage[] {
-  const b = budgetFor(domains);
-  return compactToolResults(messages.map(toChatMessage), b.keepResults, b.oldResultChars).map(fromChatMessage);
-}
-
 /** Presupuesto del turno: automatizar (leer el repo, escribir y validar) necesita más que una consulta. */
 export interface QaTurnBudget {
   steps: number;
   chars: number;
   ms: number;
   resultChars: number;
-  keepResults: number;
-  oldResultChars: number;
 }
 
 export function budgetFor(domains: readonly string[]): QaTurnBudget {
@@ -113,8 +105,6 @@ export function budgetFor(domains: readonly string[]): QaTurnBudget {
         chars: b.automationToolOutputChars,
         ms: b.automationDurationMs,
         resultChars: b.automationToolResultChars,
-        keepResults: b.automationKeepToolResults,
-        oldResultChars: b.automationOldToolResultChars,
       }
     : domains.includes(CODE_DOMAIN)
       ? {
@@ -122,15 +112,11 @@ export function budgetFor(domains: readonly string[]): QaTurnBudget {
           chars: b.codeToolOutputChars,
           ms: b.codeDurationMs,
           resultChars: b.codeToolResultChars,
-          keepResults: b.codeKeepToolResults,
-          oldResultChars: b.codeOldToolResultChars,
         }
       : {
           steps: b.maxSteps,
           chars: b.maxToolOutputChars,
           ms: b.maxDurationMs,
           resultChars: b.maxToolResultChars,
-          keepResults: b.keepRecentToolResults,
-          oldResultChars: b.oldToolResultChars,
         };
 }
