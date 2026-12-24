@@ -8,12 +8,17 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 ### Agregado
 - El chat de Copilot usa el SDK oficial de GitHub (`@microsoft/copilot-sdk`) dentro de la misma función de Vercel. El navegador no cambia: mismo endpoint y mismo formato.
 - Si el SDK no arranca, la petición sigue por la conexión directa. `GITHUB_COPILOT_ENGINE=direct` lo apaga sin tocar código.
-- «Profundo» (Agente de QA) y «Pensar a fondo» (Agente de HU) razonan de verdad también con Copilot, si el modelo elegido puede. Sin ellos se usa el nivel bajo, el más parecido a la conexión directa.
-- Configuración indica si el modelo elegido puede razonar.
-- Modelo «Automático» en Configuración: Copilot elige el modelo en cada pregunta, toda la pregunta sigue con ese y la respuesta dice cuál fue. Sin el SDK se usa el más liviano de la cuenta.
+- Configuración → Esfuerzo: cuánto razona el modelo de Copilot, como en Visual Studio Code. Ofrece solo los niveles que admite cada modelo, marca el predeterminado y cada modelo recuerda el suyo. Vale para los agentes y para generar escenarios.
+- Modelo «Automático» en Configuración: Copilot elige el modelo en cada pregunta, toda la pregunta sigue con ese y la respuesta dice cuál fue. No tiene esfuerzo: GitHub no lo permite. Sin el SDK se usa el más liviano de la cuenta.
+
+### Cambiado
+- DeepSeek razona siempre en los chats de los agentes.
+- El pie de cada respuesta dice el esfuerzo usado, el modelo que eligió «Automático» o si DeepSeek razonó.
+
+### Eliminado
+- Los interruptores «Profundo» (Agente de QA) y «Pensar a fondo» (Agente de HU y sus prompts).
 
 ### Corregido
-- El pie de las respuestas del Agente de QA siempre decía "Rápida"; ahora indica si el modelo razonó.
 - El Agente de QA ya no consulta la base de datos con un número de Azure en lugar del id del plan: lo busca primero.
 
 ## Revisión final y limpieza

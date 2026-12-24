@@ -525,7 +525,7 @@ Claude devuelve el resultado como aprobado o con fallas, y la siguiente fase arr
 Build de producción OK; carga inicial +2,1 KB (645,4 → 647,6 KB); LangGraph sigue en su propio chunk; mismos warnings de build; lint 0 errores y menos warnings que antes (710 → 699).
 
 **Qué validar (Claude):**
-- Agente HU (Ver planes → escenarios de una HU → "Preguntar al agente"): mismo aspecto y comportamiento (historial, borrador en vivo, Detener, prompts frecuentes, "Pensar a fondo", ampliar/redimensionar, propuestas Aplicar/Descartar/eliminar con segunda confirmación, Mermaid y tablas). Nuevo: Esc detiene la respuesta en curso.
+- Agente HU (Ver planes → escenarios de una HU → "Preguntar al agente"): mismo aspecto y comportamiento (historial, borrador en vivo, Detener, prompts frecuentes, ampliar/redimensionar, propuestas Aplicar/Descartar/eliminar con segunda confirmación, Mermaid y tablas). Nuevo: Esc detiene la respuesta en curso.
 - Evaluación del agente HU (≥ 16/16).
 - Generar planes de prueba: generación "Solo criterios" y con código (incluida la cobertura automática), refinamiento, y guardar plan nuevo / agregar HU a plan existente. Capturas antes/después.
 
