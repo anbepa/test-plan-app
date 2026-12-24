@@ -9,7 +9,16 @@
  * - Se bloquean las APIs que exponen credenciales o permisos (service endpoints, secure files,
  *   tokens, seguridad).
  */
-import { DevopsError, azure, orgUrl, parseId, resolveProject, type DevopsEnv, type DevopsRequest } from './_devops';
+import {
+  DevopsError,
+  azure,
+  findInProjects,
+  orgUrl,
+  parseId,
+  resolveProject,
+  type DevopsEnv,
+  type DevopsRequest,
+} from './_devops';
 import { diagnoseBuild, recentBuilds } from './_devops-builds';
 import { huTestPlans } from './_devops-hu-plans';
 import { diagnoseRelease, recentReleases, releaseTaskLog } from './_devops-releases';
@@ -35,14 +44,34 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
     return releaseTaskLog(env, project, parseId(rawId), req.query);
   }
   if (resource === 'releases' && req.method === 'GET' && !rest.length) {
-    const project = await resolveProject(env, req.query['project']);
-    if (!rawId) return recentReleases(env, project, req.query);
-    const environmentId = req.query['environmentId'] ? parseId(req.query['environmentId']) : undefined;
-    return diagnoseRelease(env, project, parseId(rawId), environmentId);
+    const project = req.query['project'];
+    if (rawId) {
+      const id = parseId(rawId);
+      const environmentId = req.query['environmentId'] ? parseId(req.query['environmentId']) : undefined;
+      return findInProjects(env, project, (p) => diagnoseRelease(env, p, id, environmentId));
+    }
+    // Sin pipeline la lista es "la del proyecto": hay que decir cuál.
+    if (!req.query['definitionId']) return recentReleases(env, await resolveProject(env, project), req.query);
+    return findInProjects(
+      env,
+      project,
+      (p) => recentReleases(env, p, req.query),
+      (r) => r.releases.length > 0,
+    );
   }
   if (resource === 'builds' && req.method === 'GET' && !rest.length) {
-    const project = await resolveProject(env, req.query['project']);
-    return rawId ? diagnoseBuild(env, project, parseId(rawId)) : recentBuilds(env, project, req.query);
+    const project = req.query['project'];
+    if (rawId) {
+      const id = parseId(rawId);
+      return findInProjects(env, project, (p) => diagnoseBuild(env, p, id));
+    }
+    if (!req.query['definitionId']) return recentBuilds(env, await resolveProject(env, project), req.query);
+    return findInProjects(
+      env,
+      project,
+      (p) => recentBuilds(env, p, req.query),
+      (r) => r.builds.length > 0,
+    );
   }
   return NOT_HANDLED;
 }

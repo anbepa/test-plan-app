@@ -114,19 +114,49 @@ function safeTop(raw: string | undefined): number {
 
 const PROJECT_NAME = /^[\p{L}\p{N}_ .\-()]{1,64}$/u;
 
-export async function resolveProject(env: DevopsEnv, raw: string | undefined): Promise<string> {
+/** El proyecto pedido (o el predeterminado) o, si no hay, todos los de la organización. */
+async function projectCandidates(env: DevopsEnv, raw: string | undefined): Promise<string[]> {
   const requested = safeText(raw, 64) || env.defaultProject;
   if (requested) {
     if (!PROJECT_NAME.test(requested)) throw new DevopsError(400, 'Nombre de proyecto no válido.');
-    return requested;
+    return [requested];
   }
   const data = (await azure(env, `${orgUrl(env)}/_apis/projects?$top=50`)) as { value?: { name: string }[] };
-  const names = (data.value ?? []).map((p) => p.name);
+  return (data.value ?? []).map((p) => p.name);
+}
+
+const projectRequired = (names: string[]) =>
+  new DevopsError(400, `Indica el proyecto de Azure DevOps (project). Disponibles: ${names.slice(0, 20).join(', ')}`);
+
+export async function resolveProject(env: DevopsEnv, raw: string | undefined): Promise<string> {
+  const names = await projectCandidates(env, raw);
   if (names.length === 1) return names[0];
-  throw new DevopsError(
-    400,
-    `Indica el proyecto de Azure DevOps (project). Disponibles: ${names.slice(0, 20).join(', ')}`,
-  );
+  throw projectRequired(names);
+}
+
+const MAX_PROJECT_SCAN = 8;
+
+/**
+ * Lee algo que solo se conoce por su id (un pipeline, una ejecución). Sin proyecto indicado busca en
+ * todos a la vez y devuelve el que lo tiene; si ninguno, la lista vacía con los proyectos revisados.
+ */
+export async function findInProjects<T extends { project: string }>(
+  env: DevopsEnv,
+  raw: string | undefined,
+  read: (project: string) => Promise<T>,
+  found: (result: T) => boolean = () => true,
+): Promise<T> {
+  const names = await projectCandidates(env, raw);
+  if (names.length === 1) return read(names[0]);
+  if (!names.length || names.length > MAX_PROJECT_SCAN) throw projectRequired(names);
+  const results = await Promise.allSettled(names.map(read));
+  const answers = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  const hit = answers.find(found);
+  if (hit) return hit;
+  const errors = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as { status?: number }] : []));
+  // Un 404 solo dice que no está en ese proyecto; cualquier otro fallo sí hay que contarlo.
+  if (errors.length) throw errors.find((e) => e.status !== 404) ?? errors[0];
+  return { ...answers[0], project: names.join(', ') };
 }
 
 // ─── Work items ─────────────────────────────────────────────────────────────

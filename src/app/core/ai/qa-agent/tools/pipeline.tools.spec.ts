@@ -244,6 +244,14 @@ describe('pipelines · herramientas', () => {
     expect(azure.releaseRuns).toHaveBeenCalledTimes(1);
   });
 
+  it('inspect_pipeline: si la ejecución no existe, sugiere que el número puede ser el del pipeline', async () => {
+    const { azure, c } = ctx();
+    azure.pipelineRun.and.rejectWith(new Error('Recurso no encontrado en Azure DevOps.'));
+    const result = await executeTool(inspectPipeline, { build_id: 42727 }, c);
+    expect(result.ok).toBeFalse();
+    expect(JSON.stringify(result)).toContain('usa definition_id');
+  });
+
   it('inspect_pipeline sin datos no llama a Azure', async () => {
     const { azure, c } = ctx();
     const result = await executeTool(inspectPipeline, {}, c);
