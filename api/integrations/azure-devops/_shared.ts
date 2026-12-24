@@ -1,5 +1,7 @@
 import fetch from 'node-fetch';
-import { ApiError, getSupabaseClients } from '../../_session';
+import { azureConnections } from '../../_adapters/supabase/azure-connections';
+import { markConnectionExpired, rejectAzurePat as rejectPat } from '../../_usecases/azure-connection';
+import { ApiError } from '../../_session';
 
 export {
   ApiError,
@@ -9,20 +11,19 @@ export {
   getSupabaseClients,
   toErrorResponse,
 } from '../../_session';
-
-interface AzureConnectionRecord {
-  id: string;
-  organization: string;
-  status: 'connected' | 'invalid' | 'expired' | 'disconnected';
-  token_hint: string;
-  last_validated_at: string | null;
-  updated_at: string | null;
-}
-
-interface AzureSecretRecord extends AzureConnectionRecord {
-  personal_access_token: string;
-  secret_id: string;
-}
+export {
+  disconnectAzureConnection,
+  getAzureConnection,
+  getAzureConnectionWithSecret,
+  updateAzureConnectionStatus,
+  upsertAzureConnection,
+} from '../../_adapters/supabase/azure-connections';
+export { getUserGithubToken } from '../../_adapters/supabase/github-repos-connections';
+export {
+  AZURE_PAT_EXPIRED_MESSAGE,
+  AZURE_PAT_FORBIDDEN_MESSAGE,
+  isAzurePatRejection,
+} from '../../_usecases/azure-connection';
 
 export interface AzureImportedUserStory {
   id: number;
@@ -147,114 +148,6 @@ async function azureGet(url: string, personalAccessToken: string): Promise<any> 
   }
 }
 
-export async function upsertAzureConnection(
-  userId: string,
-  organization: string,
-  personalAccessToken: string,
-  status: AzureConnectionRecord['status'] = 'connected',
-): Promise<AzureConnectionRecord> {
-  const { adminClient } = getSupabaseClients();
-
-  const { data, error } = await adminClient.rpc('azure_upsert_connection', {
-    p_user_id: userId,
-    p_organization: organization,
-    p_personal_access_token: personalAccessToken,
-    p_status: status,
-  });
-
-  if (error) {
-    console.error('[AZURE][UPSERT_CONNECTION][RPC_ERROR]', {
-      code: error.code,
-      message: error.message,
-      details: error.details,
-      hint: error.hint,
-    });
-    throw new ApiError(500, 'Error al crear o actualizar el secreto de Azure DevOps.', {
-      source: 'supabase-rpc:azure_upsert_connection',
-      code: error.code,
-      details: error.details,
-      hint: error.hint,
-      message: error.message,
-    });
-  }
-
-  const row = Array.isArray(data) ? data[0] : data;
-  if (!row?.id) {
-    throw new ApiError(500, 'No se pudo guardar la conexión de Azure DevOps.');
-  }
-
-  return row as AzureConnectionRecord;
-}
-
-export async function getAzureConnection(
-  userId: string,
-  organization?: string | null,
-): Promise<AzureConnectionRecord | null> {
-  const { adminClient } = getSupabaseClients();
-
-  const { data, error } = await adminClient.rpc('azure_get_connection', {
-    p_user_id: userId,
-    p_organization: organization || null,
-  });
-
-  if (error) {
-    throw new ApiError(500, 'Error al consultar la conexión de Azure DevOps.');
-  }
-
-  const row = Array.isArray(data) ? data[0] : data;
-  return row || null;
-}
-
-export async function getAzureConnectionWithSecret(
-  userId: string,
-  organization?: string | null,
-): Promise<AzureSecretRecord | null> {
-  const { adminClient } = getSupabaseClients();
-
-  const { data, error } = await adminClient.rpc('azure_get_connection_secret', {
-    p_user_id: userId,
-    p_organization: organization || null,
-  });
-
-  if (error) {
-    throw new ApiError(500, 'Error al consultar el secreto de Azure DevOps.');
-  }
-
-  const row = Array.isArray(data) ? data[0] : data;
-  return row || null;
-}
-
-export async function updateAzureConnectionStatus(
-  userId: string,
-  organization: string,
-  status: AzureConnectionRecord['status'],
-): Promise<void> {
-  const { adminClient } = getSupabaseClients();
-
-  const { error } = await adminClient.rpc('azure_update_connection_status', {
-    p_user_id: userId,
-    p_organization: organization,
-    p_status: status,
-  });
-
-  if (error) {
-    throw new ApiError(500, 'No se pudo actualizar el estado de la conexión.');
-  }
-}
-
-export async function disconnectAzureConnection(userId: string, organization: string): Promise<void> {
-  const { adminClient } = getSupabaseClients();
-
-  const { error } = await adminClient.rpc('azure_disconnect_connection', {
-    p_user_id: userId,
-    p_organization: organization,
-  });
-
-  if (error) {
-    throw new ApiError(500, 'No se pudo eliminar la conexión de Azure DevOps.');
-  }
-}
-
 /**
  * Convierte el HTML de Azure Boards a texto legible conservando la estructura:
  * listas anidadas (con sangría), tablas (como tabla markdown) e imágenes
@@ -348,70 +241,15 @@ function decodeHtmlEntities(value: string): string {
     .replace(/&([a-zA-Z]+);/g, (match, name) => namedMap[name] ?? match);
 }
 
-export const AZURE_PAT_EXPIRED_MESSAGE =
-  'El PAT de Azure DevOps está vencido o fue revocado. Genera uno nuevo y actualízalo en Configuración > Azure DevOps.';
-export const AZURE_PAT_FORBIDDEN_MESSAGE =
-  'El PAT de Azure DevOps no tiene permiso para esta acción. Revisa sus permisos y actualízalo en Configuración > Azure DevOps.';
-
 /** Marca como vencida la conexión de Azure DevOps del usuario (best-effort). */
-export async function markAzureConnectionExpired(userId: string, organization?: string | null): Promise<void> {
-  try {
-    const connection = await getAzureConnection(userId, organization ?? null);
-    if (connection?.organization && connection.status === 'connected') {
-      await updateAzureConnectionStatus(userId, connection.organization, 'expired');
-    }
-  } catch (err) {
-    console.warn('[azure-devops] No se pudo marcar la conexión como vencida:', err);
-  }
+export function markAzureConnectionExpired(userId: string, organization?: string | null): Promise<void> {
+  return markConnectionExpired(azureConnections, userId, organization);
 }
 
 /**
- * Respuesta uniforme cuando Azure DevOps rechaza el PAT. 401 = vencido o
- * revocado (marca la conexión para que Configuración lo muestre); 403 = sin
- * permiso. Se responde 424 y no 401 para que la app no lo confunda con su
- * propia sesión vencida.
+ * Azure DevOps rechazó el PAT: con 401 marca la conexión como vencida. Lanza `ApiError` 424 con el
+ * cuerpo de siempre (`{ error, message, code }`) para que la app no lo confunda con su sesión.
  */
-export async function respondAzureAuthFailure(
-  res: { status: (code: number) => { json: (body: unknown) => unknown } },
-  azureStatus: number,
-  userId: string,
-  organization?: string | null,
-): Promise<void> {
-  if (azureStatus === 401) {
-    await markAzureConnectionExpired(userId, organization);
-    res
-      .status(424)
-      .json({ error: AZURE_PAT_EXPIRED_MESSAGE, message: AZURE_PAT_EXPIRED_MESSAGE, code: 'AZURE_PAT_INVALID' });
-    return;
-  }
-  res
-    .status(424)
-    .json({ error: AZURE_PAT_FORBIDDEN_MESSAGE, message: AZURE_PAT_FORBIDDEN_MESSAGE, code: 'AZURE_PAT_FORBIDDEN' });
-}
-
-/** true si el error es el rechazo del PAT por Azure (401 lanzado por las utilidades de Azure). */
-export function isAzurePatRejection(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 401 && /\bPAT\b/.test(error.message);
-}
-
-/**
- * Token de la conexión de GitHub del usuario (Configuración → GitHub, la misma que usa el agente de
- * código). La automatización escribe con él; si no hay, se usa GITHUB_TOKEN del entorno.
- */
-export async function getUserGithubToken(userId: string): Promise<{ token?: string; owner?: string; hint?: string }> {
-  try {
-    const { adminClient } = getSupabaseClients();
-    const { data, error } = await adminClient.rpc('github_repos_get_connection_secret', { p_user_id: userId });
-    if (error) return {};
-    const row = (Array.isArray(data) ? data[0] : data) as {
-      token?: string;
-      owner?: string;
-      token_hint?: string;
-      enabled?: boolean;
-    } | null;
-    if (!row?.token || row.enabled === false) return {};
-    return { token: String(row.token).trim(), owner: row.owner, hint: row.token_hint };
-  } catch {
-    return {};
-  }
+export function rejectAzurePat(azureStatus: number, userId: string, organization?: string | null): Promise<never> {
+  return rejectPat(azureConnections, azureStatus, userId, organization);
 }

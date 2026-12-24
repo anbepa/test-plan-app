@@ -1,5 +1,4 @@
 /** Chat del navegador con Copilot: SDK oficial y, si no arranca o está apagado, la conexión directa. */
-import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   AUTO_MODEL,
   type GithubChatRequest,
@@ -10,6 +9,15 @@ import {
 } from './_copilot';
 import type { SdkChatReply } from './_sdk-engine';
 import type { ChatDelta } from './_sdk-reply';
+
+/** Lo que el chat necesita de la respuesta HTTP: sirve igual con Vercel, Express o una prueba. */
+export interface ChatResponse {
+  status(code: number): { json(body: unknown): unknown };
+  setHeader(name: string, value: string): unknown;
+  flushHeaders?(): void;
+  write(chunk: string | Uint8Array): unknown;
+  end(): unknown;
+}
 
 type SdkChat = (
   token: string,
@@ -42,7 +50,7 @@ export interface ChatCall {
   stream: boolean;
 }
 
-export async function answerChat(call: ChatCall, res: VercelResponse, sdkChat: SdkChat): Promise<void> {
+export async function answerChat(call: ChatCall, res: ChatResponse, sdkChat: SdkChat): Promise<void> {
   const { token, chain, request, stream } = call;
   const automatic = chain.includes(AUTO_MODEL);
   const chat: SdkChat = async (...args) => {
@@ -60,7 +68,7 @@ async function answerWithSdk(
   token: string,
   request: GithubChatRequest,
   stream: boolean,
-  res: VercelResponse,
+  res: ChatResponse,
   sdkChat: SdkChat,
 ): Promise<void> {
   if (!stream) {
@@ -109,7 +117,7 @@ function usageOf(reply: SdkChatReply) {
 }
 
 /** Conexión directa: la respuesta de Copilot ya viene en el formato de la app y se pasa tal cual. */
-async function answerDirect({ token, chain, request, stream }: ChatCall, res: VercelResponse): Promise<void> {
+async function answerDirect({ token, chain, request, stream }: ChatCall, res: ChatResponse): Promise<void> {
   if (!stream) {
     const completion = await withModelFallback(chain, (model) =>
       githubModelsChatCompletion(token, { ...request, model }),
@@ -135,7 +143,7 @@ async function answerDirect({ token, chain, request, stream }: ChatCall, res: Ve
 class SseWriter {
   started = false;
 
-  constructor(private readonly res: VercelResponse) {}
+  constructor(private readonly res: ChatResponse) {}
 
   data(value: unknown): void {
     this.raw(`data: ${JSON.stringify(value)}\n\n`);

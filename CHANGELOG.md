@@ -16,6 +16,29 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 - El agente que saca el contexto técnico usa LangGraph.js con la misma base que los dos chats. Conserva sus instrucciones, herramientas y límites.
 - El agente conserva completo lo que leyó en pasos anteriores: antes se recortaba. El gasto queda parecido, porque lo repetido se cobra a precio de caché.
 
+## Back separado de Vercel
+
+### Agregado
+
+- Contrato de la API en `docs/api/openapi.yaml` (OpenAPI 3.1) con todas las rutas de `api/`, y `e2e/contrato.js`, que comprueba qué responde cada ruta sin una sesión válida. Sirve igual contra el back de hoy y el futuro.
+- `docs/api/respuesta-estandar.md`: la forma de error de cada ruta actual y la forma única del back futuro (`{ data, status, message, count, date }`) para las rutas nuevas. Las rutas actuales no cambian.
+- `docs/api/datos-futuros.md`: las operaciones que hoy el navegador hace directo en Supabase y que después pasarán por el back.
+- `server/`, `Dockerfile` y `npm run start:api`: las mismas funciones de `api/` corren en local y en Docker como un servicio normal de Node (`GET /health`). `e2e/start-and-test.sh` compila ese servidor y corre el contrato antes de las pruebas E2E.
+
+### Cambiado
+
+- Se quitaron `local-api-server.js` y `github-models-helpers.js`: copiaban a mano las funciones de Vercel y ya no tenían las rutas `devops/*`, el chat de Copilot ni la matriz de riesgos. También `cors`, `he`, `html-to-text` y `sanitize-html`, que solo usaba ese servidor. `jszip` pasa a `dependencies`.
+- Validar la sesión solo usa la llave pública de Supabase; la de servicio se pide cuando de verdad se usa.
+- `api/` separa rutas, reglas y acceso a datos: las reglas están en `api/_usecases/` y reciben lo que necesitan de afuera (interfaces en `api/_core/ports.ts`); el acceso a Supabase está en `api/_adapters/supabase/`. Las rutas responden igual que antes.
+- La lectura de código del back (`api/integrations/code-agent/`) pasa de JavaScript a TypeScript, sin cambiar su lógica.
+
+### Corregido
+
+- `PATCH work-items/{id}/update-fields` sin sesión responde 401 como las demás rutas (antes 500).
+- `GET` y `POST /api/serenity-report-azure` validan la sesión primero y responden 401 sin ella. Con sesión se mantiene el respaldo de la configuración por variables de entorno.
+- `POST /api/serenity-report-azure` solo firma un `bundlePath` de la carpeta del propio usuario (400 si no). Ya no acepta `bundleUrl`.
+- `POST work-items/{id}/upload-evidence` solo descarga reportes `https` del almacenamiento de la app, sin seguir redirecciones (400 si no).
+
 ## Modelo y esfuerzo en el chat
 
 ### Cambiado

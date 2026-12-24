@@ -5,3 +5,9 @@ node_modules
 dist
 .angular
 deployment
+# Servidor local y Docker: no son funciones de Vercel
+/server
+/dist-api
+/Dockerfile
+/.dockerignore
+/tsconfig.server.json

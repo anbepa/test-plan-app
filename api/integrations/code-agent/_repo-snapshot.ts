@@ -5,18 +5,26 @@
  * peticiones simultáneas del mismo repo comparten la misma descarga. Solo guarda archivos legibles
  * (sin secretos ni generados), igual que el resto del agente.
  */
-const http = require('./_code-http.js');
-const zlib = require('zlib');
-const { CodeAgentError, isReadableFile } = require('./_azure-repos-core.js');
-const { tarEntries } = require('./_code-index.js');
+import * as zlib from 'zlib';
+import { CodeAgentError, type ErrorLike, isReadableFile } from './_code-common';
+import { http } from './_code-http';
+import { tarEntries } from './_code-index';
 
 const TTL_MS = 10 * 60_000;
 const MAX_TOTAL_BYTES = 250 * 1024 * 1024;
 const MAX_FILE_BYTES = 400 * 1024;
-const cache = new Map();     // clave -> { at, bytes, files: Map<ruta, texto> }
-const inflight = new Map();  // clave -> Promise
 
-const keyOf = (owner, repo, ref) => `${owner}/${repo}@${ref}`;
+interface Snapshot {
+  at: number;
+  bytes: number;
+  /** Ruta → texto. */
+  files: Map<string, string>;
+}
+
+const cache = new Map<string, Snapshot>();
+const inflight = new Map<string, Promise<Map<string, string>>>();
+
+const keyOf = (owner: string, repo: string, ref: string) => `${owner}/${repo}@${ref}`;
 
 function evict() {
   let total = 0;
@@ -28,14 +36,14 @@ function evict() {
 }
 
 /** Archivos ya descargados de repo@ref, o null (no descarga nada). */
-function peek(owner, repo, ref) {
+function peek(owner: string, repo: string, ref: string): Map<string, string> | null {
   const hit = cache.get(keyOf(owner, repo, ref));
   return hit && Date.now() - hit.at < TTL_MS ? hit.files : null;
 }
 
-async function download(token, owner, repo, ref) {
+async function download(token: string, owner: string, repo: string, ref: string): Promise<Snapshot> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Number(process.env.GITHUB_TARBALL_TIMEOUT_MS || 40000));
+  const timer = setTimeout(() => controller.abort(), Number(process.env['GITHUB_TARBALL_TIMEOUT_MS'] || 40000));
   try {
     const response = await http.fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tarball/${encodeURIComponent(ref)}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'test-plan-app-code-agent' },
@@ -45,7 +53,7 @@ async function download(token, owner, repo, ref) {
     if (response.status === 401) throw new CodeAgentError(401, 'Token de GitHub inválido, vencido o revocado.');
     if (response.status === 403 || response.status === 429) throw new CodeAgentError(429, 'Se alcanzó el límite de consultas de GitHub. Intenta de nuevo en unos minutos.');
     if (!response.ok) throw new CodeAgentError(502, `GitHub respondió ${response.status} al descargar ${repo}.`);
-    const files = new Map();
+    const files = new Map<string, string>();
     let bytes = 0;
     for (const entry of tarEntries(zlib.gunzipSync(await response.buffer()))) {
       const path = '/' + entry.path.split('/').slice(1).join('/');
@@ -57,14 +65,14 @@ async function download(token, owner, repo, ref) {
     return { at: Date.now(), bytes, files };
   } catch (error) {
     if (error instanceof CodeAgentError) throw error;
-    throw new CodeAgentError(504, `No se pudo descargar ${repo}: ${error && error.message}`);
+    throw new CodeAgentError(504, `No se pudo descargar ${repo}: ${error && (error as ErrorLike)?.message}`);
   } finally {
     clearTimeout(timer);
   }
 }
 
 /** Archivos legibles de repo@ref (descarga una vez y reutiliza). */
-async function getSnapshot(token, owner, repo, ref) {
+async function getSnapshot(token: string, owner: string, repo: string, ref: string): Promise<Map<string, string>> {
   const key = keyOf(owner, repo, ref);
   const files = peek(owner, repo, ref);
   if (files) return files;
@@ -73,7 +81,7 @@ async function getSnapshot(token, owner, repo, ref) {
       .then((snapshot) => { cache.set(key, snapshot); evict(); return snapshot.files; })
       .finally(() => inflight.delete(key)));
   }
-  return inflight.get(key);
+  return inflight.get(key)!;
 }
 
-module.exports = { getSnapshot, peek };
+export { getSnapshot, peek };

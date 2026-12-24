@@ -1,26 +1,24 @@
+import * as azure from '../../../../../api/integrations/code-agent/_azure-repos-core';
+import { http } from '../../../../../api/integrations/code-agent/_code-http';
+import * as github from '../../../../../api/integrations/code-agent/_github-repos-core';
 import { fakeFetch, quietConsole, useNodeGlobals, type FakeCall, type FakeReply } from './api-fakes.spec';
-
-// Módulos CommonJS del servidor (sin tipos): se cargan con require como en local-api-server.js.
-declare const require: (id: string) => any;
-const http = require('../../../../../api/integrations/code-agent/_code-http.js');
-const azure = require('../../../../../api/integrations/code-agent/_azure-repos-core.js');
-const github = require('../../../../../api/integrations/code-agent/_github-repos-core.js');
 
 type Route = (url: string, init: FakeCall['init']) => FakeReply | Error;
 
 /** Reemplaza el `fetch` de los núcleos durante la prueba. */
 function network(route: Route) {
   const fake = fakeFetch(route);
-  http.fetch = fake.fetch;
+  http.fetch = fake.fetch as unknown as typeof http.fetch;
   return fake.calls;
 }
 
 const originalFetch = http.fetch;
 const AZURE = 'https://dev.azure.com/mi%20org';
-const azureRoute = (params: Record<string, unknown>) =>
-  azure.handleCodeAgentRoute({ organization: 'mi org', pat: 'pat-falso', query: {}, body: {}, ...params });
-const githubRoute = (params: Record<string, unknown>) =>
-  github.handleGithubRoute({ owner: 'mi-org', repoFilter: '', token: 'token-falso', query: {}, body: {}, ...params });
+// Cada prueba arma solo los parámetros que usa y lee la respuesta como la recibe el navegador (JSON sin tipo).
+const azureRoute = (params: Record<string, unknown>): Promise<any> =>
+  azure.handleCodeAgentRoute({ organization: 'mi org', pat: 'pat-falso', query: {}, body: {}, ...params } as never);
+const githubRoute = (params: Record<string, unknown>): Promise<any> =>
+  github.handleGithubRoute({ owner: 'mi-org', repoFilter: '', token: 'token-falso', query: {}, body: {}, ...params } as never);
 
 describe('api/integrations/code-agent · Azure Repos', () => {
   useNodeGlobals();

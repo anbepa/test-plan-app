@@ -12,9 +12,18 @@
  * enmascaran; los resultados se filtran por los repos que el token del usuario
  * puede ver. Construcción: un tarball por repo (zlib + lector tar mínimo).
  */
-const http = require('./_code-http.js');
-const zlib = require('zlib');
-const { CodeAgentError, isReadableFile, redactSecrets } = require('./_azure-repos-core.js');
+import * as zlib from 'zlib';
+import type { CodeIndexGateway, CodeIndexLine } from '../../_core/ports';
+import { CodeAgentError, type ErrorLike, isReadableFile, redactSecrets } from './_code-common';
+import { http } from './_code-http';
+
+export type LineKind = 'def' | 'write' | 'read' | 'endpoint' | 'const';
+
+/** Línea de interés clasificada: qué es y a qué objeto (tabla, clase, ruta…) se refiere. */
+export interface LineHit {
+  kind: LineKind;
+  object: string;
+}
 
 const MAX_FILE_BYTES = 400 * 1024;
 const MAX_LINES_PER_FILE = 150;
@@ -27,13 +36,13 @@ const PER_FILE = 3;               // líneas por archivo en una búsqueda
 // Tar mínimo (formato ustar + cabeceras pax que usa GitHub)
 // ---------------------------------------------------------------------------
 
-function parseOctal(buffer, start, length) {
+function parseOctal(buffer: Buffer, start: number, length: number): number {
   const text = buffer.toString('ascii', start, start + length).replace(/\0.*$/, '').trim();
   return text ? parseInt(text, 8) : 0;
 }
 
-function parsePax(content) {
-  const records = {};
+function parsePax(content: Buffer): Record<string, string> {
+  const records: Record<string, string> = {};
   let offset = 0;
   while (offset < content.length) {
     const space = content.indexOf(0x20, offset);
@@ -49,10 +58,10 @@ function parsePax(content) {
 }
 
 /** Recorre las entradas de archivo de un tar (ya descomprimido). */
-function* tarEntries(tar) {
+function* tarEntries(tar: Buffer): Generator<{ path: string; data: Buffer }> {
   let offset = 0;
-  let paxPath = null;
-  let longName = null;
+  let paxPath: string | null = null;
+  let longName: string | null = null;
   while (offset + 512 <= tar.length) {
     const header = tar.subarray(offset, offset + 512);
     if (header.every((byte) => byte === 0)) break;
@@ -64,7 +73,7 @@ function* tarEntries(tar) {
     const data = tar.subarray(dataStart, dataStart + size);
     offset = dataStart + Math.ceil(size / 512) * 512;
 
-    if (type === 'x') { paxPath = parsePax(data).path || null; continue; }
+    if (type === 'x') { paxPath = parsePax(data)['path'] || null; continue; }
     if (type === 'g') continue;
     if (type === 'L') { longName = data.toString('utf8').replace(/\0.*$/, ''); continue; }
     const path = paxPath || longName || (prefix ? `${prefix}/${name}` : name);
@@ -78,12 +87,12 @@ function* tarEntries(tar) {
 // Clasificación de líneas
 // ---------------------------------------------------------------------------
 
-const KIND_LABEL = { def: 'definición', write: 'escritura', read: 'lectura', endpoint: 'endpoint', const: 'constante' };
-const clean = (text) => redactSecrets(String(text || '')).replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
-const ext = (path) => (path.split('.').pop() || '').toLowerCase();
-const isTestPath = (path) => /(^|\/)(test|tests|__tests__|e2e)(\/|$)|\.(spec|test)\.|Test\.(java|kt)$/i.test(path);
+const KIND_LABEL: Record<string, string> = { def: 'definición', write: 'escritura', read: 'lectura', endpoint: 'endpoint', const: 'constante' };
+const clean = (text: unknown) => redactSecrets(String(text || '')).replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
+const ext = (path: string) => (path.split('.').pop() || '').toLowerCase();
+const isTestPath = (path: string) => /(^|\/)(test|tests|__tests__|e2e)(\/|$)|\.(spec|test)\.|Test\.(java|kt)$/i.test(path);
 
-function layerOf(path, repo) {
+function layerOf(path: string, repo: string): string {
   const e = ext(path);
   if (e === 'sql') return 'bd';
   if (/front/i.test(repo) || ['html', 'scss', 'css'].includes(e) || /(^|\/)src\/app\//.test(path)) return 'front';
@@ -93,10 +102,10 @@ function layerOf(path, repo) {
 const SQL_OBJECT = /\bcreate\s+(?:or\s+replace\s+)?(?:materialized\s+)?(table|view|function|procedure|trigger|sequence)\s+(?:if\s+not\s+exists\s+)?([\w."$]+)/i;
 
 /** Devuelve { kind, object } si la línea es de interés para probar; null si no. */
-function classify(line, e) {
+function classify(line: string, e: string): LineHit | null {
   const t = line.trim();
   if (t.length < 4 || t.length > 600 || /^(\/\/|\*|\/\*|--|#|import |package |@import)/.test(t)) return null;
-  let m;
+  let m: RegExpExecArray | null;
   const sqlish = e === 'sql' || /\b(select|insert|update|delete)\b[\s\S]*\b(from|into|set|where)\b/i.test(t);
   if (sqlish) {
     if ((m = SQL_OBJECT.exec(t))) return { kind: 'def', object: m[2].replace(/"/g, '') };
@@ -144,11 +153,11 @@ function classify(line, e) {
 }
 
 /** Líneas de interés de un archivo y los objetos SQL que define (para marcar migraciones viejas). */
-function extractFileLines(repo, path, text) {
+function extractFileLines(repo: string, path: string, text: string) {
   const e = ext(path);
   const lines = text.split(/\r?\n/);
-  const out = [];
-  const defines = new Set();
+  const out: { line: number; kind: LineKind; object: string; text: string }[] = [];
+  const defines = new Set<string>();
   for (let i = 0; i < lines.length && out.length < MAX_LINES_PER_FILE; i++) {
     const hit = classify(lines[i], e);
     if (!hit) continue;
@@ -162,11 +171,11 @@ function extractFileLines(repo, path, text) {
  * Descarga repo@sha y devuelve las filas a guardar. Los scripts SQL que redefinen una vista o
  * función ya redefinida en un script posterior se marcan "historic": por defecto no se devuelven.
  */
-async function buildRepoRows(token, owner, repo, sha) {
-  const timeoutMs = Number(process.env.GITHUB_TARBALL_TIMEOUT_MS || 40000);
+async function buildRepoRows(token: string, owner: string, repo: string, sha: string) {
+  const timeoutMs = Number(process.env['GITHUB_TARBALL_TIMEOUT_MS'] || 40000);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let buffer;
+  let buffer: Buffer;
   try {
     const response = await http.fetch(`https://api.github.com/repos/${enc(owner)}/${enc(repo)}/tarball/${enc(sha)}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'test-plan-app-code-index' },
@@ -177,12 +186,12 @@ async function buildRepoRows(token, owner, repo, sha) {
     buffer = await response.buffer();
   } catch (error) {
     if (error instanceof CodeAgentError) throw error;
-    throw new CodeAgentError(504, `No se pudo descargar ${repo}: ${error && error.message}`);
+    throw new CodeAgentError(504, `No se pudo descargar ${repo}: ${error && (error as ErrorLike)?.message}`);
   } finally {
     clearTimeout(timer);
   }
 
-  const files = [];
+  const files: ({ path: string } & ReturnType<typeof extractFileLines>)[] = [];
   for (const entry of tarEntries(zlib.gunzipSync(buffer))) {
     const path = '/' + entry.path.split('/').slice(1).join('/');
     if (path === '/' || entry.data.length > MAX_FILE_BYTES || !isReadableFile(path)) continue;
@@ -191,15 +200,15 @@ async function buildRepoRows(token, owner, repo, sha) {
   }
 
   // Última definición de cada objeto SQL = el script de nombre mayor (los scripts llevan fecha al inicio).
-  const latestByObject = new Map();
-  const base = (path) => path.split('/').pop().toLowerCase();
+  const latestByObject = new Map<string, string>();
+  const base = (path: string) => (path.split('/').pop() as string).toLowerCase();
   for (const file of files) {
     for (const object of file.defines) {
       const current = latestByObject.get(object);
       if (!current || base(file.path) > base(current)) latestByObject.set(object, file.path);
     }
   }
-  const rows = [];
+  const rows: CodeIndexLine[] = [];
   for (const file of files) {
     const historic = file.defines.size > 0 && [...file.defines].every((object) => latestByObject.get(object) !== file.path);
     for (const line of file.lines) {
@@ -210,52 +219,49 @@ async function buildRepoRows(token, owner, repo, sha) {
 }
 
 // ---------------------------------------------------------------------------
-// Supabase (service role) y GitHub
+// Índice guardado (`CodeIndexGateway`, hoy en Supabase) y GitHub
 // ---------------------------------------------------------------------------
 
 const enc = encodeURIComponent;
 
-async function rpc(db, name, params) {
-  const { data, error } = await db.rpc(name, params);
-  if (error) throw new CodeAgentError(500, `Índice de código: ${error.message}`);
-  return data;
-}
-
-async function fetchJson(token, path) {
+/** JSON de GitHub (sin validar): `T` es la forma esperada; null si no existe. */
+async function fetchJson<T>(token: string, path: string): Promise<T | null> {
   const response = await http.fetch(`https://api.github.com${path}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'test-plan-app-code-index' },
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new CodeAgentError(response.status === 401 ? 401 : response.status === 403 || response.status === 429 ? 429 : 502, `GitHub respondió ${response.status} (${path}).`);
-  return response.json();
+  return (await response.json()) as T;
 }
 
+type BranchHead = { commit?: { sha?: string } };
+
 /** Indexa la rama principal de un repo (una llamada por repo para no pasar los 60 s de Vercel). */
-async function indexRepo(db, token, owner, repo) {
-  const info = await fetchJson(token, `/repos/${enc(owner)}/${enc(repo)}`);
+async function indexRepo(db: CodeIndexGateway, token: string, owner: string, repo: string) {
+  const info = await fetchJson<{ default_branch: string }>(token, `/repos/${enc(owner)}/${enc(repo)}`);
   if (!info) throw new CodeAgentError(404, `No existe ${repo} o el token no tiene acceso.`);
-  const head = await fetchJson(token, `/repos/${enc(owner)}/${enc(repo)}/branches/${enc(info.default_branch)}`);
+  const head = await fetchJson<BranchHead>(token, `/repos/${enc(owner)}/${enc(repo)}/branches/${enc(info.default_branch)}`);
   const sha = head && head.commit && head.commit.sha;
   if (!sha) return { results: [{ repo, skipped: 'sin rama principal' }] };
   const started = Date.now();
   const { rows, files, compressedBytes } = await buildRepoRows(token, owner, repo, sha);
   const runId = `${sha.slice(0, 12)}-${started}`;
   for (let i = 0; i < rows.length; i += INSERT_BATCH) {
-    await rpc(db, 'code_index_insert_lines', { p_owner: owner, p_repo: repo, p_run_id: runId, p_lines: rows.slice(i, i + INSERT_BATCH) });
+    await db.insertLines(owner, repo, runId, rows.slice(i, i + INSERT_BATCH));
   }
-  await rpc(db, 'code_index_finish_repo', { p_owner: owner, p_repo: repo, p_branch: info.default_branch, p_run_id: runId, p_head_sha: sha, p_lines: rows.length });
+  await db.finishRepo(owner, repo, info.default_branch, runId, sha, rows.length);
   return { results: [{ repo, branch: info.default_branch, sha, files, lines: rows.length, compressedBytes, ms: Date.now() - started }] };
 }
 
 /** Repos del aplicativo que faltan o cuya rama principal cambió desde la última indexación. */
-async function indexPlan(db, token, owner, prefixes, repos) {
-  const rows = await rpc(db, 'code_index_status', { p_owner: owner, p_prefixes: prefixes });
+async function indexPlan(db: CodeIndexGateway, token: string, owner: string, prefixes: string[], repos: string[]) {
+  const rows = await db.status(owner, prefixes);
   const indexed = new Map(rows.map((row) => [row.repo, row]));
-  const pending = [];
+  const pending: { repo: string; reason: string }[] = [];
   for (const repo of repos) {
     const row = indexed.get(repo);
     if (!row) { pending.push({ repo, reason: 'sin indexar' }); continue; }
-    const head = await fetchJson(token, `/repos/${enc(owner)}/${enc(repo)}/branches/${enc(row.branch)}`).catch(() => null);
+    const head = await fetchJson<BranchHead>(token, `/repos/${enc(owner)}/${enc(repo)}/branches/${enc(row.branch)}`).catch(() => null);
     if (head && head.commit && head.commit.sha !== row.head_sha) pending.push({ repo, reason: `${row.branch} cambió` });
   }
   return { indexedRepos: indexed.size, files: rows.reduce((sum, row) => sum + (row.lines || 0), 0),
@@ -267,15 +273,21 @@ async function indexPlan(db, token, owner, prefixes, repos) {
  * repos de esos prefijos (se usa la búsqueda de GitHub). Máx. SEARCH_LIMIT líneas y PER_FILE por archivo,
  * repartidas entre los términos.
  */
-async function searchIndex(db, owner, prefixes, terms, visibleRepos) {
-  const status = await rpc(db, 'code_index_status', { p_owner: owner, p_prefixes: prefixes });
+async function searchIndex(
+  db: CodeIndexGateway,
+  owner: string,
+  prefixes: string[],
+  terms: string[],
+  visibleRepos: Set<string> | null,
+) {
+  const status = await db.status(owner, prefixes);
   if (!status.length) return null;
   const allowed = status.map((row) => row.repo).filter((repo) => !visibleRepos || visibleRepos.has(repo));
   if (!allowed.length) return [];
-  const perTerm = await Promise.all(terms.map((term) => rpc(db, 'code_index_search', { p_owner: owner, p_repos: allowed, p_term: term, p_limit: 60 })));
-  const picked = [];
-  const seen = new Set();
-  const perFile = new Map();
+  const perTerm = await Promise.all(terms.map((term) => db.search(owner, allowed, term, 60)));
+  const picked: { repositoryName: string; branch: string; path: string; line: number; text: string }[] = [];
+  const seen = new Set<string>();
+  const perFile = new Map<string, number>();
   // Reparto por turnos entre términos para que ninguno acapare el cupo.
   for (let round = 0; picked.length < SEARCH_LIMIT && round < 60; round++) {
     let added = false;
@@ -297,4 +309,4 @@ async function searchIndex(db, owner, prefixes, terms, visibleRepos) {
   return picked;
 }
 
-module.exports = { classify, extractFileLines, buildRepoRows, tarEntries, indexRepo, indexPlan, searchIndex, KIND_LABEL };
+export { classify, extractFileLines, buildRepoRows, tarEntries, indexRepo, indexPlan, searchIndex, KIND_LABEL };

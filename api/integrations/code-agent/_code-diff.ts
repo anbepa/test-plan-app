@@ -1,15 +1,66 @@
 /** Diferencias por líneas entre dos versiones de un archivo. */
-const {
+import {
   CodeAgentError,
   isReadableFile,
   LIMITS,
   normalizeRepoPath,
   redactSecrets,
   requireCommit,
-} = require('./_code-common.js');
+  type RepoSource,
+} from './_code-common';
+
+/** Línea del diff (números 1-based): sin cambio, eliminada o agregada. */
+export interface DiffOp {
+  type: ' ' | '-' | '+';
+  baseLine?: number;
+  targetLine?: number;
+  text: string;
+}
+
+/** Un PR/commit de la HU sobre un archivo: de baseCommit a targetCommit. */
+export interface DiffSegment {
+  label: string;
+  baseCommit: string;
+  targetCommit: string;
+  changeType: string;
+  originalPath: string;
+}
+
+/** Tramos seguidos (sin cambios ajenos entre ellos) con el texto inicial y final. */
+export interface FileChain {
+  base: string;
+  target: string;
+  labels: string[];
+}
+
+/** Líneas agregadas/eliminadas (lineKey). */
+export interface ChangedLines {
+  added: Set<string>;
+  removed: Set<string>;
+}
+
+/** Tramo tal como llega del cliente (sin validar). */
+interface SegmentInput {
+  label?: unknown;
+  baseCommit?: unknown;
+  targetCommit?: unknown;
+  changeType?: unknown;
+  originalPath?: unknown;
+}
+
+/** Campos del cuerpo de file-diff (sin validar). */
+export interface FileDiffBody {
+  path?: unknown;
+  changeType?: unknown;
+  originalPath?: unknown;
+  segments?: unknown;
+  exclude?: unknown;
+  baseCommit?: unknown;
+  targetCommit?: unknown;
+}
 
 /** Clave de comparación: ignora indentación y espacios repetidos (re-formateos no son cambios funcionales). */
-function lineKey(line) {
+function lineKey(line: string): string {
   return line.trim().replace(/\s+/g, ' ');
 }
 
@@ -18,7 +69,7 @@ function lineKey(line) {
  * Recorta prefijo/sufijo comunes y devuelve null si el bloque central es
  * demasiado grande para calcularlo.
  */
-function computeLineDiff(baseText, targetText) {
+function computeLineDiff(baseText: string[], targetText: string[]): DiffOp[] | null {
   const baseLines = baseText;
   const targetLines = targetText;
   const baseKeys = baseLines.map(lineKey);
@@ -50,7 +101,7 @@ function computeLineDiff(baseText, targetText) {
   }
 
   // ops: { type: ' ' | '-' | '+', baseLine, targetLine, text } (líneas 1-based)
-  const ops = [];
+  const ops: DiffOp[] = [];
   for (let k = 0; k < start; k++) ops.push({ type: ' ', baseLine: k + 1, targetLine: k + 1, text: targetLines[k] });
   let i = 0;
   let j = 0;
@@ -76,11 +127,11 @@ function computeLineDiff(baseText, targetText) {
  * Formatea el diff en bloques (hunks) con contexto, numerados con la línea de la rama.
  * Con `known` ({ added, removed } de lineKey) solo se muestran los hunks con líneas que no estén ya en esos cambios.
  */
-function formatHunks(ops, known = null) {
+function formatHunks(ops: DiffOp[], known: ChangedLines | null = null): string {
   const context = LIMITS.diffContextLines;
-  const novel = (op) => op.type !== ' ' && (!known || !known[op.type === '+' ? 'added' : 'removed'].has(lineKey(op.text)));
+  const novel = (op: DiffOp) => op.type !== ' ' && (!known || !known[op.type === '+' ? 'added' : 'removed'].has(lineKey(op.text)));
   const changed = ops.map(novel);
-  const keep = new Array(ops.length).fill(false);
+  const keep: boolean[] = new Array(ops.length).fill(false);
   changed.forEach((isChanged, index) => {
     if (!isChanged) return;
     for (let k = Math.max(0, index - context); k <= Math.min(ops.length - 1, index + context); k++) keep[k] = true;
@@ -113,13 +164,13 @@ function formatHunks(ops, known = null) {
 }
 
 const MAX_DIFF_SEGMENTS = 20;
-const splitLines = (text) => (text ? text.split(/\r?\n/) : []);
+const splitLines = (text: string) => (text ? text.split(/\r?\n/) : []);
 
 /** Valida los tramos (PR/commit de la HU) que llegan del cliente. */
-function normalizeSegments(list, path) {
+function normalizeSegments(list: unknown, path: string): DiffSegment[] | null {
   if (!Array.isArray(list) || list.length === 0) return null;
   if (list.length > MAX_DIFF_SEGMENTS) throw new CodeAgentError(400, 'Demasiados tramos para el diff.');
-  return list.map((segment, index) => ({
+  return list.map((segment: SegmentInput | null | undefined, index: number) => ({
     label: String((segment && segment.label) || '').slice(0, 120),
     baseCommit: requireCommit(segment && segment.baseCommit, `segments[${index}].baseCommit`),
     targetCommit: requireCommit(segment && segment.targetCommit, `segments[${index}].targetCommit`),
@@ -133,22 +184,28 @@ function normalizeSegments(list, path) {
  * tramo solo si nadie más tocó el archivo entre ellos (el target del primero es igual a la base del segundo);
  * si no, quedan separados y los cambios intermedios de otras HUs no se atribuyen a esta.
  */
-async function fileChains(source, project, repositoryId, path, segments) {
-  const cache = new Map();
-  const content = (filePath, commit) => {
+async function fileChains(
+  source: RepoSource,
+  project: string,
+  repositoryId: string,
+  path: string,
+  segments: DiffSegment[],
+): Promise<FileChain[]> {
+  const cache = new Map<string, Promise<string>>();
+  const content = (filePath: string, commit: string | null): Promise<string> => {
     if (!commit) return Promise.resolve('');
     const key = `${commit}|${filePath}`;
     if (!cache.has(key)) {
       cache.set(key, source.content(project, repositoryId, commit, filePath, 'commit')
         .then(redactSecrets).catch(() => ''));
     }
-    return cache.get(key);
+    return cache.get(key)!;
   };
   const texts = await Promise.all(segments.map((segment) => Promise.all([
     content(segment.originalPath || path, segment.changeType.includes('add') ? null : segment.baseCommit),
     content(path, segment.changeType.includes('delete') ? null : segment.targetCommit),
   ])));
-  const chains = [];
+  const chains: FileChain[] = [];
   segments.forEach((segment, index) => {
     const [base, target] = texts[index];
     const last = chains[chains.length - 1];
@@ -163,9 +220,9 @@ async function fileChains(source, project, repositoryId, path, segments) {
 }
 
 /** Líneas agregadas/eliminadas (lineKey) de los tramos; null si alguno es demasiado grande para compararlo. */
-function chainsChangedLines(chains) {
-  const added = new Set();
-  const removed = new Set();
+function chainsChangedLines(chains: FileChain[]): ChangedLines | null {
+  const added = new Set<string>();
+  const removed = new Set<string>();
   for (const chain of chains) {
     const ops = computeLineDiff(splitLines(chain.base), splitLines(chain.target));
     if (!ops) return null;
@@ -182,7 +239,7 @@ function chainsChangedLines(chains) {
  * con `exclude` (tramos del mismo archivo en otra rama destino) solo lo que no esté ya en esa rama.
  * Sin ellos: diff entre baseCommit y targetCommit.
  */
-async function getFileDiff(source, project, repositoryId, body) {
+async function getFileDiff(source: RepoSource, project: string, repositoryId: string, body: FileDiffBody) {
   const path = normalizeRepoPath(body.path);
   if (!isReadableFile(path)) {
     return { path, error: 'Archivo no permitido (binario, generado o potencialmente con secretos).' };
@@ -203,7 +260,7 @@ async function getFileDiff(source, project, repositoryId, body) {
 
   let added = 0;
   let removed = 0;
-  const parts = [];
+  const parts: string[] = [];
   for (const chain of chains) {
     const ops = computeLineDiff(splitLines(chain.base), splitLines(chain.target));
     if (!ops) {
@@ -226,4 +283,4 @@ async function getFileDiff(source, project, repositoryId, body) {
   return { path, changeType, added, removed, diff };
 }
 
-module.exports = { chainsChangedLines, computeLineDiff, fileChains, formatHunks, getFileDiff };
+export { chainsChangedLines, computeLineDiff, fileChains, formatHunks, getFileDiff };

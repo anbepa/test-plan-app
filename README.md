@@ -27,6 +27,7 @@ La app queda en http://localhost:4200 y la API local en http://localhost:3000.
 | Comando | Qué hace |
 |---|---|
 | `npm start` | API local y aplicación |
+| `npm run start:api` | Solo la API local: compila `server/` y `api/` en `dist-api/` y la levanta |
 | `npm run build` | Compila para producción |
 | `npm run test:ci` | Pruebas unitarias con cobertura |
 | `npm run lint` | Revisa las reglas de código |
@@ -44,7 +45,8 @@ Otras pruebas: aceptación con servicios simulados en `deployment/`, recorrido r
 | `src/app/modules` | Pantallas, cada una con sus rutas |
 | `src/app/core` | IA y agentes, sesión, HTTP, configuración y estructura general |
 | `src/app/shared`, `src/app/ui` | Piezas reutilizables |
-| `api` | Funciones de Vercel |
+| `api` | Funciones de Vercel: rutas, reglas (`_usecases`) y acceso a Supabase (`_adapters`) |
+| `server`, `Dockerfile` | Las mismas funciones de `api/` como servicio de Node, en local o en Docker |
 | `db`, `supabase` | Base de datos: migraciones y preparación de PostgreSQL |
 | `deployment`, `e2e`, `tools` | Pruebas de aceptación, recorrido real y evaluación de los agentes |
 | `scripts/azure-pipeline` | Tarea del pipeline de Azure que arma el reporte Serenity |
@@ -63,4 +65,5 @@ En cada pull request a `main` corren en GitHub el lint, los tipos, las pruebas u
 - [Agente de QA](docs/agente-qa-plan.md) y [agente HU](docs/agente-hu-langgraph.md)
 - [Calidad del código](docs/calidad-codigo.md)
 - [Preparación de la migración](docs/plan-preparacion-migracion.md) e [inventario](docs/migracion/inventario.md)
+- [Contrato de la API](docs/api/openapi.yaml), [respuesta estándar](docs/api/respuesta-estandar.md) y [datos que pasarán por el back](docs/api/datos-futuros.md)
 - [Cambios](CHANGELOG.md)
