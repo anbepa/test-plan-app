@@ -6,6 +6,7 @@ import {
   type DevopsEnv,
   type FetchResponse,
 } from '../../../../../api/integrations/azure-devops/_devops';
+import { currentIterationQuery } from '../../../../../api/integrations/azure-devops/_devops-wiql';
 
 type Route = (url: string, init: { method: string; body?: string }) => { status?: number; body: unknown };
 
@@ -55,6 +56,76 @@ describe('Backend devops/[...path] · lecturas de Azure DevOps', () => {
   it('WIQL: un texto numérico busca por id; sin filtros es un error 400', () => {
     expect(buildWiql({ text: '8104789' })).toContain('[System.Id] = 8104789');
     expect(() => buildWiql({})).toThrowError(DevopsError);
+  });
+
+  it('WIQL: @Me y @CurrentIteration van como macros; otro texto con @ sigue siendo texto', () => {
+    const wiql = buildWiql({ assignedTo: '@me', iteration: '@CurrentIteration - 1' });
+    expect(wiql).toContain('[System.AssignedTo] = @Me');
+    expect(wiql).toContain('[System.IterationPath] UNDER @CurrentIteration - 1');
+    const escaped = buildWiql({ assignedTo: '@me OR 1=1', iteration: "@CurrentIteration OR 'x'" });
+    expect(escaped).toContain("CONTAINS '@me OR 1=1'");
+    expect(escaped).toContain("UNDER '@CurrentIteration OR ''x'''");
+  });
+
+  describe('sprint actual', () => {
+    const sprints = [
+      { path: 'Uno\\2026\\Sprint 259', start: '2026-12-02', finish: '2026-12-15' },
+      { path: 'Uno\\2026\\Sprint 260', start: '2026-12-16', finish: '2026-12-29' },
+      { path: 'Uno\\2027\\Sprint 261', start: '2026-12-30', finish: '2027-01-12' },
+      { path: "Dos\\Sprint d'60", start: '2026-12-16', finish: '2026-12-29' },
+    ];
+    const resolve = (where: string, today = '2026-12-24') => currentIterationQuery(where, sprints, today);
+
+    it('se cambia por los sprints que incluyen hoy, uno por proyecto', () => {
+      const { query, note } = resolve('[System.IterationPath] = @CurrentIteration AND [System.Id] > 1');
+      expect(query).toBe(
+        "[System.IterationPath] IN ('Uno\\2026\\Sprint 260', 'Dos\\Sprint d''60') AND [System.Id] > 1",
+      );
+      expect(note).toContain('Uno\\2026\\Sprint 260 (2026-12-16 a 2026-12-29)');
+      expect(resolve('[System.IterationPath] <> @currentIteration').query).toContain("NOT IN ('Uno");
+      expect(resolve("[System.IterationPath] = @CurrentIteration('[Uno]\\\\Equipo')").query).toBe(
+        "[System.IterationPath] IN ('Uno\\2026\\Sprint 260', 'Dos\\Sprint d''60')",
+      );
+    });
+
+    it('con ± n toma el anterior o el siguiente, también al cambiar de año', () => {
+      expect(resolve('[System.IterationPath] = @CurrentIteration - 1').query).toBe(
+        "[System.IterationPath] IN ('Uno\\2026\\Sprint 259')",
+      );
+      expect(resolve('[System.IterationPath] UNDER @CurrentIteration+1').query).toContain('Sprint 261');
+      expect(resolve('[System.IterationPath] IN (@CurrentIteration - 1, @CurrentIteration)').query).toBe(
+        "[System.IterationPath] IN ('Uno\\2026\\Sprint 259', 'Uno\\2026\\Sprint 260', 'Dos\\Sprint d''60')",
+      );
+      expect(resolve('[System.IterationPath] = @CurrentIteration', '2026-12-29').query).toContain('Sprint 260');
+    });
+
+    it('sin un sprint con esas fechas, explica cómo pedirlo', () => {
+      expect(() => resolve('[System.IterationPath] = @CurrentIteration', '2030-01-01')).toThrowError(
+        DevopsError,
+        /Usa el nombre del sprint/,
+      );
+      expect(() => resolve('[System.IterationPath] = @CurrentIteration + 5')).toThrowError(/@CurrentIteration \+ 5/);
+    });
+
+    it('la búsqueda lee las fechas de Azure y dice qué sprint usó', async () => {
+      const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString();
+      const { calls, env: e } = env((url) => {
+        if (url.includes('/_apis/projects')) return { body: { value: [{ name: 'Uno' }] } };
+        if (url.includes('/classificationnodes/iterations')) {
+          const children = [
+            { name: 'Actual', attributes: { startDate: day(-3), finishDate: day(3) } },
+            { name: 'Sin fechas' },
+          ];
+          return { body: { name: 'Uno', attributes: { startDate: day(-90), finishDate: day(90) }, children } };
+        }
+        return { body: url.includes('/wiql') ? { workItems: [] } : { value: [] } };
+      });
+      const query = { assignedTo: '@Me', iteration: '@CurrentIteration' };
+      const found = (await routeDevops(get(['work-items'], query), e)) as { note?: string };
+      const wiql = JSON.parse(calls.find((c) => c.url.includes('/wiql'))!.body!).query as string;
+      expect(wiql).toContain("[System.IterationPath] IN ('Uno\\Actual')");
+      expect(found.note).toContain('Sprint usado: Uno\\Actual');
+    });
   });
 
   it('get work item: relaciones legibles y HTML pasado a texto', async () => {

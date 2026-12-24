@@ -17,6 +17,7 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 
 ### Corregido
 
+- «Mis HU del sprint actual» (o del anterior) funciona: Azure solo entiende `@CurrentIteration` con un equipo, así que la API lo cambia por los sprints cuyas fechas incluyen hoy y dice cuál usó.
 - Si Copilot agota el tiempo mientras el Agente de QA elige herramientas, la pregunta se detiene ahí en vez de hacer una segunda llamada.
 
 ## GitHub Copilot con el SDK oficial

@@ -174,9 +174,15 @@ export function buildWiql(query: DevopsRequest['query']): string {
   if (text) filters.push(/^\d{1,10}$/.test(text) ? `[System.Id] = ${text}` : `[System.Title] CONTAINS ${quote(text)}`);
   if (type) filters.push(`[System.WorkItemType] = ${quote(type)}`);
   if (state) filters.push(`[System.State] = ${quote(state)}`);
-  if (iteration) filters.push(`[System.IterationPath] UNDER ${quote(iteration)}`);
+  // Las macros de WIQL van sin comillas; lo demás es texto.
+  if (iteration) {
+    const isMacro = /^@CurrentIteration(\s*[+-]\s*\d{1,3})?$/i.test(iteration);
+    filters.push(`[System.IterationPath] UNDER ${isMacro ? iteration : quote(iteration)}`);
+  }
   if (area) filters.push(`[System.AreaPath] UNDER ${quote(area)}`);
-  if (assignedTo) filters.push(`[System.AssignedTo] CONTAINS ${quote(assignedTo)}`);
+  if (assignedTo) {
+    filters.push(`[System.AssignedTo] ${/^@me$/i.test(assignedTo) ? '= @Me' : `CONTAINS ${quote(assignedTo)}`}`);
+  }
   if (!filters.length)
     throw new DevopsError(400, 'Indica al menos un filtro (texto, tipo, estado, iteración, área o asignado).');
   return `SELECT [System.Id] FROM WorkItems WHERE ${filters.join(' AND ')} ORDER BY [System.ChangedDate] DESC`;
