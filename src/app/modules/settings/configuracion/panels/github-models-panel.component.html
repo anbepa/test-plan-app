@@ -125,6 +125,11 @@
         </select>
         <p class="field-hint" id="githubEffort-hint">
           Cuánto razona el modelo antes de responder. Más esfuerzo es más preciso, pero más lento y gasta más créditos.
+          @if (vm.githubEffort === 'max') {
+            <strong data-testid="settings-hint-github-max-effort"
+              >«Máximo» puede tardar unos 5 minutos y quedarse sin responder al generar escenarios.</strong
+            >
+          }
         </p>
       </div>
     }

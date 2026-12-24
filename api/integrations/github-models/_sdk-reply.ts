@@ -64,7 +64,15 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
     let truncated = false;
 
     const timer = setTimeout(
-      () => finish(() => reject(new ApiError(504, 'La respuesta de Copilot excedió el tiempo de espera.'))),
+      () =>
+        finish(() =>
+          reject(
+            new ApiError(
+              504,
+              'Copilot tardó más de lo que permite el servidor. Baja el esfuerzo del modelo en Configuración o pide menos a la vez.',
+            ),
+          ),
+        ),
       options.timeoutMs,
     );
     const finish = (settle: () => void): void => {
