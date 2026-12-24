@@ -14,7 +14,7 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 ### Cambiado
 
 - El agente que saca el contexto técnico usa LangGraph.js con la misma base que los dos chats. Conserva sus instrucciones, herramientas y límites.
-- Las exploraciones largas gastan menos créditos: ya no se recorta lo leído en pasos anteriores.
+- El agente conserva completo lo que leyó en pasos anteriores: antes se recortaba. El gasto queda parecido, porque lo repetido se cobra a precio de caché.
 
 ## Modelo y esfuerzo en el chat
 
