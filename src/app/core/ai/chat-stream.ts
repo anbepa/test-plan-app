@@ -15,7 +15,9 @@ export interface StreamedChat {
 
 /** Fragmento SSE (formato OpenAI) tal como lo envía el proveedor. */
 interface StreamChunk {
-  error?: { message?: string } | string;
+  error?: { message?: string } | string | boolean;
+  /** Código HTTP que habría tenido el error si la respuesta no hubiera empezado. */
+  status?: number;
   message?: string;
   model?: string;
   usage?: LlmUsage;
@@ -87,7 +89,7 @@ export async function readChatStream(
     if (chunk?.error) {
       const message = typeof chunk.error === 'object' ? chunk.error.message : chunk.message;
       throw Object.assign(new Error(message || 'El proveedor cortó la respuesta.'), {
-        status: 502,
+        status: chunk.status ?? 502,
         error: { message },
       });
     }

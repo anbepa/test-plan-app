@@ -3,7 +3,7 @@ import { QaScenarioWorkbenchService } from '@domain/usecases/plan/qa-scenario-wo
 import { Injectable, inject, signal } from '@angular/core';
 import { QaExecutionDeskService } from '@domain/usecases/execution/qa-execution-desk.service';
 import { QaPlanDeskService } from '@domain/usecases/plan/qa-plan-desk.service';
-import { CodeExplorerAgentService } from '../code-explorer-agent.service';
+import { CodeExplorerAgentService, isCopilotTimeout } from '../code-explorer-agent.service';
 import { CodeAgentRunner, type ChatMessage, type CodeSession } from '../code-agent-runner';
 import type { AutoChoice } from '../code-agent-types';
 import type { HuCodeAccess } from '../hu-agent-runner';
@@ -327,7 +327,7 @@ export class QaAgentService {
           options.onText,
         );
       } catch (error) {
-        if (isQuotaError(error)) throw error;
+        if (isQuotaError(error) || isCopilotTimeout(providerId, error)) throw error;
         console.warn('[QA_AGENT] Streaming no disponible, se usa la llamada normal:', errorMessage(error) || error);
         options.onText('');
       }

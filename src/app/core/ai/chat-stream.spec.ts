@@ -93,6 +93,17 @@ describe('readChatStream (streaming del agente)', () => {
     ).toBeRejectedWithError('Stream interrumpido');
   });
 
+  it('el error del stream conserva su código; sin código es un corte (502)', async () => {
+    for (const [sent, status] of [
+      [{ status: 504 }, 504],
+      [{}, 502],
+    ] as const) {
+      await expectAsync(readChatStream(pieces(sse({ error: true, message: 'x', ...sent })))).toBeRejectedWith(
+        jasmine.objectContaining({ status }),
+      );
+    }
+  });
+
   it('una respuesta vacía es un error (para caer a la llamada normal)', async () => {
     await expectAsync(readChatStream(pieces('data: [DONE]\n\n'))).toBeRejected();
   });

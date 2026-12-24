@@ -23,6 +23,7 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 - El Agente de QA ya no consulta la base de datos con un número de Azure en lugar del id del plan: lo busca primero.
 - El Agente de QA ya no dice que un pipeline «no tiene ejecuciones» por suponer que era de build o por mirar un solo proyecto: sin proyecto indicado, la API lo busca en todos los de la organización.
 - Los niveles altos de razonamiento ya no cortan la respuesta: el tope de escritura crece con el nivel.
+- Si Copilot agota el tiempo, los agentes avisan enseguida y dicen qué cambiar; antes repetían la misma llamada hasta 4 veces más.
 
 ## Revisión final y limpieza
 

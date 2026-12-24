@@ -92,8 +92,10 @@ async function answerWithSdk(
   } catch (error) {
     // Sin nada enviado, el error viaja con su código HTTP (cupo, modelo no disponible, SDK sin arrancar).
     if (!sse.started) throw error;
-    console.error('[COPILOT_SDK][STREAM_ERROR]', (error as Error)?.message);
-    sse.data({ error: true, message: (error as Error)?.message || 'Stream interrumpido' });
+    const { message, status } = (error ?? {}) as { message?: string; status?: number };
+    console.error('[COPILOT_SDK][STREAM_ERROR]', message);
+    // Con el código, el navegador distingue un corte (se reintenta) de un tiempo agotado (no).
+    sse.data({ error: true, status, message: message || 'Stream interrumpido' });
   }
   sse.end();
 }

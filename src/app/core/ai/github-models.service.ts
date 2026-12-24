@@ -158,6 +158,7 @@ export class GitHubModelsService {
         const decoder = new TextDecoder();
         let buffer = '';
         let streamError: string | null = null;
+        let timedOut = false;
 
         const processLine = (line: string) => {
           if (!line.startsWith('data: ')) return;
@@ -167,6 +168,7 @@ export class GitHubModelsService {
             const parsed = JSON.parse(data);
             if (parsed?.error) {
               streamError = parsed?.message || parsed?.error?.message || 'Error del proveedor durante el stream';
+              timedOut = parsed.status === 504;
               return;
             }
             if (parsed?.usage) streamUsage = parsed.usage;
@@ -205,7 +207,10 @@ export class GitHubModelsService {
         if (streamError) {
           this.ngZone.run(() =>
             observer.error({
-              userMessage: 'La generación se interrumpió antes de finalizar. Intenta nuevamente.',
+              // Repetir igual volvería a agotar el tiempo: el mensaje del servidor dice qué cambiar.
+              userMessage: timedOut
+                ? streamError
+                : 'La generación se interrumpió antes de finalizar. Intenta nuevamente.',
               technicalDetails: streamError,
             }),
           );

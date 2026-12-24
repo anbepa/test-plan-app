@@ -308,7 +308,7 @@ describe('Copilot: SDK con respaldo directo', () => {
       options?.onDelta?.({ content: 'Lis' });
       throw new ApiError(502, 'se cayó');
     });
-    expect(sent.written[1]).toContain('"error":true');
+    expect(sent.written[1]).toContain('"error":true,"status":502');
     expect(sent.ended).toBeTrue();
   });
 

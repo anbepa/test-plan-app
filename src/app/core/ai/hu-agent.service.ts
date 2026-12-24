@@ -2,7 +2,7 @@ import { describeChanges, type ChangesFilter } from './code-agent-changes';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { HuAgentMemoryGateway } from '@domain/models/hu-agent-memory/gateway/hu-agent-memory.gateway';
-import { CodeExplorerAgentService } from './code-explorer-agent.service';
+import { CodeExplorerAgentService, isCopilotTimeout } from './code-explorer-agent.service';
 import { ChatMessage, CodeAgentRunner, CodeSession } from './code-agent-runner';
 import type { AutoChoice } from './code-agent-types';
 import {
@@ -249,7 +249,7 @@ export class HuAgentService {
           options.onText,
         );
       } catch (error) {
-        if (isQuotaError(error)) throw error;
+        if (isQuotaError(error) || isCopilotTimeout(providerId, error)) throw error;
         console.warn('[HU_AGENT] Streaming no disponible, se usa la llamada normal:', errorMessage(error) || error);
         options.onText('');
       }

@@ -5,7 +5,7 @@ import { SessionService } from '@core/auth/session.service';
 import { OwnApiFetch } from '@core/http/own-api-fetch';
 import { provideFakePorts } from '../../../testing/fake-ports';
 import { AiQuotaError } from './ai-quota';
-import { CodeExplorerAgentService, isForcedToolUnsupported } from './code-explorer-agent.service';
+import { CodeExplorerAgentService, isCopilotTimeout, isForcedToolUnsupported } from './code-explorer-agent.service';
 
 describe('isForcedToolUnsupported', () => {
   it('reconoce el rechazo de tool_choice forzado de GitHub Models', () => {
@@ -81,6 +81,25 @@ describe('CodeExplorerAgentService: límite de uso y herramienta forzada', () =>
     request.and.resolveTo(failure(429, QUOTA));
     await expectAsync(stream()).toBeRejectedWithError(AiQuotaError, new RegExp(QUOTA));
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('si Copilot agota el tiempo avisa y no repite la llamada', async () => {
+    const ask = () => service.callAgentLlm('github-models', [{ role: 'user', content: 'hola' }], TOOLS);
+    const answerWith = async (status: number) => {
+      await settle();
+      http
+        .expectOne((r) => r.url.includes('github-models/chat'))
+        .flush({ message: 'Baja el esfuerzo' }, { status, statusText: 'x' });
+      await settle();
+    };
+    const slow = ask().catch((e) => e);
+    await answerWith(504);
+    expect((await slow).message).toBe('Baja el esfuerzo');
+    http.verify();
+
+    expect(isCopilotTimeout('github-models', { status: 504 })).toBeTrue();
+    expect(isCopilotTimeout('github-models', { status: 502 })).toBeFalse();
+    expect(isCopilotTimeout('deepseek', { status: 504 })).toBeFalse();
   });
 
   it('si el modelo no acepta la herramienta forzada, repite en automático y lo recuerda en la próxima visita', async () => {

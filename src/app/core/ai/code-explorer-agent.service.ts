@@ -257,7 +257,8 @@ export class CodeExplorerAgentService {
 
   /**
    * Igual que callAgentLlm pero en streaming: onText recibe el texto de la respuesta mientras se escribe.
-   * Sin reintentos propios: si falla, quien llama repite con callAgentLlm (que sí reintenta y se adapta).
+   * Sin reintentos propios: si falla, quien llama repite con callAgentLlm (que sí reintenta y se adapta),
+   * salvo cupo agotado o tiempo agotado en Copilot.
    */
   async streamAgentLlm(
     providerId: string,
@@ -419,7 +420,7 @@ export class CodeExplorerAgentService {
           });
         }
         // "Failed to fetch" (status 0) suele ser un corte momentáneo: se reintenta sin perder la exploración.
-        if (attempt < attempts && isTransientError(error)) {
+        if (attempt < attempts && isTransientError(error) && !isCopilotTimeout(providerId, error)) {
           await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAYS_MS[attempt - 1]));
           continue;
         }
@@ -474,6 +475,11 @@ export function isTimeoutError(caught: unknown): boolean {
     .join(' ')
     .toLowerCase();
   return status === 504 || /timeout|timed out|function_invocation_timeout|tiempo de espera/.test(text);
+}
+
+/** Copilot agotó el tiempo razonando: repetir lo mismo gasta los mismos créditos y vuelve a fallar. */
+export function isCopilotTimeout(providerId: string | null, error: unknown): boolean {
+  return providerId === 'github-models' && isTimeoutError(error);
 }
 
 /** El proveedor rechazó tool_choice forzado (el modelo solo admite 'auto'). */
