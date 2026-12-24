@@ -1,6 +1,7 @@
 import { ExecutionStep, TestCaseExecution } from '@domain/models/hu-data.model';
 
 import { CaseListState } from './case-list.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Edición de escenarios y pasos: títulos, detalle, agregar, eliminar y reordenar. */
 export abstract class CaseEditingState extends CaseListState {
@@ -84,7 +85,7 @@ export abstract class CaseEditingState extends CaseListState {
 
       this.toastService.success('Escenario eliminado de la ejecución');
     } catch (error) {
-      console.error('Error al eliminar escenario:', error);
+      logError('Error al eliminar escenario', error);
       this.toastService.error('Error al eliminar el escenario');
     } finally {
       this.testCaseToDelete = null;

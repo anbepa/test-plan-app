@@ -11,6 +11,7 @@ import {
   withExecutionProgress,
 } from '@domain/models/test-run/gateway/test-run.gateway';
 import { LOAD_ERROR } from './manual-execution.types';
+import { logError } from '@shared/utils/log-error';
 
 /** Lista de ejecuciones: carga, filtros, paginación y formatos. */
 export abstract class RunsListState {
@@ -66,7 +67,7 @@ export abstract class RunsListState {
       this.testRuns = [...newRuns, ...legacyRuns];
       this.applyFilters();
     } catch (err) {
-      console.error('Error loading test runs:', err);
+      logError('Error loading test runs', err);
       this.loadError = LOAD_ERROR;
       this.testRuns = [];
       this.applyFilters();
@@ -81,7 +82,7 @@ export abstract class RunsListState {
     try {
       return await rows;
     } catch (error) {
-      console.error('Error loading test runs:', error);
+      logError('Error loading test runs', error);
       this.loadError = LOAD_ERROR;
       return [];
     }

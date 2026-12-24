@@ -16,7 +16,8 @@ import { ToastService } from '@core/services/toast.service';
 import { ExportService } from '@infrastructure/helpers/export/export.service';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
-import { errorMessage } from '@shared/utils/error-message';
+import { describeError } from '@shared/utils/error-message';
+import { logError } from '@shared/utils/log-error';
 
 /** Formatos ofimáticos que se generan en el cliente. */
 export interface OfficeFormats {
@@ -122,7 +123,7 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       this.planValidatedEvent.emit({ planId: result.planId, planTitle: result.planTitle });
       this.toastService.success('Plan validado correctamente');
     } catch (error: unknown) {
-      console.error('[validatePlan] Error:', error);
+      logError('[validatePlan] Error', error);
 
       this.validationError = (error as PlanValidationError | null) || {
         code: 'UNKNOWN',
@@ -176,9 +177,9 @@ export class EvidenceUploadModalComponent implements OnInit, OnDestroy {
       this.uploadCompleted = true;
       this.toastService.success('Evidencias subidas y vinculadas correctamente');
     } catch (error) {
-      console.error('[startUpload] Error:', error);
+      logError('[startUpload] Error', error);
 
-      this.uploadError = errorMessage(error) || 'Error desconocido al cargar las evidencias';
+      this.uploadError = describeError(error, 'Error desconocido al cargar las evidencias');
       this.toastService.error(this.uploadError);
       this.canRetryStep = true;
     } finally {

@@ -22,6 +22,7 @@ import { DatabaseService, DbTestPlan } from '@domain/usecases/data/database.serv
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
 import { HUData } from '@domain/models/hu-data.model';
 import { StaticSectionName } from '@domain/models/general-sections.model';
+import { logError } from '@shared/utils/log-error';
 
 interface SectionItem {
   key: StaticSectionName;
@@ -129,7 +130,7 @@ export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
       }
       this.applyPlan(plan);
     } catch (error) {
-      console.error('❌ Error cargando secciones generales:', error);
+      logError('Error cargando secciones generales', error);
       this.toastService.error('Error al cargar secciones generales del plan');
       this.goBack();
     } finally {

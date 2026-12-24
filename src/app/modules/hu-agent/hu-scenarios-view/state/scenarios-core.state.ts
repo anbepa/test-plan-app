@@ -3,7 +3,8 @@ import { HUData, DetailedTestCase, TestCaseStep } from '@domain/models/hu-data.m
 import { ToastService } from '@core/services/toast.service';
 import { HuSyncService } from '@domain/usecases/settings-sync/hu-sync.service';
 import { DatabaseService } from '@domain/usecases/data/database.service';
-import { errorMessage } from '@shared/utils/error-message';
+import { describeError } from '@shared/utils/error-message';
+import { logError } from '@shared/utils/log-error';
 
 /** Historia de usuario abierta, sus escenarios y el guardado. */
 export abstract class ScenariosCoreState {
@@ -24,7 +25,7 @@ export abstract class ScenariosCoreState {
     const userStoryId = this.hu?.dbUuid || (this.hu?.id?.length && this.hu.id.length > 20 ? this.hu.id : null);
 
     if (!userStoryId) {
-      console.error('❌ No se puede guardar: No hay un UUID válido para la HU');
+      logError('No se puede guardar: No hay un UUID válido para la HU');
       this.toastService.error('Error de sistema: ID de HU no válido para guardado');
       return false;
     }
@@ -71,8 +72,8 @@ export abstract class ScenariosCoreState {
 
       return true;
     } catch (error) {
-      console.error('❌ Error crítico al guardar (Transaction failed):', error);
-      this.toastService.error(`No se pudo guardar: ${errorMessage(error) || 'Error de base de datos'}`);
+      logError('Error crítico al guardar (Transaction failed)', error);
+      this.toastService.error(`No se pudo guardar: ${describeError(error, 'Error de base de datos')}`);
       return false;
     }
   }

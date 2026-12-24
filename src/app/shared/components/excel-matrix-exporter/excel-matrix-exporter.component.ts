@@ -6,6 +6,7 @@ import type * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { HUData } from '@domain/models/hu-data.model';
 import { ToastService } from '@core/services/toast.service';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -62,7 +63,7 @@ export class ExcelMatrixExporterComponent {
    */
   public async generateMatrixExcel(hu: HUData): Promise<void> {
     if (!this.isBrowser || !hu || !hu.detailedTestCases || hu.detailedTestCases.length === 0) {
-      console.warn('No hay datos válidos para generar la matriz Excel.');
+      logWarning('No hay datos válidos para generar la matriz Excel.');
       this.toastService.warning('No hay casos de prueba para exportar');
       return;
     }
@@ -194,7 +195,7 @@ export class ExcelMatrixExporterComponent {
 
       this.toastService.success('Archivo Excel generado exitosamente');
     } catch (error) {
-      console.error('❌ Error generando archivo Excel:', error);
+      logError('Error generando archivo Excel', error);
       this.toastService.error('Error al generar el archivo Excel: ' + (error as Error).message);
     }
   }

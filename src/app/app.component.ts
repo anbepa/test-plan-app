@@ -11,6 +11,7 @@ import { AuthUiComponent } from '@core/auth/ui/auth-ui.component';
 import { AuthService } from '@core/auth/auth.service';
 import { GitHubModelsIntegrationService } from '@infrastructure/driven-adapters/integrations/github-models-integration.service';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
+import { logError } from '@shared/utils/log-error';
 
 interface MenuItem {
   icon: string;
@@ -555,7 +556,7 @@ export class AppComponent implements OnInit {
     try {
       await this.authService.signOut();
     } catch (err) {
-      console.error('Error al cerrar sesion:', err);
+      logError('Error al cerrar sesion', err);
     } finally {
       // Redirigir siempre al login, aunque la llamada remota haya fallado.
       this.isLoggingOut = false;

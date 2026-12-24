@@ -3,8 +3,9 @@ import { inject } from '@angular/core';
 import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
 import { DetailedTestCase } from '@domain/models/hu-data.model';
 import { ExportService } from '@infrastructure/helpers/export/export.service';
-import { errorMessage } from '@shared/utils/error-message';
+import { describeError } from '@shared/utils/error-message';
 import { ScenarioEditingState } from './scenario-editing.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Búsqueda, selección, eliminación y exportación de escenarios. */
 @Directive()
@@ -108,8 +109,8 @@ export abstract class ScenarioSelectionState extends ScenarioEditingState {
         await this.exportService.exportScenariosToPDF(this.hu, this.testPlanTitle);
         this.toastService.success('Escenarios PDF descargados exitosamente');
       } catch (error) {
-        console.error('Error generando escenarios PDF:', error);
-        this.toastService.error(errorMessage(error) || 'Error al generar el PDF de escenarios');
+        logError('Error generando escenarios PDF', error);
+        this.toastService.error(describeError(error, 'Error al generar el PDF de escenarios'));
       }
     }
   }

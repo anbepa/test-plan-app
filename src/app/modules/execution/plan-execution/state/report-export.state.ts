@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { SerenityReportService } from '@infrastructure/helpers/export/serenity-report.service';
 import type { SerenityReportRecord } from '@infrastructure/helpers/export/serenity-report.service';
 import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/integrations/azure-devops-evidence.service';
-import { errorMessage } from '@shared/utils/error-message';
+import { describeError } from '@shared/utils/error-message';
 
 import { EvidenceState } from './evidence.state';
 
@@ -121,7 +121,7 @@ export abstract class ReportExportState extends EvidenceState {
     try {
       href = await this.serenityReportService.getFreshDownloadUrl(latest);
     } catch (err) {
-      this.toastService.error(errorMessage(err) || 'No se pudo descargar el reporte Serenity');
+      this.toastService.error(describeError(err, 'No se pudo descargar el reporte Serenity'));
       return;
     }
     const a = document.createElement('a');
@@ -251,7 +251,7 @@ export abstract class ReportExportState extends EvidenceState {
       this.lastAttachedReportId = report.id;
       this.cancelAttachToPlan();
     } catch (err) {
-      this.toastService.error('Error al vincular: ' + (errorMessage(err) || 'Error desconocido'));
+      this.toastService.error('Error al vincular: ' + describeError(err, 'Error desconocido'));
     } finally {
       this.isAttaching = false;
     }

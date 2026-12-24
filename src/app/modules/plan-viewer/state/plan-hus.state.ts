@@ -5,6 +5,7 @@ import { HUData } from '@domain/models/hu-data.model';
 import { HuSyncService } from '@domain/usecases/settings-sync/hu-sync.service';
 
 import { PlanSectionsState } from './plan-sections.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Historias de usuario del plan abierto: paginación, selección, navegación a sus escenarios y eliminación. */
 export abstract class PlanHusState extends PlanSectionsState {
@@ -212,7 +213,7 @@ export abstract class PlanHusState extends PlanSectionsState {
             : 'No se pudieron borrar las HUs en base de datos',
         duration: 5000,
       });
-      console.error('❌ Error al borrar HU:', error);
+      logError('Error al borrar HU', error);
     }
   }
 

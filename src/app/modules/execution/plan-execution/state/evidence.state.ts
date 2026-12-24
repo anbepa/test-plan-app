@@ -3,6 +3,7 @@ import { ElementRef } from '@angular/core';
 import { AssetEvidence } from '@domain/models/hu-data.model';
 
 import { CaseEditingState } from './case-editing.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Evidencias del paso activo: imágenes, CSV, editores y descripción. */
 export abstract class EvidenceState extends CaseEditingState {
@@ -173,7 +174,7 @@ export abstract class EvidenceState extends CaseEditingState {
           // inmediato; el aviso llega al pulsar Guardar (antes salían dos seguidos).
           resolve();
         } catch (err) {
-          console.error('Error saving image:', err);
+          logError('Error saving image', err);
           this.toastService.error('Error al guardar la evidencia');
           reject(err);
         } finally {
@@ -274,7 +275,7 @@ export abstract class EvidenceState extends CaseEditingState {
         await this.updateStats();
         this.toastService.success('CSV cargado y listo para editar');
       } catch (err) {
-        console.error('Error parsing CSV', err);
+        logError('Error parsing CSV', err);
         this.toastService.error('Error al procesar el archivo CSV');
       } finally {
         this.isParsingFile = false;
@@ -357,7 +358,7 @@ export abstract class EvidenceState extends CaseEditingState {
       await this.updateStats();
       this.toastService.success('Imagen guardada correctamente');
     } catch (error) {
-      console.error('Error onImageSaved:', error);
+      logError('Error onImageSaved', error);
       this.toastService.error('Error al guardar los cambios de la imagen');
     } finally {
       this.isParsingFile = false;
@@ -384,7 +385,7 @@ export abstract class EvidenceState extends CaseEditingState {
         await this.autoSaveExecutionState();
       }
     } catch (err) {
-      console.error('Error guardando descripción:', err);
+      logError('Error guardando descripción', err);
       this.toastService.error('No se pudo guardar la descripción');
     }
   }

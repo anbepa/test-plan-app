@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { GeminiTextPart } from './gemini-client.service';
 import { errorMessage } from '@shared/utils/error-message';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 /** Caso de prueba tal como lo devuelve la IA, antes de validarlo. */
 export interface RawAiTestCase {
@@ -131,8 +132,8 @@ export class GeminiParserService {
           possiblyTruncated: false,
         };
       } catch {
-        console.warn(
-          '[cleanAndParseJSON] ⚠️ Falló el parseo del bloque extraído, intentando con el texto completo/reparación...',
+        logWarning(
+          '[cleanAndParseJSON] Falló el parseo del bloque extraído, intentando con el texto completo/reparación...',
         );
       }
     }
@@ -152,10 +153,10 @@ export class GeminiParserService {
     } catch (error: unknown) {
       // JSON.parse siempre lanza SyntaxError.
       const e = error as Error;
-      console.warn('[cleanAndParseJSON] ⚠️ Error parseando JSON completo, intentando reparar...');
-      console.warn('[cleanAndParseJSON] Error original:', e.message);
-      console.warn(
-        '[cleanAndParseJSON] Posición aproximada del error:',
+      logWarning('[cleanAndParseJSON] Error parseando JSON completo, intentando reparar...');
+      logWarning('[cleanAndParseJSON] Error original', e.message);
+      logWarning(
+        '[cleanAndParseJSON] Posición aproximada del error',
         e.message.match(/position (\d+)/)?.[1] || 'desconocida',
       );
 
@@ -173,8 +174,8 @@ export class GeminiParserService {
           possiblyTruncated: true,
         };
       } catch {
-        console.warn(
-          '[cleanAndParseJSON] ⚠️ Reparación estándar falló, intentando extracción de test cases parciales...',
+        logWarning(
+          '[cleanAndParseJSON] Reparación estándar falló, intentando extracción de test cases parciales...',
         );
 
         // ESTRATEGIA DE ÚLTIMO RECURSO: Extraer test cases completos con regex
@@ -189,17 +190,17 @@ export class GeminiParserService {
             };
           }
         } catch (extractError) {
-          console.error('[cleanAndParseJSON] ❌ Extracción parcial también falló:', errorMessage(extractError));
+          logError('[cleanAndParseJSON] Extracción parcial también falló', errorMessage(extractError));
         }
 
-        console.error('[cleanAndParseJSON] ❌ No se pudo reparar ni extraer datos del JSON');
-        console.error('[cleanAndParseJSON] Texto (primeros 1000 chars):', textToParse.substring(0, 1000));
-        console.error(
-          '[cleanAndParseJSON] Texto (últimos 500 chars):',
+        logError('[cleanAndParseJSON] No se pudo reparar ni extraer datos del JSON');
+        logError('[cleanAndParseJSON] Texto (primeros 1000 chars)', textToParse.substring(0, 1000));
+        logError(
+          '[cleanAndParseJSON] Texto (últimos 500 chars)',
           textToParse.substring(Math.max(0, textToParse.length - 500)),
         );
-        console.error(
-          '[cleanAndParseJSON] Texto alrededor de la posición del error:',
+        logError(
+          '[cleanAndParseJSON] Texto alrededor de la posición del error',
           this.getTextContext(textToParse, e.message),
         );
         throw new Error(`Error parseando JSON: ${e.message}. El JSON parece estar truncado o malformado.`);
@@ -278,7 +279,7 @@ export class GeminiParserService {
               completedTestCases.push(testCase);
             }
           } catch (parseErr) {
-            console.warn('[extractCompletedTestCases] ⚠️ Objeto encontrado pero no parseable, saltando:', parseErr);
+            logWarning('[extractCompletedTestCases] Objeto encontrado pero no parseable, saltando', parseErr);
           }
           objectStart = -1;
         }

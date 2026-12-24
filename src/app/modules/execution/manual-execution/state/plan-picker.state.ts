@@ -6,6 +6,7 @@ import { DatabaseService } from '@domain/usecases/data/database.service';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
 import { PlanNode, HuNode } from './manual-execution.types';
 import { RunsListState } from './runs-list.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Selector de plan e historia de usuario para crear una ejecución. */
 export abstract class PlanPickerState extends RunsListState {
@@ -78,7 +79,7 @@ export abstract class PlanPickerState extends RunsListState {
       this.planTree = reset ? nodes : [...this.planTree, ...nodes];
       this.planTotal = result.count;
     } catch (err) {
-      console.error('Error loading plan tree:', err);
+      logError('Error loading plan tree', err);
       if (!reset) this.planPage--;
       this.toastService.error('Error al cargar los planes de prueba');
     } finally {
@@ -157,7 +158,7 @@ export abstract class PlanPickerState extends RunsListState {
           }));
         }
       } catch (err) {
-        console.error('Error lazy loading test cases for HU:', err);
+        logError('Error lazy loading test cases for HU', err);
         this.toastService.error('Error al cargar los casos de prueba de la HU');
       } finally {
         this.isLoadingTestCases = false;

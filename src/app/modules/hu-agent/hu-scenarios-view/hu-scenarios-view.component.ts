@@ -11,6 +11,7 @@ import { Subscription } from 'rxjs';
 import { HuAgentChatComponent } from './hu-agent-chat/hu-agent-chat.component';
 import { UserStoryGateway } from '@domain/models/user-story/gateway/user-story.gateway';
 import { ScenarioRefineState } from './state/scenario-refine.state';
+import { logError } from '@shared/utils/log-error';
 
 @Component({
   selector: 'app-hu-scenarios-view',
@@ -130,7 +131,7 @@ export class HuScenariosViewComponent extends ScenarioRefineState implements OnI
         this.goBackToHuTable();
       }
     } catch (error) {
-      console.error('Error loading HU from database:', error);
+      logError('Error loading HU from database', error);
       this.toastService.error('Error al recuperar la HU desde la base de datos');
       this.goBackToHuTable();
     } finally {
@@ -183,7 +184,7 @@ export class HuScenariosViewComponent extends ScenarioRefineState implements OnI
         }
       }
     } catch (error) {
-      console.error('Error loading scenarios:', error);
+      logError('Error loading scenarios', error);
     } finally {
       this.isLoadingScenarios = false;
       this.cdr.detectChanges();

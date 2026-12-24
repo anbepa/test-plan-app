@@ -6,6 +6,7 @@ import { SessionService } from '@core/auth/session.service';
 import { type ApiErrorLike, asApiError } from '@shared/utils/error-message';
 import { EvidenceImageStore } from './evidence-image-store';
 import { compactExecutionForStorage, createPlanExecution, rowToExecution } from './execution-record.utils';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 /**
  * Servicio que almacena las ejecuciones de plan en Supabase:
@@ -121,7 +122,7 @@ export class ExecutionStorageService {
     let result = await run();
 
     if (this.isAuthError(result.error)) {
-      console.warn('⚠️ Error de autenticación detectado (403/401). Forzando refresh de token y reintentando...');
+      logWarning('Error de autenticación detectado (403/401). Forzando refresh de token y reintentando...');
       try {
         await this.session.refresh();
       } catch {
@@ -135,8 +136,8 @@ export class ExecutionStorageService {
     let attempt = 0;
     while (this.isNetworkError(result.error) && attempt < maxNetworkRetries) {
       const delay = 800 * Math.pow(2, attempt); // 800ms, 1.6s, 3.2s
-      console.warn(
-        `⚠️ Error de red con Supabase (intento ${attempt + 1}/${maxNetworkRetries}). Reintentando en ${delay}ms...`,
+      logWarning(
+        `Error de red con Supabase (intento ${attempt + 1}/${maxNetworkRetries}). Reintentando en ${delay}ms...`,
         result.error?.message,
       );
       await new Promise((r) => setTimeout(r, delay));
@@ -158,7 +159,7 @@ export class ExecutionStorageService {
     });
 
     if (error) {
-      console.error('❌ Error al obtener ejecuciones:', error);
+      logError('Error al obtener ejecuciones', error);
       throw error;
     }
 
@@ -179,7 +180,7 @@ export class ExecutionStorageService {
     });
 
     if (error) {
-      console.error('❌ Error al obtener ejecución:', error);
+      logError('Error al obtener ejecución', error);
       if (options.throwOnError) {
         if (this.isNetworkError(error)) {
           throw new Error(
@@ -205,7 +206,7 @@ export class ExecutionStorageService {
     });
 
     if (error) {
-      console.error('❌ Error al obtener ejecuciones por HU:', error);
+      logError('Error al obtener ejecuciones por HU', error);
       return [];
     }
 
@@ -285,7 +286,7 @@ export class ExecutionStorageService {
     });
 
     if (error) {
-      console.error('❌ Error al guardar ejecución:', error);
+      logError('Error al guardar ejecución', error);
       throw error;
     }
   }
@@ -307,11 +308,11 @@ export class ExecutionStorageService {
       });
 
       if (error) {
-        console.error('❌ Error al eliminar ejecución:', error);
+        logError('Error al eliminar ejecución', error);
         throw error;
       }
     } catch (error) {
-      console.error('Error al eliminar ejecución:', error);
+      logError('Error al eliminar ejecución', error);
       throw new Error('No se pudo eliminar la ejecución por completo.');
     }
   }

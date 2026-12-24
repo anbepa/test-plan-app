@@ -16,6 +16,7 @@ import { PlanSyncModalComponent } from './modals/plan-sync-modal.component';
 import { SerenityHistoryModalComponent } from './modals/serenity-history-modal.component';
 import { ProgressOverlaysComponent } from './modals/progress-overlays.component';
 import { PlanSyncState } from './state/plan-sync.state';
+import { logError } from '@shared/utils/log-error';
 
 @Component({
   selector: 'app-plan-execution',
@@ -130,7 +131,7 @@ export class PlanExecutionComponent extends PlanSyncState implements OnInit, OnD
                   executionIdToLoad = linkedExecutionId;
                 }
               } catch (e) {
-                console.error('Error al obtener execution_id del test_run:', e);
+                logError('Error al obtener execution_id del test_run', e);
               }
             }
 
@@ -203,7 +204,7 @@ export class PlanExecutionComponent extends PlanSyncState implements OnInit, OnD
         this.goBack();
       }
     } catch (error) {
-      console.error('Error en ngOnInit:', error);
+      logError('Error en ngOnInit', error);
       this.isLoading = false;
       this.toastService.error('Error al cargar la ejecución');
     }

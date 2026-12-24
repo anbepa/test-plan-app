@@ -3,6 +3,7 @@ import { SyncChange, SyncPreview } from '@domain/usecases/settings-sync/executio
 import { ExecutionPlanSyncService } from '@domain/usecases/settings-sync/execution-plan-sync.service';
 
 import { HuReconcileState } from './hu-reconcile.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Lleva al plan de pruebas los cambios hechos en la ejecución. */
 export abstract class PlanSyncState extends HuReconcileState {
@@ -67,7 +68,7 @@ export abstract class PlanSyncState extends HuReconcileState {
       }
       this.planSyncPreview = await this.planSyncService.preview(this.execution!, huUuid);
     } catch (error) {
-      console.error('[PLAN-SYNC] Error preparando la vista previa:', error);
+      logError('[PLAN-SYNC] Error preparando la vista previa', error);
       this.planSyncError = 'Error al comparar la ejecución con el plan de pruebas.';
     } finally {
       this.isLoadingPlanSync = false;
@@ -124,7 +125,7 @@ export abstract class PlanSyncState extends HuReconcileState {
         await this.openPlanSync();
       }
     } catch (error) {
-      console.error('[PLAN-SYNC] Error aplicando la sincronización:', error);
+      logError('[PLAN-SYNC] Error aplicando la sincronización', error);
       this.toastService.error('Error al sincronizar con el plan de pruebas');
     } finally {
       this.isApplyingPlanSync = false;

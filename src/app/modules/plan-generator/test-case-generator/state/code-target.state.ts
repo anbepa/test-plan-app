@@ -14,6 +14,9 @@ import {
   changeGroupKey,
 } from '@domain/models/code-agent.model';
 import { CriteriaState } from './criteria.state';
+import { describeError } from '@shared/utils/error-message';
+
+export const CODE_ERROR = 'No fue posible consultar el código fuente.';
 
 /** Código a analizar: cambios de la HU en GitHub y ramas elegidas a mano. */
 @Directive()
@@ -380,7 +383,7 @@ export abstract class CodeTargetState extends CriteriaState {
             this.onCodeProjectChange(projects[0].name);
           }
         },
-        error: (error) => (this.codeTargetError = this.getCodeErrorMessage(error)),
+        error: (error) => (this.codeTargetError = describeError(error, CODE_ERROR)),
       });
   }
 
@@ -413,7 +416,7 @@ export abstract class CodeTargetState extends CriteriaState {
             this.onCodeRepositoryChange(repositories[0].id);
           }
         },
-        error: (error) => (this.codeTargetError = this.getCodeErrorMessage(error)),
+        error: (error) => (this.codeTargetError = describeError(error, CODE_ERROR)),
       });
   }
 
@@ -446,7 +449,7 @@ export abstract class CodeTargetState extends CriteriaState {
           this.codeBranch = wanted || '';
           this.scheduleAutoExplore();
         },
-        error: (error) => (this.codeTargetError = this.getCodeErrorMessage(error)),
+        error: (error) => (this.codeTargetError = describeError(error, CODE_ERROR)),
       });
   }
 
@@ -488,7 +491,7 @@ export abstract class CodeTargetState extends CriteriaState {
           if (!isCurrent()) return;
           // Límite de GitHub: no es "la HU no tiene código"; se avisa y no se reintenta.
           if (error?.status === 429) {
-            this.codeTargetError = this.getCodeErrorMessage(error);
+            this.codeTargetError = describeError(error, CODE_ERROR);
             return;
           }
           this.suggestLinkedBranch(workItemId);
@@ -513,9 +516,5 @@ export abstract class CodeTargetState extends CriteriaState {
       // Sugerencia opcional: si falla, el usuario elige manualmente.
       error: () => {},
     });
-  }
-
-  protected getCodeErrorMessage(error: any): string {
-    return error?.error?.message || error?.message || 'No fue posible consultar el código fuente.';
   }
 }

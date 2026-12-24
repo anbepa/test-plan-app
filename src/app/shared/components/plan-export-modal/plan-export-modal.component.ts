@@ -16,7 +16,8 @@ import { ValidatedPlanInfo, PlanValidationError } from '@domain/models/azure-dev
 import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/integrations/azure-devops-evidence.service';
 import { ToastService } from '@core/services/toast.service';
 import { WordExporterComponent } from '../word-exporter/word-exporter.component';
-import { errorMessage } from '@shared/utils/error-message';
+import { describeError } from '@shared/utils/error-message';
+import { logError } from '@shared/utils/log-error';
 
 @Component({
   selector: 'app-plan-export-modal',
@@ -228,7 +229,7 @@ ${safeContent}
       await navigator.clipboard.writeText(textContent);
       this.triggerCopied();
     } catch (err) {
-      console.error('Error al copiar:', err);
+      logError('Error al copiar', err);
       this.toastService.error('Error al copiar al portapapeles.');
     }
   }
@@ -269,7 +270,7 @@ ${safeContent}
       this.planValidated = true;
       this.toastService.success('Plan de Azure DevOps validado correctamente');
     } catch (error) {
-      console.error('Error al validar plan en Azure:', error);
+      logError('Error al validar plan en Azure', error);
       this.validationError = (error as PlanValidationError | null) || {
         code: 'UNKNOWN',
         message: 'Error desconocido al validar el plan en Azure DevOps',
@@ -315,8 +316,8 @@ ${safeContent}
       this.sendCompleted = true;
       this.toastService.success(`Plan ${planId} actualizado en Azure DevOps exitosamente`);
     } catch (error) {
-      console.error('Error al enviar plan a Azure DevOps:', error);
-      this.sendError = errorMessage(error) || 'Error al actualizar el plan en Azure DevOps.';
+      logError('Error al enviar plan a Azure DevOps', error);
+      this.sendError = describeError(error, 'Error al actualizar el plan en Azure DevOps.');
       this.toastService.error(this.sendError);
     } finally {
       this.isSending = false;

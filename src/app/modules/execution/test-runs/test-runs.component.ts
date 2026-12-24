@@ -11,6 +11,7 @@ import { LoaderComponent } from '@ui/widgets/loader/loader.component';
 import { EmptyStateComponent } from '@ui/widgets/empty-state/empty-state.component';
 import { PaginatorComponent } from '@ui/widgets/paginator/paginator.component';
 import { ModalComponent } from '@ui/widgets/modal/modal.component';
+import { logError } from '@shared/utils/log-error';
 @Component({
   selector: 'app-test-runs',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -183,7 +184,7 @@ export class TestRunsComponent extends TestRunCreateState implements OnInit, OnD
       this.selectedRunIds = [];
       await this.loadTestRuns();
     } catch (err) {
-      console.error('Error deleting test runs:', err);
+      logError('Error deleting test runs', err);
       this.toastService.error('Error al eliminar las ejecuciones');
     }
   }

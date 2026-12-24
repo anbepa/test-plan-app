@@ -4,7 +4,9 @@ import { CodeExplorerAgentService } from '@core/ai/code-explorer-agent.service';
 import { HuAgentService } from '@core/ai/hu-agent.service';
 import { CodeExplorationInput, CriterionCodeStatus } from '@domain/models/code-agent.model';
 import { CoverageRow } from './generator.types';
-import { CodeTargetState } from './code-target.state';
+import { CODE_ERROR, CodeTargetState } from './code-target.state';
+import { logWarning } from '@shared/utils/log-error';
+import { describeError } from '@shared/utils/error-message';
 
 /** Contexto técnico: exploración del código con el agente y cobertura de los criterios. */
 @Directive()
@@ -229,8 +231,8 @@ export abstract class CodeContextState extends CodeTargetState {
               event.filesReviewed || [],
             )
             ?.catch((error) =>
-              console.warn(
-                '[HU_AGENT] No se guardó el contexto técnico en la memoria de la HU:',
+              logWarning(
+                '[HU_AGENT] No se guardó el contexto técnico en la memoria de la HU',
                 error?.message || error,
               ),
             );
@@ -242,7 +244,7 @@ export abstract class CodeContextState extends CodeTargetState {
       },
       error: (error) => {
         this.codeExploring = false;
-        this.codeAgentError = this.getCodeErrorMessage(error);
+        this.codeAgentError = describeError(error, CODE_ERROR);
         this.toastService.error(this.codeAgentError);
         this.cdr.detectChanges();
       },

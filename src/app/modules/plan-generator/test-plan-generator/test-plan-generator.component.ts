@@ -7,6 +7,7 @@ import { DatabaseService } from '@domain/usecases/data/database.service';
 import { ToastService } from '@core/services/toast.service';
 import { TestCaseGeneratorComponent } from '../test-case-generator/test-case-generator.component';
 import { GeneralSectionsConfigService } from '@domain/usecases/settings-sync/general-sections-config.service';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 @Component({
   selector: 'app-test-plan-generator',
@@ -145,7 +146,7 @@ export class TestPlanGeneratorComponent implements OnInit {
     try {
       return await this.planCreation.create(this.planDraft());
     } catch (error) {
-      console.error('[DB] Error en saveTestPlanToDatabase:', error);
+      logError('[DB] Error en saveTestPlanToDatabase', error);
       throw error;
     }
   }
@@ -221,7 +222,7 @@ export class TestPlanGeneratorComponent implements OnInit {
           throw new Error('No se recibió ID del plan guardado');
         }
       } catch (error) {
-        console.error('[DB] Error guardando en BD:', error);
+        logError('[DB] Error guardando en BD', error);
 
         let errorMessage = 'Error desconocido';
         if (error instanceof Error) {
@@ -245,7 +246,7 @@ export class TestPlanGeneratorComponent implements OnInit {
         return;
       }
     } else {
-      console.warn('[DB] Base de datos no configurada, solo guardado local');
+      logWarning('[DB] Base de datos no configurada, solo guardado local');
       this.toastService.success(
         `Plan de pruebas creado localmente con ${this.huList.length} Historia${this.huList.length > 1 ? 's' : ''} de Usuario`,
       );

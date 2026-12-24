@@ -1,6 +1,7 @@
 import { Directive } from '@angular/core';
 import { DetailedTestCase as OriginalDetailedTestCase, HUData as OriginalHUData } from '@domain/models/hu-data.model';
 import { CaseEditingState } from './case-editing.state';
+import { logWarning } from '@shared/utils/log-error';
 
 /** Entrega de la HU generada: guardar temporalmente, confirmar en el plan y exportar. */
 @Directive()
@@ -63,7 +64,7 @@ export abstract class HuDeliveryState extends CaseEditingState {
       }, 500);
     } else {
       // Si no hay HU actual, mostrar mensaje
-      console.warn('[WARNING] No hay HU generada para añadir al plan');
+      logWarning('[WARNING] No hay HU generada para añadir al plan');
 
       // Si hay HUs guardadas previamente, el plan se puede crear igual
       if (this.accumulatedHUsCount() > 0) {

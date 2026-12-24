@@ -1,5 +1,6 @@
 import { TestRunStatus } from '@domain/models/hu-data.model';
 import { PlanPickerState } from './plan-picker.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Formulario de nueva ejecución. */
 export abstract class CreateRunState extends PlanPickerState {
@@ -109,7 +110,7 @@ export abstract class CreateRunState extends PlanPickerState {
       this.closeCreateModal();
       await this.loadTestRuns();
     } catch (err) {
-      console.error('Error creating test run:', err);
+      logError('Error creating test run', err);
       this.toastService.error('Error al crear la ejecución');
     } finally {
       this.isCreating = false;

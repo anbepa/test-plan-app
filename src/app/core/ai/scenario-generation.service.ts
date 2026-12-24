@@ -12,6 +12,7 @@ import {
   withTechnicalReference,
 } from './scenario-generation';
 import { formatScenarioTitles, normalizeSteps, rawStepsOf } from './scenario-steps';
+import { logWarning } from '@shared/utils/log-error';
 
 /** Datos para generar escenarios de una HU (los mismos que pide "Generar planes de prueba"). */
 export interface ScenarioGenerationInput {
@@ -121,7 +122,7 @@ export class ScenarioGenerationService {
       const repaired = await this.repairCoverage(input, generated.cases, generated.coverageGap);
       return repaired ? { ...generated, ...repaired } : generated;
     } catch (error) {
-      console.warn('[GENERATION] No se pudo completar la cobertura automáticamente:', error);
+      logWarning('[GENERATION] No se pudo completar la cobertura automáticamente', error);
       return generated;
     }
   }

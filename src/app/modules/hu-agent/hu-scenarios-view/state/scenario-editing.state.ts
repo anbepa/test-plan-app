@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, ElementRef, inject } from '@angular/core';
 import { DetailedTestCase } from '@domain/models/hu-data.model';
 import { ScenariosCoreState } from './scenarios-core.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Edición de escenarios y de sus pasos. */
 export abstract class ScenarioEditingState extends ScenariosCoreState {
@@ -125,7 +126,7 @@ export abstract class ScenarioEditingState extends ScenariosCoreState {
       // Notificar cambios al resto de la app
       this.huSyncService.publishHuUpdate(this.hu, this.testPlanId, 'viewer');
     } catch (error) {
-      console.error('Error guardando escenario:', error);
+      logError('Error guardando escenario', error);
       this.toastService.error('Error al guardar el escenario');
     }
 

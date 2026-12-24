@@ -14,7 +14,8 @@ import { TestRun, HUData, PlanExecution } from '@domain/models/hu-data.model';
 import { ExportService } from '@infrastructure/helpers/export/export.service';
 import { ToastService } from '@core/services/toast.service';
 import { SerenityReportService } from '@infrastructure/helpers/export/serenity-report.service';
-import { errorMessage } from '@shared/utils/error-message';
+import { describeError } from '@shared/utils/error-message';
+import { logError } from '@shared/utils/log-error';
 
 @Component({
   selector: 'app-evidence-download-modal',
@@ -119,8 +120,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       });
       this.toastService.success('Documento Word descargado exitosamente');
     } catch (error) {
-      console.error('Error downloading Word:', error);
-      this.toastService.error('Error al descargar documento Word: ' + (errorMessage(error) || 'Error desconocido'));
+      logError('Error downloading Word', error);
+      this.toastService.error('Error al descargar documento Word: ' + describeError(error, 'Error desconocido'));
     } finally {
       this.isDownloading = false;
       this.downloadingFormat = null;
@@ -150,8 +151,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       });
       this.toastService.success('Documento PDF descargado exitosamente');
     } catch (error) {
-      console.error('Error downloading PDF:', error);
-      this.toastService.error('Error al descargar documento PDF: ' + (errorMessage(error) || 'Error desconocido'));
+      logError('Error downloading PDF', error);
+      this.toastService.error('Error al descargar documento PDF: ' + describeError(error, 'Error desconocido'));
     } finally {
       this.isDownloading = false;
       this.downloadingFormat = null;
@@ -181,8 +182,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       });
       this.toastService.success('Documento Excel descargado exitosamente');
     } catch (error) {
-      console.error('Error downloading Excel:', error);
-      this.toastService.error('Error al descargar documento Excel: ' + (errorMessage(error) || 'Error desconocido'));
+      logError('Error downloading Excel', error);
+      this.toastService.error('Error al descargar documento Excel: ' + describeError(error, 'Error desconocido'));
     } finally {
       this.isDownloading = false;
       this.downloadingFormat = null;
@@ -232,8 +233,8 @@ export class EvidenceDownloadModalComponent implements OnInit, OnDestroy {
       this.isDownloading = false;
       this.downloadingFormat = null;
       this.serenityStatusMessage = '';
-      console.error('Error starting Serenity report:', error);
-      this.toastService.error('Error al iniciar generación Serenity: ' + (errorMessage(error) || 'Error desconocido'));
+      logError('Error starting Serenity report', error);
+      this.toastService.error('Error al iniciar generación Serenity: ' + describeError(error, 'Error desconocido'));
       this.cdr.detectChanges();
     }
   }

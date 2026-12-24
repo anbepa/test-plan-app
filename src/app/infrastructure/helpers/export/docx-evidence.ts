@@ -14,6 +14,7 @@ import {
 import type { AssetEvidence } from '@domain/models/hu-data.model';
 import { emptyEvidence } from './docx-parts';
 import { scaleImageDimensions } from './export-image.utils';
+import { logError } from '@shared/utils/log-error';
 
 /**
  * Construye un grid anidado (tabla) para las evidencias si el usuario ha configurado cols > 1 o rows > 1
@@ -110,7 +111,7 @@ function evidenceContent(evidence: AssetEvidence, isNestedCell: boolean, cols: n
     if (!evidence.base64Data) return [];
     return imageContent(evidence, evidence.base64Data, isNestedCell, cols);
   } catch (err) {
-    console.error('Error al incrustar evidencia en DOCX:', err);
+    logError('Error al incrustar evidencia en DOCX', err);
     const text = `[Error al cargar ${evidence.type === 'csv' ? 'datos' : 'imagen'}]`;
     return [
       new Paragraph({

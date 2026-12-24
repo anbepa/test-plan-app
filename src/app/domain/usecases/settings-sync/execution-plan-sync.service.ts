@@ -3,6 +3,7 @@ import { DatabaseService } from '../data/database.service';
 import type { DbTestCaseWithRelations, DbUserStoryWithRelations } from '@domain/models/database.model';
 import { HUData, PlanExecution } from '@domain/models/hu-data.model';
 import { buildSyncPreview, matchExecutionToPlan, SyncChange, SyncPreview } from './execution-plan-sync';
+import { logError } from '@shared/utils/log-error';
 
 export interface PlanSyncResult {
   applied: number;
@@ -61,7 +62,7 @@ export class ExecutionPlanSyncService {
         );
         applied += deletions.length;
       } catch (error) {
-        console.error('[PLAN-SYNC] Error eliminando casos:', error);
+        logError('[PLAN-SYNC] Error eliminando casos', error);
         failures.push(...deletions.map((c) => c.title));
       }
     }
@@ -83,7 +84,7 @@ export class ExecutionPlanSyncService {
         tc.dbId = saved.dbId;
         applied++;
       } catch (error) {
-        console.error(`[PLAN-SYNC] Error guardando "${tc.title}":`, error);
+        logError(`[PLAN-SYNC] Error guardando "${tc.title}":`, error);
         failures.push(tc.title);
       }
     }

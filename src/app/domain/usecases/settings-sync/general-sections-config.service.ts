@@ -4,6 +4,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { GeneralSectionsRow, UserSettingsGateway } from '@domain/models/user-settings/gateway/user-settings.gateway';
 import { errorMessage } from '@shared/utils/error-message';
 import { DEFAULT_PLAN_TITLE_TEMPLATE } from '@shared/utils/plan-title';
+import { logWarning } from '@shared/utils/log-error';
 
 export interface GeneralSectionsConfig {
   repositoryLink: string;
@@ -119,7 +120,7 @@ export class GeneralSectionsConfigService {
       });
     } catch (err) {
       const message = errorMessage(err) ?? '';
-      console.warn('[GeneralSectionsConfig] No se pudo guardar en la base de datos:', message);
+      logWarning('[GeneralSectionsConfig] No se pudo guardar en la base de datos', message);
       this.metaSubject.next({ source: 'local', updatedAt: null });
       return { config: updated, savedToDatabase: false, error: message };
     }
@@ -152,7 +153,7 @@ export class GeneralSectionsConfigService {
         data = await this.settings.getGeneralSections(userId);
       } catch (err) {
         if (userId !== this.currentUserId) return; // cambió el usuario mientras cargaba
-        console.warn('[GeneralSectionsConfig] Error al leer los parámetros del usuario:', errorMessage(err));
+        logWarning('[GeneralSectionsConfig] Error al leer los parámetros del usuario', errorMessage(err));
         return; // se mantiene lo local
       }
 
@@ -173,7 +174,7 @@ export class GeneralSectionsConfigService {
         await this.saveConfig(local);
       }
     } catch (err) {
-      console.warn('[GeneralSectionsConfig] Excepción al cargar los parámetros:', err);
+      logWarning('[GeneralSectionsConfig] Excepción al cargar los parámetros', err);
     }
   }
 

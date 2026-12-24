@@ -5,6 +5,7 @@ import { CodeIndexPlan, GithubCodeConnection } from '@domain/models/code-agent.m
 import { firstValueFrom } from 'rxjs';
 
 import { AzureConnectionState } from './azure-connection.state';
+import { describeError } from '@shared/utils/error-message';
 
 /** GitHub como origen del código de la HU e índice de código del aplicativo. */
 export abstract class GithubCodeState extends AzureConnectionState {
@@ -95,7 +96,7 @@ export abstract class GithubCodeState extends AzureConnectionState {
           this.toastService.success('Conexión de GitHub guardada.');
         },
         error: (error) => {
-          this.githubCodeError = error?.error?.message || 'No se pudo validar la conexión de GitHub.';
+          this.githubCodeError = describeError(error, 'No se pudo validar la conexión de GitHub.');
         },
       });
   }
@@ -119,7 +120,7 @@ export abstract class GithubCodeState extends AzureConnectionState {
       this.indexPlan = await firstValueFrom(this.codeReposService.getIndexPlan(this.indexPrefixes));
       this.indexProgress = null;
     } catch (error: any) {
-      this.indexError = error?.error?.message || 'No se pudo revisar el índice.';
+      this.indexError = describeError(error, 'No se pudo revisar el índice.');
       this.indexProgress = null;
     } finally {
       this.indexBusy = false;
@@ -169,7 +170,7 @@ export abstract class GithubCodeState extends AzureConnectionState {
             'Conexión de GitHub eliminada: el generador no podrá leer el código de las HU hasta que la configures de nuevo.';
         },
         error: (error) => {
-          this.githubCodeError = error?.error?.message || 'No se pudo desconectar GitHub.';
+          this.githubCodeError = describeError(error, 'No se pudo desconectar GitHub.');
         },
       });
   }

@@ -5,6 +5,7 @@ import { DetailedTestCase as OriginalDetailedTestCase } from '@domain/models/hu-
 import { aiUserMessage } from '@shared/utils/error-message';
 import { UIHUData } from './generator.types';
 import { HuImportState } from './hu-import.state';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 /** Generación y refinamiento de los casos de prueba con IA. */
 @Directive()
@@ -107,8 +108,8 @@ export abstract class CaseGenerationState extends HuImportState {
                   coverageRepair = this.repairCoverage(generationInput);
                 }
               } else {
-                console.error(
-                  '[GENERATION] Stream finalizado sin casos parseables. Longitud content:',
+                logError(
+                  '[GENERATION] Stream finalizado sin casos parseables. Longitud content',
                   (event.content || '').length,
                 );
                 this.errorScenarios =
@@ -117,7 +118,7 @@ export abstract class CaseGenerationState extends HuImportState {
             }
           },
           error: (e: any) => {
-            console.error('[GENERATION] Error en streaming:', e);
+            logError('[GENERATION] Error en streaming', e);
             this.loadingScenarios = false;
             this.streamingReasoning = '';
             this.streamingContent = '';
@@ -171,7 +172,7 @@ export abstract class CaseGenerationState extends HuImportState {
       this.generatedHUData.detailedTestCases = [...current, ...added];
       this.criteriaCoverageGap = repaired.coverageGap;
     } catch (error) {
-      console.warn('[GENERATION] No se pudo completar la cobertura automáticamente:', error);
+      logWarning('[GENERATION] No se pudo completar la cobertura automáticamente', error);
     }
   }
 
@@ -235,7 +236,7 @@ export abstract class CaseGenerationState extends HuImportState {
           }
         },
         error: (e: any) => {
-          console.error('[REFINEMENT] Error en streaming:', e);
+          logError('[REFINEMENT] Error en streaming', e);
           this.loadingScenarios = false;
           this.streamingReasoning = '';
           this.streamingContent = '';

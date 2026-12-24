@@ -14,7 +14,7 @@ import {
 import { CellsConfigService } from '@domain/usecases/settings-sync/cells-config.service';
 import { PlanSettingsService } from '@domain/usecases/plan/plan-settings.service';
 import { EMPTY_RISK_MATRIX, RiskMatrixConfig } from '@domain/usecases/plan/risk-matrix';
-import { errorMessage } from '@shared/utils/error-message';
+import { describeError } from '@shared/utils/error-message';
 
 import { GithubModelsState } from './github-models.state';
 
@@ -80,7 +80,7 @@ export abstract class PlanDataState extends GithubModelsState {
       this.riskMatrix = config;
       this.riskInfoMessage = 'Datos de la matriz de riesgos guardados.';
     } catch (error) {
-      this.riskErrorMessage = errorMessage(error) || 'No se pudieron guardar los datos.';
+      this.riskErrorMessage = describeError(error, 'No se pudieron guardar los datos.');
     } finally {
       this.savingRisk = false;
     }

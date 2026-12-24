@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '@env/environment';
+import { logError } from '@shared/utils/log-error';
 
 @Injectable({
   providedIn: 'root',
@@ -11,12 +12,12 @@ export class SupabaseClientService {
   constructor() {
     // Validar que las variables de entorno están configuradas
     if (!environment.supabaseUrl || environment.supabaseUrl === '${SUPABASE_URL}') {
-      console.error('❌ SUPABASE_URL no está configurada correctamente');
+      logError('SUPABASE_URL no está configurada correctamente');
       throw new Error('Variables de entorno de Supabase no configuradas. Verifica la configuración en Vercel.');
     }
 
     if (!environment.supabaseKey || environment.supabaseKey === '${SUPABASE_KEY}') {
-      console.error('❌ SUPABASE_KEY no está configurada correctamente');
+      logError('SUPABASE_KEY no está configurada correctamente');
       throw new Error('Variables de entorno de Supabase no configuradas. Verifica la configuración en Vercel.');
     }
 

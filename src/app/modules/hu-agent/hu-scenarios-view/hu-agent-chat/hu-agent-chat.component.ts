@@ -26,7 +26,8 @@ export type ApplyScenariosFn = (cases: DetailedTestCase[], summary: string) => P
 import { renderAgentMarkdown } from '@shared/utils/agent-markdown';
 import type { AgentPrompt } from '@domain/models/agent-prompts/agent-prompt.model';
 import { DEFAULT_HU_AGENT_PROMPTS, HuAgentPromptsService } from '@core/ai/hu-agent-prompts.service';
-import { errorMessage } from '@shared/utils/error-message';
+import { describeError, errorMessage } from '@shared/utils/error-message';
+import { logWarning } from '@shared/utils/log-error';
 
 /** Chat del agente de la HU: responde preguntas sobre la HU y el código que la implementó. */
 @Component({
@@ -183,7 +184,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
       this.record = await this.agent.load(this.huKey, this.chatKey);
       this.loadedKey = this.chatKey;
     } catch (error) {
-      this.memoryError = /hu_agent_memory/i.test(errorMessage(error) || '')
+      this.memoryError = /hu_agent_memory/i.test(describeError(error, ''))
         ? 'Falta aplicar la migración hu_agent_memory.sql en la base de datos.'
         : `No se pudo cargar la memoria de la HU: ${errorMessage(error) || error}`;
       this.record = {
@@ -235,7 +236,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
           this.record = this.agent.applyAnswer(record, question, event.result);
           this.agent
             .saveConversation(this.huKey, this.record.history, this.record.notes, this.chatKey)
-            .catch((error) => console.warn('[HU_AGENT] No se guardó la conversación:', error?.message || error));
+            .catch((error) => logWarning('[HU_AGENT] No se guardó la conversación', error?.message || error));
         }
         this.cdr.detectChanges();
         this.scrollToEnd();
@@ -243,7 +244,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
       error: (error) => {
         this.running = false;
         this.question = question;
-        this.runError = error?.error?.message || error?.message || 'El agente no pudo responder. Intenta de nuevo.';
+        this.runError = describeError(error, 'El agente no pudo responder. Intenta de nuevo.');
         this.cdr.detectChanges();
       },
       complete: () => {
@@ -396,7 +397,7 @@ export class HuAgentChatComponent implements OnChanges, OnDestroy {
     this.record = { ...this.record, history };
     this.agent
       .saveConversation(this.huKey, history, this.record.notes, this.chatKey)
-      .catch((error) => console.warn('[HU_AGENT] No se guardó el estado de la propuesta:', error?.message || error));
+      .catch((error) => logWarning('[HU_AGENT] No se guardó el estado de la propuesta', error?.message || error));
     this.cdr.detectChanges();
   }
 

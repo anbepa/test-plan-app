@@ -16,6 +16,7 @@ import {
 } from '@domain/models/test-plan/gateway/test-plan.gateway';
 import { UserStoryGateway } from '@domain/models/user-story/gateway/user-story.gateway';
 import { sortPlanRelations, sortTestCasesByPosition } from './plan-sorting';
+import { logError } from '@shared/utils/log-error';
 
 // Re-export para compatibilidad
 export type { DbTestPlan, DbTestPlanWithRelations, DbUserStoryWithRelations };
@@ -73,7 +74,7 @@ export class DatabaseService {
     try {
       return await fn();
     } catch (error) {
-      console.error(label, error);
+      logError(label, error);
       return fallback;
     }
   }
@@ -83,7 +84,7 @@ export class DatabaseService {
     try {
       return await fn();
     } catch (error) {
-      console.error(label, error);
+      logError(label, error);
       throw error;
     }
   }
@@ -93,7 +94,7 @@ export class DatabaseService {
     try {
       return await this.plans.saveComplete(testPlan, userStories);
     } catch (error) {
-      console.error('❌ Error en saveCompleteTestPlan (RPC):', error);
+      logError('Error en saveCompleteTestPlan (RPC)', error);
       throw new Error(`Error guardando test plan: ${errorMessage(error)}`);
     }
   }
@@ -189,7 +190,7 @@ export class DatabaseService {
   async smartUpdateUserStoryTestCases(userStoryId: string, testCases: DetailedTestCase[]): Promise<void> {
     this.invalidateTestPlanCache();
     if (!userStoryId) {
-      console.error('❌ smartUpdateUserStoryTestCases: userStoryId is missing!');
+      logError('smartUpdateUserStoryTestCases: userStoryId is missing!');
       throw new Error('userStoryId is required for smartUpdateUserStoryTestCases');
     }
     return this.logged('❌ Error en smartUpdateUserStoryTestCases:', () =>

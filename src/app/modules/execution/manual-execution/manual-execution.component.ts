@@ -9,6 +9,7 @@ import { RunSelectionState } from './state/run-selection.state';
 
 import { LoaderComponent } from '@ui/widgets/loader/loader.component';
 import { EmptyStateComponent } from '@ui/widgets/empty-state/empty-state.component';
+import { logError } from '@shared/utils/log-error';
 @Component({
   selector: 'app-manual-execution',
   standalone: true,
@@ -97,7 +98,7 @@ export class ManualExecutionComponent extends RunSelectionState implements OnIni
         },
       });
     } catch (e) {
-      console.error('Error in executeRun:', e);
+      logError('Error in executeRun', e);
     } finally {
       this.navigatingRunId = null;
       this.cdr.detectChanges();

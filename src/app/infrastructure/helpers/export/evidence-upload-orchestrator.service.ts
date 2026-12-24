@@ -21,6 +21,7 @@ import { firstValueFrom } from 'rxjs';
 import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
 import { asApiError, errorMessage } from '@shared/utils/error-message';
+import { logError } from '@shared/utils/log-error';
 
 /** Respuesta del backend al cargar o vincular evidencias. */
 interface EvidenceApiResponse {
@@ -151,7 +152,7 @@ export class EvidenceUploadOrchestrator {
       );
     } catch (error) {
       const errorMsg = errorMessage(error) || 'Error desconocido durante la carga de evidencias';
-      console.error('Evidence upload flow error:', error);
+      logError('Evidence upload flow error', error);
       this.setState(EvidenceUploadState.FAILED, errorMsg);
       throw error instanceof Error ? error : new Error(errorMsg);
     }

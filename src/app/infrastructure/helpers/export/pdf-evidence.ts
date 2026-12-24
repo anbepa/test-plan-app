@@ -3,6 +3,7 @@ import autoTable, { type CellHookData, type RowInput } from 'jspdf-autotable';
 import type { AssetEvidence } from '@domain/models/hu-data.model';
 import { configuredGrid, type ExecutionStep } from './execution-steps';
 import { EVIDENCE_PLACEHOLDER, scaleImageDimensions } from './export-image.utils';
+import { logError } from '@shared/utils/log-error';
 
 /** Ancho de la columna "Evidencias" (75% del ancho imprimible) y separación entre evidencias, en pt. */
 export const EVIDENCE_COLUMN_WIDTH = 1079.81;
@@ -124,7 +125,7 @@ function drawEvidence(doc: jsPDF, evidence: AssetEvidence, slot: Slot): void {
   try {
     drawImage(doc, evidence, evidence.base64Data, slot);
   } catch (err) {
-    console.error('Error drawing image inside autoTable cell:', err);
+    logError('Error drawing image inside autoTable cell', err);
   }
 }
 

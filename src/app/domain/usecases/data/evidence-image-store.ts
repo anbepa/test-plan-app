@@ -1,6 +1,7 @@
 import type { EvidenceStorageGateway } from '@domain/models/evidence-storage/gateway/evidence-storage.gateway';
 import type { AssetEvidence, PlanExecution } from '@domain/models/hu-data.model';
 import { blobToDataURL, compressToWebP, dataURLtoBlob, runWithThrottle } from './evidence-blob.utils';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 const MAX_CONCURRENT_UPLOADS = 3;
 /** Tiempo durante el cual un fallo en el índice se da por definitivo. */
@@ -109,7 +110,7 @@ export class EvidenceImageStore {
         this.storageIndexBuilt = true;
         this.storageIndexBuiltAt = Date.now();
       } catch (e) {
-        console.warn('buildStorageIndex error:', e);
+        logWarning('buildStorageIndex error', e);
       } finally {
         this.storageIndexPromise = null;
       }
@@ -224,7 +225,7 @@ export class EvidenceImageStore {
         return asset;
       }
     } catch (err) {
-      console.error('Error al obtener imagen desde Storage:', err);
+      logError('Error al obtener imagen desde Storage', err);
       return null;
     }
   }
@@ -253,7 +254,7 @@ export class EvidenceImageStore {
       this.imageCache.delete(imageId);
       this.storageIndex.delete(imageId);
     } catch (err) {
-      console.error('Error al eliminar imagen:', err);
+      logError('Error al eliminar imagen', err);
     }
   }
 
@@ -372,7 +373,7 @@ export class EvidenceImageStore {
     });
 
     if (error) {
-      console.error('❌ Error al subir imagen:', error);
+      logError('Error al subir imagen', error);
       throw error;
     }
 
@@ -425,7 +426,7 @@ export class EvidenceImageStore {
     });
 
     if (error) {
-      console.error('❌ Error al subir CSV:', error);
+      logError('Error al subir CSV', error);
       throw error;
     }
 
@@ -488,7 +489,7 @@ export class EvidenceImageStore {
         await this.evidence.remove(filePaths);
       }
     } catch (err) {
-      console.error('Error eliminando carpeta de Storage:', err);
+      logError('Error eliminando carpeta de Storage', err);
     }
   }
 }

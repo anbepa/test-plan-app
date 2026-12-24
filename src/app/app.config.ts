@@ -1,6 +1,12 @@
-import { ApplicationConfig, LOCALE_ID, provideZoneChangeDetection } from '@angular/core';
+import { ApplicationConfig, ErrorHandler, LOCALE_ID, provideZoneChangeDetection } from '@angular/core';
 import { provideHttpClient, withInterceptors, withInterceptorsFromDi, withFetch } from '@angular/common/http';
-import { provideRouter, withInMemoryScrolling, withComponentInputBinding } from '@angular/router';
+import {
+  provideRouter,
+  withInMemoryScrolling,
+  withComponentInputBinding,
+  withNavigationErrorHandler,
+} from '@angular/router';
+import { AppErrorHandler, onNavigationError } from '@core/services/app-error-handler';
 import { routes } from './app.routes';
 import { authInterceptor } from '@core/http/auth.interceptor';
 import { provideSupabaseData } from '@infrastructure/driven-adapters/supabase/data.providers';
@@ -12,11 +18,13 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([authInterceptor]), withInterceptorsFromDi(), withFetch()),
     // Configura el enrutador
     provideZoneChangeDetection({ eventCoalescing: true }),
+    { provide: ErrorHandler, useClass: AppErrorHandler },
     // Fechas y números con formato de Colombia (pipes date, number y percent).
     { provide: LOCALE_ID, useValue: 'es-CO' },
     provideRouter(
       routes,
       withComponentInputBinding(),
+      withNavigationErrorHandler(onNavigationError),
       withInMemoryScrolling({ anchorScrolling: 'enabled', scrollPositionRestoration: 'enabled' }),
     ),
     // Puertos de datos → adaptadores Supabase (en la migración: adaptadores HTTP del BFF).

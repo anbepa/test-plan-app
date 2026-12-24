@@ -8,6 +8,7 @@ import { SerenityResultsGateway, type SerenityResultRow } from '@domain/models/s
 import { asApiError, errorMessage } from '@shared/utils/error-message';
 import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
+import { logWarning } from '@shared/utils/log-error';
 
 export interface HydrateProgress {
   current: number;
@@ -301,7 +302,7 @@ export class SerenityReportService {
         if (err.status === 404 || err.status === 410) {
           throw new Error(err.error?.error || 'El reporte Serenity ya no está disponible. Vuelve a generarlo.');
         }
-        console.warn('[Serenity] No se pudo renovar el enlace del reporte; se usa el guardado.', err.message);
+        logWarning('[Serenity] No se pudo renovar el enlace del reporte; se usa el guardado.', err.message);
       }
     }
     if (report?.artifactDownloadUrl) return report.artifactDownloadUrl;

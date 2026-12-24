@@ -3,6 +3,7 @@ import { Directive, inject } from '@angular/core';
 import { CriteriaNormalizerService } from '@core/ai/criteria-normalizer.service';
 import { criteriaIds } from '@core/ai/criteria-normalizer';
 import { HuFormState } from './hu-form.state';
+import { logWarning } from '@shared/utils/log-error';
 
 /** Criterios de aceptación: interpretación como lista CA-xx y texto que se envía a la IA. */
 @Directive()
@@ -65,7 +66,7 @@ export abstract class CriteriaState extends HuFormState {
       text = await this.criteriaNormalizer.normalize(this.currentDescription, raw);
       this.criteriaDoubts = this.criteriaNormalizer.doubts(this.currentDescription, raw);
     } catch (error) {
-      console.warn('[CRITERIA] No se pudieron interpretar los criterios; se usan tal cual.', error);
+      logWarning('[CRITERIA] No se pudieron interpretar los criterios; se usan tal cual.', error);
     }
     this.normalizingCriteria = false;
     if (raw === this.currentAcceptanceCriteria.trim()) {

@@ -7,6 +7,7 @@ import { HuSyncService } from '@domain/usecases/settings-sync/hu-sync.service';
 import { UserStoryGateway } from '@domain/models/user-story/gateway/user-story.gateway';
 import { TestPlanGateway } from '@domain/models/test-plan/gateway/test-plan.gateway';
 import { errorMessage } from '@shared/utils/error-message';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 /** Datos de la HU en el editor: carga desde la base de datos y guardado de la HU con sus casos. */
 export abstract class RefinerPersistenceState {
@@ -44,7 +45,7 @@ export abstract class RefinerPersistenceState {
       try {
         await this.loadUserStoryData(false);
       } catch (loadError) {
-        console.error(`[Refiner saveData] ⚠️  Error al cargar HU existente:`, errorMessage(loadError));
+        logError(`[Refiner saveData] Error al cargar HU existente`, errorMessage(loadError));
         this.userStoryDbId = null; // Reset to allow creation
       }
 
@@ -68,7 +69,7 @@ export abstract class RefinerPersistenceState {
       this.cdr.markForCheck();
       return true;
     } catch (error) {
-      console.error('Error al guardar:', error);
+      logError('Error al guardar', error);
       this.toastService.error('Error al guardar los cambios en la base de datos');
       this.isLoading = false;
       this.cdr.markForCheck();
@@ -126,7 +127,7 @@ export abstract class RefinerPersistenceState {
       this.cdr.detectChanges();
       await Promise.all([this.loadUserStoryData(true), this.loadCellName()]);
     } catch (error) {
-      console.error('Error al inicializar datos del refinador:', error);
+      logError('Error al inicializar datos del refinador', error);
     } finally {
       this.isLoadingDb = false;
       this.cdr.detectChanges();
@@ -145,15 +146,15 @@ export abstract class RefinerPersistenceState {
         data = await this.userStories.findWithTestCases(ref);
       } catch (error: any) {
         // Cualquier otro error (406, 401, etc.) es un problema de API/autenticación
-        console.error(
-          `[Refiner loadUserStoryData] ❌ Error en consulta a BD. Código: ${error.code}, Mensaje: ${error.message}`,
+        logError(
+          `[Refiner loadUserStoryData] Error en consulta a BD. Código: ${error.code}, Mensaje: ${error.message}`,
         );
         throw new Error(`Error consultando HU de BD: ${error.code} - ${error.message}`);
       }
 
       if (!data) {
         // Normal: la HU aún no existe en BD
-        console.warn(`[Refiner loadUserStoryData] ✅ HU no encontrada en BD (PGRST116). Será creada nueva.`);
+        logWarning(`[Refiner loadUserStoryData] HU no encontrada en BD (PGRST116). Será creada nueva.`);
         this.userStoryDbId = null;
         return;
       }
@@ -162,7 +163,7 @@ export abstract class RefinerPersistenceState {
       this.userStoryDbId = userStory?.id || null;
       if (this.hu && this.userStoryDbId) this.hu.dbUuid = this.userStoryDbId;
     } catch (err) {
-      console.error(`[Refiner loadUserStoryData] ❌ Excepción capturada:`, errorMessage(err) || err);
+      logError(`[Refiner loadUserStoryData] Excepción capturada`, errorMessage(err) || err);
       // Re-throw to prevent silent failures and duplicate HU creation
       throw err;
     }

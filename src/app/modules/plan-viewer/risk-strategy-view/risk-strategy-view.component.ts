@@ -40,7 +40,8 @@ import {
   riskScenarioOptions,
   riskSummaryForAi,
 } from '@domain/usecases/plan/risk-ai-response';
-import { errorMessage } from '@shared/utils/error-message';
+import { describeError } from '@shared/utils/error-message';
+import { logError } from '@shared/utils/log-error';
 
 @Component({
   selector: 'app-risk-strategy-view',
@@ -164,7 +165,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
         this.riskData = createEmptyRisk();
       }
     } catch (err) {
-      console.error('❌ Error cargando riesgos:', err);
+      logError('Error cargando riesgos', err);
       this.toastService.error('Error al cargar los riesgos del plan');
     } finally {
       this.isLoading = false;
@@ -310,7 +311,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     try {
       this.validatedPlan = await this.azureEvidence.validateTestPlan(planId);
     } catch (error) {
-      this.azureError = errorMessage(error) || 'No se pudo validar el plan en Azure DevOps.';
+      this.azureError = describeError(error, 'No se pudo validar el plan en Azure DevOps.');
     } finally {
       this.isValidating = false;
       this.cdr.markForCheck();
@@ -336,7 +337,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
           : `El riesgo ya existía en el plan ${planId}: no se duplicó`,
       );
     } catch (error: any) {
-      this.azureError = error?.error?.message || error?.message || 'No se pudo crear el riesgo en Azure DevOps.';
+      this.azureError = describeError(error, 'No se pudo crear el riesgo en Azure DevOps.');
       this.toastService.error(this.azureError);
     } finally {
       this.isSending = false;

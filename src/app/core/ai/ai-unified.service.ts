@@ -8,6 +8,7 @@ import { AiProvidersService } from './ai-providers.service';
 import { DetailedTestCase, HUData } from '@domain/models/hu-data.model';
 import { StreamEvent } from './deepseek-client.service';
 import type { AiJsonObject } from './gemini-parser.service';
+import { logWarning } from '@shared/utils/log-error';
 
 /**
  * Servicio unificado que delega las llamadas al proveedor de IA activo
@@ -38,7 +39,7 @@ export class AiUnifiedService {
     const activeProvider = this.providersService.getActiveProvider();
 
     if (!activeProvider) {
-      console.warn('[AI Unified] No hay proveedor activo, usando DeepSeek por defecto');
+      logWarning('[AI Unified] No hay proveedor activo, usando DeepSeek por defecto');
       return this.deepSeekService;
     }
 

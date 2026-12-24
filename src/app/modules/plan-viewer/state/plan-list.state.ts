@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, inject } from '@angular/core';
 import { DatabaseService, DbTestPlanWithRelations } from '@domain/usecases/data/database.service';
 import { ToastService } from '@core/services/toast.service';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 /** Lista de planes: carga, filtros, paginación, selección y eliminación. */
 export abstract class PlanListState {
@@ -44,7 +45,7 @@ export abstract class PlanListState {
 
       this.applyFilters();
     } catch (error) {
-      console.error('❌ Error cargando test plans:', error);
+      logError('Error cargando test plans', error);
       this.errorMessage = 'No se pudieron cargar los planes de prueba. Revisa tu conexión e intenta de nuevo.';
     } finally {
       if (showLoading) {
@@ -368,7 +369,7 @@ export abstract class PlanListState {
         this.testPlans = this.testPlans.map((tp) => (tp.id === planId ? freshHeader : tp));
       }
     } catch (error) {
-      console.warn('⚠️ No se pudo refrescar header del plan, recargando lista completa:', error);
+      logWarning('No se pudo refrescar header del plan, recargando lista completa', error);
       await this.loadTestPlans(false);
     }
     this.applyFilters();
@@ -468,7 +469,7 @@ export abstract class PlanListState {
       await this.loadTestPlans(false);
       this.selectedPlanIds = this.selectedPlanIds.filter((id) => !deletedIds.includes(id));
     } catch (error) {
-      console.error('❌ Error:', error);
+      logError('Error', error);
       this.toastService.dismiss(loadingToastId);
 
       // Rollback local ante error inesperado

@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
+import { logError } from '@shared/utils/log-error';
 
 @Component({
   selector: 'app-data-editor',
@@ -94,7 +95,7 @@ export class DataEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
       this.updateVirtualRows();
     } catch (e) {
-      console.error('Error parsing data in DataEditor', e);
+      logError('Error parsing data in DataEditor', e);
       this.localData = [
         ['', ''],
         ['', ''],

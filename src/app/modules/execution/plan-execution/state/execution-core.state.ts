@@ -4,6 +4,7 @@ import { ExecutionStorageService } from '@domain/usecases/data/execution-storage
 import { ToastService } from '@core/services/toast.service';
 import { SessionService } from '@core/auth/session.service';
 import { TestRunGateway, testRunProgressOf } from '@domain/models/test-run/gateway/test-run.gateway';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 /** Ejecución abierta: caso y paso activos, guardado, estadísticas y vínculo con la corrida (test run). */
 export abstract class ExecutionCoreState {
@@ -75,10 +76,10 @@ export abstract class ExecutionCoreState {
       try {
         await this.testRunRepo.updateProgress(this.testRunId, userId, { status, completed, total });
       } catch (error) {
-        console.warn('⚠️ No se pudo sincronizar el estado en test_runs:', error);
+        logWarning('No se pudo sincronizar el estado en test_runs', error);
       }
     } catch (e) {
-      console.error('Error en syncTestRunStatus:', e);
+      logError('Error en syncTestRunStatus', e);
     }
   }
 

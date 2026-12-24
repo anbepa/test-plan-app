@@ -3,6 +3,7 @@ import { Component, inject, input, ChangeDetectionStrategy, ChangeDetectorRef } 
 import { drawScenarioMatrix, MATRIX_MARGIN, scenarioRows } from '@infrastructure/helpers/export/pdf-matrix';
 import { ToastService } from '@core/services/toast.service';
 import { HUData } from '@domain/models/hu-data.model';
+import { logError } from '@shared/utils/log-error';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,7 +55,7 @@ export class WordExporterComponent {
 
       this.toastService.success('Matriz de ejecución PDF descargada exitosamente');
     } catch (error) {
-      console.error('Error generando matriz de ejecución PDF:', error);
+      logError('Error generando matriz de ejecución PDF', error);
       this.toastService.error('Error al generar la matriz de ejecución PDF');
     }
   }
@@ -91,7 +92,7 @@ export class WordExporterComponent {
 
       this.toastService.success('Documento Word descargado exitosamente con formato APA');
     } catch (error) {
-      console.error('Error exportando a Word:', error);
+      logError('Error exportando a Word', error);
       this.toastService.error('Error al generar el documento Word');
     } finally {
       this.isExporting = false;

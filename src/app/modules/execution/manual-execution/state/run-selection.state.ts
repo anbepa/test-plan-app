@@ -1,5 +1,6 @@
 import { TestRun, TestRunStatus } from '@domain/models/hu-data.model';
 import { CreateRunState } from './create-run.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Selección y eliminación de ejecuciones. */
 export abstract class RunSelectionState extends CreateRunState {
@@ -98,7 +99,7 @@ export abstract class RunSelectionState extends CreateRunState {
       this.selectedRunIds = [];
       await this.loadTestRuns();
     } catch (err) {
-      console.error('Error deleting test runs:', err);
+      logError('Error deleting test runs', err);
       this.toastService.error('Error al eliminar las ejecuciones');
     }
   }

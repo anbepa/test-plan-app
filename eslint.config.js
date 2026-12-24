@@ -170,6 +170,12 @@ module.exports = tseslint.config(
     rules: { '@typescript-eslint/no-explicit-any': 'error' },
   },
   {
+    // Los errores se escriben en un solo lugar: usa logError / logWarning.
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/*.spec.ts', 'src/app/shared/utils/log-error.ts'],
+    rules: { 'no-console': 'error' },
+  },
+  {
     files: ['src/**/*.spec.ts'],
     rules: {
       'max-lines': 'off',

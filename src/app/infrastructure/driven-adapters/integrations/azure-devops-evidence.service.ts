@@ -14,6 +14,7 @@ import {
 import { SessionService } from '@core/auth/session.service';
 import { asApiError } from '@shared/utils/error-message';
 import { API, apiUrl } from '@core/http/api-config';
+import { logError } from '@shared/utils/log-error';
 
 @Injectable({
   providedIn: 'root',
@@ -99,7 +100,7 @@ export class AzureDevOpsEvidenceService {
       }
 
       // Error desconocido
-      console.error('Plan validation error:', caught);
+      logError('Plan validation error', caught);
       throw this.createError('UNKNOWN', error.error?.message || 'Error desconocido al validar el plan');
     }
   }
@@ -148,7 +149,7 @@ export class AzureDevOpsEvidenceService {
       return response;
     } catch (caught) {
       const error = asApiError(caught);
-      console.error('Error updating test plan fields:', caught);
+      logError('Error updating test plan fields', caught);
       if (error.status === 401 || error.status === 403) {
         throw this.createError('UNAUTHORIZED', 'No tienes permisos para actualizar este plan en Azure DevOps.');
       }
@@ -263,7 +264,7 @@ export class AzureDevOpsEvidenceService {
       return { ...uploaded, ...linked };
     } catch (caught) {
       const error = asApiError(caught);
-      console.error('Error uploading attachment:', caught);
+      logError('Error uploading attachment', caught);
       if (error.code && error.message) {
         throw caught;
       }

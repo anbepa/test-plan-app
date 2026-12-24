@@ -14,6 +14,7 @@ import { GeneralSectionsConfigService } from '@domain/usecases/settings-sync/gen
 import { HUData } from '@domain/models/hu-data.model';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
 import { PlanExportModalComponent } from '@shared/components/plan-export-modal/plan-export-modal.component';
+import { logError } from '@shared/utils/log-error';
 
 @Component({
   selector: 'app-test-plan-preview',
@@ -75,7 +76,7 @@ export class TestPlanPreviewComponent implements OnInit {
         this.errorMessage = 'Plan de pruebas no encontrado.';
       }
     } catch (error) {
-      console.error('Error loading test plan:', error);
+      logError('Error loading test plan', error);
       this.errorMessage = 'Error al cargar el plan de pruebas.';
     } finally {
       this.isLoading = false;

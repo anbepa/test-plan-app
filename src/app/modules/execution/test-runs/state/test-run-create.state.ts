@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { DetailedTestCase, TestRunStatus } from '@domain/models/hu-data.model';
 import { ToastService } from '@core/services/toast.service';
 import { TestRunListState } from './test-run-list.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Ventana para crear una ejecución: datos, etiquetas y selector de casos. */
 export abstract class TestRunCreateState extends TestRunListState {
@@ -135,7 +136,7 @@ export abstract class TestRunCreateState extends TestRunListState {
       this.closeCreateModal();
       await this.loadTestRuns();
     } catch (err) {
-      console.error('Error creating test run:', err);
+      logError('Error creating test run', err);
       this.toastService.error('Error al crear el Test Run');
     } finally {
       this.isCreating = false;

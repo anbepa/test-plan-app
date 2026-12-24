@@ -6,6 +6,7 @@ import { ConfirmationModalComponent } from '@shared/components/confirmation-moda
 import { filter, Subscription } from 'rxjs';
 
 import { PlanHusState } from './state/plan-hus.state';
+import { logError } from '@shared/utils/log-error';
 
 @Component({
   selector: 'app-test-plan-viewer',
@@ -95,7 +96,7 @@ export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnD
       // Siempre obtener la versión completa desde la base de datos para garantizar que
       // las secciones de detalle (alcance, estrategia, supuestos, etc.) estén presentes.
       const fullTestPlan = await this.databaseService.getTestPlanById(id).catch((error) => {
-        console.error('❌ No se pudo obtener el detalle desde la BD, usando header parcial:', error);
+        logError('No se pudo obtener el detalle desde la BD, usando header parcial', error);
         return cached || (testPlan as DbTestPlanWithRelations);
       });
 
@@ -107,7 +108,7 @@ export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnD
       }
       this.applyFullTestPlan(fullTestPlan);
     } catch (error) {
-      console.error('❌ Error al seleccionar test plan:', error);
+      logError('Error al seleccionar test plan', error);
       this.toastService.error('Ocurrió un error al cargar el plan de pruebas.');
     } finally {
       if (this.loadingPlanId === id) {
@@ -154,7 +155,7 @@ export class TestPlanViewerComponent extends PlanHusState implements OnInit, OnD
         this.cdr.detectChanges();
       }
     } catch (error) {
-      console.error('❌ Error al recargar el plan:', error);
+      logError('Error al recargar el plan', error);
     }
   }
 

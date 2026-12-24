@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DbUserStoryWithRelations } from '@domain/models/database.model';
+import { logError } from '@shared/utils/log-error';
 
 const INSERT_CHUNK_SIZE = 200;
 
@@ -20,7 +21,7 @@ export async function chunkedInsert<T extends object, R = unknown>(
     const query = supabase.from(table).insert(chunk);
     const { data, error } = selectColumns ? await query.select(selectColumns) : await query;
     if (error) {
-      console.error(`❌ Error al insertar lote en ${table}:`, error);
+      logError(`Error al insertar lote en ${table}:`, error);
       throw new Error(`Error en ${table}: ${error.message || error.hint || JSON.stringify(error)}`);
     }
     if (selectColumns) accumulated.push(...((data as R[] | null) || []));

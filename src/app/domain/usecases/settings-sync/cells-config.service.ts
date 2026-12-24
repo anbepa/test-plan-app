@@ -3,6 +3,7 @@ import { BehaviorSubject, Observable } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { UserSettingsGateway } from '@domain/models/user-settings/gateway/user-settings.gateway';
 import { errorMessage } from '@shared/utils/error-message';
+import { logWarning } from '@shared/utils/log-error';
 
 /**
  * Gestiona la lista de "Nombre Célula" usada en el generador.
@@ -79,7 +80,7 @@ export class CellsConfigService {
       try {
         cells = await this.settings.getCells(userId);
       } catch (error) {
-        console.warn('[CellsConfig] Error al leer células del usuario:', errorMessage(error));
+        logWarning('[CellsConfig] Error al leer células del usuario', errorMessage(error));
         return; // Se mantiene cache/defaults ya emitidos.
       }
 
@@ -93,7 +94,7 @@ export class CellsConfigService {
         this.clearCache(userId);
       }
     } catch (err) {
-      console.warn('[CellsConfig] Excepción al cargar células:', err);
+      logWarning('[CellsConfig] Excepción al cargar células', err);
     }
   }
 

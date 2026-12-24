@@ -1,3 +1,4 @@
+import { logWarning } from '@shared/utils/log-error';
 // Lógica de generación de escenarios de "Generar planes de prueba".
 
 /** Caso de prueba tal como lo devuelve la IA (JSON sin validar). */
@@ -34,7 +35,7 @@ export function parseStreamResult(content: string): ParsedScenarioResult | null 
   // Extraer el bloque JSON más externo
   const start = clean.indexOf('{');
   if (start === -1) {
-    console.warn('[GENERATION] No se encontró JSON en el stream');
+    logWarning('[GENERATION] No se encontró JSON en el stream');
     return null;
   }
   const candidate = clean.slice(start);
@@ -48,14 +49,14 @@ export function parseStreamResult(content: string): ParsedScenarioResult | null 
   if (repaired) {
     try {
       const parsed = JSON.parse(repaired);
-      console.warn('[GENERATION] JSON truncado recuperado parcialmente');
+      logWarning('[GENERATION] JSON truncado recuperado parcialmente');
       return parsed;
     } catch {
       /* no recuperable */
     }
   }
 
-  console.warn('[GENERATION] No se pudo parsear JSON del stream');
+  logWarning('[GENERATION] No se pudo parsear JSON del stream');
   return null;
 }
 

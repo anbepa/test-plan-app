@@ -1,5 +1,6 @@
 import { DetailedTestCase, TestCaseStep } from '@domain/models/hu-data.model';
 import { RefinerPersistenceState } from './refiner-persistence.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Edición de los casos en el editor: selección, pasos, crear, guardar y eliminar con confirmación. */
 export abstract class RefinerCasesState extends RefinerPersistenceState {
@@ -96,7 +97,7 @@ export abstract class RefinerCasesState extends RefinerPersistenceState {
         this.toastService.success('Caso actualizado y guardado junto con la HU');
       }
     } catch (error) {
-      console.error('Error guardando escenario:', error);
+      logError('Error guardando escenario', error);
       // Rollback local si falla persistencia
       this.hu.detailedTestCases = snapshotBeforeSave;
       this.cdr.detectChanges();

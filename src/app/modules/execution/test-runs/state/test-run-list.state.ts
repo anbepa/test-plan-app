@@ -10,6 +10,7 @@ import {
   testRunProgressOf,
   withExecutionProgress,
 } from '@domain/models/test-run/gateway/test-run.gateway';
+import { logError } from '@shared/utils/log-error';
 
 const LOAD_ERROR = 'No se pudieron cargar todas las ejecuciones. Revisa tu conexión e intenta de nuevo.';
 
@@ -74,7 +75,7 @@ export abstract class TestRunListState {
       this.testRuns = [...newRuns, ...legacyRuns];
       this.applyFilters();
     } catch (err) {
-      console.error('Error loading test runs:', err);
+      logError('Error loading test runs', err);
       this.loadError = LOAD_ERROR;
       this.testRuns = [];
       this.applyFilters();
@@ -89,7 +90,7 @@ export abstract class TestRunListState {
     try {
       return await rows;
     } catch (error) {
-      console.error('Error loading test runs:', error);
+      logError('Error loading test runs', error);
       this.loadError = LOAD_ERROR;
       return [];
     }

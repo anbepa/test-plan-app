@@ -11,6 +11,7 @@ import { HuSyncService } from '@domain/usecases/settings-sync/hu-sync.service';
 import { Subscription } from 'rxjs';
 
 import { ReportExportState } from './report-export.state';
+import { logError } from '@shared/utils/log-error';
 
 /** Mantiene la ejecución al día cuando la HU cambia en el plan. */
 export abstract class HuReconcileState extends ReportExportState {
@@ -75,7 +76,7 @@ export abstract class HuReconcileState extends ReportExportState {
           }
         }
       } catch (err) {
-        console.error('Error al descargar HU desde DB para sincronización:', err);
+        logError('Error al descargar HU desde DB para sincronización', err);
       }
     }
 
@@ -244,7 +245,7 @@ export abstract class HuReconcileState extends ReportExportState {
     // Limpiar evidencias huérfanas en segundo plano si hay alguna
     if (orphanedEvidenceIds.length > 0) {
       void this.storageService.cleanupOrphanedImages(orphanedEvidenceIds).catch((err) => {
-        console.error('❌ Error limpiando evidencias huérfanas:', err);
+        logError('Error limpiando evidencias huérfanas', err);
       });
     }
 

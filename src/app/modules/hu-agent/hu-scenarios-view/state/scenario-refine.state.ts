@@ -3,6 +3,7 @@ import { DetailedTestCase } from '@domain/models/hu-data.model';
 import { Subscription } from 'rxjs';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ScenarioSelectionState } from './scenario-selection.state';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 /** Ajuste de los escenarios con IA y contexto del usuario. */
 export abstract class ScenarioRefineState extends ScenarioSelectionState {
@@ -86,7 +87,7 @@ export abstract class ScenarioRefineState extends ScenarioSelectionState {
           this.cdr.detectChanges();
         },
         error: (error: any) => {
-          console.error('[REFINE] Error al refinar con contexto:', error);
+          logError('[REFINE] Error al refinar con contexto', error);
           this.refineError = error?.userMessage || 'No fue posible refinar los escenarios. Intenta de nuevo.';
           this.isRefining = false;
           this.cdr.detectChanges();
@@ -116,7 +117,7 @@ export abstract class ScenarioRefineState extends ScenarioSelectionState {
       const userStoryId = this.hu.dbUuid || this.hu.id;
       this.databaseService
         .updateUserStoryRefinement(userStoryId, context, technique)
-        .catch((error) => console.warn('[REFINE] No se pudo guardar el contexto de refinamiento:', error));
+        .catch((error) => logWarning('[REFINE] No se pudo guardar el contexto de refinamiento', error));
       this.isRefinePanelOpen = false;
     }
     this.isRefining = false;

@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { AuthGateway, type AuthSession, type AuthUser } from '@domain/models/auth/gateway/auth.gateway';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 /** Alias conservados para no cambiar la API pública. */
 export type Session = AuthSession;
@@ -22,7 +23,7 @@ export class AuthService {
 
   constructor() {
     this.initialize().catch((error) => {
-      console.error('Error inicializando autenticación:', error);
+      logError('Error inicializando autenticación', error);
       this.loadingSubject.next(false);
     });
     this.gateway.onAuthStateChange((event, session) => {
@@ -95,11 +96,11 @@ export class AuthService {
       const { error } = await this.gateway.signOut('local');
       if (error) {
         // No relanzamos: la sesion local ya se limpio arriba; solo lo registramos.
-        console.warn('signOut: el proveedor devolvio un error, pero la sesion local ya se cerro.', error);
+        logWarning('signOut: el proveedor devolvio un error, pero la sesion local ya se cerro.', error);
       }
     } catch (err) {
       // Errores de red no deben impedir el cierre de sesion local.
-      console.warn('signOut: fallo la llamada remota, la sesion local se cerro igualmente.', err);
+      logWarning('signOut: fallo la llamada remota, la sesion local se cerro igualmente.', err);
     }
   }
 
@@ -168,7 +169,7 @@ export class AuthService {
       try {
         const result = await this.gateway.getSession();
         if (result.error) {
-          console.error(`Error ${context}:`, result.error);
+          logError(`Error ${context}:`, result.error);
           return null;
         }
 
@@ -183,7 +184,7 @@ export class AuthService {
 
         const refreshed = await this.gateway.refreshSession();
         if (refreshed.error) {
-          console.error(`Error ${context} al refrescar sesión:`, refreshed.error);
+          logError(`Error ${context} al refrescar sesión:`, refreshed.error);
           return null;
         }
 
@@ -194,13 +195,13 @@ export class AuthService {
 
         const userResult = await this.gateway.getUser();
         if (userResult.error) {
-          console.error(`Error ${context} al validar usuario:`, userResult.error);
+          logError(`Error ${context} al validar usuario:`, userResult.error);
           return null;
         }
 
         return userResult.data && session ? session : null;
       } catch (caughtError) {
-        console.error(`Error ${context} (excepción):`, caughtError);
+        logError(`Error ${context} (excepción):`, caughtError);
         return null;
       } finally {
         this.sessionReadInFlight = null;
