@@ -1,6 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { EvidenceStorageGateway } from '@domain/models/evidence-storage/gateway/evidence-storage.gateway';
-import { ExecutionRecordsGateway, type ExecutionSummary } from '@domain/models/execution-records/gateway/execution-records.gateway';
+import {
+  ExecutionRecordsGateway,
+  type ExecutionSummary,
+} from '@domain/models/execution-records/gateway/execution-records.gateway';
 import type { PlanExecution, AssetEvidence, DetailedTestCase } from '@domain/models/hu-data.model';
 import { SessionService } from '@core/auth/session.service';
 import { type ApiErrorLike, asApiError } from '@shared/utils/error-message';
@@ -331,9 +334,9 @@ export class ExecutionStorageService {
     return this.images.getCachedImage(imageId);
   }
 
-  /** Construye una sola vez el índice de rutas del bucket. */
-  buildStorageIndex(): Promise<void> {
-    return this.images.buildStorageIndex();
+  /** Anota de una vez dónde están las evidencias de una ejecución. */
+  indexExecution(executionId: string): Promise<void> {
+    return this.images.indexExecution(executionId);
   }
 
   /** Descarga solo las evidencias de un paso. */

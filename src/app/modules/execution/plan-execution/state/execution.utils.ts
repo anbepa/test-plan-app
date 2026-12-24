@@ -131,6 +131,11 @@ export function huFromExecution(execution: PlanExecution): HUData {
   };
 }
 
+/** UUID de la HU. En las corridas, el propio id de la HU es el UUID. */
+export function uuidOf(hu: HUData | null): string | undefined {
+  return hu?.dbUuid || ((hu?.id ?? '').length > 30 ? hu!.id : undefined);
+}
+
 /** La HU tal como está en la base de datos. */
 export function huFromRecord(record: DbUserStoryWithRelations): HUData {
   return {

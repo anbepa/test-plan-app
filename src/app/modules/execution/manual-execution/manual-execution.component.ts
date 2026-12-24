@@ -122,8 +122,8 @@ export class ManualExecutionComponent implements OnInit {
     if (this.openingRunId()) return;
     this.openingRunId.set(run.id);
     try {
-      // Si la HU ya no existe, la pantalla de ejecución la reconstruye con lo que se guardó.
-      const hu = (run.huId && (await this.picker.loadHu(run.huId))) || huFromRun(run);
+      // Para crear la ejecución hacen falta los casos de la HU; si ya existe, la pantalla lee ambas a la vez.
+      const hu = (!run.executionId && run.huId && (await this.picker.loadHu(run.huId))) || huFromRun(run);
       await this.router.navigate(['/viewer/execute-plan'], {
         state: {
           hu: huForRun(hu, run),
@@ -131,6 +131,7 @@ export class ManualExecutionComponent implements OnInit {
           testPlanTitle: run.testPlanTitle || '',
           testRunId: run.id,
           testRunName: run.name,
+          executionId: run.executionId,
           forceNewExecution: !run.executionId,
           origin: 'manual-execution',
         },

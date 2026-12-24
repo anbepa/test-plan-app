@@ -6,7 +6,7 @@ import { ExecutionStorageService } from '@domain/usecases/data/execution-storage
 import { logError } from '@shared/utils/log-error';
 import { ExecutionContext, readExecutionContext } from './execution-context';
 import { ExecutionStore } from './execution.store';
-import { huFromExecution } from './execution.utils';
+import { huFromExecution, uuidOf } from './execution.utils';
 import { HuSnapshotStore } from './hu-snapshot.store';
 
 /** Con qué se abre la pantalla: la HU, la corrida o la ejecución que eligió el usuario. */
@@ -39,7 +39,11 @@ export class ExecutionLoader {
       this.setOrigin(target, saved);
       const isNew = target.forceNewExecution === true && !!this.exec.hu();
       if (isNew) await this.createNew(target.testRunId);
-      else await this.openExisting(target, saved);
+      else {
+        // La HU y la ejecución se piden a la vez.
+        this.snapshot.prefetch();
+        await this.openExisting(target, saved);
+      }
 
       this.restorePosition(target, saved);
       // Una ejecución nueva puede llevar solo algunos casos: no se compara con la HU.
@@ -50,7 +54,7 @@ export class ExecutionLoader {
       this.exec.rememberContext();
       this.exec.isLoading.set(false);
       // Las imágenes llegan después, solo las del paso activo.
-      void this.storage.buildStorageIndex().then(() => this.exec.hydrateCurrentStep());
+      void this.exec.hydrateCurrentStep();
     } catch (error) {
       logError('Error al cargar la ejecución', error);
       this.exec.isLoading.set(false);
@@ -94,13 +98,18 @@ export class ExecutionLoader {
     }
     this.exec.execution.set(execution);
     this.storage.setActiveExecutionId(execution.id);
-    if (!this.exec.hu()?.detailedTestCases?.length) this.exec.hu.set(huFromExecution(execution));
+    const given = this.exec.hu();
+    if (given?.detailedTestCases?.length) return;
+    this.exec.hu.set({ ...huFromExecution(execution), dbUuid: execution.huDbUuid || uuidOf(given) });
   }
 
   private async findExecution(target: ExecutionTarget, saved: ExecutionContext | null): Promise<PlanExecution | null> {
     const get = async (id?: string) => (id ? this.storage.getExecution(id) : null);
+    const chosen = await get(target.executionId);
+    if (chosen) return chosen;
+    // Para buscar otra o crearla hacen falta el número y los casos de la HU.
+    if (target.executionId) await this.snapshot.completeHu();
     return (
-      (await get(target.executionId)) ??
       (await get(hasTarget(target) ? '' : saved?.executionId)) ??
       (await get(await this.executionOfRun())) ??
       (await this.latestOf(this.exec.hu()?.id || saved?.huId || ''))

@@ -42,7 +42,7 @@ export class SupabaseQaAgentConversationAdapter implements QaAgentConversationGa
   }
 
   async list(limit = 50): Promise<QaConversationSummary[]> {
-    const userId = await this.userId();
+    const userId = await this.session.requireUserId('Sesión inválida. Inicia sesión nuevamente.');
     const { data, error } = await this.db
       .from(TABLE)
       .select('id, title, updated_at')

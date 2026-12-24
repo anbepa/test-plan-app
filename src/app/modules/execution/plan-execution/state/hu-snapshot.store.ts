@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { DbUserStoryWithRelations } from '@domain/models/database.model';
 import { HUData } from '@domain/models/hu-data.model';
 import { DatabaseService } from '@domain/usecases/data/database.service';
 import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
@@ -7,7 +8,7 @@ import { HuSyncService } from '@domain/usecases/settings-sync/hu-sync.service';
 import { logError } from '@shared/utils/log-error';
 import { filter } from 'rxjs';
 import { ExecutionStore } from './execution.store';
-import { casesFromHu, huFromRecord } from './execution.utils';
+import { casesFromHu, huFromRecord, uuidOf } from './execution.utils';
 
 /**
  * Mantiene al día la HU de la ejecución. La ejecución es una foto de la HU en el momento en que se
@@ -21,13 +22,42 @@ export class HuSnapshotStore {
   private readonly huSync = inject(HuSyncService);
   private readonly destroyRef = inject(DestroyRef);
 
+  /** Lectura adelantada de la HU: sirve una sola vez, para no aplicar después datos viejos. */
+  private prefetched: { uuid: string; record: Promise<DbUserStoryWithRelations | null> } | null = null;
+
+  /** Empieza a leer la HU mientras se busca la ejecución. */
+  prefetch(): void {
+    const hu = this.exec.hu();
+    const uuid = uuidOf(hu);
+    if (uuid && !this.knownHu(hu!.id)) this.prefetched = { uuid, record: this.readRecord(uuid) };
+  }
+
+  /** Trae los datos de la HU si solo se conoce su id. */
+  async completeHu(): Promise<void> {
+    const hu = this.exec.hu();
+    const uuid = uuidOf(hu);
+    if (!uuid || hu?.detailedTestCases?.length) return;
+    const record = await this.readRecord(uuid);
+    if (record) this.exec.hu.set(huFromRecord(record));
+  }
+
   async applyLatest(): Promise<void> {
     const hu = this.exec.hu();
     if (!hu?.id) return;
-    const known = this.huSync.getLatestHu(hu.id);
-    const isComplete = !!known?.detailedTestCases?.length && known.detailedTestCases.every((tc) => !!tc.dbId);
-    const latest = isComplete ? known : ((await this.readFromDatabase(hu)) ?? known);
+    const latest = this.knownHu(hu.id) ?? (await this.readFromDatabase(hu)) ?? this.huSync.getLatestHu(hu.id);
     if (latest) await this.apply(latest);
+  }
+
+  /** La HU que ya leyó o cambió otra pantalla, si tiene todos sus casos guardados. */
+  private knownHu(id: string): HUData | null {
+    const known = this.huSync.getLatestHu(id);
+    return known?.detailedTestCases?.length && known.detailedTestCases.every((tc) => !!tc.dbId) ? known : null;
+  }
+
+  private readRecord(uuid: string): Promise<DbUserStoryWithRelations | null> {
+    const ahead = this.prefetched;
+    this.prefetched = null;
+    return ahead?.uuid === uuid ? ahead.record : this.database.getUserStoryWithTestCases(uuid);
   }
 
   /** Sigue los cambios que otras pantallas hagan en la HU desde ahora. */
@@ -47,10 +77,10 @@ export class HuSnapshotStore {
 
   private async readFromDatabase(hu: HUData): Promise<HUData | null> {
     const execution = this.exec.execution();
-    const uuid = hu.dbUuid || execution?.huDbUuid || (hu.id.length > 30 ? hu.id : null);
+    const uuid = hu.dbUuid || execution?.huDbUuid || uuidOf(hu);
     if (!uuid) return null;
     try {
-      const record = await this.database.getUserStoryWithTestCases(uuid);
+      const record = await this.readRecord(uuid);
       if (!record) return null;
       if (execution && !execution.huDbUuid) {
         this.exec.update({ huDbUuid: record.id });

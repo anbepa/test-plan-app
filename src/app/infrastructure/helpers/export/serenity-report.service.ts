@@ -4,7 +4,10 @@ import { firstValueFrom } from 'rxjs';
 import { SerenityExportService } from './serenity-export.service';
 import { TestRun } from '@domain/models/hu-data.model';
 import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
-import { SerenityResultsGateway, type SerenityResultRow } from '@domain/models/serenity-results/gateway/serenity-results.gateway';
+import {
+  SerenityResultsGateway,
+  type SerenityResultRow,
+} from '@domain/models/serenity-results/gateway/serenity-results.gateway';
 import { asApiError, errorMessage } from '@shared/utils/error-message';
 import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
@@ -291,7 +294,7 @@ export class SerenityReportService {
 
   async loadHistory(executionId?: string): Promise<SerenityReportRecord[]> {
     try {
-      const userId = await this.session.verifiedUserId();
+      const userId = await this.session.currentUserId();
       if (!userId) return [];
 
       const rows = await this.results.latest(userId, executionId);

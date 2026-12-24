@@ -80,6 +80,8 @@ const change = (kind: SyncChange['kind'], title: string): SyncChange =>
     selected: true,
   }) as SyncChange;
 
+const UUID = '11111111-2222-3333-4444-555555555555';
+
 describe('PlanExecutionComponent (caracterización)', () => {
   let fixture: ComponentFixture<PlanExecutionComponent>;
   let component: PlanExecutionComponent;
@@ -251,6 +253,37 @@ describe('PlanExecutionComponent (caracterización)', () => {
         testRunId: 'run-1',
         executionId: 'exec_nueva',
       });
+      flush();
+    }));
+
+    it('con el id de la ejecución no consulta la corrida y lee la HU una sola vez', fakeAsync(() => {
+      const record = { id: UUID, custom_id: 'HU-1', title: 'Título nuevo', test_cases: [{ id: 'tc-1', title: 'A' }] };
+      database.getUserStoryWithTestCases.and.resolveTo(record as never);
+      open({
+        hu: buildHu({ id: UUID, dbUuid: undefined, detailedTestCases: [] }),
+        testRunId: 'run-1',
+        executionId: 'exec_1',
+      });
+      expect(component.exec.execution()?.id).toBe('exec_1');
+      expect(titles().length).toBe(4);
+      expect(component.exec.execution()?.huTitle).toBe('Título nuevo');
+      expect(component.exec.hu()?.id).toBe('HU-1');
+      expect(ports.testRuns.findExecutionId).not.toHaveBeenCalled();
+      expect(database.getUserStoryWithTestCases).toHaveBeenCalledOnceWith(UUID);
+      flush();
+    }));
+
+    it('si esa ejecución ya no existe, completa la HU antes de buscar otra: nunca crea una vacía', fakeAsync(() => {
+      const record = {
+        id: UUID,
+        custom_id: 'HU-1',
+        title: 'Login',
+        test_cases: [{ id: 'tc-1', title: 'Caso de la HU' }],
+      };
+      database.getUserStoryWithTestCases.and.resolveTo(record as never);
+      open({ hu: buildHu({ id: UUID, dbUuid: undefined, detailedTestCases: [] }), executionId: 'exec_borrada' });
+      expect(storage.getExecutionsByHU).toHaveBeenCalledOnceWith('HU-1');
+      expect(titles()).toEqual(['Caso de la HU']);
       flush();
     }));
 
@@ -539,7 +572,6 @@ describe('PlanExecutionComponent (caracterización)', () => {
       execution.testCases[0].steps[1].evidences = [buildEvidence('ev-2', { base64Data: undefined })];
       storage.hydrateStepEvidence.and.callFake(async (list) => list.map((ev) => ({ ...ev, base64Data: PNG })));
       openExecution();
-      expect(storage.buildStorageIndex).toHaveBeenCalledTimes(1);
       expect(storage.hydrateStepEvidence).toHaveBeenCalledTimes(1);
       expect(cases()[0].steps[0].evidences[0].base64Data).toBe(PNG);
       expect(cases()[0].steps[1].evidences[0].base64Data).toBeUndefined();

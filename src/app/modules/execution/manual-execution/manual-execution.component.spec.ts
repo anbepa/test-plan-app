@@ -304,16 +304,27 @@ describe('ManualExecutionComponent (caracterización)', () => {
     expect(component.openingRunId()).toBeNull();
   });
 
+  it('con ejecución guardada la abre de una vez, sin leer antes la HU', async () => {
+    ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord({ execution_id: 'exec_1' })]);
+    await open();
+    await component.executeRun(component.runs.runs()[0]);
+    const { state } = navigate.calls.mostRecent().args[1];
+    expect(state).toEqual(
+      jasmine.objectContaining({ testRunId: 'tr-1', executionId: 'exec_1', forceNewExecution: false }),
+    );
+    expect(db.getUserStoryWithTestCases).not.toHaveBeenCalled();
+  });
+
   it('si la HU ya no existe ejecuta con una HU mínima', async () => {
     db.getUserStoryWithTestCases.and.resolveTo(null);
-    ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord({ execution_id: 'exec_1' })]);
+    ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord()]);
     await open();
     await component.executeRun(component.runs.runs()[0]);
     const { state } = navigate.calls.mostRecent().args[1];
     expect(state.hu).toEqual(
       jasmine.objectContaining({ id: 'HU-100', title: 'Consulta de saldo', detailedTestCases: [] }),
     );
-    expect(state.forceNewExecution).toBeFalse();
+    expect(state.forceNewExecution).toBeTrue();
   });
 
   it('elimina las corridas seleccionadas y su ejecución', async () => {

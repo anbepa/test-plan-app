@@ -79,7 +79,7 @@ describe('ExportEngine', () => {
 
   beforeEach(() => {
     storage = jasmine.createSpyObj<ExecutionStorageService>('ExecutionStorageService', [
-      'buildStorageIndex',
+      'indexExecution',
       'hydrateStepEvidence',
       'getCachedImage',
     ]);
@@ -109,7 +109,7 @@ describe('ExportEngine', () => {
       expect(xml).withContext(text).toContain(text);
     }
     expect(xml.match(/<pic:pic /g)?.length).toBe(3);
-    expect(storage.buildStorageIndex).toHaveBeenCalledTimes(1);
+    expect(storage.indexExecution).toHaveBeenCalledOnceWith(execution().id);
     expect(progress.calls.allArgs()).toEqual([
       [1, 2],
       [2, 2],

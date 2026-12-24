@@ -141,6 +141,7 @@ export class TestRunsComponent implements OnInit {
         hu: huForRun(this.context.hu, run),
         testRunId: run.id,
         testRunName: run.name,
+        executionId: run.executionId,
         forceNewExecution: !run.executionId,
       },
     });

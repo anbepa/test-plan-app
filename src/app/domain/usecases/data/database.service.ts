@@ -58,7 +58,13 @@ export class DatabaseService {
     return this.plans.isReady();
   }
 
-  private async getCurrentUserIdOrThrow(): Promise<string> {
+  /** Para consultar basta la sesión del navegador: la base de datos valida el token en cada petición. */
+  private readerId(): Promise<string> {
+    return this.session.requireUserId('No hay usuario autenticado para ejecutar esta operación.');
+  }
+
+  /** Para escribir, el usuario se verifica antes con el proveedor de identidad (va a la red). */
+  private async writerId(): Promise<string> {
     let userId: string | null;
     try {
       userId = await this.session.verifiedUserId();
@@ -108,24 +114,24 @@ export class DatabaseService {
     page: number = 1,
     pageSize: number = 25,
   ): Promise<PickerPage<TestPlanPickerRow>> {
-    return this.plans.searchForPicker(await this.getCurrentUserIdOrThrow(), search, page, pageSize);
+    return this.plans.searchForPicker(await this.readerId(), search, page, pageSize);
   }
 
   async getTestPlanHeaders(): Promise<TestPlanSummary[]> {
     return this.logged('❌ Error al obtener headers desde la vista:', async () =>
-      this.plans.listHeaders(await this.getCurrentUserIdOrThrow()),
+      this.plans.listHeaders(await this.readerId()),
     );
   }
 
   async getTestPlanHeaderById(id: string): Promise<TestPlanSummary | null> {
     return this.orFallback('❌ Error al obtener resumen del plan por ID:', null, async () =>
-      this.plans.getHeaderById(id, await this.getCurrentUserIdOrThrow()),
+      this.plans.getHeaderById(id, await this.readerId()),
     );
   }
 
   async getTestPlanById(id: string): Promise<DbTestPlanWithRelations | null> {
     return this.orFallback('❌ Error:', null, async () => {
-      const data = await this.plans.getById(id, await this.getCurrentUserIdOrThrow());
+      const data = await this.plans.getById(id, await this.readerId());
       const sorted = sortPlanRelations(data);
       if (sorted?.id) this.planCache.set(sorted.id, { plan: structuredClone(sorted), at: Date.now() });
       return sorted;
@@ -156,7 +162,7 @@ export class DatabaseService {
   async updateTestPlan(id: string, updates: Partial<DbTestPlan>): Promise<boolean> {
     this.invalidateTestPlanCache();
     return this.orFallback('❌ Error:', false, async () => {
-      await this.plans.update(id, updates, await this.getCurrentUserIdOrThrow());
+      await this.plans.update(id, updates, await this.writerId());
       return true;
     });
   }
@@ -201,7 +207,7 @@ export class DatabaseService {
   async deleteTestPlan(id: string): Promise<boolean> {
     this.invalidateTestPlanCache();
     return this.orFallback('❌ Error:', false, async () => {
-      await this.plans.delete(id, await this.getCurrentUserIdOrThrow());
+      await this.plans.delete(id, await this.writerId());
       return true;
     });
   }

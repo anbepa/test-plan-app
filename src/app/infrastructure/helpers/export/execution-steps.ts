@@ -48,7 +48,7 @@ export async function forEachScenario(
   onProgress: ProgressFn | undefined,
   render: (testCase: ExecutionCase, index: number) => void,
 ): Promise<void> {
-  await storage.buildStorageIndex();
+  await storage.indexExecution(execution.id);
   for (const [index, testCase] of execution.testCases.entries()) {
     const evidences = testCase.steps.flatMap((step) => step.evidences || []);
     if (evidences.length > 0) await storage.hydrateStepEvidence(evidences);

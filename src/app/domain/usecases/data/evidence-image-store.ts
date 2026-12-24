@@ -4,22 +4,19 @@ import { blobToDataURL, compressToWebP, dataURLtoBlob, runWithThrottle } from '.
 import { logError, logWarning } from '@shared/utils/log-error';
 
 const MAX_CONCURRENT_UPLOADS = 3;
-/** Tiempo durante el cual un fallo en el índice se da por definitivo. */
-const STORAGE_INDEX_TRUST_MS = 2 * 60 * 1000;
+/** Tiempo durante el que una evidencia que no está en ninguna carpeta se da por perdida. */
+const ALL_FOLDERS_TRUST_MS = 2 * 60 * 1000;
 
-/** Imágenes y CSV de evidencia: subida, descarga, caché en memoria e índice de rutas del bucket. */
+/** Imágenes y CSV de evidencia: subida, descarga, caché en memoria y rutas del bucket (`usuario/ejecución/archivo`). */
 export class EvidenceImageStore {
   /** Caché en memoria: imageId → AssetEvidence con base64 */
   private imageCache = new Map<string, AssetEvidence>();
 
-  /**
-   * Índice de rutas en Storage: imageId → ruta completa (userId/execId/file.webp)
-   * Se construye UNA sola vez por sesión y evita re-listar carpetas repetidamente.
-   */
-  private storageIndex = new Map<string, string>();
-  private storageIndexBuilt = false;
-  private storageIndexBuiltAt = 0;
-  private storageIndexPromise: Promise<void> | null = null;
+  /** imageId → ruta, de las carpetas ya listadas y de lo que se ha subido. */
+  private readonly paths = new Map<string, string>();
+  /** Carpetas de ejecuciones listadas, o listándose. */
+  private readonly folders = new Map<string, Promise<void>>();
+  private allFolders: { listing: Promise<void>; at: number } | null = null;
 
   /**
    * Mantiene un ID de ejecución activo en el servicio para resolver
@@ -35,9 +32,9 @@ export class EvidenceImageStore {
   /** Cambio de sesión: olvida la caché y el índice del usuario anterior. */
   reset(): void {
     this.imageCache.clear();
-    this.storageIndex.clear();
-    this.storageIndexBuilt = false;
-    this.storageIndexPromise = null;
+    this.paths.clear();
+    this.folders.clear();
+    this.allFolders = null;
   }
 
   /**
@@ -57,11 +54,8 @@ export class EvidenceImageStore {
         ? await this.saveCsvEvidence(userId, executionId, image)
         : await this.saveImageEvidence(userId, executionId, image);
 
-    // Actualizar caché y registrar la ruta nueva en el índice. Antes se
-    // invalidaba el índice completo, lo que obligaba a volver a listar todas
-    // las carpetas del bucket tras cada subida.
     this.imageCache.set(image.id, { ...image });
-    if (filePath) this.storageIndex.set(image.id, filePath);
+    if (filePath) this.paths.set(image.id, filePath);
   }
 
   /**
@@ -71,75 +65,62 @@ export class EvidenceImageStore {
     return this.imageCache.get(imageId) ?? null;
   }
 
-  /**
-   * Construye el índice imageId→ruta listando el bucket UNA sola vez.
-   * Todas las llamadas posteriores comparten la misma Promise para evitar
-   * peticiones duplicadas si se invoca en paralelo.
-   */
-  async buildStorageIndex(): Promise<void> {
-    if (this.storageIndexBuilt) return;
-    if (this.storageIndexPromise) return this.storageIndexPromise;
-
-    this.storageIndexPromise = (async () => {
-      try {
-        const userId = await this.getCurrentUserId();
-
-        // 1 petición: lista carpetas de ejecución del usuario
-        const { data: execFolders, error } = await this.evidence.list(userId, { limit: 200 });
-
-        if (error || !execFolders) return;
-
-        // 1 petición por carpeta (normalmente 1-5 carpetas)
-        const folderListPromises = execFolders
-          .filter((f) => f.name)
-          .map(async (folder) => {
-            const folderPath = `${userId}/${folder.name}`;
-            const { data: files } = await this.evidence.list(folderPath, { limit: 1000 });
-
-            if (!files) return;
-            for (const file of files) {
-              if (!file.name || file.name.endsWith('.meta.json')) continue;
-              // Extraer imageId del nombre de archivo (formato: imageId.ext)
-              const dotIdx = file.name.indexOf('.');
-              const imgId = dotIdx > 0 ? file.name.substring(0, dotIdx) : file.name;
-              this.storageIndex.set(imgId, `${folderPath}/${file.name}`);
-            }
-          });
-
-        await Promise.all(folderListPromises);
-        this.storageIndexBuilt = true;
-        this.storageIndexBuiltAt = Date.now();
-      } catch (e) {
-        logWarning('buildStorageIndex error', e);
-      } finally {
-        this.storageIndexPromise = null;
-      }
-    })();
-
-    return this.storageIndexPromise;
+  /** Anota las evidencias de la carpeta de una ejecución: una sola petición, aunque se pida varias veces. */
+  indexExecution(executionId: string): Promise<void> {
+    let listing = this.folders.get(executionId);
+    if (!listing) {
+      listing = this.listFolder(executionId).catch((error) => {
+        this.folders.delete(executionId);
+        logWarning('No se pudieron listar las evidencias de la ejecución', error);
+      });
+      this.folders.set(executionId, listing);
+    }
+    return listing;
   }
 
-  /**
-   * Ruta de una evidencia en Storage. Si el índice se construyó hace poco, ya
-   * contiene todas las carpetas del usuario y un fallo significa que el archivo
-   * no existe: así se evita volver a listar todas las carpetas por cada imagen
-   * que falta (era la consulta más costosa en la base de datos). Con un índice
-   * más viejo se hace la búsqueda completa por si otra sesión subió archivos.
-   */
-  private async resolveStoragePath(userId: string, imageId: string): Promise<string | null> {
-    const indexed = this.storageIndex.get(imageId);
-    if (indexed) return indexed;
-    const indexIsFresh = this.storageIndexBuilt && Date.now() - this.storageIndexBuiltAt < STORAGE_INDEX_TRUST_MS;
-    if (indexIsFresh) return null;
-    const found = await this.findFileInStorage(userId, imageId);
-    if (found) this.storageIndex.set(imageId, found);
-    return found;
+  private async listFolder(name: string): Promise<void> {
+    const folder = `${await this.getCurrentUserId()}/${name}`;
+    const { data, error } = await this.evidence.list(folder, { limit: 1000 });
+    if (error) throw error;
+    for (const file of data ?? []) {
+      if (!file.name || file.name.endsWith('.meta.json')) continue;
+      this.paths.set(file.name.split('.')[0], `${folder}/${file.name}`);
+    }
+  }
+
+  /** Lista las carpetas de todas las ejecuciones. Es una petición por carpeta: solo si no hay otro remedio. */
+  private indexAllFolders(): Promise<void> {
+    if (!this.allFolders || Date.now() - this.allFolders.at > ALL_FOLDERS_TRUST_MS) {
+      this.allFolders = { listing: this.listAllFolders(), at: Date.now() };
+    }
+    return this.allFolders.listing;
+  }
+
+  private async listAllFolders(): Promise<void> {
+    try {
+      const { data, error } = await this.evidence.list(await this.getCurrentUserId(), { limit: 200 });
+      if (error) throw error;
+      const names = (data ?? []).map((folder) => folder.name).filter(Boolean);
+      await Promise.all(
+        names.map((name) =>
+          this.listFolder(name).catch((e) => logWarning('No se pudo listar una carpeta de evidencias', e)),
+        ),
+      );
+    } catch (error) {
+      this.allFolders = null;
+      logWarning('No se pudieron listar las carpetas de evidencias', error);
+    }
+  }
+
+  /** Ruta de una evidencia: casi siempre está en la carpeta de la ejecución abierta. */
+  private async resolveStoragePath(imageId: string): Promise<string | null> {
+    if (!this.paths.has(imageId) && this._activeExecutionId) await this.indexExecution(this._activeExecutionId);
+    if (!this.paths.has(imageId)) await this.indexAllFolders();
+    return this.paths.get(imageId) ?? null;
   }
 
   /**
    * Hidrata SOLO las evidencias de un paso concreto.
-   * Usa el índice para evitar re-listar carpetas.
-   * Ideal para lazy load paso a paso.
    */
   async hydrateStepEvidence(stepEvidences: AssetEvidence[]): Promise<AssetEvidence[]> {
     if (!stepEvidences?.length) return stepEvidences;
@@ -151,9 +132,6 @@ export class EvidenceImageStore {
         this.imageCache.get(ev.id) ? { ...ev, ...this.imageCache.get(ev.id)!, stepId: ev.stepId } : ev,
       );
     }
-
-    // Ensure index is built before downloading
-    await this.buildStorageIndex();
 
     await Promise.all(pending.map((ev) => this.getImage(ev.id).catch(() => {})));
 
@@ -172,61 +150,52 @@ export class EvidenceImageStore {
       return this.imageCache.get(imageId)!;
     }
 
-    // 2. Resolver ruta desde el índice (evita re-listar carpetas)
-    await this.buildStorageIndex();
-
-    // 3. Buscar en Storage
+    // 2. Buscar en Storage
     try {
-      const userId = await this.getCurrentUserId();
-      const filePath = await this.resolveStoragePath(userId, imageId);
-
+      const filePath = await this.resolveStoragePath(imageId);
       if (!filePath) return null;
-
-      const { data, error } = await this.evidence.download(filePath);
-
-      if (error || !data) return null;
-
-      const isJson = filePath.endsWith('.json');
-
-      if (isJson) {
-        const text = await data.text();
-        const asset: AssetEvidence = JSON.parse(text);
-        this.imageCache.set(imageId, asset);
-        return asset;
-      } else {
-        // Imagen → convertir Blob a data URL
-        const base64 = await blobToDataURL(data);
-        const asset: AssetEvidence = {
-          id: imageId,
-          stepId: '',
-          fileName: filePath.split('/').pop() || '',
-          type: 'image',
-          base64Data: base64,
-          originalBase64: base64,
-          timestamp: Date.now(),
-        };
-
-        // Intentar cargar metadata JSON adicional si existe
-        const metaPath = filePath.replace(/\.(webp|png|jpe?g)$/i, '.meta.json');
-        try {
-          const { data: metaBlob } = await this.evidence.download(metaPath);
-
-          if (metaBlob) {
-            const metaText = await metaBlob.text();
-            const meta = JSON.parse(metaText);
-            Object.assign(asset, meta);
-            asset.base64Data = base64;
-          }
-        } catch {
-          // No metadata file — that's fine
-        }
-
-        this.imageCache.set(imageId, asset);
-        return asset;
-      }
+      const asset = filePath.endsWith('.json')
+        ? await this.downloadTable(filePath)
+        : await this.downloadPhoto(imageId, filePath);
+      if (asset) this.imageCache.set(imageId, asset);
+      return asset;
     } catch (err) {
       logError('Error al obtener imagen desde Storage', err);
       return null;
+    }
+  }
+
+  private async downloadTable(filePath: string): Promise<AssetEvidence | null> {
+    const { data, error } = await this.evidence.download(filePath);
+    return error || !data ? null : (JSON.parse(await data.text()) as AssetEvidence);
+  }
+
+  /** La imagen y sus datos (`.meta.json`) se descargan a la vez; si no hay datos, basta con la imagen. */
+  private async downloadPhoto(imageId: string, filePath: string): Promise<AssetEvidence | null> {
+    const [{ data, error }, meta] = await Promise.all([
+      this.evidence.download(filePath),
+      this.downloadMeta(filePath.replace(/\.(webp|png|jpe?g)$/i, '.meta.json')),
+    ]);
+    if (error || !data) return null;
+    const base64 = await blobToDataURL(data);
+    return {
+      id: imageId,
+      stepId: '',
+      fileName: filePath.split('/').pop() || '',
+      type: 'image',
+      originalBase64: base64,
+      timestamp: Date.now(),
+      ...meta,
+      base64Data: base64,
+    };
+  }
+
+  private async downloadMeta(metaPath: string): Promise<Partial<AssetEvidence>> {
+    try {
+      const { data } = await this.evidence.download(metaPath);
+      return data ? (JSON.parse(await data.text()) as Partial<AssetEvidence>) : {};
+    } catch {
+      return {};
     }
   }
 
@@ -235,10 +204,7 @@ export class EvidenceImageStore {
    */
   async deleteImage(imageId: string): Promise<void> {
     try {
-      const userId = await this.getCurrentUserId();
-      // Use index first to avoid re-listing folders
-      await this.buildStorageIndex();
-      const filePath = await this.resolveStoragePath(userId, imageId);
+      const filePath = await this.resolveStoragePath(imageId);
 
       if (filePath) {
         // Borrar imagen + metadata asociada
@@ -252,7 +218,7 @@ export class EvidenceImageStore {
       }
 
       this.imageCache.delete(imageId);
-      this.storageIndex.delete(imageId);
+      this.paths.delete(imageId);
     } catch (err) {
       logError('Error al eliminar imagen', err);
     }
@@ -304,8 +270,8 @@ export class EvidenceImageStore {
 
     if (pending.length === 0) return;
 
-    // 2) Asegurar índice construido una sola vez
-    await this.buildStorageIndex();
+    // 2) Rutas de la carpeta de la ejecución
+    await this.indexExecution(execution.id);
 
     // 3) Descargar en paralelo con throttle + progress
     let completed = 0;
@@ -337,6 +303,8 @@ export class EvidenceImageStore {
 
   setActiveExecutionId(executionId: string): void {
     this._activeExecutionId = executionId;
+    // Al abrirla se vuelve a listar: pudo recibir evidencias desde otro equipo.
+    this.folders.delete(executionId);
   }
 
   private extractExecutionIdFromContext(_image: AssetEvidence): string {
@@ -431,39 +399,6 @@ export class EvidenceImageStore {
     }
 
     return filePath;
-  }
-
-  /**
-   * Busca un archivo en el bucket del usuario por su ID (prefijo de nombre)
-   */
-  private async findFileInStorage(userId: string, imageId: string): Promise<string | null> {
-    try {
-      // Listar todas las carpetas de ejecución del usuario
-      const { data: execFolders, error } = await this.evidence.list(userId, { limit: 100 });
-
-      if (error || !execFolders) return null;
-
-      // Buscar en cada carpeta de ejecución
-      for (const folder of execFolders) {
-        if (!folder.name) continue;
-
-        const folderPath = `${userId}/${folder.name}`;
-        const { data: files } = await this.evidence.list(folderPath, { limit: 200 });
-
-        if (!files) continue;
-
-        // Buscar archivos que comiencen con el imageId (sin extensión)
-        const match = files.find((f) => f.name.startsWith(imageId + '.') && !f.name.endsWith('.meta.json'));
-
-        if (match) {
-          return `${folderPath}/${match.name}`;
-        }
-      }
-
-      return null;
-    } catch {
-      return null;
-    }
   }
 
   /**
