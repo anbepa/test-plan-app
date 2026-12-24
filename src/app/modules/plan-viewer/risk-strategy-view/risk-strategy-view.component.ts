@@ -1,32 +1,32 @@
-import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
   DestroyRef,
-  OnInit,
-  AfterViewChecked,
-  AfterViewInit,
   ElementRef,
+  OnInit,
+  computed,
   inject,
+  signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { catchError, finalize, of, tap } from 'rxjs';
-
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ToastService } from '@core/services/toast.service';
+import { ValidatedPlanInfo } from '@domain/models/azure-devops-evidence.model';
+import { DbTestPlanWithRelations } from '@domain/models/database.model';
+import { RiskStrategyData } from '@domain/models/general-sections.model';
+import { HUData } from '@domain/models/hu-data.model';
 import { DatabaseService } from '@domain/usecases/data/database.service';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
-import { HUData } from '@domain/models/hu-data.model';
-import { RiskStrategyData } from '@domain/models/general-sections.model';
-import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/integrations/azure-devops-evidence.service';
-import { ValidatedPlanInfo } from '@domain/models/azure-devops-evidence.model';
 import { PlanSettingsService } from '@domain/usecases/plan/plan-settings.service';
 import {
-  PlanRisk,
+  createEmptyRisk,
+  riskFromAiResponse,
+  riskScenarioOptions,
+  riskSummaryForAi,
+} from '@domain/usecases/plan/risk-ai-response';
+import {
   buildRiskMatrixPayloads,
   normalizeRiskStrategy,
   planRiskFromStrategy,
@@ -34,19 +34,18 @@ import {
   riskSentence,
   riskStrategyMissing,
 } from '@domain/usecases/plan/risk-matrix';
-import {
-  createEmptyRisk,
-  riskFromAiResponse,
-  riskScenarioOptions,
-  riskSummaryForAi,
-} from '@domain/usecases/plan/risk-ai-response';
+import { AzureDevOpsEvidenceService } from '@infrastructure/driven-adapters/integrations/azure-devops-evidence.service';
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { describeError } from '@shared/utils/error-message';
 import { logError } from '@shared/utils/log-error';
+import { catchError, finalize, of, tap } from 'rxjs';
 
+type ScenarioList = 'positiveScenarios' | 'alternateScenarios';
+
+/** Riesgos del plan: formulario, propuesta de la IA y envío a la matriz de riesgos de Azure. */
 @Component({
   selector: 'app-risk-strategy-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  standalone: true,
   imports: [BackdropDirective, FormsModule],
   templateUrl: './risk-strategy-view.component.html',
   styleUrls: [
@@ -54,31 +53,30 @@ import { logError } from '@shared/utils/log-error';
     '../../../shared/components/plan-export-modal/plan-export-modal.component.scss',
   ],
 })
-export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, AfterViewInit {
-  private readonly cdr = inject(ChangeDetectorRef);
-  private router = inject(Router);
-  private route = inject(ActivatedRoute);
-  private databaseService = inject(DatabaseService);
-  private mapper = inject(TestPlanMapperService);
-  private aiService = inject(AiUnifiedService);
-  private toastService = inject(ToastService);
-  private azureEvidence = inject(AzureDevOpsEvidenceService);
-  private planSettings = inject(PlanSettingsService);
-  private destroyRef = inject(DestroyRef);
-  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+export class RiskStrategyViewComponent implements OnInit {
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly databaseService = inject(DatabaseService);
+  private readonly mapper = inject(TestPlanMapperService);
+  private readonly aiService = inject(AiUnifiedService);
+  private readonly toastService = inject(ToastService);
+  private readonly azureEvidence = inject(AzureDevOpsEvidenceService);
+  private readonly planSettings = inject(PlanSettingsService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   testPlanId: string = '';
   testPlanTitle: string = '';
-  isLoading = true;
-  isSaving = false;
-  loadingAI = false;
-  errorAI: string | null = null;
-  copiedFieldKey = '';
+  readonly isLoading = signal(true);
+  readonly isSaving = signal(false);
+  readonly loadingAI = signal(false);
+  readonly errorAI = signal<string | null>(null);
+  readonly copiedFieldKey = signal('');
 
   huList: HUData[] = [];
-  riskScenarioOptions: string[] = [];
+  readonly riskScenarioOptions = signal<string[]>([]);
 
-  riskData: RiskStrategyData = createEmptyRisk();
+  readonly riskData = signal<RiskStrategyData>(createEmptyRisk());
 
   readonly impactOptions = ['1 - Ninguno', '2 - Bajo', '3 - Moderado', '4 - Alto', '5 - Crítico'];
 
@@ -90,17 +88,15 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   ];
 
   // Enviar a Azure (pestaña Riesgos del plan)
-  showAzureModal = false;
-  inputPlanId = '';
-  isValidating = false;
-  isSending = false;
-  validatedPlan: ValidatedPlanInfo | null = null;
-  azureError = '';
-  sendResult: { created: number; skipped: number } | null = null;
+  readonly showAzureModal = signal(false);
+  readonly inputPlanId = signal('');
+  readonly isValidating = signal(false);
+  readonly isSending = signal(false);
+  readonly validatedPlan = signal<ValidatedPlanInfo | null>(null);
+  readonly azureError = signal('');
+  readonly sendResult = signal<{ created: number; skipped: number } | null>(null);
 
-  get uiLocked(): boolean {
-    return this.loadingAI || this.isSaving || this.isValidating || this.isSending;
-  }
+  readonly uiLocked = computed(() => this.loadingAI() || this.isSaving() || this.isValidating() || this.isSending());
 
   async ngOnInit(): Promise<void> {
     this.testPlanId = this.route.snapshot.paramMap.get('id') || '';
@@ -108,19 +104,11 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
 
     if (!this.testPlanId) {
       this.toastService.warning('No se encontró el plan de pruebas');
-      this.goBack();
+      this.goToPlanDetail();
       return;
     }
 
     await this.loadData();
-  }
-
-  ngAfterViewInit(): void {
-    this.scheduleAutoResize();
-  }
-
-  goBack(): void {
-    this.goToPlanDetail();
   }
 
   goToPlansList(): void {
@@ -142,7 +130,7 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   // ── Carga ───────────────────────────────────────────────────────────────────
 
   private async loadData(): Promise<void> {
-    this.isLoading = true;
+    this.isLoading.set(true);
     try {
       // HUs desde la última versión cargada (si existe) y, en paralelo, el plan
       // actual y el riesgo guardado: antes eran dos consultas una tras otra.
@@ -154,40 +142,34 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
       ]);
       if (!plan) {
         this.toastService.error('No se pudo cargar el plan de pruebas');
-        this.goBack();
+        this.goToPlanDetail();
         return;
       }
       this.applyPlan(plan);
 
-      if (savedRisk?.risk_data) {
-        this.riskData = this.normalizeRisk(savedRisk.risk_data);
-      } else {
-        this.riskData = createEmptyRisk();
-      }
+      this.riskData.set(savedRisk?.risk_data ? normalizeRiskStrategy(savedRisk.risk_data) : createEmptyRisk());
     } catch (err) {
       logError('Error cargando riesgos', err);
       this.toastService.error('Error al cargar los riesgos del plan');
     } finally {
-      this.isLoading = false;
-      this.cdr.markForCheck();
-      this.needsAutoResize = true;
+      this.isLoading.set(false);
       this.scheduleAutoResize();
     }
   }
 
-  private applyPlan(plan: any): void {
+  private applyPlan(plan: DbTestPlanWithRelations): void {
     this.testPlanTitle = this.testPlanTitle || plan.title || '';
     this.huList = this.mapper.mapDbTestPlanToHUList(plan);
-    this.riskScenarioOptions = riskScenarioOptions(this.huList);
+    this.riskScenarioOptions.set(riskScenarioOptions(this.huList));
   }
 
   // ── Persistencia ────────────────────────────────────────────────────────────
 
   async save(): Promise<void> {
-    this.isSaving = true;
+    this.isSaving.set(true);
     const toastId = this.toastService.loading('Guardando riesgos...');
     try {
-      const ok = await this.databaseService.upsertRiskStrategy(this.testPlanId, this.riskData);
+      const ok = await this.databaseService.upsertRiskStrategy(this.testPlanId, this.riskData());
       this.toastService.dismiss(toastId);
       if (ok) {
         this.toastService.success('Riesgos guardados correctamente');
@@ -198,16 +180,15 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
       this.toastService.dismiss(toastId);
       this.toastService.error('Error al guardar los riesgos');
     } finally {
-      this.isSaving = false;
-      this.cdr.markForCheck();
+      this.isSaving.set(false);
     }
   }
 
   // ── IA ──────────────────────────────────────────────────────────────────────
 
   generateWithAI(): void {
-    this.loadingAI = true;
-    this.errorAI = null;
+    this.loadingAI.set(true);
+    this.errorAI.set(null);
 
     const huSummary = this.mapper.getHuSummaryForAI(this.huList);
 
@@ -215,23 +196,26 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
     // más HUs = más espacio para riesgos complejos, causas múltiples, integraciones, etc.
     // El riesgo ya registrado se envía para que la IA no lo repita y proponga el siguiente.
     this.aiService
-      .generateRiskStrategy(huSummary, this.riskScenarioOptions, this.huList.length, riskSummaryForAi(this.riskData))
+      .generateRiskStrategy(
+        huSummary,
+        this.riskScenarioOptions(),
+        this.huList.length,
+        riskSummaryForAi(this.riskData()),
+      )
       .pipe(
-        tap((response: any) => {
-          this.riskData = riskFromAiResponse(response, this.riskScenarioOptions);
-          this.needsAutoResize = true;
+        tap((response) => {
+          this.riskData.set(riskFromAiResponse(response, this.riskScenarioOptions()));
           this.scheduleAutoResize();
           this.toastService.success('Riesgo generado con IA');
         }),
         catchError((err) => {
-          const msg = err?.message || 'Error desconocido';
-          this.errorAI = msg;
+          const msg = describeError(err, 'Error desconocido');
+          this.errorAI.set(msg);
           this.toastService.error(`No se pudo generar el riesgo: ${msg}`);
           return of(null);
         }),
         finalize(() => {
-          this.loadingAI = false;
-          this.cdr.markForCheck();
+          this.loadingAI.set(false);
         }),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -241,13 +225,9 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   // ── Enviar a Azure ──────────────────────────────────────────────────────────
 
   /** Faltantes del riesgo antes de enviarlo (vacío = listo). */
-  get riskMissing(): string[] {
-    return riskStrategyMissing(this.riskData);
-  }
+  readonly riskMissing = computed<string[]>(() => riskStrategyMissing(this.riskData()));
 
-  get riskPreview(): string {
-    return riskSentence(this.toPlanRisk());
-  }
+  readonly riskPreview = computed(() => riskSentence(planRiskFromStrategy(this.riskData())));
 
   joinScenarios(list: string[]): string {
     return (
@@ -259,44 +239,44 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   }
 
   openAzureModal(): void {
-    if (this.uiLocked) return;
-    this.azureError = '';
-    this.sendResult = null;
-    this.showAzureModal = true;
+    if (this.uiLocked()) return;
+    this.azureError.set('');
+    this.sendResult.set(null);
+    this.showAzureModal.set(true);
     setTimeout(() => this.host.nativeElement.querySelector<HTMLInputElement>('#risk-azure-plan-id')?.focus());
   }
 
   closeAzureModal(): void {
-    if (this.isValidating || this.isSending) return;
-    this.showAzureModal = false;
+    if (this.isValidating() || this.isSending()) return;
+    this.showAzureModal.set(false);
   }
 
   resetAzurePlan(): void {
-    this.validatedPlan = null;
-    this.azureError = '';
-    this.sendResult = null;
+    this.validatedPlan.set(null);
+    this.azureError.set('');
+    this.sendResult.set(null);
   }
 
-  get azurePrimaryLabel(): string {
-    if (this.sendResult) return 'Cerrar';
-    if (this.isValidating) return 'Validando...';
-    if (this.isSending) return 'Enviando...';
-    return this.validatedPlan ? 'Enviar a Azure' : 'Validar plan';
-  }
+  readonly azurePrimaryLabel = computed(() => {
+    if (this.sendResult()) return 'Cerrar';
+    if (this.isValidating()) return 'Validando...';
+    if (this.isSending()) return 'Enviando...';
+    return this.validatedPlan() ? 'Enviar a Azure' : 'Validar plan';
+  });
 
-  get azurePrimaryDisabled(): boolean {
-    if (this.isValidating || this.isSending) return true;
-    if (this.sendResult) return false;
-    if (this.validatedPlan) return this.riskMissing.length > 0;
-    return !this.inputPlanId.trim();
-  }
+  readonly azurePrimaryDisabled = computed(() => {
+    if (this.isValidating() || this.isSending()) return true;
+    if (this.sendResult()) return false;
+    if (this.validatedPlan()) return this.riskMissing().length > 0;
+    return !this.inputPlanId().trim();
+  });
 
   async azurePrimaryAction(): Promise<void> {
-    if (this.sendResult) {
+    if (this.sendResult()) {
       this.closeAzureModal();
       return;
     }
-    if (!this.validatedPlan) {
+    if (!this.validatedPlan()) {
       await this.validateAzurePlan();
       return;
     }
@@ -304,50 +284,43 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   }
 
   private async validateAzurePlan(): Promise<void> {
-    const planId = this.inputPlanId.trim();
+    const planId = this.inputPlanId().trim();
     if (!planId) return;
-    this.isValidating = true;
-    this.azureError = '';
+    this.isValidating.set(true);
+    this.azureError.set('');
     try {
-      this.validatedPlan = await this.azureEvidence.validateTestPlan(planId);
+      this.validatedPlan.set(await this.azureEvidence.validateTestPlan(planId));
     } catch (error) {
-      this.azureError = describeError(error, 'No se pudo validar el plan en Azure DevOps.');
+      this.azureError.set(describeError(error, 'No se pudo validar el plan en Azure DevOps.'));
     } finally {
-      this.isValidating = false;
-      this.cdr.markForCheck();
+      this.isValidating.set(false);
     }
   }
 
   private async sendRiskToAzure(): Promise<void> {
-    if (!this.validatedPlan || this.riskMissing.length) return;
-    this.isSending = true;
-    this.azureError = '';
+    if (!this.validatedPlan() || this.riskMissing().length) return;
+    this.isSending.set(true);
+    this.azureError.set('');
     try {
       const riskMatrix = await this.planSettings.loadRiskMatrix();
       const missing = riskMatrixMissing(riskMatrix);
       if (missing.length)
         throw new Error(`Falta configurar la Matriz de Riesgos (${missing.join(', ')}) en Configuración.`);
-      const planId = this.validatedPlan.planId;
-      const payloads = buildRiskMatrixPayloads([this.toPlanRisk()], planId, riskMatrix);
+      const planId = this.validatedPlan()!.planId;
+      const payloads = buildRiskMatrixPayloads([planRiskFromStrategy(this.riskData())], planId, riskMatrix);
       const result = await this.azureEvidence.createRiskMatrixEntries(planId, payloads);
-      this.sendResult = { created: result.created.length, skipped: result.skipped.length };
+      this.sendResult.set({ created: result.created.length, skipped: result.skipped.length });
       this.toastService.success(
         result.created.length
           ? `Riesgo creado en el plan ${planId}`
           : `El riesgo ya existía en el plan ${planId}: no se duplicó`,
       );
-    } catch (error: any) {
-      this.azureError = describeError(error, 'No se pudo crear el riesgo en Azure DevOps.');
-      this.toastService.error(this.azureError);
+    } catch (error) {
+      this.azureError.set(describeError(error, 'No se pudo crear el riesgo en Azure DevOps.'));
+      this.toastService.error(this.azureError());
     } finally {
-      this.isSending = false;
-      this.cdr.markForCheck();
+      this.isSending.set(false);
     }
-  }
-
-  /** Convierte el formulario al riesgo de la matriz; los escenarios llevan el id de su HU ("8104789 - título"). */
-  private toPlanRisk(): PlanRisk {
-    return planRiskFromStrategy(this.riskData);
   }
 
   // ── Escenarios ──────────────────────────────────────────────────────────────
@@ -359,27 +332,23 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
       .map((v) => v.trim())
       .filter(Boolean);
 
-    return this.riskScenarioOptions.filter((opt) => opt.trim() === current.trim() || !others.includes(opt.trim()));
+    return this.riskScenarioOptions().filter((opt) => opt.trim() === current.trim() || !others.includes(opt.trim()));
   }
 
-  addPositiveScenario(): void {
-    const next = this.nextAvailable(this.riskData.positiveScenarios);
-    this.riskData.positiveScenarios = [...this.riskData.positiveScenarios, next];
+  updateRisk(change: Partial<RiskStrategyData>): void {
+    this.riskData.update((risk) => ({ ...risk, ...change }));
   }
 
-  removePositiveScenario(i: number): void {
-    if (this.riskData.positiveScenarios.length <= 2) return;
-    this.riskData.positiveScenarios = this.riskData.positiveScenarios.filter((_, idx) => idx !== i);
+  setScenario(list: ScenarioList, index: number, value: string): void {
+    this.updateRisk({ [list]: this.riskData()[list].map((scenario, i) => (i === index ? value : scenario)) });
   }
 
-  addAlternateScenario(): void {
-    const next = this.nextAvailable(this.riskData.alternateScenarios);
-    this.riskData.alternateScenarios = [...this.riskData.alternateScenarios, next];
+  addScenario(list: ScenarioList): void {
+    this.updateRisk({ [list]: [...this.riskData()[list], this.nextAvailable(this.riskData()[list])] });
   }
 
-  removeAlternateScenario(i: number): void {
-    if (this.riskData.alternateScenarios.length <= 1) return;
-    this.riskData.alternateScenarios = this.riskData.alternateScenarios.filter((_, idx) => idx !== i);
+  removeScenario(list: ScenarioList, index: number): void {
+    this.updateRisk({ [list]: this.riskData()[list].filter((_, i) => i !== index) });
   }
 
   // ── Clipboard ───────────────────────────────────────────────────────────────
@@ -387,25 +356,14 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   copyField(value: string, key: string): void {
     if (!navigator?.clipboard || !value.trim()) return;
     navigator.clipboard.writeText(value.trim()).then(() => {
-      this.copiedFieldKey = key;
-      this.cdr.markForCheck();
+      this.copiedFieldKey.set(key);
       setTimeout(() => {
-        if (this.copiedFieldKey === key) this.copiedFieldKey = '';
-        this.cdr.markForCheck();
+        if (this.copiedFieldKey() === key) this.copiedFieldKey.set('');
       }, 1200);
     });
   }
 
   // ── Autoajuste de altura de los textareas ────────────────────────────────────
-
-  private needsAutoResize = false;
-
-  ngAfterViewChecked(): void {
-    if (this.needsAutoResize) {
-      this.needsAutoResize = false;
-      this.scheduleAutoResize();
-    }
-  }
 
   private scheduleAutoResize(): void {
     requestAnimationFrame(() => {
@@ -421,25 +379,20 @@ export class RiskStrategyViewComponent implements OnInit, AfterViewChecked, Afte
   }
 
   /** Reajusta todos los textareas del formulario (tras cargar datos o generar con IA). */
-  autoResizeAll(): void {
-    const nodes = this.host?.nativeElement?.querySelectorAll<HTMLTextAreaElement>('textarea.field-textarea');
-    nodes?.forEach((el) => this.fitTextarea(el));
+  private autoResizeAll(): void {
+    const nodes = this.host.nativeElement.querySelectorAll<HTMLTextAreaElement>('textarea.field-textarea');
+    nodes.forEach((el) => this.fitTextarea(el));
   }
 
-  private fitTextarea(el: HTMLTextAreaElement | null): void {
-    if (!el) return;
+  private fitTextarea(el: HTMLTextAreaElement): void {
     el.style.height = '0px';
     el.style.height = el.scrollHeight + 'px';
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
 
-  private normalizeRisk(raw: unknown): RiskStrategyData {
-    return normalizeRiskStrategy(raw);
-  }
-
   private nextAvailable(current: string[]): string {
     const sel = current.map((v) => v.trim()).filter(Boolean);
-    return this.riskScenarioOptions.find((o) => !sel.includes(o.trim())) || '';
+    return this.riskScenarioOptions().find((o) => !sel.includes(o.trim())) || '';
   }
 }

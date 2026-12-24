@@ -1,107 +1,88 @@
-import { compactStaticSectionText } from '@shared/utils/static-section-text';
-
 import {
   ChangeDetectionStrategy,
-  AfterViewChecked,
-  ChangeDetectorRef,
   Component,
   DestroyRef,
   ElementRef,
-  NgZone,
+  Injector,
   OnInit,
+  afterNextRender,
   inject,
-  viewChild
+  signal,
+  viewChild,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { catchError, finalize, from, of, switchMap } from 'rxjs';
 import { AiUnifiedService } from '@core/ai/ai-unified.service';
 import { ToastService } from '@core/services/toast.service';
-import { DatabaseService, DbTestPlan } from '@domain/usecases/data/database.service';
-import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
+import { DbTestPlanWithRelations } from '@domain/models/database.model';
 import { HUData } from '@domain/models/hu-data.model';
-import { StaticSectionName } from '@domain/models/general-sections.model';
+import { DatabaseService } from '@domain/usecases/data/database.service';
+import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
+import { describeError } from '@shared/utils/error-message';
 import { logError } from '@shared/utils/log-error';
+import { compactStaticSectionText } from '@shared/utils/static-section-text';
+import { finalize, switchMap } from 'rxjs';
+
+/** Columna de la tabla de planes donde se guarda cada sección. */
+const COLUMN = {
+  outOfScope: 'out_of_scope',
+  strategy: 'strategy',
+  limitations: 'limitations',
+  assumptions: 'assumptions',
+} as const;
+
+type EditableSection = keyof typeof COLUMN;
 
 interface SectionItem {
-  key: StaticSectionName;
+  key: EditableSection;
   title: string;
   value: string;
-  editable: boolean;
-  aiEnabled: boolean;
   loadingAI: boolean;
   errorAI: string | null;
 }
 
+const emptySection = (key: EditableSection, title: string): SectionItem => ({
+  key,
+  title,
+  value: '',
+  loadingAI: false,
+  errorAI: null,
+});
+
+/** Secciones generales del plan (alcance, estrategia, limitaciones y supuestos): editar a mano o con IA. */
 @Component({
   selector: 'app-general-sections-view',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './general-sections-view.component.html',
   styleUrls: ['./styles/layout-cards.scss', './styles/card-body.scss', './styles/topbar-grid.scss'],
 })
-export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
-  private router = inject(Router);
-  private route = inject(ActivatedRoute);
-  private databaseService = inject(DatabaseService);
-  private mapper = inject(TestPlanMapperService);
-  private aiService = inject(AiUnifiedService);
-  private toastService = inject(ToastService);
-  private cdr = inject(ChangeDetectorRef);
-  private ngZone = inject(NgZone);
-  private destroyRef = inject(DestroyRef);
+export class GeneralSectionsViewComponent implements OnInit {
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly databaseService = inject(DatabaseService);
+  private readonly mapper = inject(TestPlanMapperService);
+  private readonly aiService = inject(AiUnifiedService);
+  private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
 
-  testPlanId: string = '';
-  testPlanTitle: string = '';
-  isLoading = true;
+  private testPlanId = '';
+  private testPlanTitle = '';
+  private huList: HUData[] = [];
+  protected readonly isLoading = signal(true);
 
-  huList: HUData[] = [];
-  editingSectionKey: StaticSectionName | null = null;
-  editingBuffer = '';
+  protected readonly editingSectionKey = signal<EditableSection | null>(null);
+  protected readonly editingBuffer = signal('');
+  private readonly inlineEditor = viewChild<ElementRef<HTMLTextAreaElement>>('inlineEditor');
 
-  readonly inlineEditor = viewChild<ElementRef<HTMLTextAreaElement>>('inlineEditor');
-  private pendingFocus = false;
-
-  sections: SectionItem[] = [
-    {
-      key: 'outOfScope',
-      title: 'Fuera del Alcance',
-      value: '',
-      editable: true,
-      aiEnabled: true,
-      loadingAI: false,
-      errorAI: null,
-    },
-    {
-      key: 'strategy',
-      title: 'Estrategia',
-      value: '',
-      editable: true,
-      aiEnabled: true,
-      loadingAI: false,
-      errorAI: null,
-    },
-    {
-      key: 'limitations',
-      title: 'Limitaciones',
-      value: '',
-      editable: true,
-      aiEnabled: true,
-      loadingAI: false,
-      errorAI: null,
-    },
-    {
-      key: 'assumptions',
-      title: 'Supuestos',
-      value: '',
-      editable: true,
-      aiEnabled: true,
-      loadingAI: false,
-      errorAI: null,
-    },
-  ];
+  protected readonly sections = signal<SectionItem[]>([
+    emptySection('outOfScope', 'Fuera del Alcance'),
+    emptySection('strategy', 'Estrategia'),
+    emptySection('limitations', 'Limitaciones'),
+    emptySection('assumptions', 'Supuestos'),
+  ]);
 
   async ngOnInit(): Promise<void> {
     this.testPlanId = this.route.snapshot.paramMap.get('id') || '';
@@ -109,10 +90,9 @@ export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
 
     if (!this.testPlanId) {
       this.toastService.warning('No se encontró el plan de pruebas');
-      this.goBack();
+      this.goToPlanDetail();
       return;
     }
-
     await this.loadData();
   }
 
@@ -120,36 +100,30 @@ export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
     // Muestra al instante la última versión cargada del plan y la actualiza por detrás.
     const cached = this.databaseService.getCachedTestPlan(this.testPlanId);
     if (cached) this.applyPlan(cached);
-    this.isLoading = !cached;
+    this.isLoading.set(!cached);
     try {
       const plan = await this.databaseService.getTestPlanById(this.testPlanId);
       if (!plan) {
         this.toastService.error('No se pudo cargar el plan de pruebas');
-        this.goBack();
+        this.goToPlanDetail();
         return;
       }
       this.applyPlan(plan);
     } catch (error) {
       logError('Error cargando secciones generales', error);
       this.toastService.error('Error al cargar secciones generales del plan');
-      this.goBack();
+      this.goToPlanDetail();
     } finally {
-      this.isLoading = false;
-      this.cdr.markForCheck();
+      this.isLoading.set(false);
     }
   }
 
-  private applyPlan(plan: any): void {
+  private applyPlan(plan: DbTestPlanWithRelations): void {
     this.testPlanTitle = this.testPlanTitle || plan.title || '';
     this.huList = this.mapper.mapDbTestPlanToHUList(plan);
-    this.setSectionValue('outOfScope', plan.out_of_scope || '');
-    this.setSectionValue('strategy', plan.strategy || '');
-    this.setSectionValue('limitations', plan.limitations || '');
-    this.setSectionValue('assumptions', plan.assumptions || '');
-  }
-
-  goBack(): void {
-    this.goToPlanDetail();
+    this.sections.update((sections) =>
+      sections.map((section) => ({ ...section, value: plan[COLUMN[section.key]] || '' })),
+    );
   }
 
   goToPlansList(): void {
@@ -157,88 +131,57 @@ export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
   }
 
   goToPlanDetail(): void {
-    if (this.testPlanId) {
-      this.router.navigate(['/viewer'], { queryParams: { id: this.testPlanId } });
-      return;
-    }
-
-    this.router.navigate(['/viewer']);
+    if (this.testPlanId) this.router.navigate(['/viewer'], { queryParams: { id: this.testPlanId } });
+    else this.goToPlansList();
   }
 
   goToCurrentPage(): void {
-    if (!this.testPlanId) return;
-
     this.router.navigate(['/viewer/general-sections', this.testPlanId], {
       state: { testPlanTitle: this.testPlanTitle },
     });
   }
 
+  /** Edita la sección en su sitio; si se estaba editando otra, sale de ella sin guardar. */
   startEditing(section: SectionItem): void {
-    if (this.editingSectionKey !== null && this.editingSectionKey !== section.key) {
-      // Salir del anterior sin guardar
-      this.cancelEditing();
-    }
-    this.editingSectionKey = section.key;
-    this.editingBuffer = section.value || '';
-    this.pendingFocus = true;
+    this.editingSectionKey.set(section.key);
+    this.editingBuffer.set(section.value);
+    afterNextRender(() => this.inlineEditor()?.nativeElement.focus(), { injector: this.injector });
   }
 
   cancelEditing(): void {
-    this.editingSectionKey = null;
-    this.editingBuffer = '';
+    this.editingSectionKey.set(null);
+    this.editingBuffer.set('');
   }
 
   /** Atajos dentro del editor inline: Ctrl/Cmd+Enter guarda, Esc cancela. */
   onEditorKeydown(event: KeyboardEvent, section: SectionItem): void {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
       event.preventDefault();
-      this.saveSection(section);
-      return;
-    }
-    if (event.key === 'Escape') {
+      void this.saveSection(section);
+    } else if (event.key === 'Escape') {
       event.preventDefault();
       this.cancelEditing();
     }
   }
 
-  /** Enfoca el textarea al entrar en modo edición (edit-in-place). */
-  ngAfterViewChecked(): void {
-    const inlineEditor = this.inlineEditor();
-    if (this.pendingFocus && inlineEditor) {
-      const el = inlineEditor.nativeElement;
-      el.focus();
-      const len = el.value.length;
-      el.setSelectionRange(len, len);
-      this.pendingFocus = false;
-    }
-  }
-
-  async saveSection(section: SectionItem): Promise<void> {
-    if (this.editingSectionKey !== section.key) return;
-
-    const updates = this.buildDbUpdate(section.key, this.editingBuffer);
+  async saveSection({ key, title }: SectionItem): Promise<void> {
+    if (this.editingSectionKey() !== key) return;
+    const value = this.editingBuffer();
     const loadingToastId = this.toastService.loading('Guardando...');
-    const success = await this.databaseService.updateTestPlan(this.testPlanId, updates);
+    const success = await this.saveValue(key, value);
     this.toastService.dismiss(loadingToastId);
 
     if (!success) {
       this.toastService.error('No se pudo guardar la sección');
       return;
     }
-
-    section.value = this.editingBuffer;
-    this.editingSectionKey = null;
-    this.editingBuffer = '';
-    this.toastService.success(`"${section.title}" guardada`);
-    this.cdr.detectChanges();
+    this.cancelEditing();
+    this.toastService.success(`"${title}" guardada`);
   }
 
-  improveWithAI(section: SectionItem): void {
-    if (!section.aiEnabled || section.loadingAI) return;
-
-    section.loadingAI = true;
-    section.errorAI = null;
-    this.cdr.detectChanges();
+  improveWithAI({ key, title, value, loadingAI }: SectionItem): void {
+    if (loadingAI) return;
+    this.patchSection(key, { loadingAI: true, errorAI: null });
 
     // Resumen optimizado: reparte el presupuesto entre TODAS las HUs (incluyendo
     // los títulos de escenarios) para que ninguna quede fuera del contexto cuando
@@ -248,86 +191,43 @@ export class GeneralSectionsViewComponent implements OnInit, AfterViewChecked {
       includeScenarios: true,
       includeDescription: true,
     });
-
-    // Pasar el conteo de HUs al servicio para que ajuste dinámicamente los límites
-    // del prompt según la complejidad: más HUs = más espacio para contenido denso.
+    // Con el número de HU el servicio ajusta los límites del prompt: más HU = más contenido.
     this.aiService
-      .generateEnhancedStaticSectionContent(section.title, section.value || '', huSummary, this.huList.length)
+      .generateEnhancedStaticSectionContent(title, value, huSummary, this.huList.length)
       .pipe(
-        switchMap((enhancedContent: string) => {
-          if (!enhancedContent || !enhancedContent.trim()) {
-            this.ngZone.run(() => {
-              this.toastService.info(`"${section.title}" ya está completa`);
-              this.cdr.detectChanges();
-            });
-            return of(null);
-          }
-
-          const compact = this.compactStaticSectionContent(enhancedContent);
-          const updates = this.buildDbUpdate(section.key, compact);
-
-          return from(this.databaseService.updateTestPlan(this.testPlanId, updates)).pipe(
-            switchMap((success: boolean) => {
-              this.ngZone.run(() => {
-                if (!success) {
-                  this.toastService.error(`No se pudo guardar "${section.title}"`);
-                } else {
-                  section.value = compact;
-                  this.toastService.success(`"${section.title}" mejorada y guardada`);
-                }
-                this.cdr.detectChanges();
-              });
-              return of(success ? compact : null);
-            }),
-          );
-        }),
-        catchError((err) => {
-          const errorMsg = err?.userMessage || err?.message || 'Error desconocido al mejorar con IA';
-          this.ngZone.run(() => {
-            section.errorAI = errorMsg;
-            this.toastService.error(`Error al mejorar "${section.title}": ${errorMsg}`);
-            this.cdr.detectChanges();
-          });
-          return of(null);
-        }),
-        finalize(() => {
-          this.ngZone.run(() => {
-            section.loadingAI = false;
-            this.cdr.detectChanges();
-          });
-        }),
+        switchMap((content) => this.applyImprovement(key, title, content)),
         takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.patchSection(key, { loadingAI: false })),
       )
-      .subscribe();
+      .subscribe({
+        error: (error) => {
+          const message = describeError(error, 'Error desconocido al mejorar con IA');
+          this.patchSection(key, { errorAI: message });
+          this.toastService.error(`Error al mejorar "${title}": ${message}`);
+        },
+      });
   }
 
-  updateEditingBuffer(value: string): void {
-    this.editingBuffer = value;
-  }
-
-  private setSectionValue(key: StaticSectionName, value: string): void {
-    const target = this.sections.find((section) => section.key === key);
-    if (target) {
-      target.value = value;
+  private async applyImprovement(key: EditableSection, title: string, content: string): Promise<void> {
+    if (!content?.trim()) {
+      this.toastService.info(`"${title}" ya está completa`);
+      return;
     }
+    const saved = await this.saveValue(key, compactStaticSectionText(content, this.huList.length));
+    if (saved) this.toastService.success(`"${title}" mejorada y guardada`);
+    else this.toastService.error(`No se pudo guardar "${title}"`);
   }
 
-  private buildDbUpdate(key: StaticSectionName, value: string): Partial<DbTestPlan> {
-    switch (key) {
-      case 'outOfScope':
-        return { out_of_scope: value };
-      case 'strategy':
-        return { strategy: value };
-      case 'limitations':
-        return { limitations: value };
-      case 'assumptions':
-        return { assumptions: value };
-      default:
-        return {};
-    }
+  /** Guarda la sección en la BD y, si salió bien, la muestra. */
+  private async saveValue(key: EditableSection, value: string): Promise<boolean> {
+    const saved = await this.databaseService.updateTestPlan(this.testPlanId, { [COLUMN[key]]: value });
+    if (saved) this.patchSection(key, { value });
+    return saved;
   }
 
-  private compactStaticSectionContent(content: string): string {
-    return compactStaticSectionText(content, this.huList.length);
+  private patchSection(key: EditableSection, change: Partial<SectionItem>): void {
+    this.sections.update((sections) =>
+      sections.map((section) => (section.key === key ? { ...section, ...change } : section)),
+    );
   }
 }

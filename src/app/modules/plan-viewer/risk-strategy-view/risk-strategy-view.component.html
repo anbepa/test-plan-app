@@ -1,12 +1,26 @@
+@let sendResult = this.sendResult();
+@let validatedPlan = this.validatedPlan();
 <div class="risk-page">
   <!-- TOPBAR sticky -->
   <div class="page-topbar">
     <div class="breadcrumb-row">
-      <button data-testid="risk-btn-plans-list" type="button" class="breadcrumb-button" (click)="goToPlansList()" [disabled]="uiLocked">
+      <button
+        data-testid="risk-btn-plans-list"
+        type="button"
+        class="breadcrumb-button"
+        (click)="goToPlansList()"
+        [disabled]="uiLocked()"
+      >
         ← Lista de Planes
       </button>
       <span class="breadcrumb-separator">/</span>
-      <button data-testid="risk-btn-plan-detail" type="button" class="breadcrumb-button breadcrumb-link" (click)="goToPlanDetail()" [disabled]="uiLocked">
+      <button
+        data-testid="risk-btn-plan-detail"
+        type="button"
+        class="breadcrumb-button breadcrumb-link"
+        (click)="goToPlanDetail()"
+        [disabled]="uiLocked()"
+      >
         Detalle del Plan
       </button>
       <span class="breadcrumb-separator">/</span>
@@ -15,26 +29,31 @@
         type="button"
         class="breadcrumb-button breadcrumb-current"
         (click)="goToCurrentPage()"
-        [disabled]="uiLocked"
+        [disabled]="uiLocked()"
       >
         Riesgos del Plan
       </button>
     </div>
     <div class="topbar-actions">
-      <button data-testid="risk-btn-generate-ai" class="btn-action btn-ai" [disabled]="uiLocked" (click)="generateWithAI()">
-        @if (loadingAI) {
+      <button
+        data-testid="risk-btn-generate-ai"
+        class="btn-action btn-ai"
+        [disabled]="uiLocked()"
+        (click)="generateWithAI()"
+      >
+        @if (loadingAI()) {
           <span class="spinner-inline spinner-purple"></span>
         }
-        @if (!loadingAI) {
+        @if (!loadingAI()) {
           <span class="ai-icon" aria-hidden="true">✦</span>
         }
-        {{ loadingAI ? 'Generando...' : 'Generar con IA' }}
+        {{ loadingAI() ? 'Generando...' : 'Generar con IA' }}
       </button>
       <button
         data-testid="risk-btn-send-azure"
         class="btn-action btn-azure"
         type="button"
-        [disabled]="uiLocked || isLoading"
+        [disabled]="uiLocked() || isLoading()"
         (click)="openAzureModal()"
         title="Crear este riesgo en la pestaña Riesgos del plan de Azure DevOps"
       >
@@ -53,28 +72,28 @@
         </svg>
         Enviar a Azure
       </button>
-      <button data-testid="risk-btn-save" class="btn-action btn-primary" [disabled]="uiLocked" (click)="save()">
-        @if (isSaving) {
+      <button data-testid="risk-btn-save" class="btn-action btn-primary" [disabled]="uiLocked()" (click)="save()">
+        @if (isSaving()) {
           <span class="spinner-inline"></span>
         }
-        {{ isSaving ? 'Guardando...' : 'Guardar' }}
+        {{ isSaving() ? 'Guardando...' : 'Guardar' }}
       </button>
-      @if (errorAI) {
-        <span data-testid="risk-error" class="error-inline">⚠️ {{ errorAI }}</span>
+      @if (errorAI()) {
+        <span data-testid="risk-error" class="error-inline">⚠️ {{ errorAI() }}</span>
       }
     </div>
   </div>
 
-  @if (isLoading) {
+  @if (isLoading()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>Cargando riesgos...</p>
     </div>
   }
 
-  @if (!isLoading) {
+  @if (!isLoading()) {
     <div class="risk-card">
-      <fieldset class="risk-form-shell" [disabled]="uiLocked">
+      <fieldset class="risk-form-shell" [disabled]="uiLocked()">
         <!-- ── DESCRIPCIÓN DEL RIESGO ── -->
         <h3 class="risk-subtitle">DESCRIPCIÓN DEL RIESGO</h3>
         <div class="risk-grid risk-grid-3">
@@ -86,7 +105,8 @@
               <textarea
                 data-testid="risk-input-event"
                 id="risk-event"
-                [(ngModel)]="riskData.probabilidadDe"
+                [ngModel]="riskData().probabilidadDe"
+                (ngModelChange)="updateRisk({ probabilidadDe: $event })"
                 placeholder="Evento"
                 class="field-input field-textarea"
                 rows="1"
@@ -97,13 +117,13 @@
                 data-testid="risk-btn-copy-event"
                 type="button"
                 class="copy-icon-btn"
-                (click)="copyField(riskData.probabilidadDe, 'probabilidadDe')"
-                [disabled]="!riskData.probabilidadDe.trim()"
-                [class.copied]="copiedFieldKey === 'probabilidadDe'"
-                [attr.aria-label]="copiedFieldKey === 'probabilidadDe' ? 'Copiado' : 'Copiar'"
-                [title]="copiedFieldKey === 'probabilidadDe' ? 'Copiado' : 'Copiar'"
+                (click)="copyField(riskData().probabilidadDe, 'probabilidadDe')"
+                [disabled]="!riskData().probabilidadDe.trim()"
+                [class.copied]="copiedFieldKey() === 'probabilidadDe'"
+                [attr.aria-label]="copiedFieldKey() === 'probabilidadDe' ? 'Copiado' : 'Copiar'"
+                [title]="copiedFieldKey() === 'probabilidadDe' ? 'Copiado' : 'Copiar'"
               >
-                @if (copiedFieldKey !== 'probabilidadDe') {
+                @if (copiedFieldKey() !== 'probabilidadDe') {
                   <svg
                     class="icon-copy"
                     viewBox="0 0 24 24"
@@ -120,7 +140,7 @@
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                   </svg>
                 }
-                @if (copiedFieldKey === 'probabilidadDe') {
+                @if (copiedFieldKey() === 'probabilidadDe') {
                   <svg
                     class="icon-check"
                     viewBox="0 0 24 24"
@@ -148,7 +168,8 @@
               <textarea
                 data-testid="risk-input-cause"
                 id="risk-cause"
-                [(ngModel)]="riskData.puedeOcurrir"
+                [ngModel]="riskData().puedeOcurrir"
+                (ngModelChange)="updateRisk({ puedeOcurrir: $event })"
                 placeholder="Causa"
                 class="field-input field-textarea"
                 rows="1"
@@ -159,13 +180,13 @@
                 data-testid="risk-btn-copy-cause"
                 type="button"
                 class="copy-icon-btn"
-                (click)="copyField(riskData.puedeOcurrir, 'puedeOcurrir')"
-                [disabled]="!riskData.puedeOcurrir.trim()"
-                [class.copied]="copiedFieldKey === 'puedeOcurrir'"
-                [attr.aria-label]="copiedFieldKey === 'puedeOcurrir' ? 'Copiado' : 'Copiar'"
-                [title]="copiedFieldKey === 'puedeOcurrir' ? 'Copiado' : 'Copiar'"
+                (click)="copyField(riskData().puedeOcurrir, 'puedeOcurrir')"
+                [disabled]="!riskData().puedeOcurrir.trim()"
+                [class.copied]="copiedFieldKey() === 'puedeOcurrir'"
+                [attr.aria-label]="copiedFieldKey() === 'puedeOcurrir' ? 'Copiado' : 'Copiar'"
+                [title]="copiedFieldKey() === 'puedeOcurrir' ? 'Copiado' : 'Copiar'"
               >
-                @if (copiedFieldKey !== 'puedeOcurrir') {
+                @if (copiedFieldKey() !== 'puedeOcurrir') {
                   <svg
                     class="icon-copy"
                     viewBox="0 0 24 24"
@@ -182,7 +203,7 @@
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                   </svg>
                 }
-                @if (copiedFieldKey === 'puedeOcurrir') {
+                @if (copiedFieldKey() === 'puedeOcurrir') {
                   <svg
                     class="icon-check"
                     viewBox="0 0 24 24"
@@ -210,7 +231,8 @@
               <textarea
                 data-testid="risk-input-consequence"
                 id="risk-consequence"
-                [(ngModel)]="riskData.loQuePodriaOcasionar"
+                [ngModel]="riskData().loQuePodriaOcasionar"
+                (ngModelChange)="updateRisk({ loQuePodriaOcasionar: $event })"
                 placeholder="Consecuencia"
                 class="field-input field-textarea"
                 rows="1"
@@ -221,13 +243,13 @@
                 data-testid="risk-btn-copy-consequence"
                 type="button"
                 class="copy-icon-btn"
-                (click)="copyField(riskData.loQuePodriaOcasionar, 'loQuePodriaOcasionar')"
-                [disabled]="!riskData.loQuePodriaOcasionar.trim()"
-                [class.copied]="copiedFieldKey === 'loQuePodriaOcasionar'"
-                [attr.aria-label]="copiedFieldKey === 'loQuePodriaOcasionar' ? 'Copiado' : 'Copiar'"
-                [title]="copiedFieldKey === 'loQuePodriaOcasionar' ? 'Copiado' : 'Copiar'"
+                (click)="copyField(riskData().loQuePodriaOcasionar, 'loQuePodriaOcasionar')"
+                [disabled]="!riskData().loQuePodriaOcasionar.trim()"
+                [class.copied]="copiedFieldKey() === 'loQuePodriaOcasionar'"
+                [attr.aria-label]="copiedFieldKey() === 'loQuePodriaOcasionar' ? 'Copiado' : 'Copiar'"
+                [title]="copiedFieldKey() === 'loQuePodriaOcasionar' ? 'Copiado' : 'Copiar'"
               >
-                @if (copiedFieldKey !== 'loQuePodriaOcasionar') {
+                @if (copiedFieldKey() !== 'loQuePodriaOcasionar') {
                   <svg
                     class="icon-copy"
                     viewBox="0 0 24 24"
@@ -244,7 +266,7 @@
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                   </svg>
                 }
-                @if (copiedFieldKey === 'loQuePodriaOcasionar') {
+                @if (copiedFieldKey() === 'loQuePodriaOcasionar') {
                   <svg
                     class="icon-check"
                     viewBox="0 0 24 24"
@@ -275,13 +297,13 @@
                 data-testid="risk-btn-copy-impact"
                 type="button"
                 class="copy-icon-btn copy-icon-btn--inline"
-                (click)="copyField(riskData.impacto, 'impacto')"
-                [disabled]="!riskData.impacto.trim()"
-                [class.copied]="copiedFieldKey === 'impacto'"
-                [attr.aria-label]="copiedFieldKey === 'impacto' ? 'Copiado' : 'Copiar'"
-                [title]="copiedFieldKey === 'impacto' ? 'Copiado' : 'Copiar'"
+                (click)="copyField(riskData().impacto, 'impacto')"
+                [disabled]="!riskData().impacto.trim()"
+                [class.copied]="copiedFieldKey() === 'impacto'"
+                [attr.aria-label]="copiedFieldKey() === 'impacto' ? 'Copiado' : 'Copiar'"
+                [title]="copiedFieldKey() === 'impacto' ? 'Copiado' : 'Copiar'"
               >
-                @if (copiedFieldKey !== 'impacto') {
+                @if (copiedFieldKey() !== 'impacto') {
                   <svg
                     class="icon-copy"
                     viewBox="0 0 24 24"
@@ -298,7 +320,7 @@
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                   </svg>
                 }
-                @if (copiedFieldKey === 'impacto') {
+                @if (copiedFieldKey() === 'impacto') {
                   <svg
                     class="icon-check"
                     viewBox="0 0 24 24"
@@ -316,7 +338,13 @@
                 }
               </button>
             </div>
-            <select data-testid="risk-select-impact" id="risk-impact" [(ngModel)]="riskData.impacto" class="field-input">
+            <select
+              data-testid="risk-select-impact"
+              id="risk-impact"
+              [ngModel]="riskData().impacto"
+              (ngModelChange)="updateRisk({ impacto: $event })"
+              class="field-input"
+            >
               <option value="">Seleccione una opción</option>
               @for (opt of impactOptions; track opt) {
                 <option [value]="opt">{{ opt }}</option>
@@ -331,13 +359,13 @@
                 data-testid="risk-btn-copy-probability"
                 type="button"
                 class="copy-icon-btn copy-icon-btn--inline"
-                (click)="copyField(riskData.probabilidad, 'probabilidad')"
-                [disabled]="!riskData.probabilidad.trim()"
-                [class.copied]="copiedFieldKey === 'probabilidad'"
-                [attr.aria-label]="copiedFieldKey === 'probabilidad' ? 'Copiado' : 'Copiar'"
-                [title]="copiedFieldKey === 'probabilidad' ? 'Copiado' : 'Copiar'"
+                (click)="copyField(riskData().probabilidad, 'probabilidad')"
+                [disabled]="!riskData().probabilidad.trim()"
+                [class.copied]="copiedFieldKey() === 'probabilidad'"
+                [attr.aria-label]="copiedFieldKey() === 'probabilidad' ? 'Copiado' : 'Copiar'"
+                [title]="copiedFieldKey() === 'probabilidad' ? 'Copiado' : 'Copiar'"
               >
-                @if (copiedFieldKey !== 'probabilidad') {
+                @if (copiedFieldKey() !== 'probabilidad') {
                   <svg
                     class="icon-copy"
                     viewBox="0 0 24 24"
@@ -354,7 +382,7 @@
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                   </svg>
                 }
-                @if (copiedFieldKey === 'probabilidad') {
+                @if (copiedFieldKey() === 'probabilidad') {
                   <svg
                     class="icon-check"
                     viewBox="0 0 24 24"
@@ -372,7 +400,13 @@
                 }
               </button>
             </div>
-            <select data-testid="risk-select-probability" id="risk-probability" [(ngModel)]="riskData.probabilidad" class="field-input">
+            <select
+              data-testid="risk-select-probability"
+              id="risk-probability"
+              [ngModel]="riskData().probabilidad"
+              (ngModelChange)="updateRisk({ probabilidad: $event })"
+              class="field-input"
+            >
               <option value="">Seleccione una opción</option>
               @for (opt of probabilityOptions; track opt) {
                 <option [value]="opt">{{ opt }}</option>
@@ -386,7 +420,7 @@
 
         <div class="scenarios-block">
           <h4>Escenarios Positivos (mínimo 2)</h4>
-          @for (sc of riskData.positiveScenarios; track sc; let i = $index) {
+          @for (sc of riskData().positiveScenarios; track $index; let i = $index) {
             <div class="field-group">
               <div class="field-label-row">
                 <label [attr.for]="'risk-positive-' + i"
@@ -396,13 +430,13 @@
                   data-testid="risk-btn-copy-positive"
                   type="button"
                   class="copy-icon-btn copy-icon-btn--inline"
-                  (click)="copyField(riskData.positiveScenarios[i], 'pos-' + i)"
-                  [disabled]="!riskData.positiveScenarios[i].trim()"
-                  [class.copied]="copiedFieldKey === 'pos-' + i"
-                  [attr.aria-label]="copiedFieldKey === 'pos-' + i ? 'Copiado' : 'Copiar'"
-                  [title]="copiedFieldKey === 'pos-' + i ? 'Copiado' : 'Copiar'"
+                  (click)="copyField(sc, 'pos-' + i)"
+                  [disabled]="!sc.trim()"
+                  [class.copied]="copiedFieldKey() === 'pos-' + i"
+                  [attr.aria-label]="copiedFieldKey() === 'pos-' + i ? 'Copiado' : 'Copiar'"
+                  [title]="copiedFieldKey() === 'pos-' + i ? 'Copiado' : 'Copiar'"
                 >
-                  @if (copiedFieldKey !== 'pos-' + i) {
+                  @if (copiedFieldKey() !== 'pos-' + i) {
                     <svg
                       class="icon-copy"
                       viewBox="0 0 24 24"
@@ -419,7 +453,7 @@
                       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                     </svg>
                   }
-                  @if (copiedFieldKey === 'pos-' + i) {
+                  @if (copiedFieldKey() === 'pos-' + i) {
                     <svg
                       class="icon-check"
                       viewBox="0 0 24 24"
@@ -438,26 +472,44 @@
                 </button>
               </div>
               <div class="scenario-row">
-                <select data-testid="risk-select-positive" [id]="'risk-positive-' + i" [(ngModel)]="riskData.positiveScenarios[i]" class="field-input">
+                <select
+                  data-testid="risk-select-positive"
+                  [id]="'risk-positive-' + i"
+                  [ngModel]="sc"
+                  (ngModelChange)="setScenario('positiveScenarios', i, $event)"
+                  class="field-input"
+                >
                   <option value="">Seleccione un escenario</option>
-                  @for (opt of getScenarioOptions(riskData.positiveScenarios, i); track opt) {
+                  @for (opt of getScenarioOptions(riskData().positiveScenarios, i); track opt) {
                     <option [value]="opt">{{ opt }}</option>
                   }
                 </select>
-                @if (riskData.positiveScenarios.length > 2) {
-                  <button data-testid="risk-btn-remove-positive" type="button" class="btn btn-icon btn-secondary" (click)="removePositiveScenario(i)">
+                @if (riskData().positiveScenarios.length > 2) {
+                  <button
+                    data-testid="risk-btn-remove-positive"
+                    type="button"
+                    class="btn btn-icon btn-secondary"
+                    (click)="removeScenario('positiveScenarios', i)"
+                  >
                     −
                   </button>
                 }
               </div>
             </div>
           }
-          <button data-testid="risk-btn-add-positive" type="button" class="btn-link-add" (click)="addPositiveScenario()">Agregar</button>
+          <button
+            data-testid="risk-btn-add-positive"
+            type="button"
+            class="btn-link-add"
+            (click)="addScenario('positiveScenarios')"
+          >
+            Agregar
+          </button>
         </div>
 
         <div class="scenarios-block">
           <h4>Escenarios Alternos (mínimo 1)</h4>
-          @for (sc of riskData.alternateScenarios; track sc; let i = $index) {
+          @for (sc of riskData().alternateScenarios; track $index; let i = $index) {
             <div class="field-group">
               <div class="field-label-row">
                 <label [attr.for]="'risk-alternate-' + i"
@@ -467,13 +519,13 @@
                   data-testid="risk-btn-copy-alternate"
                   type="button"
                   class="copy-icon-btn copy-icon-btn--inline"
-                  (click)="copyField(riskData.alternateScenarios[i], 'alt-' + i)"
-                  [disabled]="!riskData.alternateScenarios[i].trim()"
-                  [class.copied]="copiedFieldKey === 'alt-' + i"
-                  [attr.aria-label]="copiedFieldKey === 'alt-' + i ? 'Copiado' : 'Copiar'"
-                  [title]="copiedFieldKey === 'alt-' + i ? 'Copiado' : 'Copiar'"
+                  (click)="copyField(sc, 'alt-' + i)"
+                  [disabled]="!sc.trim()"
+                  [class.copied]="copiedFieldKey() === 'alt-' + i"
+                  [attr.aria-label]="copiedFieldKey() === 'alt-' + i ? 'Copiado' : 'Copiar'"
+                  [title]="copiedFieldKey() === 'alt-' + i ? 'Copiado' : 'Copiar'"
                 >
-                  @if (copiedFieldKey !== 'alt-' + i) {
+                  @if (copiedFieldKey() !== 'alt-' + i) {
                     <svg
                       class="icon-copy"
                       viewBox="0 0 24 24"
@@ -490,7 +542,7 @@
                       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                     </svg>
                   }
-                  @if (copiedFieldKey === 'alt-' + i) {
+                  @if (copiedFieldKey() === 'alt-' + i) {
                     <svg
                       class="icon-check"
                       viewBox="0 0 24 24"
@@ -509,21 +561,39 @@
                 </button>
               </div>
               <div class="scenario-row">
-                <select data-testid="risk-select-alternate" [id]="'risk-alternate-' + i" [(ngModel)]="riskData.alternateScenarios[i]" class="field-input">
+                <select
+                  data-testid="risk-select-alternate"
+                  [id]="'risk-alternate-' + i"
+                  [ngModel]="sc"
+                  (ngModelChange)="setScenario('alternateScenarios', i, $event)"
+                  class="field-input"
+                >
                   <option value="">Seleccione un escenario</option>
-                  @for (opt of getScenarioOptions(riskData.alternateScenarios, i); track opt) {
+                  @for (opt of getScenarioOptions(riskData().alternateScenarios, i); track opt) {
                     <option [value]="opt">{{ opt }}</option>
                   }
                 </select>
-                @if (riskData.alternateScenarios.length > 1) {
-                  <button data-testid="risk-btn-remove-alternate" type="button" class="btn btn-icon btn-secondary" (click)="removeAlternateScenario(i)">
+                @if (riskData().alternateScenarios.length > 1) {
+                  <button
+                    data-testid="risk-btn-remove-alternate"
+                    type="button"
+                    class="btn btn-icon btn-secondary"
+                    (click)="removeScenario('alternateScenarios', i)"
+                  >
                     −
                   </button>
                 }
               </div>
             </div>
           }
-          <button data-testid="risk-btn-add-alternate" type="button" class="btn-link-add" (click)="addAlternateScenario()">Agregar</button>
+          <button
+            data-testid="risk-btn-add-alternate"
+            type="button"
+            class="btn-link-add"
+            (click)="addScenario('alternateScenarios')"
+          >
+            Agregar
+          </button>
         </div>
       </fieldset>
     </div>
@@ -531,7 +601,7 @@
 </div>
 
 <!-- Modal: Enviar riesgo a Azure DevOps (mismo patrón que Enviar plan a Azure) -->
-@if (showAzureModal) {
+@if (showAzureModal()) {
   <div class="upload-modal-backdrop" appBackdrop (dismiss)="closeAzureModal()">
     <div class="upload-modal" role="dialog" aria-modal="true" aria-labelledby="risk-azure-title">
       <div class="upload-modal-header">
@@ -548,7 +618,7 @@
           class="close-btn"
           type="button"
           (click)="closeAzureModal()"
-          [disabled]="isValidating || isSending"
+          [disabled]="isValidating() || isSending()"
           aria-label="Cerrar"
         >
           <svg
@@ -601,11 +671,17 @@
                 autocomplete="off"
                 placeholder="Ej: 7695070"
                 [(ngModel)]="inputPlanId"
-                [class.has-error]="!!azureError && !validatedPlan"
-                [disabled]="isValidating || isSending || !!validatedPlan"
+                [class.has-error]="!!azureError() && !validatedPlan"
+                [disabled]="isValidating() || isSending() || !!validatedPlan"
               />
               @if (validatedPlan) {
-                <button data-testid="risk-btn-change-azure-plan" type="button" class="plan-id-change" (click)="resetAzurePlan()" [disabled]="isSending">
+                <button
+                  data-testid="risk-btn-change-azure-plan"
+                  type="button"
+                  class="plan-id-change"
+                  (click)="resetAzurePlan()"
+                  [disabled]="isSending()"
+                >
                   Cambiar
                 </button>
               }
@@ -627,19 +703,21 @@
               <dl class="send-summary">
                 <div>
                   <dt>Riesgo</dt>
-                  <dd>{{ riskPreview }}</dd>
+                  <dd>{{ riskPreview() }}</dd>
                 </div>
                 <div>
                   <dt>Positivos</dt>
-                  <dd>{{ joinScenarios(riskData.positiveScenarios) }}</dd>
+                  <dd>{{ joinScenarios(riskData().positiveScenarios) }}</dd>
                 </div>
                 <div>
                   <dt>Alternos</dt>
-                  <dd>{{ joinScenarios(riskData.alternateScenarios) }}</dd>
+                  <dd>{{ joinScenarios(riskData().alternateScenarios) }}</dd>
                 </div>
               </dl>
-              @if (riskMissing.length) {
-                <p data-testid="risk-azure-missing" class="error-note" role="alert">Completa antes de enviar: {{ riskMissing.join(', ') }}.</p>
+              @if (riskMissing().length) {
+                <p data-testid="risk-azure-missing" class="error-note" role="alert">
+                  Completa antes de enviar: {{ riskMissing().join(', ') }}.
+                </p>
               } @else {
                 <p class="warn-note" role="note">
                   Se creará en la pestaña Riesgos del plan {{ validatedPlan.planId }}. Si ya existe, no se duplica.
@@ -648,23 +726,35 @@
             </div>
           }
 
-          @if (azureError) {
-            <p data-testid="risk-azure-error" class="error-note" role="alert">{{ azureError }}</p>
+          @if (azureError()) {
+            <p data-testid="risk-azure-error" class="error-note" role="alert">{{ azureError() }}</p>
           }
         }
       </form>
 
       <div class="upload-modal-footer">
         @if (!sendResult) {
-          <button data-testid="risk-btn-cancel-azure" type="button" class="opt-btn" (click)="closeAzureModal()" [disabled]="isValidating || isSending">
+          <button
+            data-testid="risk-btn-cancel-azure"
+            type="button"
+            class="opt-btn"
+            (click)="closeAzureModal()"
+            [disabled]="isValidating() || isSending()"
+          >
             Cancelar
           </button>
         }
-        <button data-testid="risk-btn-submit-azure" type="submit" form="risk-azure-form" class="opt-btn primary" [disabled]="azurePrimaryDisabled">
-          @if (isValidating || isSending) {
+        <button
+          data-testid="risk-btn-submit-azure"
+          type="submit"
+          form="risk-azure-form"
+          class="opt-btn primary"
+          [disabled]="azurePrimaryDisabled()"
+        >
+          @if (isValidating() || isSending()) {
             <span class="opt-spinner light" aria-hidden="true"></span>
           }
-          {{ azurePrimaryLabel }}
+          {{ azurePrimaryLabel() }}
         </button>
       </div>
     </div>
