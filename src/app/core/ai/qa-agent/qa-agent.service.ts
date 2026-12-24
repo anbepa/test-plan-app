@@ -5,6 +5,7 @@ import { QaExecutionDeskService } from '@domain/usecases/execution/qa-execution-
 import { QaPlanDeskService } from '@domain/usecases/plan/qa-plan-desk.service';
 import { CodeExplorerAgentService } from '../code-explorer-agent.service';
 import { CodeAgentRunner, type ChatMessage, type CodeSession } from '../code-agent-runner';
+import type { AutoChoice } from '../code-agent-types';
 import type { HuCodeAccess } from '../hu-agent-runner';
 import {
   QaAgentConversationGateway,
@@ -213,8 +214,10 @@ export class QaAgentService {
   }
 
   private gateway(providerId: string, emit: (event: QaAgentEvent) => void): QaAgentGateway {
+    const auto: AutoChoice = {};
     return {
-      llm: (messages, options) => this.callLlm(providerId, this.deep || !!options.thinking, messages, options),
+      llm: (messages, options) =>
+        this.callLlm(providerId, { thinking: this.deep || !!options.thinking, auto }, messages, options),
       openCode: (scope) => this.openCode(scope, providerId, emit),
       tools: {
         azure: this.azure,
@@ -322,7 +325,7 @@ export class QaAgentService {
    */
   private async callLlm(
     providerId: string,
-    thinking: boolean,
+    mode: { thinking: boolean; auto: AutoChoice },
     messages: ChatMessage[],
     options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
   ) {
@@ -333,7 +336,7 @@ export class QaAgentService {
           messages,
           options.tools,
           options.forceTool,
-          { thinking },
+          mode,
           options.onText,
         );
       } catch (error) {
@@ -342,12 +345,13 @@ export class QaAgentService {
         options.onText('');
       }
     }
-    return this.codeAgent
-      .callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking })
-      .catch((error) => {
-        if (!error?.thinkingTimeout) throw error;
-        return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: false });
+    return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, mode).catch((error) => {
+      if (!error?.thinkingTimeout) throw error;
+      return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, {
+        ...mode,
+        thinking: false,
       });
+    });
   }
 }
 

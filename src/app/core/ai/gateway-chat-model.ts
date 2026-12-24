@@ -135,6 +135,7 @@ export function fromProviderMessage(message: ChatMessage, usage?: LlmUsage, trun
     finish_reason: truncated ? 'length' : 'stop',
     // DeepSeek devuelve lo que pensó; Copilot, el nivel que aplicó.
     reasoned: !!(message.reasoning_content || usage?.reasoning_effort),
+    ...(usage?.auto_model ? { auto_model: usage.auto_model } : {}),
   };
   return ai;
 }

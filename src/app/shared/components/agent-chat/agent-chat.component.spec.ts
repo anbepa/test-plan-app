@@ -122,6 +122,7 @@ describe('agentStatsLabel', () => {
     const stats = { llmCalls: 2, promptTokens: 0, completionTokens: 0, durationMs: 0 };
     expect(agentStatsLabel({ ...stats, toolCalls: 3 })).toContain('3 consultas');
     expect(agentStatsLabel({ ...stats, toolCalls: 1 })).not.toContain('código');
+    expect(agentStatsLabel({ ...stats, toolCalls: 0, autoModel: 'liviano' })).toContain('Automático: liviano');
   });
 });
 

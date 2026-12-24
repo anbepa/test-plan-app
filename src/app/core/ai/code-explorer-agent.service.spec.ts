@@ -114,6 +114,25 @@ describe('CodeExplorerAgentService: límite de uso y herramienta forzada', () =>
     expect((await normal).usage?.reasoning_effort).toBe('high');
   });
 
+  it('con «Automático» toda la pregunta sigue con el modelo que eligió Copilot', async () => {
+    const question = [{ role: 'user' as const, content: 'hola' }];
+    const chosen = { choices: [{ delta: { content: 'ok' } }], usage: { auto_model: 'liviano' } };
+    request.and.callFake(async () => new Response(`data: ${JSON.stringify(chosen)}\n\ndata: [DONE]\n\n`));
+    const auto = {};
+    for (let step = 0; step < 2; step++) {
+      await service.streamAgentLlm('github-models', question, TOOLS, undefined, { auto }, () => {});
+    }
+    expect(bodies().map((b) => b.auto_model)).toEqual([undefined, 'liviano']);
+
+    const normal = service.callAgentLlm('github-models', question, TOOLS, undefined, { auto });
+    await settle();
+    const call = http.expectOne((r) => r.url.includes('github-models/chat'));
+    expect(call.request.body.auto_model).toBe('liviano');
+    call.flush({ choices: [{ message: { role: 'assistant', content: 'ok' } }], usage: { auto_model: 'otro' } });
+    await normal;
+    expect(auto).toEqual({ model: 'otro' });
+  });
+
   it('lo olvida a los 7 días e ignora datos dañados', async () => {
     const eightDays = Date.now() - 8 * 24 * 60 * 60 * 1000;
     for (const saved of [JSON.stringify({ 'github-models': eightDays }), 'no es json', 'null']) {

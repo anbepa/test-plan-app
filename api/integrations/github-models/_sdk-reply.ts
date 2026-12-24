@@ -33,6 +33,10 @@ export interface SdkReply {
   toolCalls: ChatToolCall[];
   finishReason: 'stop' | 'tool_calls' | 'length';
   usage?: ChatUsage;
+  /** Con «Automático», el modelo que eligió Copilot. */
+  chosenModel?: string;
+  /** Nivel con el que razonó el modelo, según el SDK. */
+  effort?: string;
 }
 
 export interface ReplyOptions {
@@ -58,6 +62,8 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
     const indexes = new Map<string, number>();
     let usage: ChatUsage | undefined;
     let model: string | undefined;
+    let chosenModel: string | undefined;
+    let effort: string | undefined;
     let truncated = false;
 
     const timer = setTimeout(
@@ -73,6 +79,9 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
 
     const unsubscribe = session.on(({ type, data }) => {
       switch (type) {
+        case 'session.auto_mode_resolved':
+          chosenModel = (data as { chosenModel?: string }).chosenModel;
+          break;
         case 'assistant.reasoning_delta':
           options.onThinking?.();
           break;
@@ -86,6 +95,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
           const event = data as UsageEvent;
           usage = toUsage(event);
           model = event.model;
+          effort = event.reasoningEffort;
           truncated = /length|max_tokens/.test(event.finishReason ?? '');
           break;
         }
@@ -102,6 +112,8 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
               toolCalls: calls.map(({ index: _index, ...call }) => call),
               finishReason: truncated ? 'length' : calls.length ? 'tool_calls' : 'stop',
               usage,
+              ...(chosenModel ? { chosenModel } : {}),
+              ...(effort ? { effort } : {}),
             }),
           );
           break;
@@ -137,6 +149,7 @@ interface UsageEvent {
   outputTokens?: number;
   cacheReadTokens?: number;
   finishReason?: string;
+  reasoningEffort?: string;
 }
 
 interface AssistantMessage {

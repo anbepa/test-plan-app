@@ -95,8 +95,8 @@
       </div>
       <p class="field-hint" id="githubModel-hint">
         {{
-          vm.githubModels.length
-            ? vm.githubModels.length + ' modelos disponibles en tu cuenta.'
+          vm.githubModelCount
+            ? vm.githubModelCount + ' modelos disponibles en tu cuenta.'
             : 'Usa el ícono ↻ para cargar la lista.'
         }}
         @if (vm.githubReasoningHint) {

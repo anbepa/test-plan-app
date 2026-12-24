@@ -1,10 +1,12 @@
 /** Chat del navegador con Copilot: SDK oficial y, si no arranca o está apagado, la conexión directa. */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
+  AUTO_MODEL,
   type GithubChatRequest,
   githubModelsChatCompletion,
   githubModelsChatCompletionStream,
   isModelUnavailableError,
+  withoutAuto,
 } from './_copilot';
 import type { SdkChatReply } from './_sdk-engine';
 import type { ChatDelta } from './_sdk-reply';
@@ -42,10 +44,20 @@ export interface ChatCall {
 
 export async function answerChat(call: ChatCall, res: VercelResponse, sdkChat: SdkChat): Promise<void> {
   const { token, chain, request, stream } = call;
+  const automatic = chain.includes(AUTO_MODEL);
+  const chat: SdkChat = async (...args) => {
+    const reply = await sdkChat(...args);
+    return automatic ? { ...reply, autoModel: autoChoice(args[1].model, reply) } : reply;
+  };
   await withDirectFallback(
-    () => withModelFallback(chain, (model) => answerWithSdk(token, { ...request, model }, stream, res, sdkChat)),
-    () => answerDirect(call, res),
+    () => withModelFallback(chain, (model) => answerWithSdk(token, { ...request, model }, stream, res, chat)),
+    async () => answerDirect({ ...call, chain: await withoutAuto(token, chain) }, res),
   );
+}
+
+/** El modelo que respondió con «Automático»: el que eligió Copilot ahora o en un paso anterior. */
+function autoChoice(requested: string, reply: SdkChatReply): string | undefined {
+  return requested === AUTO_MODEL ? (reply.chosenModel ?? reply.model) : requested;
 }
 
 async function answerWithSdk(
@@ -91,7 +103,11 @@ async function answerWithSdk(
 }
 
 function usageOf(reply: SdkChatReply) {
-  return { ...reply.usage, ...(reply.reasoningEffort ? { reasoning_effort: reply.reasoningEffort } : {}) };
+  return {
+    ...reply.usage,
+    ...(reply.reasoningEffort ? { reasoning_effort: reply.reasoningEffort } : {}),
+    ...(reply.autoModel ? { auto_model: reply.autoModel } : {}),
+  };
 }
 
 /** Conexión directa: la respuesta de Copilot ya viene en el formato de la app y se pasa tal cual. */

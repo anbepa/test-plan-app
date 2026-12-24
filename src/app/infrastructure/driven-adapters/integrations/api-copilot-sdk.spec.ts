@@ -3,7 +3,11 @@ import { http } from '../../../../../api/_http';
 import { answerChat, type ChatCall } from '../../../../../api/integrations/github-models/_chat';
 import { toSdkTurn } from '../../../../../api/integrations/github-models/_sdk-messages';
 import { readReply, type ChatDelta, type SdkSession } from '../../../../../api/integrations/github-models/_sdk-reply';
-import type { GithubChatMessage } from '../../../../../api/integrations/github-models/_copilot';
+import {
+  buildModelChain,
+  type GithubChatMessage,
+  pinAutoChoice,
+} from '../../../../../api/integrations/github-models/_copilot';
 import { ApiError } from '../../../../../api/_session';
 import { fakeFetch, fakeVercelResponse, quietConsole, useNodeGlobals } from './api-fakes.spec';
 
@@ -168,6 +172,16 @@ describe('Copilot con el SDK: respuesta', () => {
     ]);
   });
 
+  it('con «Automático» dice qué modelo eligió Copilot y con qué nivel razonó', async () => {
+    const session = sessionWith(
+      ['session.auto_mode_resolved', { chosenModel: 'liviano' }],
+      ['assistant.usage', { model: 'liviano-2026', reasoningEffort: 'medium' }],
+      ['assistant.message', { content: 'ok' }],
+    );
+    const reply = await readReply(session, { timeoutMs: 1000 });
+    expect(reply).toEqual(jasmine.objectContaining({ chosenModel: 'liviano', effort: 'medium' }));
+  });
+
   it('avisa si la respuesta se cortó por largo', async () => {
     const session = sessionWith(
       ['assistant.usage', { finishReason: 'max_tokens' }],
@@ -295,6 +309,55 @@ describe('Copilot: SDK con respaldo directo', () => {
     });
     expect(sent.written[1]).toContain('"error":true');
     expect(sent.ended).toBeTrue();
+  });
+
+  describe('«Automático»', () => {
+    const catalog = (...models: object[]) => {
+      const fake = fakeFetch((url) => {
+        if (url.includes('copilot_internal')) return { body: { token: 'sesion-falsa' } };
+        if (url.endsWith('/models')) return { body: { data: models } };
+        return { body: { choices: [{ message: { content: 'Directo' } }] } };
+      });
+      http.fetch = fake.fetch as unknown as typeof http.fetch;
+      return fake.calls;
+    };
+
+    it('los pasos siguientes repiten el modelo ya elegido; sin «Automático» no cambia nada', () => {
+      expect(pinAutoChoice(buildModelChain(undefined, 'auto'), 'liviano')).toEqual(['liviano', 'auto']);
+      expect(pinAutoChoice(['auto'], undefined)).toEqual(['auto']);
+      expect(pinAutoChoice(['auto'], 'auto')).toEqual(['auto']);
+      expect(pinAutoChoice(['potente'], 'liviano')).toEqual(['potente']);
+    });
+
+    it('informa el modelo que respondió, en el primer paso y en los siguientes', async () => {
+      const first = await answer(call({ chain: ['auto'] }), async () => ({ ...reply, chosenModel: 'liviano' }));
+      expect(first.body).toEqual(jasmine.objectContaining({ usage: { auto_model: 'liviano' } }));
+      const next = await answer(call({ chain: ['liviano', 'auto'] }), async () => reply);
+      expect(next.body).toEqual(jasmine.objectContaining({ usage: { auto_model: 'liviano' } }));
+    });
+
+    it('si el modelo del paso anterior ya no está, Copilot elige otro', async () => {
+      const used: string[] = [];
+      const sent = await answer(call({ chain: ['liviano', 'auto'] }), async (_token, request) => {
+        used.push(request.model);
+        if (request.model === 'liviano') throw new ApiError(502, 'The requested model is not supported.');
+        return { ...reply, chosenModel: 'otro' };
+      });
+      expect(used).toEqual(['liviano', 'auto']);
+      expect(sent.body).toEqual(jasmine.objectContaining({ usage: { auto_model: 'otro' } }));
+    });
+
+    it('por la conexión directa usa el modelo más liviano de la cuenta', async () => {
+      const chat = { capabilities: { type: 'chat' }, model_picker_enabled: true };
+      const calls = catalog(
+        { ...chat, id: 'potente', model_picker_category: 'powerful' },
+        { ...chat, id: 'liviano', model_picker_category: 'lightweight' },
+      );
+      const sent = await answer(call({ chain: ['auto'] }), () => Promise.reject(unavailable));
+      expect(sent.body).toEqual({ choices: [{ message: { content: 'Directo' } }] });
+      expect(JSON.stringify(calls.at(-1))).toContain('liviano');
+      expect(JSON.stringify(calls.at(-1))).not.toContain('potente');
+    });
   });
 
   it('GITHUB_COPILOT_ENGINE=direct apaga el SDK', async () => {

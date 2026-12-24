@@ -11,6 +11,9 @@ import { AiProvidersService } from '@core/ai/ai-providers.service';
 
 import { GithubCodeState } from './github-code.state';
 
+/** La opción «Automático» del catálogo de Copilot. */
+const AUTO_MODEL = 'auto';
+
 /** GitHub Models (Copilot): autorización por código, catálogo de modelos y proveedor de IA activo. */
 export abstract class GithubModelsState extends GithubCodeState {
   private githubModelsService = inject(GitHubModelsIntegrationService);
@@ -77,8 +80,16 @@ export abstract class GithubModelsState extends GithubCodeState {
     );
   }
 
-  /** Si «Profundo» tendrá efecto en los agentes con el modelo elegido. */
+  /** Modelos propios de la cuenta: «Automático» no es uno más, elige entre ellos. */
+  get githubModelCount(): number {
+    return this.githubModels.filter((model) => model.id !== AUTO_MODEL).length;
+  }
+
+  /** Qué hace «Automático» o si «Profundo» tendrá efecto con el modelo elegido. */
   get githubReasoningHint(): string {
+    if (this.githubSelectedModel === AUTO_MODEL) {
+      return 'Copilot elige el modelo en cada pregunta: uno que gaste poco o, con «Profundo», uno más potente.';
+    }
     const reasoning = this.githubModels.find((model) => model.id === this.githubSelectedModel)?.reasoning;
     if (reasoning === undefined) return '';
     return reasoning

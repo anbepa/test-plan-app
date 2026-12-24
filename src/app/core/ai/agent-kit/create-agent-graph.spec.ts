@@ -132,6 +132,13 @@ describe('agent-kit / utilidades', () => {
     expect(addUsage({ ...emptyStats(), deep: true }, answer({ prompt_tokens: 1 })).deep).toBeTrue();
   });
 
+  it('addUsage recuerda el modelo que eligió Copilot en «Automático»', () => {
+    const step = (usage: LlmUsage) => fromProviderMessage({ role: 'assistant', content: 'ok' } as ChatMessage, usage);
+    const stats = addUsage(emptyStats(), step({ auto_model: 'liviano' }));
+    expect(stats.autoModel).toBe('liviano');
+    expect(addUsage(emptyStats(), step({ prompt_tokens: 1 })).autoModel).toBeUndefined();
+  });
+
   it('addUsage suma llamadas y tokens', () => {
     const reply = new AIMessage({ content: 'x' });
     reply.usage_metadata = {

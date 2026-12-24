@@ -17,6 +17,7 @@ import {
 import { AiQuotaError, isQuotaError } from './ai-quota';
 import { AiUsageMeter } from './ai-usage-meter.service';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';
+import type { AutoChoice } from './code-agent-types';
 import { ForcedToolMemory } from './forced-tool-memory';
 import { API, apiUrl } from '@core/http/api-config';
 import { OwnApiFetch } from '@core/http/own-api-fetch';
@@ -137,9 +138,10 @@ export class CodeExplorerAgentService {
         return { ...changes, groups: [...groups, ...extraGroups] };
       })());
 
+    const auto: AutoChoice = {};
     return {
       llm: (messages, options) =>
-        this.callLlm(providerId, messages, options.tools, options.forceFinish, options.finishTool),
+        this.callLlm(providerId, messages, options.tools, options.forceFinish, options.finishTool, { auto }),
       getWorkItemChanges,
       getTree: (ref, scopePath) => firstValueFrom(this.azureRepos.getTree(ref, scopePath)),
       readFiles: (ref, files) => firstValueFrom(this.azureRepos.readFiles(ref, files)),
@@ -167,7 +169,7 @@ export class CodeExplorerAgentService {
     messages: ChatMessage[],
     tools: unknown[],
     forceTool?: string,
-    options: { thinking?: boolean } = {},
+    options: LlmOptions = {},
   ): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
     return this.callLlm(providerId, messages, tools, !!forceTool, forceTool || 'finish', options);
   }
@@ -262,7 +264,7 @@ export class CodeExplorerAgentService {
     messages: ChatMessage[],
     tools: unknown[],
     forceTool: string | undefined,
-    options: { thinking?: boolean },
+    options: LlmOptions,
     onText: (text: string) => void,
   ): Promise<{ message: ChatMessage; usage?: LlmUsage; truncated?: boolean }> {
     let force = !!forceTool && tools.length > 0;
@@ -286,7 +288,7 @@ export class CodeExplorerAgentService {
     };
     const github = providerId === 'github-models';
     const body: unknown = github
-      ? withReasoning(common, options.thinking)
+      ? forCopilot(common, options)
       : {
           action: 'codeAgent',
           payload: {
@@ -312,6 +314,7 @@ export class CodeExplorerAgentService {
       throw Object.assign(new Error(detail || `HTTP ${response.status}`), { status: response.status, error });
     }
     const result = await readChatStream(streamText(response.body), onText);
+    keepChoice(options.auto, result.usage);
     if (providerId === 'github-models') {
       this.usageMeter.recordResponse('code-agent', result.model, result.usage, {
         promptText: messages.map((m) => String(m.content || '')).join('\n'),
@@ -330,7 +333,7 @@ export class CodeExplorerAgentService {
     tools: unknown[],
     forceFinish: boolean,
     finishTool: string = 'finish',
-    options: { thinking?: boolean } = {},
+    options: LlmOptions = {},
   ): Promise<{ message: ChatMessage; usage?: LlmUsage }> {
     if (forceFinish && tools.length && this.forcedToolUnsupported.has(providerId)) {
       messages = [
@@ -362,11 +365,9 @@ export class CodeExplorerAgentService {
         if (providerId === 'github-models') {
           const headers = await this.buildAuthHeaders();
           response = await firstValueFrom(
-            this.http.post<ChatCompletionResponse>(
-              apiUrl(API.ai.githubModelsChat),
-              withReasoning(common, options.thinking),
-              { headers },
-            ),
+            this.http.post<ChatCompletionResponse>(apiUrl(API.ai.githubModelsChat), forCopilot(common, options), {
+              headers,
+            }),
           );
           this.usageMeter.recordResponse(tools.length ? 'code-agent' : 'complete', response?.model, response?.usage, {
             promptText: messages.map((m) => String(m.content || '')).join('\n'),
@@ -388,6 +389,7 @@ export class CodeExplorerAgentService {
 
         const message = response?.choices?.[0]?.message;
         if (!message) throw new Error('Respuesta vacía del proveedor de IA.');
+        keepChoice(options.auto, response?.usage);
         return { message: message as ChatMessage, usage: response?.usage };
       } catch (caught) {
         const error = caught as AiErrorLike | null | undefined;
@@ -442,9 +444,25 @@ export class CodeExplorerAgentService {
   }
 }
 
-/** «Profundo» con GitHub Copilot: el servidor lo aplica si el modelo elegido puede razonar. */
-function withReasoning<T extends object>(body: T, thinking?: boolean): T & { reasoning_effort?: string } {
-  return thinking ? { ...body, reasoning_effort: 'high' } : body;
+/** Opciones de una llamada de los agentes. */
+interface LlmOptions {
+  thinking?: boolean;
+  /** Con Copilot en «Automático»: el modelo de la pregunta en curso. */
+  auto?: AutoChoice;
+}
+
+/** Lo que solo entiende Copilot: «Profundo» (si el modelo puede razonar) y el modelo ya elegido por «Automático». */
+function forCopilot<T extends object>(body: T, { thinking, auto }: LlmOptions) {
+  return {
+    ...body,
+    ...(thinking ? { reasoning_effort: 'high' } : {}),
+    ...(auto?.model ? { auto_model: auto.model } : {}),
+  };
+}
+
+/** Guarda el modelo que eligió Copilot para que toda la pregunta la responda el mismo. */
+function keepChoice(auto: AutoChoice | undefined, usage: LlmUsage | undefined): void {
+  if (auto && usage?.auto_model) auto.model = usage.auto_model;
 }
 
 /** La función de Vercel o el proveedor cortaron por tiempo. */

@@ -374,6 +374,26 @@ export async function githubModelsChatCompletionStream(token: string, request: G
   return sendChat(copilotToken, request, true);
 }
 
+/** Modelo «Automático»: Copilot elige uno de la cuenta según la tarea. Solo existe con el SDK. */
+export const AUTO_MODEL = 'auto';
+
+/** Con «Automático», los pasos siguientes de una pregunta repiten el modelo que Copilot eligió en el primero. */
+export function pinAutoChoice(chain: string[], chosen: unknown): string[] {
+  const model = typeof chosen === 'string' ? chosen.trim() : '';
+  return chain[0] === AUTO_MODEL && model && model !== AUTO_MODEL ? [model, ...chain] : chain;
+}
+
+/** La conexión directa no sabe elegir: con «Automático» usa el modelo más liviano de la cuenta. */
+export async function withoutAuto(token: string, chain: string[]): Promise<string[]> {
+  if (!chain.includes(AUTO_MODEL)) return chain;
+  const concrete = chain.filter((model) => model !== AUTO_MODEL);
+  if (concrete.length) return concrete;
+  const { models } = await listGithubModels(token);
+  const light = models.find((model) => model.category === 'lightweight') ?? models[0];
+  if (!light) throw new ApiError(409, 'Elige un modelo en Configuración: «Automático» no está disponible ahora.');
+  return [light.id];
+}
+
 /** Cadena de modelos: el pedido por la etapa y el de la conexión. Solo si no hay ninguno se usa el histórico gpt-4o. */
 export function buildModelChain(requested: unknown, selected: string | null | undefined): string[] {
   const chain: string[] = [];

@@ -23,6 +23,7 @@ export {
   type GithubModelInfo,
   type GithubModelsListing,
   listGithubModels,
+  pinAutoChoice,
   exchangeCopilotToken,
   type GithubChatMessage,
   type GithubChatRequest,

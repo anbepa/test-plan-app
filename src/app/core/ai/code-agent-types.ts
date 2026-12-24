@@ -39,6 +39,13 @@ export interface LlmUsage {
   prompt_tokens_details?: { cached_tokens?: number };
   /** GitHub Copilot: nivel con el que razonó el modelo; no viene si respondió sin «Profundo». */
   reasoning_effort?: string;
+  /** GitHub Copilot en «Automático»: el modelo que eligió. */
+  auto_model?: string;
+}
+
+/** El modelo que Copilot eligió al empezar una pregunta: los pasos siguientes usan el mismo. */
+export interface AutoChoice {
+  model?: string;
 }
 
 /** Versión a leer: rama o commit exacto. */

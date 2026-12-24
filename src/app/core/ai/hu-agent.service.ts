@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { HuAgentMemoryGateway } from '@domain/models/hu-agent-memory/gateway/hu-agent-memory.gateway';
 import { CodeExplorerAgentService } from './code-explorer-agent.service';
 import { ChatMessage, CodeAgentRunner, CodeSession } from './code-agent-runner';
+import type { AutoChoice } from './code-agent-types';
 import {
   HuAgentAnswer,
   HuAgentEvent,
@@ -135,8 +136,9 @@ export class HuAgentService {
           if (!cancelled) observer.next(event);
         };
         const codeSource = this.resolveCodeSource(hu.id, record.codeSource);
+        const mode = { thinking: deep, auto: {} as AutoChoice };
         const runner = new HuAgentRunner({
-          llm: (messages, options) => this.callLlm(providerId, deep, messages, options),
+          llm: (messages, options) => this.callLlm(providerId, mode, messages, options),
           openCode: codeSource ? () => this.openCode(codeSource, hu, providerId, emit) : null,
         });
         const result = await runner.ask(question, hu, record, emit, () => cancelled, { deep });
@@ -231,7 +233,7 @@ export class HuAgentService {
    */
   private async callLlm(
     providerId: string,
-    thinking: boolean,
+    mode: { thinking: boolean; auto: AutoChoice },
     messages: ChatMessage[],
     options: { tools: unknown[]; forceTool?: string; onText?: (text: string) => void },
   ) {
@@ -242,7 +244,7 @@ export class HuAgentService {
           messages,
           options.tools,
           options.forceTool,
-          { thinking },
+          mode,
           options.onText,
         );
       } catch (error) {
@@ -251,12 +253,13 @@ export class HuAgentService {
         options.onText('');
       }
     }
-    return this.codeAgent
-      .callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking })
-      .catch((error) => {
-        if (!error?.thinkingTimeout) throw error;
-        return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, { thinking: false });
+    return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, mode).catch((error) => {
+      if (!error?.thinkingTimeout) throw error;
+      return this.codeAgent.callAgentLlm(providerId, messages, options.tools, options.forceTool, {
+        ...mode,
+        thinking: false,
       });
+    });
   }
 
   /** Se puede apagar (p. ej. en pruebas) para usar siempre la llamada normal. */

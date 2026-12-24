@@ -1,6 +1,6 @@
 /** Copilot con el SDK oficial, dentro de la misma función: una sesión nueva por petición, que se borra al terminar. */
 import { ApiError } from '../../_session';
-import type { GithubChatRequest, GithubModelInfo, GithubModelsListing } from './_copilot';
+import { AUTO_MODEL, type GithubChatRequest, type GithubModelInfo, type GithubModelsListing } from './_copilot';
 import { readReply, type ReplyOptions, type SdkReply, type SdkSession, toApiError } from './_sdk-reply';
 import { toSdkTurn } from './_sdk-messages';
 
@@ -46,11 +46,14 @@ async function withClient<T>(token: string, use: (client: CopilotClient) => Prom
  */
 const QUICK_EFFORT = 'low';
 
+/** Qué se le pide a Copilot al elegir con «Automático». Las demás preferencias usan varios modelos a la vez. */
+const AUTO_TIER = { quick: 'efficiency', deep: 'intelligence' } as const;
+
 /** Niveles que admite cada modelo. Son datos del catálogo, iguales para todos los usuarios. */
 const effortsByModel = new Map<string, readonly string[]>();
 
-/** `reasoningEffort` solo viene si se pidió «Profundo» y el modelo lo aplicó. */
-export type SdkChatReply = SdkReply & { reasoningEffort?: string };
+/** `reasoningEffort` solo viene si se pidió «Profundo» y el modelo lo aplicó; `autoModel`, con «Automático». */
+export type SdkChatReply = SdkReply & { reasoningEffort?: string; autoModel?: string };
 
 /** Responde un paso del chat. Las herramientas solo se declaran: las ejecuta el navegador. */
 export function sdkChat(
@@ -60,11 +63,14 @@ export function sdkChat(
 ): Promise<SdkChatReply> {
   return withClient(token, async (client) => {
     const turn = toSdkTurn(request);
+    const auto = request.model === AUTO_MODEL;
     const deep = await supportedEffort(client, request.model, request.reasoning_effort);
     const reasoningEffort = deep ?? (await supportedEffort(client, request.model, QUICK_EFFORT));
+    const autoTier = request.reasoning_effort ? AUTO_TIER.deep : AUTO_TIER.quick;
     const session = await client
       .createSession({
         model: request.model,
+        ...(auto ? { github: { capi: { autoTier } } } : {}),
         systemMessage: { mode: 'replace', content: turn.system },
         inference: {
           ...(reasoningEffort ? { reasoningEffort } : {}),
@@ -87,7 +93,9 @@ export function sdkChat(
         answer: () => session.rpc.sendMessages({ messages: [] }),
       };
       const reply = await readReply(conversation, { ...options, timeoutMs: REPLY_TIMEOUT_MS });
-      return { ...reply, ...(deep ? { reasoningEffort: deep } : {}) };
+      // Con «Automático» el nivel lo decide Copilot junto con el modelo.
+      const applied = auto && request.reasoning_effort ? reply.effort : deep;
+      return { ...reply, ...(applied ? { reasoningEffort: applied } : {}) };
     } finally {
       await session.abort().catch(() => undefined);
       await session.disconnect().catch(() => undefined);
@@ -112,21 +120,32 @@ export function listSdkModels(token: string): Promise<GithubModelsListing> {
     const models = await client.listModels().catch((error: Error) => {
       throw new ApiError(502, `No se pudo consultar el catálogo de Copilot: ${error.message}`);
     });
-    return {
-      source: 'copilot',
-      models: models
-        .filter((model) => model.id !== 'auto')
-        .map((model): GithubModelInfo => ({
-          id: model.id,
-          displayName: model.name || model.id,
-          publisher: model.vendor || 'GitHub',
-          category: model.modelPickerCategory,
-          multiplier: model.billing?.multiplier,
-          tools: model.capabilities?.supports?.toolCalls,
-          maxOutputTokens: model.capabilities?.limits?.max_output_tokens,
-          reasoning: !!model.supportedReasoningEfforts?.length,
-        }))
-        .sort((a, b) => a.displayName.localeCompare(b.displayName)),
-    };
+    const { auto } = await client.rpc.models.list({}).catch(() => ({ auto: undefined }));
+    const tiers = (auto?.tiers ?? []).filter((tier) => tier.status.enabled).map((tier) => tier.id);
+    const automatic: GithubModelInfo[] = tiers.includes(AUTO_TIER.quick)
+      ? [
+          {
+            id: AUTO_MODEL,
+            displayName: 'Automático',
+            publisher: 'Copilot elige',
+            tools: true,
+            reasoning: tiers.includes(AUTO_TIER.deep),
+          },
+        ]
+      : [];
+    const concrete = models
+      .filter((model) => model.id !== AUTO_MODEL)
+      .map((model): GithubModelInfo => ({
+        id: model.id,
+        displayName: model.name || model.id,
+        publisher: model.vendor || 'GitHub',
+        category: model.modelPickerCategory,
+        multiplier: model.billing?.multiplier,
+        tools: model.capabilities?.supports?.toolCalls,
+        maxOutputTokens: model.capabilities?.limits?.max_output_tokens,
+        reasoning: !!model.supportedReasoningEfforts?.length,
+      }))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+    return { source: 'copilot', models: [...automatic, ...concrete] };
   });
 }

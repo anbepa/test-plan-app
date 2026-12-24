@@ -7,6 +7,8 @@ export interface AgentChatStats {
   durationMs: number;
   deep?: boolean;
   cachedTokens?: number;
+  /** El modelo que eligió Copilot en «Automático». */
+  autoModel?: string;
 }
 
 /** Un turno de la conversación tal como lo muestra el chat (común a todos los agentes). */
@@ -36,6 +38,7 @@ export function agentStatsLabel(stats?: AgentChatStats): string {
   const secs = Math.max(1, Math.round((stats.durationMs || 0) / 1000));
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const parts = [stats.deep ? 'A fondo' : 'Rápida', plural(stats.llmCalls, 'llamada')];
+  if (stats.autoModel) parts.push(`Automático: ${stats.autoModel}`);
   if (stats.toolCalls) parts.push(plural(stats.toolCalls, 'consulta'));
   const tokens = (stats.promptTokens || 0) + (stats.completionTokens || 0);
   if (tokens) {

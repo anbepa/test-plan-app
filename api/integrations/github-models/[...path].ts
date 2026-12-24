@@ -9,6 +9,7 @@ import {
   getGithubConnection,
   getGithubConnectionWithSecret,
   listGithubModels,
+  pinAutoChoice,
   toConnectionView,
   toErrorResponse,
   updateGithubConnectionStatus,
@@ -251,7 +252,7 @@ async function handleChat(req: VercelRequest, res: VercelResponse): Promise<void
     {
       token: secret.token,
       // El modelo efectivo: el que mande el cliente o el seleccionado en la conexión.
-      chain: buildModelChain(body.model, secret.selected_model),
+      chain: pinAutoChoice(buildModelChain(body.model, secret.selected_model), body.auto_model),
       stream: body.stream === true,
       request: {
         messages,

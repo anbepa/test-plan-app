@@ -95,6 +95,7 @@ export interface HuAgentStats {
   durationMs: number;
   deep?: boolean;
   cachedTokens?: number;
+  autoModel?: string;
 }
 
 /**

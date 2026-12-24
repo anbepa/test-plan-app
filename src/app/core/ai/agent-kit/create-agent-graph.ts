@@ -35,6 +35,8 @@ export interface AgentStats {
   durationMs: number;
   deep?: boolean;
   cachedTokens?: number;
+  /** El modelo que eligió Copilot en «Automático». */
+  autoModel?: string;
 }
 
 export type AgentNodeName = 'route' | 'agent' | 'tools' | 'text' | 'continue_answer' | 'approval';
@@ -129,6 +131,7 @@ export function addUsage<T extends AgentStats>(stats: T, reply: AIMessage): T {
     cachedTokens: (stats.cachedTokens || 0) + (usage?.input_token_details?.cache_read || 0),
     // Lo que de verdad hizo el modelo, no lo que pidió el interruptor.
     ...(reply.response_metadata?.['reasoned'] ? { deep: true } : {}),
+    ...(reply.response_metadata?.['auto_model'] ? { autoModel: reply.response_metadata['auto_model'] } : {}),
   };
 }
 

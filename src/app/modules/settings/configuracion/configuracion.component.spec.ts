@@ -316,6 +316,18 @@ describe('ConfiguracionComponent (caracterización)', () => {
       expect(hintFor()).toBe('');
     }));
 
+    it('«Automático» explica cómo elige Copilot y no cuenta como modelo', fakeAsync(() => {
+      copilot.getConnection.and.returnValue(of({ ...COPILOT, selectedModel: 'auto' }));
+      open();
+      component.githubModels = [
+        { id: 'auto', displayName: 'Automático', reasoning: true },
+        { id: 'modelo-a', displayName: 'A' },
+      ];
+      component.githubSelectedModel = 'auto';
+      expect(component.githubReasoningHint).toContain('Copilot elige el modelo');
+      expect(component.githubModelCount).toBe(1);
+    }));
+
     it('si el modelo guardado ya no existe elige el primero', fakeAsync(() => {
       copilot.getConnection.and.returnValue(of({ ...COPILOT, selectedModel: 'retirado' }));
       open();
