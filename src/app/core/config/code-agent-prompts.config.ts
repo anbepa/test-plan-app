@@ -268,6 +268,9 @@ ${paths
   .join('\n')}
 Revísalos con diff_file (una llamada por archivo; puedes hacer varias en el mismo paso, indicando el repo) y completa en el contexto técnico: "Disparo" con la ruta de navegación real (menú y opción), y para los criterios de pantalla la evidencia literal (títulos, etiquetas, botones y su habilitación, mensajes, formatos, columnas, pop-ups). Luego llama a finish.`,
 
+  /** Recordatorio (una vez) si el agente intenta terminar sin reglas RT habiendo diffs de la HU. */
+  NO_RULES: `Aún no terminas: tu contexto técnico no trae ninguna regla en "## Reglas del código" y la HU sí tiene cambios de código (los DIFFS precargados). Revisa los diffs (usa diff_file en los archivos de casos de uso, validaciones, mensajes y consultas) y extrae para cada criterio la regla con su fragmento literal y su ruta:línea ([RT-01], [RT-02]…). Luego llama a finish con el contexto completo, con todas las secciones.`,
+
   FORCE_FINISH: `
 Se agotó el presupuesto de exploración. Llama AHORA a finish con el contexto técnico usando solo la evidencia ya leída. Lo que no alcanzaste a verificar anótalo en "Búsquedas sin resultado" (o como no verificable). No llames otras herramientas.`,
 };

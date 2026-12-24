@@ -3,6 +3,13 @@
 Preparación para la migración al proyecto corporativo (Angular 20, carpetas por capas).
 Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente a la más antigua.
 
+## Contexto técnico con LangGraph.js
+
+### Cambiado
+
+- El agente que saca el contexto técnico usa LangGraph.js con la misma base que los dos chats. Conserva sus instrucciones, herramientas y límites.
+- Las exploraciones largas gastan menos créditos: ya no se recorta lo leído en pasos anteriores.
+
 ## Modelo y esfuerzo en el chat
 
 ### Cambiado
