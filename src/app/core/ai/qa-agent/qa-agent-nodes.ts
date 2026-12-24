@@ -111,7 +111,7 @@ export async function agentNode(state: QaAgentGraphState, config: LangGraphRunna
 
   const overBudget =
     step > stepsFor(state.domains) ||
-    Date.now() - ctx.startedAt > budgetFor(state.domains).ms ||
+    Date.now() - ctx.startedAt - ctx.unmeteredMs > budgetFor(state.domains).ms ||
     state.toolOutputChars > budgetFor(state.domains).chars;
   const added: BaseMessage[] = overBudget
     ? [new HumanMessage(QA_AGENT_PROMPTS.FORCE_ANSWER)]

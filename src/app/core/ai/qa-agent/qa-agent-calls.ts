@@ -47,7 +47,9 @@ export async function runCall(call: ToolCall, scope: CallScope): Promise<CallOut
   if (requiresApproval(def.kind)) return runWriteCall(def, call, scope);
   emit({ type: 'tool', message: def.description.split('.')[0] });
   state.stats.toolCalls++;
+  const startedAt = Date.now();
   const result = await executeTool(def, raw, withProgress(ctx.toolCtx, emit));
+  if (def.longRunning) ctx.unmeteredMs += Date.now() - startedAt;
   const text = result.ok ? String(result.data) : `Error: ${result.error}`;
   if (name === 'validate_automation' && result.ok) {
     const automationDraft = draftAfterValidation(raw, text);

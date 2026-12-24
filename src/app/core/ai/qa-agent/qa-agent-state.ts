@@ -25,6 +25,8 @@ export interface QaAgentRunContext {
   toolCtx: QaToolContext;
   question: string;
   startedAt: number;
+  /** Tiempo que no cuenta para el límite: el de las herramientas `longRunning`. */
+  unmeteredMs: number;
   openCode: QaAgentGateway['openCode'];
   /** Código abierto por HU: se abre una vez por pregunta. */
   code: Map<number | string, Promise<HuCodeAccess>>;

@@ -158,6 +158,7 @@ export async function startQaAgentGraph(
     toolCtx: gateway.tools,
     question,
     startedAt: Date.now(),
+    unmeteredMs: 0,
     openCode: gateway.openCode,
     isFinalError: gateway.isFinalError ?? isQuotaError,
     code: new Map(),

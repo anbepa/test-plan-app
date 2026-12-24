@@ -20,7 +20,7 @@ export const DEFAULT_QA_AGENT_PROMPTS: AgentPrompt[] = [
   {
     id: 'qa-create-plan',
     label: 'Crear plan de pruebas',
-    text: 'Crea el plan de pruebas de la HU [número de HU]. Lee sus criterios y su código, y muéstrame los escenarios antes de guardar nada.',
+    text: 'Crea el plan de pruebas de la HU [número de HU] con sus criterios y su código. Si ya tiene un plan, avísame antes de generar otro.',
   },
   {
     id: 'qa-scenario',
