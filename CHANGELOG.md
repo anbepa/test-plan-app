@@ -8,7 +8,7 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 ### Agregado
 - El chat de Copilot usa el SDK oficial de GitHub (`@microsoft/copilot-sdk`) dentro de la misma función de Vercel. El navegador no cambia: mismo endpoint y mismo formato.
 - Si el SDK no arranca, la petición sigue por la conexión directa. `GITHUB_COPILOT_ENGINE=direct` lo apaga sin tocar código.
-- «Profundo» (Agente de QA) y «Pensar a fondo» (Agente de HU) razonan de verdad también con Copilot, si el modelo elegido puede.
+- «Profundo» (Agente de QA) y «Pensar a fondo» (Agente de HU) razonan de verdad también con Copilot, si el modelo elegido puede. Sin ellos se usa el nivel bajo, el más parecido a la conexión directa.
 - Configuración indica si el modelo elegido puede razonar.
 
 ### Corregido

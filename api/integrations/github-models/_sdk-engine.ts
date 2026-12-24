@@ -40,6 +40,16 @@ async function withClient<T>(token: string, use: (client: CopilotClient) => Prom
   }
 }
 
+/**
+ * Nivel sin «Profundo». El SDK siempre pide uno ("medium" si no se le dice) y con él los modelos escriben
+ * bastante más que por la conexión directa; "low" es el más parecido.
+ */
+const QUICK_EFFORT = 'low';
+
+/** Niveles que admite cada modelo. Son datos del catálogo, iguales para todos los usuarios. */
+const effortsByModel = new Map<string, readonly string[]>();
+
+/** `reasoningEffort` solo viene si se pidió «Profundo» y el modelo lo aplicó. */
 export type SdkChatReply = SdkReply & { reasoningEffort?: string };
 
 /** Responde un paso del chat. Las herramientas solo se declaran: las ejecuta el navegador. */
@@ -50,7 +60,8 @@ export function sdkChat(
 ): Promise<SdkChatReply> {
   return withClient(token, async (client) => {
     const turn = toSdkTurn(request);
-    const reasoningEffort = await supportedEffort(client, request);
+    const deep = await supportedEffort(client, request.model, request.reasoning_effort);
+    const reasoningEffort = deep ?? (await supportedEffort(client, request.model, QUICK_EFFORT));
     const session = await client
       .createSession({
         model: request.model,
@@ -76,7 +87,7 @@ export function sdkChat(
         answer: () => session.rpc.sendMessages({ messages: [] }),
       };
       const reply = await readReply(conversation, { ...options, timeoutMs: REPLY_TIMEOUT_MS });
-      return { ...reply, ...(reasoningEffort ? { reasoningEffort } : {}) };
+      return { ...reply, ...(deep ? { reasoningEffort: deep } : {}) };
     } finally {
       await session.abort().catch(() => undefined);
       await session.disconnect().catch(() => undefined);
@@ -85,13 +96,14 @@ export function sdkChat(
   });
 }
 
-/** Solo se pide razonamiento si el modelo lo admite; si no, responde normal en vez de fallar. */
-async function supportedEffort(client: CopilotClient, request: GithubChatRequest): Promise<string | undefined> {
-  const wanted = request.reasoning_effort;
+/** El nivel pedido, solo si el modelo lo admite: con otro, el SDK rechaza la sesión. */
+async function supportedEffort(client: CopilotClient, model: string, wanted?: string): Promise<string | undefined> {
   if (!wanted) return undefined;
-  const models = await client.listModels().catch(() => []);
-  const levels = models.find((model) => model.id === request.model)?.supportedReasoningEfforts ?? [];
-  return levels.includes(wanted) ? wanted : undefined;
+  if (!effortsByModel.has(model)) {
+    const models = await client.listModels().catch(() => []);
+    models.forEach((item) => effortsByModel.set(item.id, item.supportedReasoningEfforts ?? []));
+  }
+  return effortsByModel.get(model)?.includes(wanted) ? wanted : undefined;
 }
 
 /** Modelos de chat de la cuenta, con los niveles de razonamiento que admite cada uno. */
