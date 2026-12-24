@@ -234,6 +234,16 @@ describe('pipelines · herramientas', () => {
     expect(result.ok && String(result.data)).toContain('ni de build ni de Release');
   });
 
+  it('inspect_pipeline: si el modelo supone que es de build, igual busca como Release; con la URL de un build no', async () => {
+    const { azure, c } = ctx();
+    azure.pipelineRuns.and.resolveTo({ project: 'P', builds: [] });
+    azure.releaseRuns.and.resolveTo({ project: 'P', releases: [] });
+    await executeTool(inspectPipeline, { definition_id: 42727, kind: 'build' }, c);
+    expect(azure.releaseRuns).toHaveBeenCalledTimes(1);
+    await executeTool(inspectPipeline, { url: 'https://dev.azure.com/org/P/_build?definitionId=42' }, c);
+    expect(azure.releaseRuns).toHaveBeenCalledTimes(1);
+  });
+
   it('inspect_pipeline sin datos no llama a Azure', async () => {
     const { azure, c } = ctx();
     const result = await executeTool(inspectPipeline, {}, c);

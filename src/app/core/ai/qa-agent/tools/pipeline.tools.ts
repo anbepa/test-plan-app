@@ -222,7 +222,8 @@ export const inspectPipeline = defineTool({
         ];
         return { ok: true, data: `## Ejecuciones recientes\n${table.join('\n')}\n\n${describeDiagnosis(latest)}` };
       }
-      if (kind === 'build') return { ok: true, data: `El pipeline ${definitionId} no tiene ejecuciones de build.` };
+      // Solo la URL asegura que es de build; con un id suelto, el modelo pudo suponerlo.
+      if (ref.kind === 'build') return { ok: true, data: `El pipeline ${definitionId} no tiene ejecuciones de build.` };
     }
     const releases = await ctx.azure.releaseRuns({ definitionId, top: 8, project: projectName });
     if (!releases.releases.length)
@@ -267,7 +268,12 @@ export const pipelineRuns = defineTool({
       top: args.top ?? 10,
       project: args.project,
     });
-    if (!runs.builds.length) return { ok: true, data: 'Sin ejecuciones para ese filtro.' };
+    if (!runs.builds.length) {
+      return {
+        ok: true,
+        data: 'Sin ejecuciones de build para ese filtro. Si es un pipeline de Release, usa kind "release".',
+      };
+    }
     const name = runs.builds[0].pipeline?.name;
     return {
       ok: true,
