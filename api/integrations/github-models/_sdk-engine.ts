@@ -75,6 +75,7 @@ export function sdkChat(
         systemMessage: { mode: 'replace', content: turn.system },
         inference: {
           ...(reasoningEffort ? { reasoningEffort } : {}),
+          ...(request.probe_tier && request.reasoning_effort ? { reasoningEffort: request.reasoning_effort } : {}),
           // Sin este tope el modelo puede escribir hasta su máximo y tardar minutos.
           ...(request.max_tokens ? { capabilities: { limits: { max_output_tokens: request.max_tokens } } } : {}),
         },
@@ -137,7 +138,7 @@ export function listSdkModels(token: string): Promise<GithubModelsListing> {
       (list) => ({ auto: list.auto ?? null, ids: list.models.map((m) => m.id) }),
       (error: Error) => ({ error: error.message.slice(0, 300) }),
     );
-    const diagnostic = JSON.stringify({ listed: models.some((m) => m.id === AUTO_MODEL), ...probe });
+    const diagnostic = JSON.stringify({ listed: models.some((m) => m.id === AUTO_MODEL), ...probe, bill: models.map((m) => [m.id, m.billing]) });
     const tiers = (auto?.tiers ?? []).filter((tier) => tier.status.enabled).map((tier) => tier.id);
     const automatic: GithubModelInfo[] = tiers.includes(AUTO_TIER.quick)
       ? [
