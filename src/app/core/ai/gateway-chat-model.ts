@@ -38,7 +38,7 @@ export interface GatewayCallOptions extends BaseChatModelCallOptions {
   forceTool?: string;
   /** Texto de la respuesta mientras se escribe (streaming del proveedor). */
   onText?: (text: string) => void;
-  /** DeepSeek razona en esta llamada. Copilot usa el esfuerzo elegido en Configuración. */
+  /** DeepSeek razona en esta llamada. Copilot usa el esfuerzo elegido en el chat. */
   thinking?: boolean;
 }
 

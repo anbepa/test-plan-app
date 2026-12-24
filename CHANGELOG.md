@@ -3,6 +3,14 @@
 Preparación para la migración al proyecto corporativo (Angular 20, carpetas por capas).
 Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente a la más antigua.
 
+## Modelo y esfuerzo en el chat
+
+### Cambiado
+
+- El modelo de Copilot y su esfuerzo se eligen bajo la caja de texto de los dos agentes, sin salir del chat. Los modelos salen agrupados por lo que gastan. Lo elegido se guarda en tu cuenta y también se usa al generar planes.
+- Configuración → GitHub Models queda solo para la conexión: conectar, reconectar, validar, desconectar y activar. Al conectar por primera vez queda activa.
+- Mientras el agente responde, o con una tarjeta por aprobar, no se puede cambiar el modelo: toda la pregunta la contesta el mismo.
+
 ## Prompts frecuentes del Agente de QA
 
 ### Agregado

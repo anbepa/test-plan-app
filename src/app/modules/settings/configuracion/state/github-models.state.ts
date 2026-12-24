@@ -2,36 +2,25 @@ import { inject } from '@angular/core';
 import { finalize } from 'rxjs/operators';
 import { Subscription, timer } from 'rxjs';
 import { GitHubModelsIntegrationService } from '@infrastructure/driven-adapters/integrations/github-models-integration.service';
-import {
-  GitHubModelsConnectionResponse,
-  GitHubModelsConnectionView,
-  GitHubModel,
-  effortLabel,
-} from '@domain/models/github-models.model';
+import { GitHubModelsConnectionResponse, GitHubModelsConnectionView } from '@domain/models/github-models.model';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
+import { CopilotModelService } from '@core/ai/copilot-model.service';
 
 import { GithubCodeState } from './github-code.state';
 
-/** La opción «Automático» del catálogo de Copilot. */
-const AUTO_MODEL = 'auto';
-
-/** GitHub Models (Copilot): autorización por código, catálogo de modelos y proveedor de IA activo. */
+/** GitHub Models (Copilot): conexión por código y proveedor de IA activo. El modelo se elige en el chat. */
 export abstract class GithubModelsState extends GithubCodeState {
   private githubModelsService = inject(GitHubModelsIntegrationService);
   private aiProvidersService = inject(AiProvidersService);
+  private copilotModel = inject(CopilotModelService);
 
   // ── Estado GitHub Models (Copilot) ──────────────────────────────────
   githubEnabled = false;
-  githubSelectedModel = '';
-  githubModels: GitHubModel[] = [];
-  /** Nivel de esfuerzo guardado para cada modelo. */
-  private githubEfforts: Record<string, string> = {};
   githubConnection: GitHubModelsConnectionView | null = null;
 
   loadingGithub = false;
   validatingGithub = false;
   disconnectingGithub = false;
-  loadingGithubModels = false;
 
   // ── Estado del Device Flow OAuth ──
   githubConnecting = false;
@@ -74,43 +63,7 @@ export abstract class GithubModelsState extends GithubCodeState {
 
   // ── GitHub Models (Copilot) — Device Flow OAuth ─────────────────────
   get isGithubBusy(): boolean {
-    return (
-      this.loadingGithub ||
-      this.githubConnecting ||
-      this.validatingGithub ||
-      this.disconnectingGithub ||
-      this.loadingGithubModels
-    );
-  }
-
-  /** Modelos propios de la cuenta: «Automático» no es uno más, elige entre ellos. */
-  get githubModelCount(): number {
-    return this.githubModels.filter((model) => model.id !== AUTO_MODEL).length;
-  }
-
-  private get githubModel(): GitHubModel | undefined {
-    return this.githubModels.find((model) => model.id === this.githubSelectedModel);
-  }
-
-  /** «Automático» no deja elegir el esfuerzo: Copilot decide el modelo en cada pregunta. */
-  get githubIsAutomatic(): boolean {
-    return this.githubSelectedModel === AUTO_MODEL;
-  }
-
-  /** Niveles que admite el modelo elegido, con el predeterminado marcado. Vacío si no deja elegirlo. */
-  get githubEffortOptions(): { level: string; label: string }[] {
-    const model = this.githubModel;
-    return (model?.efforts ?? []).map((level) => ({
-      level,
-      label: effortLabel(level) + (level === model?.defaultEffort ? ' (predeterminado)' : ''),
-    }));
-  }
-
-  /** El nivel con el que trabaja el modelo elegido: el guardado o su predeterminado. */
-  get githubEffort(): string {
-    const model = this.githubModel;
-    const saved = this.githubEfforts[this.githubSelectedModel];
-    return saved && model?.efforts?.includes(saved) ? saved : (model?.defaultEffort ?? '');
+    return this.loadingGithub || this.githubConnecting || this.validatingGithub || this.disconnectingGithub;
   }
 
   protected fetchGithubConnection(): void {
@@ -123,9 +76,6 @@ export abstract class GithubModelsState extends GithubCodeState {
           this.applyGithubConnection(connection);
           // Lo que muestra la pantalla ("Activo como proveedor") es lo que usa el generador.
           this.syncGithubProviderState();
-          if (connection?.status === 'connected') {
-            this.loadGithubModels();
-          }
         },
         error: (error: unknown) => {
           this.githubErrorMessage = this.getErrorMessage(error, 'No se pudo cargar la conexión de GitHub Models.');
@@ -190,10 +140,8 @@ export abstract class GithubModelsState extends GithubCodeState {
     }
 
     this.githubModelsService
-      .devicePoll(this.githubDeviceCode, {
-        enabled: this.githubEnabled,
-        selectedModel: this.githubSelectedModel || undefined,
-      })
+      // Quien conecta por primera vez quiere usarla; al reconectar se respeta el interruptor.
+      .devicePoll(this.githubDeviceCode, { enabled: this.githubConnection ? this.githubEnabled : true })
       .subscribe({
         next: (result) => {
           if (result.pending) {
@@ -213,7 +161,8 @@ export abstract class GithubModelsState extends GithubCodeState {
           this.githubInfoMessage = 'Conexión de GitHub Models establecida correctamente.';
           this.toastService.success('Conectado con GitHub Copilot.');
           this.syncGithubProviderState();
-          this.loadGithubModels();
+          // Deja elegido un modelo si la cuenta aún no tiene: así ya se puede generar un plan.
+          void this.copilotModel.load();
         },
         error: (error: unknown) => {
           this.stopGithubPolling();
@@ -250,7 +199,6 @@ export abstract class GithubModelsState extends GithubCodeState {
           this.applyGithubConnection(connection);
           this.githubInfoMessage = 'Conexión de GitHub Models validada correctamente.';
           this.toastService.success('Conexión validada.');
-          this.loadGithubModels();
         },
         error: (error: unknown) => {
           this.githubErrorMessage = this.getErrorMessage(error, 'No se pudo validar la conexión de GitHub Models.');
@@ -259,41 +207,7 @@ export abstract class GithubModelsState extends GithubCodeState {
       });
   }
 
-  loadGithubModels(): void {
-    this.loadingGithubModels = true;
-    this.githubModelsService
-      .listModels()
-      .pipe(finalize(() => (this.loadingGithubModels = false)))
-      .subscribe({
-        next: (response) => {
-          this.githubModels = response?.models ?? [];
-          this.githubEfforts = response?.efforts ?? {};
-          // Si el modelo seleccionado ya no existe en el catálogo, resetear.
-          if (this.githubSelectedModel && !this.githubModels.some((m) => m.id === this.githubSelectedModel)) {
-            this.githubSelectedModel = this.githubModels[0]?.id ?? '';
-          }
-        },
-        error: (error: unknown) => {
-          this.githubErrorMessage = this.getErrorMessage(error, 'No se pudo obtener el catálogo de modelos de GitHub.');
-        },
-      });
-  }
-
   onGithubEnabledChange(): void {
-    this.saveGithubPreferences();
-  }
-
-  onGithubModelChange(): void {
-    this.saveGithubPreferences();
-  }
-
-  onGithubEffortChange(level: string): void {
-    const previous = this.githubEfforts;
-    this.githubEfforts = { ...previous, [this.githubSelectedModel]: level };
-    this.saveGithubPreferences(level, () => (this.githubEfforts = previous));
-  }
-
-  private saveGithubPreferences(effort?: string, undo?: () => void): void {
     // Solo persistimos preferencias si ya hay conexión guardada.
     if (!this.githubConnection) {
       this.syncGithubProviderState();
@@ -302,11 +216,7 @@ export abstract class GithubModelsState extends GithubCodeState {
 
     this.loadingGithub = true;
     this.githubModelsService
-      .updatePreferences({
-        enabled: this.githubEnabled,
-        selectedModel: this.githubSelectedModel || undefined,
-        ...(effort ? { effort } : {}),
-      })
+      .updatePreferences({ enabled: this.githubEnabled })
       .pipe(finalize(() => (this.loadingGithub = false)))
       .subscribe({
         next: (connection) => {
@@ -315,7 +225,6 @@ export abstract class GithubModelsState extends GithubCodeState {
           this.toastService.success('Preferencias de GitHub Models actualizadas.');
         },
         error: (error: unknown) => {
-          undo?.();
           this.githubErrorMessage = this.getErrorMessage(error, 'No se pudieron actualizar las preferencias.');
           this.toastService.error(this.githubErrorMessage);
         },
@@ -349,8 +258,7 @@ export abstract class GithubModelsState extends GithubCodeState {
         next: () => {
           this.githubConnection = null;
           this.githubEnabled = false;
-          this.githubSelectedModel = '';
-          this.githubModels = [];
+          this.copilotModel.clear();
           this.githubConnecting = false;
           this.githubUserCode = '';
           this.githubVerificationUri = '';
@@ -379,7 +287,6 @@ export abstract class GithubModelsState extends GithubCodeState {
       updatedAt: (connection as GitHubModelsConnectionView).updatedAt ?? connection.lastValidatedAt,
     };
     this.githubEnabled = !!connection.enabled;
-    this.githubSelectedModel = connection.selectedModel ?? this.githubSelectedModel;
   }
 
   get githubStatusLabel(): string {

@@ -16,6 +16,7 @@ import { HuAgentRecord, HuAgentService } from '@core/ai/hu-agent.service';
 import { HuAgentHu, HuChatTurn, HuScenarioProposal, compactScenarios } from '@core/ai/hu-agent-runner';
 import { AgentChatComponent } from '@shared/components/agent-chat/agent-chat.component';
 import { AgentInputComponent } from '@shared/components/agent-chat/agent-input/agent-input.component';
+import { AgentModelPickerComponent } from '@shared/components/agent-chat/agent-model-picker/agent-model-picker.component';
 import { AgentChatRun, AgentChatTurn } from '@shared/components/agent-chat/agent-chat.models';
 
 import { ScenarioChange, scenariosSignature } from '@core/ai/hu-scenario-ops';
@@ -32,7 +33,7 @@ import { errorMessage } from '@shared/utils/error-message';
   selector: 'app-hu-agent-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [BackdropDirective, AgentChatComponent, AgentInputComponent],
+  imports: [BackdropDirective, AgentChatComponent, AgentInputComponent, AgentModelPickerComponent],
   templateUrl: './hu-agent-chat.component.html',
   styleUrls: ['./hu-agent-chat.component.scss'],
 })

@@ -69,7 +69,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
           reject(
             new ApiError(
               504,
-              'Copilot tardó más de lo que permite el servidor. Baja el esfuerzo del modelo en Configuración o pide menos a la vez.',
+              'Copilot tardó más de lo que permite el servidor. Baja el esfuerzo bajo la caja de texto del agente o pide menos a la vez.',
             ),
           ),
         ),

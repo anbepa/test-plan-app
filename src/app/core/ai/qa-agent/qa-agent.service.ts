@@ -309,7 +309,7 @@ export class QaAgentService {
   /**
    * Streaming si el proveedor lo permite; si falla, la llamada normal (con reintentos). DeepSeek razona
    * en cada paso; si una llamada excede el tiempo, se repite sin razonamiento (igual que el agente de HU).
-   * En Copilot manda el esfuerzo elegido en Configuración.
+   * En Copilot manda el esfuerzo elegido en el chat.
    */
   private async callLlm(
     providerId: string,

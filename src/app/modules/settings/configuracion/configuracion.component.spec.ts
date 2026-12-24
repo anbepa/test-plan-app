@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed, fakeAsync, flush, flushMicrotasks, tick } fr
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, NEVER, Observable, of, throwError } from 'rxjs';
 import { AiProvidersService } from '@core/ai/ai-providers.service';
+import { CopilotModelService } from '@core/ai/copilot-model.service';
 import type { AgentPrompt } from '@domain/models/agent-prompts/agent-prompt.model';
 import { HuAgentPromptsService } from '@core/ai/hu-agent-prompts.service';
 import { QaAgentPromptsService } from '@core/ai/qa-agent/qa-agent-prompts.service';
@@ -62,6 +63,7 @@ describe('ConfiguracionComponent (caracterización)', () => {
   let component: ConfiguracionComponent;
   let azure: jasmine.SpyObj<AzureDevOpsIntegrationService>;
   let copilot: jasmine.SpyObj<GitHubModelsIntegrationService>;
+  let copilotModel: jasmine.SpyObj<CopilotModelService>;
   let providers: jasmine.SpyObj<AiProvidersService>;
   let repos: jasmine.SpyObj<AzureReposService>;
   let general: { getConfig: jasmine.Spy; saveConfig: jasmine.Spy } & Record<string, unknown>;
@@ -109,12 +111,11 @@ describe('ConfiguracionComponent (caracterización)', () => {
       'deviceStart',
       'devicePoll',
       'validateConnection',
-      'listModels',
       'updatePreferences',
       'disconnectConnection',
     ]);
     copilot.getConnection.and.returnValue(of(null));
-    copilot.listModels.and.returnValue(of({ models: [{ id: 'modelo-a', displayName: 'Modelo A' }] }));
+    copilotModel = jasmine.createSpyObj<CopilotModelService>('CopilotModelService', ['load', 'clear']);
     providers = jasmine.createSpyObj<AiProvidersService>('AiProvidersService', [
       'setActiveProvider',
       'getActiveProviderId',
@@ -167,6 +168,7 @@ describe('ConfiguracionComponent (caracterización)', () => {
       providers: [
         { provide: AzureDevOpsIntegrationService, useValue: azure },
         { provide: GitHubModelsIntegrationService, useValue: copilot },
+        { provide: CopilotModelService, useValue: copilotModel },
         { provide: AiProvidersService, useValue: providers },
         { provide: AzureReposService, useValue: repos },
         { provide: GeneralSectionsConfigService, useValue: general },
@@ -318,76 +320,24 @@ describe('ConfiguracionComponent (caracterización)', () => {
       copilot.getConnection.and.returnValue(of(COPILOT));
       open();
       expect(providers.setActiveProvider).toHaveBeenCalledOnceWith('github-models');
-      expect(component.githubModels.length).toBe(1);
       expect([component.githubStatusLabel, component.githubStatusTone]).toEqual(['Conectado', 'success']);
       providers.getActiveProviderId.and.returnValue('github-models');
       copilot.updatePreferences.and.returnValue(of({ ...COPILOT, enabled: false }));
       component.githubEnabled = false;
       component.onGithubEnabledChange();
-      expect(copilot.updatePreferences).toHaveBeenCalledOnceWith({ enabled: false, selectedModel: 'modelo-a' });
+      expect(copilot.updatePreferences).toHaveBeenCalledOnceWith({ enabled: false });
       expect(providers.setActiveProvider).toHaveBeenCalledWith('deepseek');
       expect([component.githubStatusLabel, component.githubStatusTone]).toEqual(['Inactivo', 'warning']);
     }));
 
-    describe('esfuerzo del modelo', () => {
-      const models = [
-        { id: 'auto', displayName: 'Automático' },
-        { id: 'modelo-a', displayName: 'A', efforts: ['low', 'medium', 'xhigh'], defaultEffort: 'medium' },
-        { id: 'modelo-b', displayName: 'B' },
-      ];
-      const openWith = (efforts?: Record<string, string>) => {
-        copilot.getConnection.and.returnValue(of(COPILOT));
-        copilot.listModels.and.returnValue(of({ models, efforts }));
-        open();
-      };
-
-      it('ofrece solo los niveles que admite el modelo y marca el predeterminado', fakeAsync(() => {
-        openWith();
-        expect(component.githubEffortOptions.map((option) => option.label)).toEqual([
-          'Bajo',
-          'Medio (predeterminado)',
-          'Muy alto',
-        ]);
-        expect(component.githubEffort).toBe('medium');
-        component.githubSelectedModel = 'modelo-b';
-        expect(component.githubEffortOptions).toEqual([]);
-      }));
-
-      it('cada modelo recuerda su nivel y descarta uno que ya no admite', fakeAsync(() => {
-        openWith({ 'modelo-a': 'xhigh', 'modelo-b': 'high' });
-        expect(component.githubEffort).toBe('xhigh');
-        component.githubSelectedModel = 'modelo-b';
-        expect(component.githubEffort).toBe('');
-      }));
-
-      it('guarda el nivel elegido y, si falla, vuelve al anterior', fakeAsync(() => {
-        openWith();
-        copilot.updatePreferences.and.returnValue(of(COPILOT));
-        component.onGithubEffortChange('low');
-        expect(copilot.updatePreferences).toHaveBeenCalledOnceWith({
-          enabled: true,
-          selectedModel: 'modelo-a',
-          effort: 'low',
-        });
-        expect(component.githubEffort).toBe('low');
-        copilot.updatePreferences.and.returnValue(throwError(() => new Error('sin red')));
-        component.onGithubEffortChange('xhigh');
-        expect(component.githubEffort).toBe('low');
-      }));
-
-      it('«Automático» no deja elegirlo, lo explica y no cuenta como modelo', fakeAsync(() => {
-        openWith();
-        component.githubSelectedModel = 'auto';
-        expect(component.githubIsAutomatic).toBeTrue();
-        expect(component.githubEffortOptions).toEqual([]);
-        expect(component.githubModelCount).toBe(2);
-      }));
-    });
-
-    it('si el modelo guardado ya no existe elige el primero', fakeAsync(() => {
-      copilot.getConnection.and.returnValue(of({ ...COPILOT, selectedModel: 'retirado' }));
+    it('con la cuenta conectada dice que el modelo se elige en el chat', fakeAsync(() => {
+      copilot.getConnection.and.returnValue(of(COPILOT));
       open();
-      expect(component.githubSelectedModel).toBe('modelo-a');
+      component.toggleSection('github');
+      fixture.detectChanges();
+      const note = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="settings-hint-github-model"]');
+      expect(note?.textContent).toContain('bajo la caja de texto');
+      expect(note?.querySelector('a')?.getAttribute('href')).toBe('/agente-qa');
     }));
 
     it('autoriza por código: consulta hasta que GitHub confirma', fakeAsync(() => {
@@ -410,6 +360,9 @@ describe('ConfiguracionComponent (caracterización)', () => {
       expect(copilot.devicePoll).toHaveBeenCalledTimes(2);
       expect(component.githubConnecting).toBeFalse();
       expect(component.githubConnection?.id).toBe('gh-1');
+      // Primera conexión: queda en uso y con un modelo elegido.
+      expect(copilot.devicePoll.calls.mostRecent().args).toEqual(['dev', { enabled: true }]);
+      expect(copilotModel.load).toHaveBeenCalledTimes(1);
       expect(toast.success).toHaveBeenCalledWith('Conectado con GitHub Copilot.');
     }));
 
@@ -438,6 +391,7 @@ describe('ConfiguracionComponent (caracterización)', () => {
       component.requestDisconnect('github');
       component.confirmDisconnect();
       expect(providers.setActiveProvider).toHaveBeenCalledWith('deepseek');
+      expect(copilotModel.clear).toHaveBeenCalled();
       expect(component.githubStatusLabel).toBe('No configurado');
     }));
   });

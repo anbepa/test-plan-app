@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AgentChatComponent } from '@shared/components/agent-chat/agent-chat.component';
 import { AgentInputComponent } from '@shared/components/agent-chat/agent-input/agent-input.component';
+import { AgentModelPickerComponent } from '@shared/components/agent-chat/agent-model-picker/agent-model-picker.component';
 import { ConversationListComponent } from '../conversation-list/conversation-list.component';
 import { ActionApprovalCardComponent } from '../action-approval-card/action-approval-card.component';
 import { QaAgentStore, type QaChatTurn } from '../state/qa-agent.store';
@@ -17,7 +18,13 @@ import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
 @Component({
   selector: 'app-qa-agent-page',
   standalone: true,
-  imports: [AgentChatComponent, AgentInputComponent, ConversationListComponent, ActionApprovalCardComponent],
+  imports: [
+    AgentChatComponent,
+    AgentInputComponent,
+    AgentModelPickerComponent,
+    ConversationListComponent,
+    ActionApprovalCardComponent,
+  ],
   providers: [QaAgentStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './qa-agent-page.component.html',

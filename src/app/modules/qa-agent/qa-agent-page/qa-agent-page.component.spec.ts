@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { CopilotModelService } from '@core/ai/copilot-model.service';
 import { DEFAULT_QA_AGENT_PROMPTS, QaAgentPromptsService } from '@core/ai/qa-agent/qa-agent-prompts.service';
 import { QaAgentService } from '@core/ai/qa-agent/qa-agent.service';
 import type { QaAgentPause, QaAgentStreamEvent } from '@core/ai/qa-agent/qa-agent.models';
@@ -46,6 +47,7 @@ describe('QaAgentPageComponent', () => {
         provideRouter([]),
         { provide: QaAgentService, useValue: service },
         { provide: QaAgentPromptsService, useValue: prompts },
+        { provide: CopilotModelService, useValue: { active: signal(false) } },
       ],
     });
     const fixture = TestBed.createComponent(QaAgentPageComponent);

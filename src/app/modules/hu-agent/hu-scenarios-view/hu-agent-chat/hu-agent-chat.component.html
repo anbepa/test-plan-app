@@ -226,6 +226,8 @@
       placeholder="Escribe tu pregunta sobre la HU…"
       (submitted)="send()"
       (stopped)="stop()"
-    />
+    >
+      <app-agent-model-picker agentInputFooter [disabled]="running" />
+    </app-agent-input>
   </aside>
 }

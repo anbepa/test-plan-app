@@ -130,6 +130,8 @@
       [promptsSection]="store.awaitingApproval() ? '' : 'qaPrompts'"
       (submitted)="store.send()"
       (stopped)="store.cancel()"
-    />
+    >
+      <app-agent-model-picker agentInputFooter [disabled]="store.isRunning() || store.awaitingApproval()" />
+    </app-agent-input>
   </section>
 </div>

@@ -121,7 +121,7 @@ export async function listGithubModels(token: string): Promise<GithubModelsListi
     });
   }
 
-  // Lista genérica SIN verificar (solo para el selector de Configuración).
+  // Lista genérica SIN verificar (solo para el selector del chat).
   return {
     source: 'fallback',
     error: listError || undefined,
@@ -252,7 +252,7 @@ export interface GithubChatRequest {
   tools?: unknown[];
   tool_choice?: unknown;
   stream_options?: { include_usage?: boolean };
-  /** Esfuerzo elegido en Configuración: cuánto debe razonar el modelo. Solo lo aplica el SDK. */
+  /** Esfuerzo elegido en el chat: cuánto debe razonar el modelo. Solo lo aplica el SDK. */
   reasoning_effort?: string;
 }
 
@@ -410,7 +410,8 @@ export async function withoutAuto(token: string, chain: string[]): Promise<strin
   if (concrete.length) return concrete;
   const { models } = await listGithubModels(token);
   const light = models.find((model) => model.category === 'lightweight') ?? models[0];
-  if (!light) throw new ApiError(409, 'Elige un modelo en Configuración: «Automático» no está disponible ahora.');
+  if (!light)
+    throw new ApiError(409, 'Elige otro modelo en el chat del agente: «Automático» no está disponible ahora.');
   return [light.id];
 }
 
