@@ -203,6 +203,7 @@ describe('ExportEngine', () => {
       const evidences = Array.from({ length: 7 }, (_, n) => evidence(`e${n}`, { base64Data: picture(1600, 900) }));
       const blob = (await engine.exportExecutionToPDF(withStep({ evidences }), null, undefined, true)) as Blob;
       expect((await blob.text()).match(/\/Type \/Page\b/g)!.length).toBe(4);
+      expect(blob.size).toBeLessThan(1_000_000);
     });
   });
 

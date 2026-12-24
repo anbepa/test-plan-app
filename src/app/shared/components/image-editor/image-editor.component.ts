@@ -124,11 +124,16 @@ export class ImageEditorComponent {
    * Acerca o aleja dejando quieto el punto bajo el cursor. Se mueve la barra de desplazamiento, no el
    * dibujo dentro del lienzo: si no, parte de la imagen quedaría por fuera y no se guardaría.
    */
-  private zoomAround(canvas: FabricCanvas, value: number, { offsetX, offsetY }: WheelEvent): void {
-    const before = canvas.getZoom();
+  private zoomAround(canvas: FabricCanvas, value: number, { clientX, clientY }: WheelEvent): void {
+    const element = this.canvasElement().nativeElement;
+    const before = element.getBoundingClientRect();
     this.zoomTo(canvas, value);
-    const growth = canvas.getZoom() / before - 1;
-    this.container().nativeElement.scrollBy(offsetX * growth, offsetY * growth);
+    const after = element.getBoundingClientRect();
+    const growth = after.width / before.width;
+    this.container().nativeElement.scrollBy(
+      after.left + (clientX - before.left) * growth - clientX,
+      after.top + (clientY - before.top) * growth - clientY,
+    );
   }
 
   private zoomTo(canvas: FabricCanvas, value: number): void {

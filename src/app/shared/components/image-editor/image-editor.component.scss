@@ -1,13 +1,20 @@
 /* ══════════════════════════════════════════════
    Editor de imágenes — UI/UX
    ══════════════════════════════════════════════ */
+/* Se ajusta al alto disponible: al acercar solo se desplaza la imagen, no las herramientas. */
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 .image-editor-container {
   display: flex;
   flex-direction: column;
   background: #f1f3f5;
   border-radius: 0 0 16px 16px;
   overflow: hidden;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
 }
 
@@ -265,8 +272,13 @@
 }
 
 /* ── Área del lienzo ── */
-.canvas-container {
+.canvas-area {
   position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.canvas-container {
   display: flex;
   /* "safe": al acercar, la parte izquierda y la de arriba también se pueden recorrer. */
   justify-content: safe center;
@@ -284,7 +296,7 @@
   padding: 16px;
   overflow: auto;
   flex: 1;
-  min-height: 0;
+  min-width: 0;
 }
 
 .canvas-wrapper {

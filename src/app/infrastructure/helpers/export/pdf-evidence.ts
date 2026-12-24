@@ -154,7 +154,8 @@ function piecesOf(doc: jsPDF, evidence: AssetEvidence, width: number, maxHeight:
     const free = slot.height - top - IMAGE_PADDING - size.height;
     const format = base64.match(/data:image\/([a-zA-Z]+);/)?.[1] || 'PNG';
     const x = slot.x + (slot.width - size.width) / 2;
-    target.addImage(base64, format, x, slot.y + top + free / 2, size.width, size.height);
+    // Sin comprimir, cada captura de pantalla sumaría unos 6 MB al archivo.
+    target.addImage(base64, format, x, slot.y + top + free / 2, size.width, size.height, undefined, 'FAST');
   };
   return [{ height: top + size.height + IMAGE_PADDING, draw }];
 }
