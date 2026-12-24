@@ -50,7 +50,7 @@ const QUICK_EFFORT = 'low';
 const effortsByModel = new Map<string, readonly string[]>();
 
 /** `reasoningEffort` solo viene si se pidió «Profundo» y el modelo lo aplicó; `autoModel`, con «Automático». */
-export type SdkChatReply = SdkReply & { reasoningEffort?: string; autoModel?: string };
+export type SdkChatReply = SdkReply & { reasoningEffort?: string; autoModel?: string; probe?: string[] };
 
 /** Responde un paso del chat. Las herramientas solo se declaran: las ejecuta el navegador. */
 export function sdkChat(
@@ -82,12 +82,18 @@ export function sdkChat(
       });
     try {
       await session.rpc.history.importConversation({ events: turn.history });
+      const started = Date.now();
+      const probe: string[] = [];
+      session.on((event) => {
+        const data = event.data as { model?: string };
+        if (!/delta/.test(event.type)) probe.push(`${Date.now() - started} ${event.type} ${data?.model ?? ''}`);
+      });
       const conversation: SdkSession = {
         on: (handler) => session.on(handler),
         answer: () => session.rpc.sendMessages({ messages: [] }),
       };
       const reply = await readReply(conversation, { ...options, timeoutMs: REPLY_TIMEOUT_MS });
-      return { ...reply, ...(deep ? { reasoningEffort: deep } : {}) };
+      return { ...reply, ...(deep ? { reasoningEffort: deep } : {}), probe };
     } finally {
       await session.abort().catch(() => undefined);
       await session.disconnect().catch(() => undefined);
