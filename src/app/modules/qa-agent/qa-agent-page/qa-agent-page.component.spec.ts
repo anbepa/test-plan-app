@@ -4,7 +4,8 @@ import { provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { DEFAULT_QA_AGENT_PROMPTS, QaAgentPromptsService } from '@core/ai/qa-agent/qa-agent-prompts.service';
 import { QaAgentService } from '@core/ai/qa-agent/qa-agent.service';
-import type { QaAgentStreamEvent } from '@core/ai/qa-agent/qa-agent.models';
+import type { QaAgentPause, QaAgentStreamEvent } from '@core/ai/qa-agent/qa-agent.models';
+import { QaAgentStore } from '../state/qa-agent.store';
 import { QaAgentPageComponent } from './qa-agent-page.component';
 
 describe('QaAgentPageComponent', () => {
@@ -115,5 +116,24 @@ describe('QaAgentPageComponent', () => {
     (el.querySelector('.open') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(root.classList).not.toContain('list-open');
+  });
+
+  it('con una tarjeta por aprobar oculta los prompts: ahí no se puede escribir', async () => {
+    const { fixture, service, el } = setup();
+    const pause = {
+      threadId: 't1',
+      actions: [{ id: 'a1', tool: 'add_comment', kind: 'write', title: 'Comentar', args: {}, details: [] }],
+    } as unknown as QaAgentPause;
+    service.ask.and.callFake(async function* (): AsyncGenerator<QaAgentStreamEvent> {
+      yield { type: 'approval', pause };
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('app-agent-prompt-bar')).not.toBeNull();
+    await fixture.debugElement.injector.get(QaAgentStore).send('Comenta el work item');
+    fixture.detectChanges();
+    expect(el.querySelector('app-action-approval-card')).not.toBeNull();
+    expect(el.querySelector('app-agent-prompt-bar')).toBeNull();
   });
 });

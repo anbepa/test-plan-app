@@ -127,7 +127,7 @@
       [placeholder]="texts.placeholder"
       [label]="texts.inputLabel"
       [prompts]="prompts()"
-      promptsSection="qaPrompts"
+      [promptsSection]="store.awaitingApproval() ? '' : 'qaPrompts'"
       (submitted)="store.send()"
       (stopped)="store.cancel()"
     />
