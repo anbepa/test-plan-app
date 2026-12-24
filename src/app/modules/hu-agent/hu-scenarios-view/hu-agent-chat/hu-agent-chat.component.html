@@ -1,4 +1,4 @@
-@if (!open) {
+@if (!isOpen()) {
   <button
     data-testid="hu-agent-btn-open"
     type="button"
@@ -12,15 +12,16 @@
   </button>
 }
 
-@if (open) {
+@if (isOpen()) {
   <div class="agent-backdrop" appBackdrop (dismiss)="toggle()"></div>
   <aside
+    #aside
     class="agent-panel"
     role="dialog"
     aria-label="Agente de la HU"
-    [class.is-wide]="wide"
-    [class.is-resizing]="resizing"
-    [style.width.px]="panelWidth"
+    [class.is-wide]="panel.wide()"
+    [class.is-resizing]="panel.resizing()"
+    [style.width.px]="panel.width()"
   >
     <div
       class="agent-resize"
@@ -29,9 +30,9 @@
       aria-label="Cambiar el ancho del chat"
       tabindex="0"
       title="Arrastra para cambiar el ancho · doble clic para el ancho normal"
-      (pointerdown)="startResize($event)"
-      (dblclick)="resetWidth()"
-      (keydown)="resizeWithKeys($event)"
+      (pointerdown)="panel.startResize($event)"
+      (dblclick)="panel.reset()"
+      (keydown)="panel.resizeWithKeys($event, aside)"
     ></div>
     <header class="agent-header">
       <div class="agent-title">
@@ -42,13 +43,13 @@
         </div>
       </div>
       <div class="agent-header-actions">
-        @if (history.length) {
+        @if (chat.history().length) {
           <button
             data-testid="hu-agent-btn-clear"
             type="button"
             class="agent-icon-btn"
-            (click)="clearConversation()"
-            [disabled]="running"
+            (click)="chat.clearConversation()"
+            [disabled]="chat.isRunning()"
             title="Borrar la conversación de este plan (lo aprendido del código se conserva)"
           >
             Limpiar
@@ -58,11 +59,11 @@
           data-testid="hu-agent-btn-wide"
           type="button"
           class="agent-icon-btn agent-wide-btn"
-          (click)="toggleWide()"
-          [attr.aria-pressed]="wide"
-          [title]="wide ? 'Volver al ancho normal' : 'Ampliar el chat (diagramas y tablas más grandes)'"
+          (click)="panel.toggleWide()"
+          [attr.aria-pressed]="panel.wide()"
+          [title]="panel.wide() ? 'Volver al ancho normal' : 'Ampliar el chat (diagramas y tablas más grandes)'"
         >
-          <span aria-hidden="true">{{ wide ? '⇥' : '⇤' }}</span>{{ wide ? 'Reducir' : 'Ampliar' }}
+          <span aria-hidden="true">{{ panel.wide() ? '⇥' : '⇤' }}</span>{{ panel.wide() ? 'Reducir' : 'Ampliar' }}
         </button>
         <button
           data-testid="hu-agent-btn-close"
@@ -76,24 +77,24 @@
       </div>
     </header>
 
-    @if (record) {
+    @if (chat.record(); as record) {
       <div class="agent-memory">
-        <span class="memory-chip" [class.is-ok]="hasContext" [class.is-warn]="!hasContext">
-          <span class="memory-dot"></span>{{ memoryLabel }}
+        <span class="memory-chip" [class.is-ok]="hasContext()" [class.is-warn]="!hasContext()">
+          <span class="memory-dot"></span>{{ memoryLabel() }}
         </span>
         @if (record.notes.length) {
           <button
             data-testid="hu-agent-btn-notes"
             type="button"
             class="memory-link"
-            (click)="showNotes = !showNotes"
-            [attr.aria-expanded]="showNotes"
+            (click)="showNotes.set(!showNotes())"
+            [attr.aria-expanded]="showNotes()"
           >
             {{ record.notes.length }} hecho(s) aprendido(s)
           </button>
         }
       </div>
-      @if (showNotes && record.notes.length) {
+      @if (showNotes() && record.notes.length) {
         <ul class="memory-notes">
           @for (note of record.notes; track note) {
             <li>{{ note }}</li>
@@ -104,7 +105,7 @@
               type="button"
               class="memory-link"
               (click)="forgetNotes()"
-              [disabled]="running"
+              [disabled]="chat.isRunning()"
             >
               Olvidar lo aprendido de esta HU
             </button>
@@ -114,11 +115,11 @@
     }
 
     <app-agent-chat
-      [turns]="history"
-      [run]="currentRun"
-      [loadingText]="loadingMemory ? 'Cargando la memoria de la HU…' : null"
-      [topError]="memoryError"
-      [errors]="[runError]"
+      [turns]="chat.history()"
+      [run]="chat.run()"
+      [loadingText]="chat.isLoading() ? 'Cargando la memoria de la HU…' : null"
+      [topError]="chat.loadError()"
+      [errors]="[chat.error()]"
       [diagramPrefix]="'diagrama-hu-' + (hu()?.id || 'agente')"
     >
       <div data-testid="hu-agent-empty" agentChatEmpty class="agent-empty">
@@ -132,17 +133,17 @@
       </div>
 
       <ng-template #turnExtra let-turn let-index="index">
-        @if (asHuTurn(turn).proposal; as proposal) {
+        @if (proposalOf(turn); as proposal) {
           <section class="proposal" [attr.data-status]="proposal.status" aria-label="Cambios propuestos a la matriz">
             <header class="proposal-head">
               <span class="proposal-title">Cambios propuestos a la matriz ({{ proposal.changes.length }})</span>
-              <span class="proposal-badge">{{ proposalStatusLabel(proposal.status) }}</span>
+              <span class="proposal-badge">{{ statusLabel(proposal.status) }}</span>
             </header>
             <ul class="proposal-list">
               @for (change of proposal.changes; track $index) {
                 <li class="chg" [attr.data-kind]="change.kind">
                   <p class="chg-line">
-                    <span class="chg-tag">{{ changeKindLabel(change.kind) }}</span><strong>{{ change.target }}</strong>
+                    <span class="chg-tag">{{ changeLabel(change.kind) }}</span><strong>{{ change.target }}</strong>
                     · {{ change.detail }}
                   </p>
                   @if (change.before && change.kind !== 'add') {
@@ -154,7 +155,7 @@
                 </li>
               }
             </ul>
-            @if (proposal.status === 'pending' && confirmIndex === index) {
+            @if (proposal.status === 'pending' && confirmIndex() === index) {
               <div class="proposal-confirm" role="alert">
                 <p>
                   Esta propuesta <strong>elimina {{ deletedCases(proposal).length }} escenario(s)</strong> ({{
@@ -167,9 +168,9 @@
                     type="button"
                     class="proposal-btn is-danger"
                     (click)="applyProposal(index, true)"
-                    [disabled]="applyingIndex !== null"
+                    [disabled]="applyingIndex() !== null"
                   >
-                    @if (applyingIndex === index) {
+                    @if (applyingIndex() === index) {
                       <span class="spinner spinner-light" aria-hidden="true"></span>Guardando…
                     } @else {
                       Sí, eliminar y aplicar
@@ -179,8 +180,8 @@
                     data-testid="hu-agent-btn-cancel-confirm"
                     type="button"
                     class="proposal-btn"
-                    (click)="cancelConfirm()"
-                    [disabled]="applyingIndex !== null"
+                    (click)="confirmIndex.set(null)"
+                    [disabled]="applyingIndex() !== null"
                   >
                     Cancelar
                   </button>
@@ -193,9 +194,9 @@
                   type="button"
                   class="proposal-btn is-primary"
                   (click)="applyProposal(index)"
-                  [disabled]="applyingIndex !== null || running || !proposal.cases"
+                  [disabled]="applyingIndex() !== null || chat.isRunning() || !proposal.cases"
                 >
-                  @if (applyingIndex === index) {
+                  @if (applyingIndex() === index) {
                     <span class="spinner spinner-light" aria-hidden="true"></span>Guardando…
                   } @else {
                     Aplicar cambios
@@ -206,7 +207,7 @@
                   type="button"
                   class="proposal-btn"
                   (click)="discardProposal(index)"
-                  [disabled]="applyingIndex !== null"
+                  [disabled]="applyingIndex() !== null"
                 >
                   Descartar
                 </button>
@@ -218,16 +219,16 @@
     </app-agent-chat>
 
     <app-agent-input
-      [(value)]="question"
-      [running]="running"
-      [disabled]="!record || loadingMemory"
-      [prompts]="favorites"
+      [(value)]="chat.question"
+      [running]="chat.isRunning()"
+      [disabled]="!chat.record() || chat.isLoading()"
+      [prompts]="favorites()"
       promptsSection="prompts"
       placeholder="Escribe tu pregunta sobre la HU…"
-      (submitted)="send()"
-      (stopped)="stop()"
+      (submitted)="chat.ask(hu())"
+      (stopped)="chat.stop()"
     >
-      <app-agent-model-picker agentInputFooter [disabled]="running" />
+      <app-agent-model-picker agentInputFooter [disabled]="chat.isRunning()" />
     </app-agent-input>
   </aside>
 }

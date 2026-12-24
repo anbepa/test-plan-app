@@ -1,49 +1,36 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { Location } from '@angular/common';
-import { Router } from '@angular/router';
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { ToastService } from '@core/services/toast.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
-import { RefinerCasesState } from './state/refiner-cases.state';
+import { RefinerCasesStore } from './state/refiner-cases.store';
+import { RefinerStore } from './state/refiner.store';
 
+/** Editor de los casos de una HU. */
 @Component({
   selector: 'app-test-case-refiner',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  standalone: true,
   imports: [FormsModule, ConfirmationModalComponent],
+  providers: [RefinerStore, RefinerCasesStore],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './test-case-refiner.component.html',
   styleUrls: ['./styles/layout.scss', './styles/cases-table.scss', './styles/responsive.scss'],
-  host: {
-    'document:click': 'closeActionsMenu()',
-  },
 })
-export class TestCaseRefinerComponent extends RefinerCasesState implements OnInit {
-  private router = inject(Router);
-  private location = inject(Location);
+export class TestCaseRefinerComponent implements OnInit {
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly toast = inject(ToastService);
+  readonly refiner = inject(RefinerStore);
+  readonly cases = inject(RefinerCasesStore);
 
   ngOnInit(): void {
-    const navigation = this.router.getCurrentNavigation();
-    const state = navigation?.extras?.state || history.state;
-
-    if (state && state['hu']) {
-      this.hu = state['hu'];
-      this.testPlanId = state['testPlanId'] || '';
-      this.editedHuId = this.hu?.id || '';
-      this.editedTitle = this.hu?.title || '';
-      this.editedDescription = this.hu?.originalInput?.description || '';
-      this.editedAcceptanceCriteria = this.hu?.originalInput?.acceptanceCriteria || '';
-      this.editedSprint = this.hu?.sprint || '';
-      this.editedSelectedTechnique = this.hu?.originalInput?.selectedTechnique || this.hu?.refinementTechnique || '';
-      this.editedContext = this.hu?.refinementContext || '';
-      this.initializeData();
+    const state = this.router.getCurrentNavigation()?.extras?.state || history.state;
+    if (state?.['hu']) {
+      void this.refiner.open(state['hu'], state['testPlanId'] || '');
     } else {
-      this.toastService.error('No se encontraron datos para editar');
-      this.router.navigate(['/viewer']);
+      this.toast.error('No se encontraron datos para editar');
+      this.goToPlansList();
     }
-  }
-
-  async save(): Promise<void> {
-    const success = await this.saveData();
-    if (success) this.toastService.success('Cambios guardados correctamente');
   }
 
   goToPlansList(): void {
@@ -51,56 +38,27 @@ export class TestCaseRefinerComponent extends RefinerCasesState implements OnIni
   }
 
   goToPlanDetail(): void {
-    if (this.hu && this.testPlanId) {
-      this.router.navigate(['/viewer'], {
-        queryParams: { id: this.testPlanId },
-        state: { updatedHU: this.hu, testPlanId: this.testPlanId },
-      });
-      return;
+    const updatedHU = this.refiner.hu();
+    const testPlanId = this.refiner.testPlanId();
+    if (updatedHU && testPlanId) {
+      this.router.navigate(['/viewer'], { queryParams: { id: testPlanId }, state: { updatedHU, testPlanId } });
+    } else {
+      this.location.back();
     }
-
-    this.location.back();
   }
 
   goToCurrentPage(): void {
-    if (!this.hu) return;
-
-    this.router.navigate(['/refiner'], {
-      state: {
-        hu: this.hu,
-        testPlanId: this.testPlanId,
-      },
-    });
+    const hu = this.refiner.hu();
+    if (hu) this.router.navigate(['/refiner'], { state: { hu, testPlanId: this.refiner.testPlanId() } });
   }
 
   goToScenariosTable(): void {
-    if (!this.hu) return;
-
+    const hu = this.refiner.hu();
+    const testPlanId = this.refiner.testPlanId();
+    if (!hu) return;
     this.router.navigate(['/viewer/hu-scenarios'], {
-      queryParams: {
-        huId: this.hu.dbUuid || this.hu.id,
-        testPlanId: this.testPlanId,
-      },
-      state: {
-        hu: this.hu,
-        testPlanId: this.testPlanId,
-      },
+      queryParams: { huId: hu.dbUuid || hu.id, testPlanId },
+      state: { hu, testPlanId },
     });
-  }
-
-  handleMenuEdit(index: number, event: MouseEvent): void {
-    event.stopPropagation();
-    this.openActionsMenuIndex = null;
-    this.openEditTestCase(index);
-  }
-
-  handleMenuDelete(index: number, event: MouseEvent): void {
-    event.stopPropagation();
-    this.openActionsMenuIndex = null;
-    this.requestDeleteTestCase(index);
-  }
-
-  closeActionsMenu(): void {
-    this.openActionsMenuIndex = null;
   }
 }

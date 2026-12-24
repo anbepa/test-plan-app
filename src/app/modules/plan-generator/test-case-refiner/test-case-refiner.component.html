@@ -1,4 +1,4 @@
-@if (hu) {
+@if (refiner.hu(); as hu) {
   <div class="refiner-container">
     <div class="refiner-header">
       <div class="breadcrumb-row">
@@ -19,19 +19,19 @@
     </div>
 
     <div class="refiner-content">
-      @if (isLoadingDb) {
+      @if (refiner.isLoading()) {
         <div class="input-loading-state" style="padding: 0.5rem 0 1rem">
           <span class="spinner-sm"></span>
           <span>Cargando casos desde base de datos...</span>
         </div>
       }
 
-      @if (!isLoadingDb) {
+      @if (!refiner.isLoading()) {
         <div class="actions table-actions" style="margin-top: 0; margin-bottom: 1rem">
-          <button data-testid="refiner-btn-add-case" (click)="addNewTestCase()" [disabled]="isLoading" class="button-secondary">+ Agregar Caso</button>
+          <button data-testid="refiner-btn-add-case" (click)="cases.addCase()" [disabled]="refiner.isSaving()" class="button-secondary">+ Agregar Caso</button>
         </div>
 
-        @if (hu.detailedTestCases && hu.detailedTestCases.length > 0) {
+        @if (cases.rows().length) {
           <div class="test-cases-section">
             <div class="detailed-test-cases-table-container">
               <table data-testid="refiner-table" class="detailed-test-cases-table">
@@ -41,9 +41,9 @@
                       <input
                         data-testid="refiner-check-all"
                         type="checkbox"
-                        [checked]="areAllTestCasesSelected()"
-                        (change)="onToggleSelectAllTestCases($any($event.target).checked)"
-                        [disabled]="isLoading"
+                        [checked]="cases.allSelected()"
+                        (change)="cases.toggleAll($any($event.target).checked)"
+                        [disabled]="refiner.isSaving()"
                       />
                     </th>
                     <th>ID Caso</th>
@@ -55,64 +55,68 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (tc of hu.detailedTestCases; track tc; let i = $index) {
-                    <tr data-testid="refiner-row" [class.row-editing]="isEditingTestCase(i)" [class.row-selected]="isTestCaseSelected(i)">
+                  @for (row of cases.rows(); track row.index; let i = $index) {
+                    @let tc = row.tc;
+                    <tr data-testid="refiner-row" [class.row-editing]="row.editing" [class.row-selected]="cases.selected().includes(row.index)">
                       <td class="check-col" data-label="Seleccionar">
                         <input
                           data-testid="refiner-check-row"
                           type="checkbox"
-                          [checked]="isTestCaseSelected(i)"
-                          (change)="onTestCaseSelectionChange(i, $any($event.target).checked)"
-                          [disabled]="isLoading"
+                          [checked]="cases.selected().includes(row.index)"
+                          (change)="cases.toggle(row.index, $any($event.target).checked)"
+                          [disabled]="refiner.isSaving() || row.index < 0"
                         />
                       </td>
                       <td data-label="ID Caso">{{ hu.id }}_CP{{ i + 1 }}</td>
                       <td data-label="Escenario de Prueba (Título)">
-                        @if (isEditingTestCase(i)) {
+                        @if (row.editing) {
                           <textarea
                             data-testid="refiner-input-title"
                             class="table-field"
                             rows="2"
-                            [(ngModel)]="tc.title"
-                            [disabled]="isLoading"
+                            [ngModel]="tc.title"
+                            (ngModelChange)="cases.patch({ title: $event })"
+                            [disabled]="refiner.isSaving()"
                           ></textarea>
                         } @else {
                           {{ tc.title }}
                         }
                       </td>
                       <td data-label="Precondiciones">
-                        @if (isEditingTestCase(i)) {
+                        @if (row.editing) {
                           <textarea
                             data-testid="refiner-input-preconditions"
                             class="table-field"
                             rows="4"
-                            [(ngModel)]="tc.preconditions"
-                            [disabled]="isLoading"
+                            [ngModel]="tc.preconditions"
+                            (ngModelChange)="cases.patch({ preconditions: $event })"
+                            [disabled]="refiner.isSaving()"
                           ></textarea>
                         } @else {
                           <pre class="table-pre">{{ tc.preconditions }}</pre>
                         }
                       </td>
                       <td data-label="Paso a Paso">
-                        @if (isEditingTestCase(i)) {
+                        @if (row.editing) {
                           <div class="steps-editor" [attr.data-tc-index]="i">
-                            @for (step of tc.steps; track step; let stepIndex = $index) {
+                            @for (step of tc.steps; track $index; let stepIndex = $index) {
                               <div class="step-editor-row">
                                 <span class="step-number">{{ stepIndex + 1 }}.</span>
                                 <textarea
                                   data-testid="refiner-input-step-action"
                                   class="table-field step-textarea"
-                                  [(ngModel)]="step.accion"
-                                  [disabled]="isLoading"
+                                  [ngModel]="step.accion"
+                                  (ngModelChange)="cases.setStep(stepIndex, $event)"
+                                  [disabled]="refiner.isSaving()"
                                   rows="1"
-                                  (keydown.enter)="onStepEnter($event, i, stepIndex)"
+                                  (keydown.enter)="cases.addStep($event)"
                                 ></textarea>
                                 <button
                                   data-testid="refiner-btn-delete-step"
                                   class="step-btn danger"
-                                  (click)="removeStepFromTestCase(i, stepIndex)"
+                                  (click)="cases.removeStep(stepIndex)"
                                   title="Eliminar paso"
-                                  [disabled]="isLoading"
+                                  [disabled]="refiner.isSaving()"
                                 >
                                   <span class="icon-trash-red" style="width: 13px; height: 13px"></span>
                                 </button>
@@ -122,40 +126,41 @@
                               data-testid="refiner-btn-add-step"
                               class="step-btn-add"
                               type="button"
-                              (click)="addStepToTestCase(i)"
-                              [disabled]="isLoading"
+                              (click)="cases.addStep()"
+                              [disabled]="refiner.isSaving()"
                             >
                               + Paso
                             </button>
                           </div>
                         } @else {
                           <ul class="steps-readonly">
-                            @for (step of tc.steps; track step) {
+                            @for (step of tc.steps; track $index) {
                               <li>{{ step.accion }}</li>
                             }
                           </ul>
                         }
                       </td>
                       <td data-label="Resultado Esperado">
-                        @if (isEditingTestCase(i)) {
+                        @if (row.editing) {
                           <textarea
                             data-testid="refiner-input-expected-results"
                             class="table-field"
                             rows="4"
-                            [(ngModel)]="tc.expectedResults"
-                            [disabled]="isLoading"
+                            [ngModel]="tc.expectedResults"
+                            (ngModelChange)="cases.patch({ expectedResults: $event })"
+                            [disabled]="refiner.isSaving()"
                           ></textarea>
                         } @else {
                           <pre class="table-pre">{{ tc.expectedResults }}</pre>
                         }
                       </td>
                       <td data-label="Acciones" style="text-align: center">
-                        @if (isEditingTestCase(i)) {
+                        @if (row.editing) {
                           <div class="row-actions">
-                            <button data-testid="refiner-btn-save" class="action-btn-save" (click)="saveEditTestCase(i)" [disabled]="isLoading">
+                            <button data-testid="refiner-btn-save" class="action-btn-save" (click)="cases.save()" [disabled]="refiner.isSaving()">
                               Guardar
                             </button>
-                            <button data-testid="refiner-btn-cancel" class="action-btn-cancel" (click)="cancelEditTestCase(i)" [disabled]="isLoading">
+                            <button data-testid="refiner-btn-cancel" class="action-btn-cancel" (click)="cases.cancel()" [disabled]="refiner.isSaving()">
                               Cancelar
                             </button>
                           </div>
@@ -166,8 +171,8 @@
                               type="button"
                               class="row-edit-btn"
                               title="Editar caso"
-                              (click)="handleMenuEdit(i, $event)"
-                              [disabled]="isLoading"
+                              (click)="cases.edit(row.index)"
+                              [disabled]="refiner.isSaving()"
                             >
                               <span class="icon-pencil-blue"></span>
                             </button>
@@ -176,8 +181,8 @@
                               type="button"
                               class="row-trash-btn"
                               title="Eliminar caso"
-                              (click)="handleMenuDelete(i, $event)"
-                              [disabled]="isLoading"
+                              (click)="cases.askToDelete([row.index])"
+                              [disabled]="refiner.isSaving()"
                             >
                               <span class="icon-trash-red"></span>
                             </button>
@@ -190,18 +195,18 @@
               </table>
             </div>
 
-            @if (selectedTestCaseIndexes.length > 0) {
+            @if (cases.selected().length > 0) {
               <div class="bulk-delete-bar">
                 <span class="bulk-count">
-                  {{ selectedTestCaseIndexes.length }}
-                  {{ selectedTestCaseIndexes.length === 1 ? 'caso seleccionado' : 'casos seleccionados' }}
+                  {{ cases.selected().length }}
+                  {{ cases.selected().length === 1 ? 'caso seleccionado' : 'casos seleccionados' }}
                 </span>
                 <button
                   data-testid="refiner-btn-delete-selected"
                   type="button"
                   class="bulk-delete-btn"
-                  (click)="requestDeleteSelectedTestCases()"
-                  [disabled]="isLoading"
+                  (click)="cases.askToDelete(cases.selected())"
+                  [disabled]="refiner.isSaving()"
                 >
                   <span class="icon-trash-white"></span>
                   Eliminar seleccionados
@@ -210,8 +215,8 @@
                   data-testid="refiner-btn-cancel-selection"
                   type="button"
                   class="bulk-cancel-btn"
-                  (click)="selectedTestCaseIndexes = []"
-                  [disabled]="isLoading"
+                  (click)="cases.selected.set([])"
+                  [disabled]="refiner.isSaving()"
                 >
                   Cancelar
                 </button>
@@ -220,7 +225,7 @@
           </div>
         }
 
-        @if (!hu.detailedTestCases || hu.detailedTestCases.length === 0) {
+        @if (!cases.rows().length) {
           <div data-testid="refiner-empty" class="empty-state">
             <h3>No hay casos de prueba</h3>
             <p>Usa "+ Agregar Caso" para crear un escenario.</p>
@@ -237,13 +242,13 @@
 }
 
 <app-confirmation-modal
-  [isOpen]="isDeleteModalOpen"
-  [title]="deleteModalTitle"
-  [message]="deleteModalMessage"
+  [isOpen]="cases.showDeleteModal()"
+  [title]="cases.deleteTitle()"
+  [message]="cases.deleteMessage()"
   confirmText="Eliminar"
   cancelText="Cancelar"
   type="danger"
-  (confirm)="onConfirmDeleteTestCase()"
-  (cancelled)="onCancelDeleteTestCase()"
+  (confirm)="cases.confirmDelete()"
+  (cancelled)="cases.cancelDelete()"
 >
 </app-confirmation-modal>
