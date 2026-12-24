@@ -13,6 +13,7 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 
 ### Corregido
 - El pie de las respuestas del Agente de QA siempre decía "Rápida"; ahora indica si el modelo razonó.
+- El Agente de QA ya no consulta la base de datos con un número de Azure en lugar del id del plan: lo busca primero.
 
 ## Revisión final y limpieza
 
