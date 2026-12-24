@@ -1,6 +1,7 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   ApiError,
+  assertCopilotAccess,
   buildModelChain,
   deviceStart,
   devicePoll,
@@ -146,6 +147,12 @@ async function handleValidate(req: VercelRequest, res: VercelResponse): Promise<
 }
 
 // ---- /models --------------------------------------------------------------
+const listModels = (token: string) =>
+  withDirectFallback(
+    () => listSdkModels(token),
+    () => listGithubModels(token),
+  );
+
 async function handleModels(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'GET') {
     res.status(405).json({ message: 'Método no permitido.' });
@@ -156,11 +163,7 @@ async function handleModels(req: VercelRequest, res: VercelResponse): Promise<vo
   if (!secret || !secret.token) {
     throw new ApiError(404, 'Conecta primero con GitHub para listar los modelos.');
   }
-  const { token } = secret;
-  const listing = await withDirectFallback(
-    () => listSdkModels(token),
-    () => listGithubModels(token),
-  );
+  const listing = await listModels(secret.token);
   res.status(200).json({
     models: listing.models,
     source: listing.source,
@@ -210,12 +213,14 @@ async function handleDevicePoll(req: VercelRequest, res: VercelResponse): Promis
   }
 
   // Autorizado: validar y persistir el token del usuario.
-  await validateGithubToken(result.accessToken as string);
+  const token = result.accessToken as string;
+  await validateGithubToken(token);
+  await assertCopilotAccess(() => listModels(token));
   const enabled = typeof body.enabled === 'boolean' ? body.enabled : true;
   const selectedModel = body.selectedModel ? String(body.selectedModel) : null;
 
   const row = await upsertGithubConnection(user.id, {
-    token: result.accessToken,
+    token,
     enabled,
     selectedModel,
     status: 'connected',

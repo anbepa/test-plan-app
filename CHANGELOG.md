@@ -9,6 +9,7 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 - El chat de Copilot usa el SDK oficial de GitHub (`@microsoft/copilot-sdk`) dentro de la misma función de Vercel. El navegador no cambia: mismo endpoint y mismo formato.
 - Si el SDK no arranca, la petición sigue por la conexión directa. `GITHUB_COPILOT_ENGINE=direct` lo apaga sin tocar código.
 - Configuración → Esfuerzo: cuánto razona el modelo de Copilot, como en Visual Studio Code. Ofrece solo los niveles que admite cada modelo, marca el predeterminado y cada modelo recuerda el suyo. Vale para los agentes y para generar escenarios.
+- Ingreso con la OAuth App propia, como indica la guía del SDK. Al reconectar, primero se comprueba que Copilot acepta la cuenta y solo entonces se reemplaza la conexión anterior.
 - Modelo «Automático» en Configuración: Copilot elige el modelo en cada pregunta, toda la pregunta sigue con ese y la respuesta dice cuál fue. No tiene esfuerzo: GitHub no lo permite. Sin el SDK se usa el más liviano de la cuenta.
 
 ### Cambiado

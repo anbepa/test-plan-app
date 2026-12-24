@@ -54,7 +54,7 @@ Otras pruebas: aceptación con servicios simulados en `deployment/`, recorrido r
 
 Vercel publica `main` en producción y crea una vista previa por cada rama. Variables que necesita: `SUPABASE_URL`, `SUPABASE_KEY` y `SUPABASE_SERVICE_KEY`. Opcionales: `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_COPILOT_ENGINE` y las de Azure (`AZURE_*`).
 
-GitHub Copilot funciona con su SDK oficial dentro de `api/integrations/github-models`. Con `GITHUB_COPILOT_ENGINE=direct` se vuelve a la conexión directa.
+GitHub Copilot funciona con su SDK oficial dentro de `api/integrations/github-models`. Cada usuario lo autoriza con su cuenta en la OAuth App «Test plan» y gasta su propia suscripción. Con `GITHUB_COPILOT_ENGINE=direct` se vuelve a la conexión directa, que solo acepta el Client ID de VS Code en `GITHUB_OAUTH_CLIENT_ID`.
 
 En cada pull request a `main` corren en GitHub el lint, los tipos, las pruebas unitarias, la compilación y la aceptación.
 

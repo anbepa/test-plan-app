@@ -135,6 +135,23 @@ export async function listGithubModels(token: string): Promise<GithubModelsListi
   };
 }
 
+/**
+ * Comprueba que Copilot acepta el permiso recién dado, antes de reemplazar la conexión que ya funciona:
+ * GitHub puede autorizar la app y aun así la cuenta no tener Copilot, o su empresa no permitirlo.
+ */
+export async function assertCopilotAccess(list: () => Promise<GithubModelsListing>): Promise<void> {
+  const { models, source, error } = await list().catch((reason: Error): GithubModelsListing => ({
+    models: [],
+    source: 'fallback',
+    error: reason.message,
+  }));
+  if (source !== 'fallback' && models.length) return;
+  throw new ApiError(
+    403,
+    `GitHub autorizó la app, pero Copilot no aceptó la conexión. No se cambió la que tenías. ${error ?? ''}`.trim(),
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Inferencia (chat/completions) contra GitHub Models
 // ---------------------------------------------------------------------------

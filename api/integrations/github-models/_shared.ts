@@ -20,6 +20,7 @@ export {
 } from './_connections';
 export { type DeviceStartResult, deviceStart, type DevicePollResult, devicePoll, validateGithubToken } from './_oauth';
 export {
+  assertCopilotAccess,
   type GithubModelInfo,
   type GithubModelsListing,
   listGithubModels,

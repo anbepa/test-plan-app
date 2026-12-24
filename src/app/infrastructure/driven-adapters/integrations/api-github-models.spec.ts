@@ -1,6 +1,8 @@
 import { http } from '../../../../../api/_http';
 import {
   ApiError,
+  assertCopilotAccess,
+  type GithubModelsListing,
   buildModelChain,
   devicePoll,
   deviceStart,
@@ -91,7 +93,7 @@ describe('api/integrations/github-models/_shared', () => {
   });
 
   describe('Device Flow de GitHub', () => {
-    it('deviceStart pide el código con el client_id de Copilot y el alcance por defecto', async () => {
+    it('deviceStart pide el código con el client_id de la app propia y el alcance por defecto', async () => {
       const calls = network(() => ({
         body: { device_code: 'dc', user_code: 'ABCD-1234', expires_in: 900 },
       }));
@@ -104,7 +106,7 @@ describe('api/integrations/github-models/_shared', () => {
       });
       expect(calls[0].url).toBe('https://github.com/login/device/code');
       expect(calls[0].init.method).toBe('POST');
-      expect(calls[0].init.body).toBe('client_id=Iv1.b507a08c87ecfe98&scope=read%3Auser');
+      expect(calls[0].init.body).toBe('client_id=Ov23liN7wcSKasPqR2ds&scope=read%3Auser');
       expect(calls[0].init.headers).toEqual(
         jasmine.objectContaining({ Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }),
       );
@@ -115,6 +117,18 @@ describe('api/integrations/github-models/_shared', () => {
       await expectAsync(deviceStart()).toBeRejectedWith(
         jasmine.objectContaining({ status: 502, message: 'GitHub no devolvió un device_code válido: App no válida' }),
       );
+    });
+
+    it('assertCopilotAccess solo acepta un catálogo real; si no, explica por qué', async () => {
+      const models = [{ id: 'm', displayName: 'M', publisher: 'P' }];
+      await expectAsync(assertCopilotAccess(async () => ({ models, source: 'copilot' }))).toBeResolved();
+      const rejected = async (list: () => Promise<GithubModelsListing>, reason: RegExp) =>
+        expectAsync(assertCopilotAccess(list)).toBeRejectedWith(
+          jasmine.objectContaining({ status: 403, message: jasmine.stringMatching(reason) }),
+        );
+      await rejected(async () => ({ models, source: 'fallback', error: 'HTTP 401' }), /No se cambió.*HTTP 401/);
+      await rejected(async () => ({ models: [], source: 'copilot' }), /Copilot no aceptó/);
+      await rejected(() => Promise.reject(new Error('sin licencia')), /sin licencia/);
     });
 
     it('devicePoll traduce cada estado de GitHub', async () => {
