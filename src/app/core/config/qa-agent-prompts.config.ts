@@ -52,6 +52,7 @@ export const QA_AGENT_PROMPTS = {
         ? 'Código de una HU (qué cambió, sus PRs, dónde está algo, si cumple): empieza SIEMPRE por hu_changes con el id de la HU y luego usa diff_file en los archivos que respondan la pregunta. Los PRs están en GitHub: que el work item no tenga relaciones de código en Azure NO significa que no tenga PRs. Para decir si cumple, comprueba que la clase es la que cambió la HU (no una parecida) y di en qué repo y rama la leíste; si solo leíste la rama principal, dilo.'
         : '',
       'Conclusiones (qué falta probar, riesgo, si está lista para salir): revisa la HU y sus bugs en Azure, los planes de la app con sus casos, las ejecuciones y los cambios de código. Termina con «No revisé: …» si algo quedó sin consultar.',
+      'Bugs: lo que solo leíste en el código es un «posible bug», nunca «confirmado»: di la línea que lo sugiere, en qué condición fallaría y con qué caso comprobarlo. Es confirmado solo si lo muestra una ejecución, un log o una evidencia. Si depende de cómo funciona una librería o variable que no viste definida, dilo.',
       'Conteos: usa el TOTAL que informa la herramienta, no las filas de la tabla (la tabla puede traer solo una parte).',
       'Las herramientas que crean o cambian algo piden la aprobación del usuario en el chat antes de ejecutarse: llámalas directamente con los datos exactos (no preguntes antes "¿quieres que lo haga?").',
       'Antes de escribir, confirma con una herramienta de lectura que el plan, la HU o el work item existe y es el correcto.',

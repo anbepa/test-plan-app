@@ -20,6 +20,7 @@ Rama `feature/35535_optimizarAngular`. Una entrada por fase, de la más reciente
 - «Mis HU del sprint actual» (o del anterior) funciona: Azure solo entiende `@CurrentIteration` con un equipo, así que la API lo cambia por los sprints cuyas fechas incluyen hoy y dice cuál usó.
 - Crear un plan desde el Agente de QA llega siempre a la tarjeta de aprobación: los minutos que tarda en generar los escenarios ya no se descuentan del tiempo del agente. Si la HU ya tiene un plan, avisa antes de generar.
 - Las preguntas largas gastan menos créditos: los agentes ya no recortan lo leído en cada paso ni cambian sus instrucciones a mitad de la pregunta, así Copilot lo cobra como repetido (hasta 20 veces más barato). Además ven completo lo que leyeron.
+- El Agente de QA llama «posible bug» a lo que solo leyó en el código y dice cómo comprobarlo; «confirmado» queda para lo que muestra una ejecución, un log o una evidencia.
 - La búsqueda en el módulo Test Plans revisa todos los proyectos de Azure cuando no se indica cuál (antes fallaba).
 - Con una tarjeta por aprobar, la caja de escribir ya no se sale del panel del Agente de QA (tampoco en portátiles con poca altura).
 - Si Copilot agota el tiempo mientras el Agente de QA elige herramientas, la pregunta se detiene ahí en vez de hacer una segunda llamada.
