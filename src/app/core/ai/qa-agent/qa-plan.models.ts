@@ -34,10 +34,31 @@ export interface QaAppPlanDetail {
   userStories: QaAppUserStory[];
 }
 
+/** Escenario encontrado por su contenido. `n` es su número (CP) dentro de la HU. */
+export interface QaScenarioMatch {
+  planId: string;
+  planTitle: string;
+  huId: string;
+  huTitle: string;
+  n: number;
+  title: string;
+}
+
+export interface QaScenarioSearch {
+  matches: QaScenarioMatch[];
+  total: number;
+  /** Escenarios revisados. */
+  searched: number;
+  /** false: ninguno tiene todas las palabras; van los que tienen más. */
+  exact: boolean;
+}
+
 export interface QaPlanReader {
   /** Los más recientes que coinciden y cuántos hay en total. */
   searchPlans(term: string): Promise<{ plans: QaAppPlanSummary[]; total: number }>;
   getPlan(id: string): Promise<QaAppPlanDetail | null>;
+  /** Busca palabras en título, precondiciones, pasos y resultado de los escenarios de todos sus planes. */
+  searchScenarios(text: string): Promise<QaScenarioSearch>;
 }
 
 /** Dependencias que reciben las herramientas (ya inyectadas por el servicio). */

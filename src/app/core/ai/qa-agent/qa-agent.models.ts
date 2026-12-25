@@ -36,6 +36,8 @@ export {
   type QaAppUserStory,
   type QaAppPlanDetail,
   type QaPlanReader,
+  type QaScenarioMatch,
+  type QaScenarioSearch,
   type QaScenarioContext,
   type QaScenarioDraft,
   type QaSavedPlan,

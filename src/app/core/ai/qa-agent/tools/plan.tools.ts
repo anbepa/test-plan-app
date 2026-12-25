@@ -11,7 +11,7 @@ const scenariosOf = (plan: QaAppPlanSummary) => plan.userStories.reduce((sum, h)
 export const searchPlans = defineTool({
   name: 'search_plans',
   description:
-    'Busca los planes de prueba del usuario en la app por título del plan, id o título de la HU. Sin texto devuelve los más recientes. Devuelve el id del plan, su fecha, sus HU y cuántos escenarios (CP) tiene.',
+    'Busca los planes de prueba del usuario en la app por título del plan, id o título de la HU (no mira dentro de los escenarios: para eso, search_scenarios). Sin texto devuelve los más recientes. Devuelve el id del plan, su fecha, sus HU y cuántos escenarios (CP) tiene.',
   kind: 'read',
   domain: 'plan',
   schema: z.object({
@@ -67,10 +67,44 @@ export const getPlan = defineTool({
   },
 });
 
-export const PLAN_READ_TOOLS: ToolDefinition<z.ZodType, QaToolContext>[] = [searchPlans, getPlan] as ToolDefinition<
-  z.ZodType,
-  QaToolContext
->[];
+export const searchScenarios = defineTool({
+  name: 'search_scenarios',
+  description:
+    'Busca DENTRO de los escenarios (título, precondiciones, pasos y resultado) de todos los planes del usuario: «¿qué escenario cubre/valida X?», «¿ya tengo un caso de duplicados?». Usa 1 a 3 palabras del negocio, no ids ni números de factura.',
+  kind: 'read',
+  domain: 'plan',
+  schema: z.object({ text: z.string().trim().min(3).max(120).describe('Palabras clave, p. ej. «factura duplicada»') }),
+  run: async (args, ctx: QaToolContext) => {
+    const found = await ctx.plans.searchScenarios(args.text);
+    if (!found.matches.length) {
+      return {
+        ok: true,
+        data: `Ninguno de los ${found.searched} escenarios menciona «${args.text}». Prueba un sinónimo.`,
+      };
+    }
+    const shown = found.total > found.matches.length ? ` (aquí ${found.matches.length})` : '';
+    return {
+      ok: true,
+      data: [
+        found.exact
+          ? `${found.total} de ${found.searched} escenarios mencionan «${args.text}»${shown}.`
+          : `Ningún escenario tiene todas las palabras de «${args.text}»; ${found.total} tienen parte de ellas${shown}.`,
+        '\n| HU | CP | Escenario | Plan | Id del plan |',
+        '|---|---|---|---|---|',
+        ...found.matches.map(
+          (m) => `| ${m.huId || '—'} ${m.huTitle} | CP${m.n} | ${m.title} | ${m.planTitle} | ${m.planId} |`,
+        ),
+        '\nLee el contenido con read_plan_scenarios antes de afirmar que uno cubre el caso.',
+      ].join('\n'),
+    };
+  },
+});
+
+export const PLAN_READ_TOOLS: ToolDefinition<z.ZodType, QaToolContext>[] = [
+  searchPlans,
+  getPlan,
+  searchScenarios,
+] as ToolDefinition<z.ZodType, QaToolContext>[];
 
 export function describePlan(plan: QaAppPlanDetail, hu?: string, withSteps = true): string {
   const stories = hu ? plan.userStories.filter((s) => s.customId === hu || s.id === hu) : plan.userStories;

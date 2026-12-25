@@ -46,7 +46,7 @@ function fakes() {
   ]);
   azureWrite.createTestPlan.and.callFake(async (input) => ({ id: 501, name: input.name, rootSuiteId: 502 }));
   azureWrite.addWorkItemLink.and.callFake(async (input) => ({ workItemId: input.workItemId }));
-  const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']);
+  const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan', 'searchScenarios']);
   const scenarios = jasmine.createSpyObj<QaScenarioWorkbench>('scenarios', [
     'generate',
     'draft',

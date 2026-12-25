@@ -200,8 +200,6 @@ function toUsage(event: UsageEvent): ChatUsage {
     completion_tokens: completion,
     total_tokens: prompt + completion,
     prompt_tokens_details: { cached_tokens: event.cacheReadTokens ?? 0 },
-    // Temporal (pruebas de cupo): créditos exactos de esta llamada.
-    ...({ credits: (event as { copilotUsage?: { totalNanoAiu?: number } }).copilotUsage?.totalNanoAiu } as object),
   };
 }
 

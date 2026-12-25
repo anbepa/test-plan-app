@@ -1,6 +1,7 @@
 import { deskFakes } from '../qa-agent.testing';
 import { executeTool, toModelTool } from '../../agent-kit/tool-definition';
 import type {
+  QaScenarioSearch,
   QaAzureReader,
   QaAzureWriter,
   QaPlanReader,
@@ -8,7 +9,7 @@ import type {
   QaScenarioWorkbench,
 } from '../qa-agent.models';
 import { findHuTestPlans, getTestPlan, getWorkItem, searchTestPlans, searchWorkItems } from './azure.tools';
-import { getPlan, searchPlans } from './plan.tools';
+import { getPlan, searchPlans, searchScenarios } from './plan.tools';
 import { codeSources } from './code.tools';
 
 function context(): {
@@ -24,7 +25,7 @@ function context(): {
     'getTestPlan',
     'huTestPlans',
   ]);
-  const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']);
+  const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan', 'searchScenarios']);
   const azureWrite = jasmine.createSpyObj<QaAzureWriter>('azureWrite', ['createTestPlan']);
   const scenarios = jasmine.createSpyObj<QaScenarioWorkbench>('scenarios', [
     'generate',
@@ -169,6 +170,20 @@ describe('Agente de QA · herramientas de planes (R)', () => {
     plans.searchPlans.and.resolveTo({ plans: [plan], total: 26 });
     const partial = await executeTool(searchPlans, {}, ctx);
     expect(partial.ok && String(partial.data)).toContain('Hay 26 planes; aquí van los 1 más recientes');
+  });
+
+  it('search_scenarios dice si coinciden todas las palabras, solo parte o ninguna', async () => {
+    const { ctx, plans } = context();
+    const match = { planId: 'p1', planTitle: 'Plan A', huId: '81', huTitle: 'Carga', n: 2, title: 'Duplicados' };
+    const ask = async (found: Partial<QaScenarioSearch>) => {
+      plans.searchScenarios.and.resolveTo({ matches: [match], total: 1, searched: 90, exact: true, ...found });
+      const result = await executeTool(searchScenarios, { text: 'factura duplicada' }, ctx);
+      return String(result.ok && result.data);
+    };
+    expect(await ask({})).toContain('| 81 Carga | CP2 | Duplicados | Plan A | p1 |');
+    expect(await ask({ total: 60 })).toContain('60 de 90 escenarios mencionan «factura duplicada» (aquí 1)');
+    expect(await ask({ exact: false })).toContain('Ningún escenario tiene todas las palabras');
+    expect(await ask({ matches: [], total: 0 })).toContain('Ninguno de los 90 escenarios');
   });
 
   it('get_plan muestra los CP numerados y filtra por HU', async () => {

@@ -30,7 +30,7 @@ function fakeReaders() {
     'searchTestPlans',
     'getTestPlan',
   ]);
-  const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']);
+  const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan', 'searchScenarios']);
   plans.searchPlans.and.resolveTo({
     plans: [
       {
