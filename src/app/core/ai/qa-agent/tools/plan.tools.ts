@@ -1,14 +1,17 @@
 import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import { QA_AGENT_BUDGET } from '@core/config/qa-agent-prompts.config';
-import type { QaAppPlanDetail, QaAppUserStory, QaToolContext } from '../qa-agent.models';
+import type { QaAppPlanDetail, QaAppPlanSummary, QaAppUserStory, QaToolContext } from '../qa-agent.models';
+import { localDate } from '../local-date';
 
 /** Dominio `plan` (solo lectura en la Fase 2): planes de prueba guardados en la app. */
+
+const scenariosOf = (plan: QaAppPlanSummary) => plan.userStories.reduce((sum, h) => sum + h.testCases, 0);
 
 export const searchPlans = defineTool({
   name: 'search_plans',
   description:
-    'Busca planes de prueba de la app por título del plan, id o título de la HU. Sin texto devuelve los más recientes. Devuelve el id del plan y sus HU.',
+    'Busca los planes de prueba del usuario en la app por título del plan, id o título de la HU (no mira dentro de los escenarios: para eso, search_scenarios). Sin texto devuelve los más recientes. Devuelve el id del plan, su fecha, sus HU y cuántos escenarios (CP) tiene.',
   kind: 'read',
   domain: 'plan',
   schema: z.object({
@@ -25,16 +28,17 @@ export const searchPlans = defineTool({
     if (!plans.length) return { ok: true, data: 'No hay planes que coincidan.' };
     const rows = plans.map((p) => {
       const hus = p.userStories.map((h) => `${h.customId || '—'} ${h.title} (${h.testCases} CP)`).join('; ');
-      return `| ${p.id} | ${p.title} | ${(p.createdAt || '').slice(0, 10)} | ${hus} |`;
+      return `| ${p.id} | ${p.title} | ${localDate(p.createdAt)} | ${scenariosOf(p)} | ${hus} |`;
     });
+    const scenarios = plans.reduce((sum, p) => sum + scenariosOf(p), 0);
     return {
       ok: true,
       data: [
         found.total > plans.length
-          ? `Hay ${found.total} planes; aquí van los ${plans.length} más recientes. Dilo, y para ver otros busca por título o HU.\n`
-          : `${plans.length} plan(es) en total.\n`,
-        '| Id del plan | Título | Creado | HU (escenarios) |',
-        '|---|---|---|---|',
+          ? `Hay ${found.total} planes; aquí van los ${plans.length} más recientes, con ${scenarios} escenarios. Dilo, y para ver otros busca por título o HU.\n`
+          : `${plans.length} plan(es) en total, con ${scenarios} escenarios.\n`,
+        '| Id del plan | Título | Creado | Escenarios | HU (escenarios) |',
+        '|---|---|---|---|---|',
         ...rows,
       ].join('\n'),
     };
@@ -44,7 +48,7 @@ export const searchPlans = defineTool({
 export const getPlan = defineTool({
   name: 'get_plan',
   description:
-    'Lee un plan de prueba de la app por id: sus HU con criterios y escenarios (CP) con precondiciones, pasos y resultado esperado. Usa "hu" para leer solo una HU.',
+    'Lee un plan de prueba de la app por id: sus HU con criterios y escenarios (CP) con precondiciones, pasos y resultado esperado. Usa "hu" para leer solo una HU. Las secciones (estrategia, supuestos, riesgos…) se leen con read_plan_sections.',
   kind: 'read',
   domain: 'plan',
   schema: z.object({
@@ -63,10 +67,44 @@ export const getPlan = defineTool({
   },
 });
 
-export const PLAN_READ_TOOLS: ToolDefinition<z.ZodType, QaToolContext>[] = [searchPlans, getPlan] as ToolDefinition<
-  z.ZodType,
-  QaToolContext
->[];
+export const searchScenarios = defineTool({
+  name: 'search_scenarios',
+  description:
+    'Busca DENTRO de los escenarios (título, precondiciones, pasos y resultado) de todos los planes del usuario: «¿qué escenario cubre/valida X?», «¿ya tengo un caso de duplicados?». Usa 1 a 3 palabras del negocio, no ids ni números de factura.',
+  kind: 'read',
+  domain: 'plan',
+  schema: z.object({ text: z.string().trim().min(3).max(120).describe('Palabras clave, p. ej. «factura duplicada»') }),
+  run: async (args, ctx: QaToolContext) => {
+    const found = await ctx.plans.searchScenarios(args.text);
+    if (!found.matches.length) {
+      return {
+        ok: true,
+        data: `Ninguno de los ${found.searched} escenarios menciona «${args.text}». Prueba un sinónimo.`,
+      };
+    }
+    const shown = found.total > found.matches.length ? ` (aquí ${found.matches.length})` : '';
+    return {
+      ok: true,
+      data: [
+        found.exact
+          ? `${found.total} de ${found.searched} escenarios mencionan «${args.text}»${shown}.`
+          : `Ningún escenario tiene todas las palabras de «${args.text}»; ${found.total} tienen parte de ellas. Los más cercanos:`,
+        '\n| HU | CP | Escenario | Plan | Id del plan |',
+        '|---|---|---|---|---|',
+        ...found.matches.map(
+          (m) => `| ${m.huId || '—'} ${m.huTitle} | CP${m.n} | ${m.title} | ${m.planTitle} | ${m.planId} |`,
+        ),
+        '\nLee el contenido con read_plan_scenarios antes de afirmar que uno cubre el caso.',
+      ].join('\n'),
+    };
+  },
+});
+
+export const PLAN_READ_TOOLS: ToolDefinition<z.ZodType, QaToolContext>[] = [
+  searchPlans,
+  getPlan,
+  searchScenarios,
+] as ToolDefinition<z.ZodType, QaToolContext>[];
 
 export function describePlan(plan: QaAppPlanDetail, hu?: string, withSteps = true): string {
   const stories = hu ? plan.userStories.filter((s) => s.customId === hu || s.id === hu) : plan.userStories;

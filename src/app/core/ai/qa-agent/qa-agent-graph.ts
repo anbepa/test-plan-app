@@ -19,13 +19,7 @@ import { END, MemorySaver } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage } from '@langchain/core/messages';
 import { isQuotaError } from '../ai-quota';
 import { QA_AGENT_BUDGET, QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
-import {
-  createAgentGraph,
-  isTruncated,
-  partialAnswer,
-  rawCalls,
-  recursionLimitFor,
-} from '../agent-kit/create-agent-graph';
+import { createAgentGraph, needsContinuation, rawCalls, recursionLimitFor } from '../agent-kit/create-agent-graph';
 import type { ApprovalDecision } from '../agent-kit/approval';
 import { GatewayChatModel } from '../gateway-chat-model';
 import { clip } from '../hu-agent-runner';
@@ -50,7 +44,7 @@ export { needsWriteNudge } from './qa-agent-nodes';
 
 function routeAfterAgent(state: QaAgentGraphState): 'tools' | 'approval' | 'text' | 'continue_answer' | typeof END {
   if (state.cancelled || state.final || !state.reply) return END;
-  if (isTruncated(state.reply) && partialAnswer(state.reply).length >= QA_AGENT_BUDGET.minPlainAnswerChars) {
+  if (needsContinuation(state.reply, QA_AGENT_BUDGET.minPlainAnswerChars)) {
     return 'continue_answer';
   }
   if (!rawCalls(state.reply).length) return 'text';

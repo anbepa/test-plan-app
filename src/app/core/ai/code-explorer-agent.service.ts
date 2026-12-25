@@ -14,7 +14,7 @@ import {
   WorkItemChanges,
   changeGroupKey,
 } from '@domain/models/code-agent.model';
-import { AiQuotaError, isQuotaError } from './ai-quota';
+import { AiQuotaError, httpErrorText, isQuotaError } from './ai-quota';
 import { ChatMessage, CodeAgentGateway, CodeAgentRunner, LlmUsage } from './code-agent-runner';
 import type { AutoChoice } from './code-agent-types';
 import { ForcedToolMemory } from './forced-tool-memory';
@@ -310,7 +310,7 @@ export class CodeExplorerAgentService {
         this.forcedToolUnsupported.add(providerId);
         return this.streamAgentLlm(providerId, messages, tools, forceTool, options, onText);
       }
-      throw Object.assign(new Error(detail || `HTTP ${response.status}`), { status: response.status, error });
+      throw Object.assign(new Error(detail || httpErrorText(response.status)), { status: response.status, error });
     }
     const result = await readChatStream(streamText(response.body), onText);
     keepChoice(options.auto, result.usage);

@@ -15,3 +15,11 @@ export class AiQuotaError extends Error {
 export function isQuotaError(error: unknown): boolean {
   return Number((error as { status?: unknown } | null | undefined)?.status) === 429;
 }
+
+/** Mensaje para un error del servidor que llegó sin explicación (p. ej. el 504 de Vercel, que es HTML). */
+export function httpErrorText(status: number): string {
+  if (status === 502 || status === 503 || status === 504) {
+    return 'La IA tardó demasiado o no está disponible. Intenta de nuevo; si sigue, baja el esfuerzo o elige otro modelo.';
+  }
+  return `El servidor respondió con un error (HTTP ${status}). Intenta de nuevo.`;
+}

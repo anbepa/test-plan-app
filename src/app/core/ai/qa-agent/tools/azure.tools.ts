@@ -9,6 +9,7 @@ import type {
   QaWorkItemDetail,
   QaWorkItemList,
 } from '../qa-agent.models';
+import { localDateTime } from '../local-date';
 
 /** Dominio `azure` (solo lectura en la Fase 2): work items y Test Plans de Azure DevOps. */
 
@@ -98,7 +99,7 @@ export const searchWorkItems = defineTool({
 export const getWorkItem = defineTool({
   name: 'get_work_item',
   description:
-    'Lee un work item de Azure DevOps por id: título, tipo, estado, descripción, criterios de aceptación y relaciones (links, adjuntos, work items relacionados).',
+    'Lee un work item de Azure DevOps por id: título, tipo, estado, quién lo creó y sus fechas (creación, cambio de estado, cierre), descripción, criterios de aceptación y relaciones: links, adjuntos y work items enlazados (bugs, tareas, padre) con su tipo, título y estado.',
   kind: 'read',
   domain: 'azure',
   schema: z.object({ id: id.describe('Id numérico del work item') }),
@@ -202,11 +203,22 @@ export const AZURE_READ_TOOLS: ToolDefinition<z.ZodType, QaToolContext>[] = [
 ] as ToolDefinition<z.ZodType, QaToolContext>[];
 
 export function describeWorkItem(w: QaWorkItemDetail): string {
-  const relations = w.relations.map((r) => `- ${r.rel}: ${r.name ? `${r.name} — ` : ''}${r.url}`);
+  const relations = w.relations.map((r) =>
+    r.item
+      ? `- ${r.rel}: ${r.item.type} ${r.item.id} «${r.item.title}» (${r.item.state})`
+      : `- ${r.rel}: ${r.name ? `${r.name} — ` : ''}${r.url}`,
+  );
+  const dates = [
+    w.createdAt ? `Creado: ${localDateTime(w.createdAt)}${w.createdBy ? ` por ${w.createdBy}` : ''}` : '',
+    w.stateChangedAt ? `Último cambio de estado: ${localDateTime(w.stateChangedAt)}` : '',
+    w.closedAt ? `Cerrado: ${localDateTime(w.closedAt)}` : '',
+    w.changedAt ? `Última edición: ${localDateTime(w.changedAt)}` : '',
+  ].filter(Boolean);
   return [
     `# ${w.type} ${w.id}: ${w.title}`,
     `Estado: ${w.state}${w.assignedTo ? ` · Asignado: ${w.assignedTo}` : ''}${w.iteration ? ` · Iteración: ${w.iteration}` : ''}`,
     w.areaPath ? `Área: ${w.areaPath}` : '',
+    dates.join(' · '),
     w.description ? `\n## Descripción\n${w.description}` : '',
     w.acceptanceCriteria ? `\n## Criterios de aceptación\n${w.acceptanceCriteria}` : '',
     relations.length ? `\n## Relaciones\n${relations.join('\n')}` : '',

@@ -9,6 +9,7 @@ import type {
 } from '../qa-agent.models';
 import { compactJson } from './azure-explore.tools';
 import { numericId } from './azure.tools';
+import { localDateTime } from '../local-date';
 
 /**
  * Dominio `pipelines`: entender una ejecución a partir de su URL (o id), ver por qué falló, leer
@@ -79,8 +80,7 @@ export function parsePipelineUrl(raw: string): PipelineRef {
 }
 
 function runLine(b: QaPipelineRun): string {
-  const when = b.finished || b.started || '';
-  return `| ${b.id} | ${b.number || ''} | ${b.result || b.status || ''} | ${(b.branch || '').replace('refs/heads/', '')} | ${b.reason || ''} | ${when} |`;
+  return `| ${b.id} | ${b.number || ''} | ${b.result || b.status || ''} | ${(b.branch || '').replace('refs/heads/', '')} | ${b.reason || ''} | ${localDateTime(b.finished || b.started)} |`;
 }
 
 export function describeDiagnosis(d: QaPipelineDiagnosis): string {
@@ -88,7 +88,7 @@ export function describeDiagnosis(d: QaPipelineDiagnosis): string {
   const lines = [
     `# Ejecución ${b.id} (${b.number || ''}) de «${b.pipeline?.name || '?'}» (pipeline ${b.pipeline?.id ?? '?'}) · proyecto ${d.project}`,
     `Estado: ${b.status || '?'} · Resultado: ${b.result || 'en curso'} · Rama: ${b.branch || '?'} · Commit: ${b.commit || '?'} · Motivo: ${b.reason || '?'} · Lanzado por: ${b.requestedFor || '?'}`,
-    `Inicio: ${b.started || '?'} · Fin: ${b.finished || '?'}${b.url ? ` · ${b.url}` : ''}`,
+    `Inicio: ${localDateTime(b.started) || '?'} · Fin: ${localDateTime(b.finished) || '?'}${b.url ? ` · ${b.url}` : ''}`,
     `Repositorio: ${b.repository?.name || '?'}${d.yamlFile ? ` · YAML: ${d.yamlFile}` : ''}`,
   ];
   if (d.stages.length)
@@ -121,16 +121,31 @@ function stepLogBlocks(step: { errors: string[]; logHighlights?: string; logTail
 
 function releaseLine(r: QaReleaseRun): string {
   const envs = r.environments.map((e) => `${e.name}: ${e.status}`).join(', ');
-  return `| ${r.id} | ${r.name || ''} | ${r.status || ''} | ${envs} | ${r.artifact?.branch || ''} | ${r.created || ''} |`;
+  return `| ${r.id} | ${r.name || ''} | ${r.status || ''} | ${envs} | ${r.artifact?.branch || ''} | ${localDateTime(r.created)} |`;
 }
 
+const RUN_HEADER = ['| Id | Número | Resultado | Rama | Motivo | Fecha |', '|---|---|---|---|---|---|'];
 const RELEASE_HEADER = ['| Id | Release | Estado | Ambientes | Rama | Fecha |', '|---|---|---|---|---|---|'];
+
+/** Agrega a la tabla el pipeline y el proyecto de cada fila (listas de varios pipelines). */
+function withPipeline(
+  [titles, line]: readonly string[],
+  rows: readonly (readonly [string, Pick<QaPipelineRun, 'pipeline' | 'project'>])[],
+): string[] {
+  return [
+    `${titles} Pipeline | Proyecto |`,
+    `${line}---|---|`,
+    ...rows.map(
+      ([row, run]) => `${row} ${run.pipeline?.name ?? '?'} (${run.pipeline?.id ?? '?'}) | ${run.project ?? ''} |`,
+    ),
+  ];
+}
 
 export function describeReleaseDiagnosis(d: QaReleaseDiagnosis): string {
   const r = d.release;
   const lines = [
     `# Release ${r.id} (${r.name || ''}) de «${r.pipeline?.name || '?'}» (pipeline de Release ${r.pipeline?.id ?? '?'}) · proyecto ${d.project}`,
-    `Estado: ${r.status || '?'} · Motivo: ${r.reason || '?'} · Creado: ${r.created || '?'} por ${r.createdBy || '?'}${r.url ? ` · ${r.url}` : ''}`,
+    `Estado: ${r.status || '?'} · Motivo: ${r.reason || '?'} · Creado: ${localDateTime(r.created) || '?'} por ${r.createdBy || '?'}${r.url ? ` · ${r.url}` : ''}`,
     r.artifact
       ? `Artefacto: ${r.artifact.name || '?'} ${r.artifact.version || ''} · Rama: ${r.artifact.branch || '?'}`
       : '',
@@ -227,11 +242,7 @@ export const inspectPipeline = defineTool({
       const runs = await ctx.azure.pipelineRuns({ definitionId, top: 8, project: projectName });
       if (runs.builds.length) {
         const latest = await ctx.azure.pipelineRun(runs.builds[0].id, runs.project);
-        const table = [
-          '| Id | Número | Resultado | Rama | Motivo | Fecha |',
-          '|---|---|---|---|---|---|',
-          ...runs.builds.map(runLine),
-        ];
+        const table = [...RUN_HEADER, ...runs.builds.map(runLine)];
         return { ok: true, data: `## Ejecuciones recientes\n${table.join('\n')}\n\n${describeDiagnosis(latest)}` };
       }
       // Solo la URL asegura que es de build; con un id suelto, el modelo pudo suponerlo.
@@ -254,7 +265,7 @@ export const inspectPipeline = defineTool({
 export const pipelineRuns = defineTool({
   name: 'list_pipeline_runs',
   description:
-    'Lista las últimas ejecuciones de un pipeline (o del proyecto), opcionalmente de una rama: para ver si falla siempre o desde cuándo.',
+    'Lista las últimas ejecuciones de un pipeline, opcionalmente de una rama: para ver si falla siempre o desde cuándo. Sin definition_id lista las más recientes de todos los pipelines del proyecto (o de todos los proyectos).',
   kind: 'read',
   domain: PIPELINES_DOMAIN,
   schema: z.object({
@@ -274,7 +285,15 @@ export const pipelineRuns = defineTool({
       if (!r.releases.length) return { ok: true, data: 'Sin releases para ese filtro.' };
       return {
         ok: true,
-        data: [`Proyecto ${r.project}`, ...RELEASE_HEADER, ...r.releases.map(releaseLine)].join('\n'),
+        data: args.definition_id
+          ? [`Proyecto ${r.project}`, ...RELEASE_HEADER, ...r.releases.map(releaseLine)].join('\n')
+          : [
+              `Los más recientes de ${r.project}`,
+              ...withPipeline(
+                RELEASE_HEADER,
+                r.releases.map((x) => [releaseLine(x), x] as const),
+              ),
+            ].join('\n'),
       };
     }
     const runs = await ctx.azure.pipelineRuns({
@@ -289,13 +308,20 @@ export const pipelineRuns = defineTool({
         data: 'Sin ejecuciones de build para ese filtro. Si es un pipeline de Release, usa kind "release".',
       };
     }
+    // Sin pipeline pedido, cada fila puede ser de uno distinto: hay que decir de cuál.
+    if (!args.definition_id) {
+      const rows = runs.builds.map((b) => [runLine(b), b] as const);
+      return {
+        ok: true,
+        data: [`Las más recientes de ${runs.project}`, ...withPipeline(RUN_HEADER, rows)].join('\n'),
+      };
+    }
     const name = runs.builds[0].pipeline?.name;
     return {
       ok: true,
       data: [
         `${name ? `Pipeline «${name}» · ` : ''}proyecto ${runs.project}`,
-        '| Id | Número | Resultado | Rama | Motivo | Fecha |',
-        '|---|---|---|---|---|---|',
+        ...RUN_HEADER,
         ...runs.builds.map(runLine),
       ].join('\n'),
     };

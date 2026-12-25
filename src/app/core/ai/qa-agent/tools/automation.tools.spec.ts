@@ -110,6 +110,46 @@ describe('automatización · herramientas', () => {
     expect(text).toContain('A > nuevo FAILED');
     expect(text).toContain('B > viejo FAILED');
   });
+
+  it('una corrida que no ejecutó pruebas no se reporta como «sin fallos», ni sirve para comparar', () => {
+    const failed = { taskStatus: 'failed', failed: [] };
+    const comparison = { newFailures: [], alreadyFailing: [], fixed: ['B > viejo FAILED'] };
+    const noTests = describeStabilization({
+      releaseId: 9,
+      finished: true,
+      current: failed,
+      previous: { releaseId: 8, failed: ['B > viejo FAILED'] },
+      comparison,
+      recent: [{ releaseId: 7, releaseName: 'Release-7', status: 'rejected', createdOn: '2026-12-10T15:00:00Z' }],
+    });
+    expect(noTests).toContain('no llegó a ejecutar pruebas (tarea gradle: failed)');
+    expect(noTests).not.toContain('Sin fallos nuevos');
+    expect(noTests).not.toContain('ahora pasan');
+    expect(noTests).toContain('- 7 Release-7 · 2026-12-10 · rejected');
+
+    const previousEmpty = describeStabilization({
+      releaseId: 9,
+      finished: true,
+      current: { failed: ['A FAILED'], total: 60, failedCount: 1 },
+      previous: { releaseId: 8, ...failed },
+      comparison: { newFailures: ['A FAILED'], alreadyFailing: [], fixed: [] },
+    });
+    expect(previousEmpty).toContain('no sirve para comparar');
+    expect(previousEmpty).not.toContain('NUEVOS');
+    expect(previousEmpty).toContain('- A FAILED');
+  });
+
+  it('con todo en verde Gradle no imprime el total: cuenta como ejecutada', () => {
+    const text = describeStabilization({
+      releaseId: 9,
+      finished: true,
+      current: { taskStatus: 'succeeded', failed: [] },
+      previous: { releaseId: 8, failed: [], total: 60 },
+      comparison: { newFailures: [], alreadyFailing: [], fixed: [] },
+    });
+    expect(text).toContain('Pruebas: ninguna falló');
+    expect(text).toContain('Sin fallos nuevos');
+  });
 });
 
 describe('automatización · presupuesto', () => {

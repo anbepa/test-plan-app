@@ -52,12 +52,33 @@ export const updatePlanSections = defineTool({
   },
 });
 
+/** Lo que se envía de cada sección: el equipo o la estrategia pueden ser muy largos. */
+const MAX_SECTION_CHARS = 3_000;
+
+export const readPlanSections = defineTool({
+  name: 'read_plan_sections',
+  description:
+    'Lee las secciones del plan de la app: título, célula, link del repositorio, fuera de alcance, estrategia, limitaciones, supuestos, equipo y estrategia de riesgos.',
+  kind: 'read',
+  domain: 'plan',
+  schema: z.object({ plan_id: planId }),
+  run: async (args, ctx: QaToolContext) => ({
+    ok: true,
+    data: (await ctx.planDesk.readSections(args.plan_id))
+      .map(({ label, text }) => {
+        const shown = text.length > MAX_SECTION_CHARS ? `${text.slice(0, MAX_SECTION_CHARS)}…[recortado]` : text;
+        return `## ${label}\n${shown || '(vacío)'}`;
+      })
+      .join('\n\n'),
+  }),
+});
+
 const scenarioList = z.array(z.string().trim().min(1).max(500)).max(20);
 
 export const updateRiskStrategy = defineTool({
   name: 'update_risk_strategy',
   description:
-    'Llena o cambia la estrategia de riesgos del plan (la que luego se sube a Azure como matriz de riesgos): probabilidad de, puede ocurrir, lo que podría ocasionar, impacto y probabilidad (1-5) y escenarios positivos/alternos. Pasa solo lo que cambia: se combina con lo guardado. Pide aprobación.',
+    'Llena o cambia la estrategia de riesgos del plan (la que luego se sube a Azure como matriz de riesgos): probabilidad de, puede ocurrir, lo que podría ocasionar, impacto (1-5), probabilidad (25, 50, 75 o 100 %) y escenarios positivos/alternos. Pasa solo lo que cambia: se combina con lo guardado. Pide aprobación.',
   kind: 'write',
   domain: 'plan',
   schema: z.object({
@@ -65,8 +86,13 @@ export const updateRiskStrategy = defineTool({
     probabilidad_de: z.string().trim().max(1000).optional(),
     puede_ocurrir: z.string().trim().max(1000).optional(),
     lo_que_podria_ocasionar: z.string().trim().max(1000).optional(),
-    impacto: z.number().int().min(1).max(5).optional(),
-    probabilidad: z.number().int().min(1).max(5).optional(),
+    impacto: z.number().int().min(1).max(5).optional().describe('1 ninguno, 2 bajo, 3 moderado, 4 alto, 5 crítico'),
+    probabilidad: z
+      .union([z.literal(25), z.literal(50), z.literal(75), z.literal(100)], {
+        error: 'Usa 25, 50, 75 o 100 (100 = ya ocurrió)',
+      })
+      .optional()
+      .describe('25 poca, 50 puede ocurrir, 75 gran posibilidad, 100 ya ocurrió'),
     escenarios_positivos: scenarioList.optional(),
     escenarios_alternos: scenarioList.optional(),
   }),
@@ -111,7 +137,9 @@ export const exportScenarios = defineTool({
   }),
 });
 
-export const PLAN_DESK_TOOLS = [updatePlanSections, updateRiskStrategy, exportScenarios] as unknown as ToolDefinition<
-  z.ZodType,
-  QaToolContext
->[];
+export const PLAN_DESK_TOOLS = [
+  readPlanSections,
+  updatePlanSections,
+  updateRiskStrategy,
+  exportScenarios,
+] as unknown as ToolDefinition<z.ZodType, QaToolContext>[];

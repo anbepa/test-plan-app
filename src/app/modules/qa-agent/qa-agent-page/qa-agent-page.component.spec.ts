@@ -120,6 +120,22 @@ describe('QaAgentPageComponent', () => {
     expect(root.classList).not.toContain('list-open');
   });
 
+  it('avisa antes de recargar solo si hay algo en curso o por aprobar', () => {
+    const { fixture } = setup();
+    fixture.detectChanges();
+    const page = fixture.componentInstance as unknown as { warnBeforeLeaving(event: BeforeUnloadEvent): void };
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      // Sin disparar el evento en window: Karma lo toma como una recarga y detiene la corrida.
+      page.warnBeforeLeaving(event as BeforeUnloadEvent);
+      return event.defaultPrevented;
+    };
+    expect(leave()).toBeFalse();
+    const store = fixture.debugElement.injector.get(QaAgentStore);
+    store.approval.set({ pause: { actions: [] } as never, question: 'x' });
+    expect(leave()).toBeTrue();
+  });
+
   it('con una tarjeta por aprobar oculta los prompts: ahí no se puede escribir', async () => {
     const { fixture, service, el } = setup();
     const pause = {

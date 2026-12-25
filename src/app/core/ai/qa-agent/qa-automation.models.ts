@@ -66,6 +66,8 @@ export interface QaStabilizationResult {
   current: QaStabilizationTests;
   previous?: QaStabilizationTests & { releaseId: number; releaseName?: string };
   comparison?: { newFailures: string[]; alreadyFailing: string[]; fixed: string[] };
+  /** Últimas corridas del ambiente, de la más nueva a la más antigua. */
+  recent?: { releaseId: number; releaseName?: string; status?: string; createdOn?: string; description?: string }[];
 }
 
 /** Repositorio de automatización (Serenity BDD + Screenplay) y su pipeline de estabilización. */

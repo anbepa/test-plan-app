@@ -302,9 +302,10 @@ const stageStatus = (release: ReleaseRun, config: AutomationConfig) =>
 export async function stabilizationResult(env: DevopsEnv, config: AutomationConfig, requestedId?: number) {
   const project = await resolveProject(env, config.project);
   const base = `${vsrmUrl(env)}/${encodeURIComponent(project)}/_apis/release`;
-  const recent = requestedId ? undefined : await recentReleases(env, base, config);
-  const latest = recent?.find((r) => !['', 'notStarted', 'undefined'].includes(stageStatus(r, config)));
-  const releaseId = requestedId ?? latest?.id;
+  const launched = (await recentReleases(env, base, config)).filter(
+    (r) => !['', 'notStarted', 'undefined'].includes(stageStatus(r, config)),
+  );
+  const releaseId = requestedId ?? launched[0]?.id;
   if (!releaseId) throw new DevopsError(404, 'No hay corridas recientes en el ambiente de estabilización.');
   const release = (await azure(env, `${base}/releases/${releaseId}`)) as ReleaseRun;
   const current = await gradleFailures(env, base, release, config);
@@ -318,12 +319,18 @@ export async function stabilizationResult(env: DevopsEnv, config: AutomationConf
     status: current.status,
     finished: DONE.has(current.status || ''),
     current,
+    // Para revisar las anteriores por su id real, sin adivinarlo.
+    recent: launched.slice(0, 8).map((r) => ({
+      releaseId: r.id,
+      releaseName: r.name,
+      status: stageStatus(r, config),
+      createdOn: r.createdOn,
+      description: r.description,
+    })),
   };
   if (!result.finished) return result;
   // Corrida anterior terminada del mismo ambiente, para separar impacto nuevo de lo que ya fallaba.
-  const previousRef = (recent ?? (await recentReleases(env, base, config))).find(
-    (r) => r.id < releaseId && DONE.has(stageStatus(r, config)),
-  );
+  const previousRef = launched.find((r) => r.id < releaseId && DONE.has(stageStatus(r, config)));
   if (!previousRef) return { ...result, previous: undefined, comparison: undefined };
   const previousRelease = (await azure(env, `${base}/releases/${previousRef.id}`)) as ReleaseRun;
   const previous = await gradleFailures(env, base, previousRelease, config);

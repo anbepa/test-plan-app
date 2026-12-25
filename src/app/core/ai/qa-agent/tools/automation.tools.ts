@@ -4,8 +4,10 @@ import type {
   QaAutomationIndex,
   QaAutomationValidation,
   QaStabilizationResult,
+  QaStabilizationTests,
   QaToolContext,
 } from '../qa-agent.models';
+import { localDate } from '../local-date';
 import { numericId } from './azure.tools';
 
 /**
@@ -73,6 +75,17 @@ export function describeValidation(v: QaAutomationValidation): string {
     .join('\n');
 }
 
+/** Gradle solo imprime el total cuando algo falla: sin total y sin éxito, las pruebas no corrieron. */
+function ranTests(run: QaStabilizationTests | undefined): boolean {
+  if (!run) return false;
+  return run.total !== undefined || run.failed.length > 0 || (run.taskStatus ?? run.status) === 'succeeded';
+}
+
+const testCount = (run: QaStabilizationTests) =>
+  run.total === undefined
+    ? 'Pruebas: ninguna falló'
+    : `Pruebas: ${run.total} ejecutadas, ${run.failedCount ?? run.failed.length} fallidas`;
+
 export function describeStabilization(r: QaStabilizationResult): string {
   const lines = [
     `# Estabilización · release ${r.releaseName || r.releaseId} · ${r.status || '?'}${r.url ? ` · ${r.url}` : ''}`,
@@ -83,23 +96,40 @@ export function describeStabilization(r: QaStabilizationResult): string {
     return lines.filter(Boolean).join('\n');
   }
   const c = r.current;
-  lines.push(
-    `\nPruebas: ${c.total ?? '?'} ejecutadas, ${c.failedCount ?? c.failed.length} fallidas (tarea ${c.task || 'gradle'}: ${c.taskStatus ?? c.status ?? '?'})`,
-  );
-  if (r.comparison) {
+  const task = `tarea ${c.task || 'gradle'}: ${c.taskStatus ?? c.status ?? '?'}`;
+  const previousName = r.previous?.releaseName || r.previous?.releaseId;
+  if (!ranTests(c)) {
+    lines.push(
+      `\n⚠ Esta corrida no llegó a ejecutar pruebas (${task}): no dice si algo pasa o falla. Busca la causa en el log (compilación, filtro sin pruebas, conexión o cancelación).`,
+    );
+  } else if (!r.comparison || !ranTests(r.previous)) {
+    lines.push(
+      `\n${testCount(c)} (${task})`,
+      r.previous ? `La corrida anterior (${previousName}) no llegó a ejecutar pruebas: no sirve para comparar.` : '',
+      c.failed.length ? `Fallidas:\n- ${c.failed.join('\n- ')}` : '',
+    );
+  } else {
     const cmp = r.comparison;
     lines.push(
-      `\n## Frente a la corrida anterior (${r.previous?.releaseName || r.previous?.releaseId})`,
+      `\n${testCount(c)} (${task})`,
+      `\n## Frente a la corrida anterior (${previousName})`,
       cmp.newFailures.length
-        ? `⚠ Fallos NUEVOS (revisar: la automatización nueva o un impacto):\n- ${cmp.newFailures.join('\n- ')}`
+        ? `⚠ Fallos NUEVOS: no fallaban en la anterior (pasaban o ni se ejecutaban en ella). Revisar si es la automatización nueva o un impacto:\n- ${cmp.newFailures.join('\n- ')}`
         : '✅ Sin fallos nuevos: no se impactó lo que ya funcionaba.',
       cmp.alreadyFailing.length
         ? `Ya fallaban antes (no son de este cambio):\n- ${cmp.alreadyFailing.join('\n- ')}`
         : '',
       cmp.fixed.length ? `Fallaban antes y ahora pasan:\n- ${cmp.fixed.join('\n- ')}` : '',
     );
-  } else if (c.failed.length) {
-    lines.push(`Fallidas:\n- ${c.failed.join('\n- ')}`);
+  }
+  if (r.recent?.length) {
+    lines.push(
+      '\n## Corridas recientes (usa release_id para ver otra)',
+      ...r.recent.map(
+        (x) =>
+          `- ${x.releaseId} ${x.releaseName ?? ''} · ${localDate(x.createdOn)} · ${x.status} · ${x.description ?? ''}`,
+      ),
+    );
   }
   lines.push(
     '\nPara ver la causa de un fallo usa inspect_pipeline con el release y get_release_log con grep del escenario.',

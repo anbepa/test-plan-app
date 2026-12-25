@@ -504,8 +504,10 @@ describe('Backend automatización · release de estabilización (Etapa 8)', () =
       releaseId: number;
       status: string;
       previous: { releaseId: number };
+      recent: { releaseId: number }[];
     };
     expect([r.releaseId, r.status, r.previous.releaseId]).toEqual([2, 'rejected', 1]);
+    expect(r.recent.map((x) => x.releaseId)).toEqual([2, 1]);
 
     const empty = env(() => ({ body: { value: [] } }));
     await expectAsync(

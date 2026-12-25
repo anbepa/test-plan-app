@@ -141,6 +141,34 @@ describe('Backend devops/[...path] · lecturas de Azure DevOps', () => {
     expect(item.relations).toEqual([{ rel: 'Link', url: 'https://link', name: 'Plan' }]);
   });
 
+  it('get work item: los enlazados llevan tipo, título y estado; si no se pueden leer, sale sin ellos', async () => {
+    let fail = false;
+    const { env: e, calls } = env((url) =>
+      url.includes('ids=')
+        ? fail
+          ? { status: 500, body: {} }
+          : { body: { value: [{ id: 9, fields: { 'System.WorkItemType': 'Bug', 'System.State': 'New' } }, null] } }
+        : {
+            body: {
+              id: 7,
+              fields: { 'System.CreatedDate': '2026-10-15T14:48:35Z', 'System.CreatedBy': { displayName: 'Ana' } },
+              relations: [9, 9, 10].map((id) => ({
+                rel: 'System.LinkTypes.Related',
+                url: `https://dev.azure.com/org/p/_apis/wit/workItems/${id}`,
+              })),
+            },
+          },
+    );
+    type Item = { createdBy: string; createdAt: string; relations: { rel: string; item?: { type: string } }[] };
+    const item = (await routeDevops(get(['work-items', '7']), e)) as Item;
+    expect([item.createdBy, item.createdAt]).toEqual(['Ana', '2026-10-15T14:48:35Z']);
+    expect(item.relations.map((r) => r.item?.type)).toEqual(['Bug', 'Bug', undefined]);
+    expect(calls.filter((c) => c.url.includes('ids=9,10&')).length).toBe(1);
+    fail = true;
+    const plain = (await routeDevops(get(['work-items', '7']), e)) as Item;
+    expect(plain.relations.map((r) => r.item)).toEqual([undefined, undefined, undefined]);
+  });
+
   it('rechaza ids no numéricos y rutas desconocidas sin llamar a Azure', async () => {
     const { calls, env: e } = env(() => ({ body: {} }));
     await expectAsync(routeDevops(get(['work-items', '1;DROP']), e)).toBeRejectedWith(

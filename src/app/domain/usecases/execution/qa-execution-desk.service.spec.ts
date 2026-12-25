@@ -6,6 +6,7 @@ import { TestRunGateway, type TestRunRecord } from '@domain/models/test-run/gate
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
 import { SerenityReportGateway } from '@domain/models/serenity-report/gateway/serenity-report.gateway';
 import type { DetailedTestCase, HUData, PlanExecution } from '@domain/models/hu-data.model';
+import type { ExecutionSummary } from '@domain/models/execution-records/gateway/execution-records.gateway';
 import { QaExecutionDeskService, runCases } from './qa-execution-desk.service';
 
 const CASES = [
@@ -39,7 +40,9 @@ function setup(records: TestRunRecord[] = [RECORD]) {
     'getExecution',
     'createPlanExecution',
     'saveExecutionNow',
+    'getExecutionSummaries',
   ]);
+  storage.getExecutionSummaries.and.resolveTo([]);
   storage.createPlanExecution.and.callFake(
     (huId: string, huTitle: string, cases: DetailedTestCase[]) =>
       ({
@@ -66,7 +69,7 @@ function setup(records: TestRunRecord[] = [RECORD]) {
       { provide: SessionService, useValue: { requireUserId: async () => 'u1' } },
     ],
   });
-  return { desk: TestBed.inject(QaExecutionDeskService), runs, storage, serenity };
+  return { desk: TestBed.inject(QaExecutionDeskService), runs, storage, serenity, database };
 }
 
 describe('QaExecutionDeskService', () => {
@@ -75,6 +78,32 @@ describe('QaExecutionDeskService', () => {
     expect(runCases({ ...RECORD, include_all_test_cases: false, selected_test_case_ids: ['tc-2'] }, HU)).toEqual([
       CASES[1],
     ]);
+  });
+
+  it('listRuns muestra el avance real de la ejecución, como la pantalla, y cuántos fallaron', async () => {
+    const { desk, storage } = setup([{ ...RECORD, execution_id: 'exec_1', completed_test_cases: 1 }]);
+    storage.getExecutionSummaries.and.resolveTo([
+      { id: 'exec_1', statuses: ['completed', 'failed'] } as unknown as ExecutionSummary,
+    ]);
+    const [run] = await desk.listRuns();
+    expect([run.status, run.completed, run.total, run.failed]).toEqual(['Failed', 1, 2, 1]);
+    storage.getExecutionSummaries.and.rejectWith(new Error('sin red'));
+    expect((await desk.listRuns())[0].completed).toBe(1);
+  });
+
+  it('getRun lee los resultados aunque el plan o la HU ya no existan, y cuenta las evidencias', async () => {
+    const { desk, storage, database } = setup([{ ...RECORD, execution_id: 'exec_1' }]);
+    storage.getExecution.and.resolveTo({
+      id: 'exec_1',
+      testCases: [{ title: 'Login ok', status: 'failed', steps: [{ evidences: [{}, {}] }, {}] }],
+    } as unknown as PlanExecution);
+    database.getTestPlanById.and.resolveTo(null);
+    const run = await desk.getRun('tr-1');
+    expect(run.orphan).toBeTrue();
+    expect(run.status).toBe('Failed');
+    expect(run.cases[0]).toEqual(jasmine.objectContaining({ status: 'failed', evidences: 2 }));
+    storage.getExecution.and.resolveTo(null);
+    await expectAsync(desk.getRun('tr-1')).toBeRejectedWithError(/ya no existe/);
   });
 
   it('createRun guarda el Test Run con los escenarios por número', async () => {

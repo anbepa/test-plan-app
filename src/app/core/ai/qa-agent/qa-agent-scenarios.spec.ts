@@ -75,7 +75,7 @@ function tools(): QaToolContext & { scenarios: jasmine.SpyObj<QaScenarioWorkbenc
       'getTestPlan',
     ]),
     azureWrite: jasmine.createSpyObj<QaAzureWriter>('azureWrite', ['createTestPlan']),
-    plans: jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']),
+    plans: jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan', 'searchScenarios']),
     scenarios,
     ...deskFakes(),
   };

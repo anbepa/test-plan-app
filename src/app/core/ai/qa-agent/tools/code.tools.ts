@@ -32,6 +32,26 @@ export const OPEN_REPO_TOOL: ModelTool = {
   },
 } as unknown as ModelTool;
 
+/** Historial de un repo: últimos commits con autor y fecha. */
+export const REPO_COMMITS = 'repo_commits';
+
+export const REPO_COMMITS_TOOL: ModelTool = {
+  type: 'function',
+  function: {
+    name: REPO_COMMITS,
+    description:
+      'Últimos cambios (commits) de un repositorio: fecha, autor y mensaje. Úsala para «qué cambió hoy/esta semana en el repo X», «quién hizo el último cambio» o «qué se integró». Para los cambios de una HU usa hu_changes.',
+    parameters: {
+      type: 'object',
+      properties: {
+        repo: { type: 'string', description: 'Nombre del repo, parte del nombre o URL.' },
+        branch: { type: 'string', description: 'Rama; por defecto, la principal.' },
+      },
+      required: ['repo'],
+    },
+  },
+} as unknown as ModelTool;
+
 /** Qué cambió una HU: PRs, ramas y archivos. Es el punto de partida de cualquier pregunta de código de una HU. */
 export const HU_CHANGES = 'hu_changes';
 
@@ -53,7 +73,7 @@ export const HU_CHANGES_TOOL: ModelTool = {
 } as unknown as ModelTool;
 
 export function isCodeTool(name: string): boolean {
-  return name === OPEN_REPO || name === HU_CHANGES || HU_AGENT_CODE_TOOL_NAMES.has(name);
+  return [OPEN_REPO, REPO_COMMITS, HU_CHANGES].includes(name) || HU_AGENT_CODE_TOOL_NAMES.has(name);
 }
 
 /** Archivos leídos por una herramienta de código (para las fuentes de la respuesta). */

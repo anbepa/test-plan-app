@@ -30,7 +30,7 @@ function fakeReaders() {
     'searchTestPlans',
     'getTestPlan',
   ]);
-  const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan']);
+  const plans = jasmine.createSpyObj<QaPlanReader>('plans', ['searchPlans', 'getPlan', 'searchScenarios']);
   plans.searchPlans.and.resolveTo({
     plans: [
       {
@@ -279,6 +279,28 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     const { result } = await run({ llm, openCode: null, tools: fakeReaders() }, 'revisa todos mis planes');
     expect(seen[seen.length - 1].options.forceTool).toBe('answer');
     expect(result?.answer).toBe('Resumen con lo que hay.');
+  });
+
+  it('una respuesta cortada al comienzo se continúa; no se da por terminada', async () => {
+    const { llm, seen } = scripted([
+      { message: { role: 'assistant', content: 'Tienes tres pla' }, truncated: true },
+      { message: { role: 'assistant', content: 'nes de prueba.' } },
+    ]);
+    const { result } = await run({ llm, openCode: null, tools: fakeReaders() }, 'mis planes');
+    expect(seen.length).toBe(2);
+    expect(result?.answer).toBe('Tienes tres planes de prueba.');
+    const cut = scripted([{ message: { role: 'assistant', content: 'Tienes tres pla' }, truncated: true }]);
+    const partial = await run({ llm: cut.llm, openCode: null, tools: fakeReaders() }, 'mis planes');
+    expect(partial.result?.answer).toContain('quedó cortada');
+  });
+
+  it('argumentos cortados: no consulta todo por error, pide repetir la llamada', async () => {
+    const tools = fakeReaders();
+    const broken = { ...call('search_plans', {}), function: { name: 'search_plans', arguments: '{"text": "79' } };
+    const { llm, seen } = scripted([reply([broken]), reply([call('answer', { answer: 'Listo.' })])]);
+    await run({ llm, openCode: null, tools }, 'mis planes');
+    expect(tools.plans.searchPlans).not.toHaveBeenCalled();
+    expect(String(seen[1].messages.at(-1)?.content)).toContain('llegaron incompletos');
   });
 
   it('cancelado devuelve null', async () => {

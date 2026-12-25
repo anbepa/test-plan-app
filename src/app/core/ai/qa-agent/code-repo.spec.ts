@@ -1,4 +1,4 @@
-import { cleanRepoName, mentionedRepo, pickRepo } from './code-repo';
+import { cleanRepoName, describeCommits, mentionedRepo, pickRepo } from './code-repo';
 
 const repo = (name: string) => ({ id: name, name, defaultBranch: 'main', projectId: 'org' });
 const repos = ['NU0139001_SAF_ms_maintenance', 'NU0139001_SAF_ms_users', 'NU0139001_SAF_MR_Test'].map(repo);
@@ -21,6 +21,20 @@ describe('code-repo', () => {
     expect(pick.candidates.length).toBe(2);
     expect(pickRepo('', repos).candidates.length).toBe(3);
     expect(pickRepo('inexistente', repos)).toEqual({ repo: null, candidates: [] });
+  });
+
+  it('el plural en español también encuentra el nombre en singular', () => {
+    const own = ['app_ms_report', 'app_ms_users'].map(repo);
+    expect(pickRepo('reportes', own).repo?.name).toBe('app_ms_report');
+    expect(pickRepo('reportes', [...own, repo('servidor_reportes')]).repo?.name).toBe('servidor_reportes');
+  });
+
+  it('el historial va en una tabla con la fecha local', () => {
+    const text = describeCommits('app', 'main', [
+      { id: 'a1', author: 'Ana', date: '2026-12-10T15:00:00Z', message: 'fix: a | b' },
+    ]);
+    expect(text).toMatch(/\| 2026-12-\d\d \d\d:\d\d \| Ana \| a1 \| fix: a \/ b \|/);
+    expect(describeCommits('app', 'main', [])).toContain('no tiene commits');
   });
 
   it('detecta el repo nombrado en el pedido, también dentro de una URL', () => {

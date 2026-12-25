@@ -383,9 +383,26 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
       expect(((await routeDevops(get(['builds', '55']), e2)) as { project: string }).project).toBe('Dos');
     });
 
-    it('la lista de todo un proyecto sigue pidiendo cuál', async () => {
-      const { env: e2 } = twoProjects(() => ({ body: { value: [] } }));
-      await expectAsync(routeDevops(get(['builds']), e2)).toBeRejectedWith(jasmine.objectContaining({ status: 400 }));
+    it('sin pipeline lista lo más reciente de todos los proyectos, y cada ejecución dice de cuál es', async () => {
+      const { env: e2 } = twoProjects((url) => ({
+        body: {
+          value: url.includes('/Uno/')
+            ? [
+                { id: 1, startTime: '2026-12-01T00:00:00Z', createdOn: '2026-12-01T00:00:00Z' },
+                { id: 2, startTime: '2026-11-01T00:00:00Z', createdOn: '2026-11-01T00:00:00Z' },
+              ]
+            : [{ id: 3, startTime: '2026-12-20T00:00:00Z', createdOn: '2026-12-20T00:00:00Z' }],
+        },
+      }));
+      type Runs = { project: string; builds: { id: number; project: string }[]; releases: { id: number }[] };
+      const { project, builds } = (await routeDevops(get(['builds'], { top: '2' }), e2)) as Runs;
+      expect(project).toBe('Uno, Dos');
+      expect(builds.map((b) => [b.id, b.project])).toEqual([
+        [3, 'Dos'],
+        [1, 'Uno'],
+      ]);
+      const { releases } = (await routeDevops(get(['releases']), e2)) as Runs;
+      expect(releases.map((r) => r.id)).toEqual([3, 1, 2]);
     });
   });
 

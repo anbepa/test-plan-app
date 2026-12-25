@@ -2,13 +2,22 @@
 import { type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
-import { addUsage, isTruncated, parseArgs, partialAnswer, rawCalls, replyText } from '../agent-kit/create-agent-graph';
+import {
+  CUT_NOTICE,
+  addUsage,
+  isTruncated,
+  parseArgs,
+  partialAnswer,
+  rawCalls,
+  replyText,
+} from '../agent-kit/create-agent-graph';
 import { parseToolArgs, toModelTool } from '../agent-kit/tool-definition';
 import { PROVIDER_TOOL_CALLS } from '../gateway-chat-model';
 import { clip, joinContinuation, looksLikeIntent } from '../hu-agent-runner';
 import { cleanDomains, mentionedWorkItemId, routeByKeywords } from './qa-agent-tools';
-import { CODE_DOMAIN, CODE_MODEL_TOOLS, HU_CHANGES_TOOL, OPEN_REPO_TOOL } from './tools/code.tools';
+import { CODE_DOMAIN, CODE_MODEL_TOOLS, HU_CHANGES_TOOL, OPEN_REPO_TOOL, REPO_COMMITS_TOOL } from './tools/code.tools';
 import { mentionedRepo } from './code-repo';
+import { todayLabel } from './local-date';
 import { selectDomainsTool } from './tools/common.tools';
 import { partialJsonString } from '../chat-stream';
 import { answerObjection, freshStatusTool, pendingActionsFor, runCall } from './qa-agent-calls';
@@ -27,7 +36,7 @@ import {
 export function toolsFor(ctx: QaAgentRunContext, domains: readonly string[]): unknown[] {
   const tools: unknown[] = ctx.registry.modelTools(domains);
   return domains.includes(CODE_DOMAIN) && ctx.openCode
-    ? [...tools, HU_CHANGES_TOOL, OPEN_REPO_TOOL, ...CODE_MODEL_TOOLS]
+    ? [...tools, HU_CHANGES_TOOL, OPEN_REPO_TOOL, REPO_COMMITS_TOOL, ...CODE_MODEL_TOOLS]
     : tools;
 }
 
@@ -36,7 +45,8 @@ export function stepsFor(domains: readonly string[]): number {
 }
 
 export function systemFor(ctx: QaAgentRunContext, domains: readonly string[]): SystemMessage {
-  return new SystemMessage(QA_AGENT_PROMPTS.SYSTEM(domains, stepsFor(domains), !!ctx.openCode));
+  const today = todayLabel(new Date(ctx.startedAt));
+  return new SystemMessage(QA_AGENT_PROMPTS.SYSTEM(domains, stepsFor(domains), !!ctx.openCode, today));
 }
 
 // ─── Nodos ────────────────────────────────────────────────────────────────────
@@ -226,6 +236,7 @@ export async function continueAnswer(state: QaAgentGraphState, config: LangGraph
   const emit = emitter(config);
   let full = partialAnswer(state.reply!);
   let stats = state.stats;
+  let complete = false;
   for (let round = 0; round < 2 && !ctx.isCancelled(); round++) {
     emit({ type: 'progress', message: 'La respuesta es larga: continuando donde quedó…' });
     const base = full;
@@ -252,8 +263,9 @@ export async function continueAnswer(state: QaAgentGraphState, config: LangGraph
     const piece = answerCall ? partialJsonString(answerCall.function.arguments || '', 'answer') : replyText(reply);
     if (!piece.trim()) break;
     full = joinContinuation(full, piece);
-    if (!isTruncated(reply)) break;
+    complete = !isTruncated(reply);
+    if (complete) break;
   }
   if (ctx.isCancelled()) return { cancelled: true, stats };
-  return { reply: null, stats, final: { answer: full.trim(), sources: [] } };
+  return { reply: null, stats, final: { answer: full.trim() + (complete ? '' : CUT_NOTICE), sources: [] } };
 }

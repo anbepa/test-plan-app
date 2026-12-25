@@ -21,13 +21,7 @@ import {
   HU_AGENT_PROMPTS,
 } from '../config/hu-agent-prompts.config';
 import { GatewayChatModel, fromChatMessage } from './gateway-chat-model';
-import {
-  createAgentGraph,
-  isTruncated,
-  partialAnswer,
-  rawCalls,
-  recursionLimitFor,
-} from './agent-kit/create-agent-graph';
+import { createAgentGraph, needsContinuation, rawCalls, recursionLimitFor } from './agent-kit/create-agent-graph';
 import { scenariosSignature } from './hu-scenario-ops';
 import type {
   HuAgentAnswer,
@@ -47,7 +41,7 @@ import { toolsNode } from './hu-agent-tools-node';
 
 function routeAfterAgent(state: HuAgentGraphState): 'tools' | 'text' | 'continue_answer' | typeof END {
   if (state.cancelled || state.final || !state.reply) return END;
-  if (isTruncated(state.reply) && partialAnswer(state.reply).length >= HU_AGENT_BUDGET.minPlainAnswerChars) {
+  if (needsContinuation(state.reply, HU_AGENT_BUDGET.minPlainAnswerChars)) {
     return 'continue_answer';
   }
   return rawCalls(state.reply).length ? 'tools' : 'text';

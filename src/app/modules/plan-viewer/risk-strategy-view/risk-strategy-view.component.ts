@@ -21,6 +21,8 @@ import { DatabaseService } from '@domain/usecases/data/database.service';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
 import { PlanSettingsService } from '@domain/usecases/plan/plan-settings.service';
 import {
+  RISK_IMPACT,
+  RISK_PROBABILITY,
   createEmptyRisk,
   riskFromAiResponse,
   riskScenarioOptions,
@@ -78,14 +80,8 @@ export class RiskStrategyViewComponent implements OnInit {
 
   readonly riskData = signal<RiskStrategyData>(createEmptyRisk());
 
-  readonly impactOptions = ['1 - Ninguno', '2 - Bajo', '3 - Moderado', '4 - Alto', '5 - Crítico'];
-
-  readonly probabilityOptions = [
-    '25% - Poca posibilidad de ocurrir',
-    '50% - Puede ocurrir',
-    '75% - Gran posibilidad de ocurrir',
-    '100% - Ocurrido (Issue)',
-  ];
+  readonly impactOptions = Object.values(RISK_IMPACT);
+  readonly probabilityOptions = Object.values(RISK_PROBABILITY);
 
   // Enviar a Azure (pestaña Riesgos del plan)
   readonly showAzureModal = signal(false);

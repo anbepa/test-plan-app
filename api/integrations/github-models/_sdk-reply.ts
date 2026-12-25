@@ -105,7 +105,11 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
           const message = data as AssistantMessage;
           const calls = (message.toolRequests ?? []).map(toChatToolCall);
           // Los modelos que no envían las herramientas por partes las entregan aquí completas.
-          const missing = calls.filter((call) => !indexes.has(call.id ?? ''));
+          // Van después de las ya enviadas: con su posición en el mensaje podrían repetir el número de otra y el
+          // navegador las uniría en una sola llamada (pasa con las que no llevan argumentos).
+          const missing = calls
+            .filter((call) => !indexes.has(call.id ?? ''))
+            .map((call, position) => ({ ...call, index: indexes.size + position }));
           if (missing.length) options.onDelta?.({ tool_calls: missing });
           finish(() =>
             resolve({
@@ -206,7 +210,10 @@ export function toApiError(failure: Failure): ApiError {
   if (status === 401 || failure.errorType === 'authentication') {
     return new ApiError(401, 'Token de GitHub inválido o expirado para inferencia.');
   }
-  if (status === 402 || status === 429 || /quota|rate_limit/.test(failure.errorType ?? '')) {
+  if (status === 402 || /quota/.test(failure.errorType ?? '')) {
+    return new ApiError(429, 'Se acabaron los créditos de Copilot de este mes. Se renuevan el día 1 del próximo.');
+  }
+  if (status === 429 || /rate_limit/.test(failure.errorType ?? '')) {
     return new ApiError(429, 'Se alcanzó el límite de uso de GitHub Models. Intenta más tarde.');
   }
   if (status === 404) {

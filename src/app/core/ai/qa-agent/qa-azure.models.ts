@@ -37,10 +37,17 @@ export interface QaWorkItemRelation {
   rel: string;
   url: string;
   name?: string;
+  /** El work item enlazado (no viene en links, adjuntos ni PRs). */
+  item?: QaWorkItemSummary;
 }
 
 export interface QaWorkItemDetail extends QaWorkItemSummary {
   areaPath?: string;
+  createdBy?: string;
+  createdAt?: string;
+  changedAt?: string;
+  stateChangedAt?: string;
+  closedAt?: string;
   description: string;
   acceptanceCriteria: string;
   relations: QaWorkItemRelation[];
@@ -104,6 +111,8 @@ export interface QaPipelineRun {
   repository?: { id?: string; name?: string; type?: string };
   requestedFor?: string;
   url?: string;
+  /** Proyecto de Azure DevOps, en las listas de varios pipelines. */
+  project?: string;
 }
 
 export interface QaPipelineDiagnosis {
@@ -136,6 +145,7 @@ export interface QaReleaseRun {
   artifact?: { name?: string; version?: string; branch?: string };
   environments: { name?: string; status?: string }[];
   url?: string;
+  project?: string;
 }
 
 export interface QaReleaseDiagnosis {

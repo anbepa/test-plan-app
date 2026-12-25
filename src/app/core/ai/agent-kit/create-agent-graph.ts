@@ -168,6 +168,16 @@ export function partialAnswer(reply: AIMessage): string {
   return (answerCall ? partialJsonString(answerCall.function.arguments || '', 'answer') : replyText(reply)).trim();
 }
 
+/** ¿Hay que pedir que siga? Un texto suelto cortado siempre; una respuesta final, si ya va avanzada. */
+export function needsContinuation(reply: AIMessage, minChars: number): boolean {
+  if (!isTruncated(reply)) return false;
+  const partial = partialAnswer(reply);
+  return partial.length >= minChars || (!!partial && !rawCalls(reply).length);
+}
+
+/** Se agrega a una respuesta que no se pudo completar, para que no parezca terminada. */
+export const CUT_NOTICE = '\n\n_⚠ La respuesta quedó cortada. Escribe «continúa» para ver el resto._';
+
 /** Argumentos JSON del modelo; si no se pueden leer, objeto vacío. */
 export function parseArgs(raw: string): Record<string, unknown> {
   try {
@@ -175,6 +185,16 @@ export function parseArgs(raw: string): Record<string, unknown> {
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};
+  }
+}
+
+/** El modelo mandó argumentos que no son JSON (p. ej. cortados): leerlos como `{}` consultaría otra cosa. */
+export function hasBrokenArgs(raw: string): boolean {
+  try {
+    JSON.parse(raw || '{}');
+    return false;
+  } catch {
+    return true;
   }
 }
 
