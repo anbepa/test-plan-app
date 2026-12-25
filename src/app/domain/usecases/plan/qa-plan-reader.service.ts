@@ -4,6 +4,7 @@ import type { DbTestPlanWithRelations } from '@domain/models/database.model';
 import type {
   QaAppPlanDetail,
   QaAppPlanSummary,
+  QaAppUserStory,
   QaPlanReader,
   QaScenarioMatch,
   QaScenarioSearch,
@@ -13,6 +14,7 @@ const MAX_PLANS = 100;
 /** Planes que se leen a la vez al buscar dentro de los escenarios. */
 const READ_AT_ONCE = 6;
 const MAX_MATCHES = 40;
+const MAX_CLOSEST = 12;
 
 interface PickerStory {
   id: string;
@@ -64,31 +66,41 @@ const plain = (text: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
-/** Palabras que se buscan: sin tildes ni la terminación del plural («facturas» encuentra «factura»). */
+/** Palabras que se buscan: sin tildes, género ni plural («duplicadas» encuentra «duplicado»). */
 function searchWords(text: string): string[] {
   const words = plain(text).match(/[a-z0-9_]{3,}/g) ?? [];
-  return [...new Set(words.map((word) => (word.length > 5 ? word.replace(/(es|s)$/, '') : word)))];
+  return [...new Set(words.map((word) => (word.length > 5 ? word.replace(/(as|os|es|a|o|s)$/, '') : word)))];
 }
 
-/** Escenarios que tienen todas las palabras; si ninguno las tiene, los que tienen más. */
+/**
+ * Escenarios que tienen todas las palabras. Si ninguno las tiene, los más cercanos: pesa más una
+ * palabra poco común («duplicado») que una que está en casi todos («factura»).
+ */
 export function findScenarios(plans: readonly QaAppPlanDetail[], text: string): QaScenarioSearch {
   const words = searchWords(text);
-  const scored: { hits: number; match: QaScenarioMatch }[] = [];
-  let searched = 0;
-  for (const plan of plans) {
-    for (const hu of plan.userStories) {
-      hu.testCases.forEach((c, index) => {
-        searched++;
-        const content = plain([c.title, c.preconditions, ...c.steps, c.expectedResults].join('\n'));
-        const hits = words.filter((word) => content.includes(word)).length;
-        const ref = { planId: plan.id, planTitle: plan.title, huId: hu.customId, huTitle: hu.title };
-        if (hits) scored.push({ hits, match: { ...ref, n: index + 1, title: c.title } });
-      });
-    }
+  const all = plans.flatMap((plan) => plan.userStories.flatMap((hu) => scenariosOf(plan, hu)));
+  const found = all
+    .map(({ match, content }) => ({ match, hits: words.filter((word) => content.includes(word)) }))
+    .filter(({ hits }) => hits.length);
+  const complete = found.filter(({ hits }) => hits.length === words.length);
+  if (complete.length || !found.length) {
+    const matches = complete.slice(0, MAX_MATCHES).map(({ match }) => match);
+    return { matches, total: complete.length, searched: all.length, exact: complete.length > 0 };
   }
-  const best = Math.max(0, ...scored.map((s) => s.hits));
-  const found = scored.filter((s) => s.hits === best).map((s) => s.match);
-  return { matches: found.slice(0, MAX_MATCHES), total: found.length, searched, exact: best === words.length };
+  const weight = new Map(
+    words.map((word) => [word, 1 / (found.filter(({ hits }) => hits.includes(word)).length || 1)]),
+  );
+  const score = (hits: string[]) => hits.reduce((sum, word) => sum + weight.get(word)!, 0);
+  const closest = found.sort((a, b) => score(b.hits) - score(a.hits)).slice(0, MAX_CLOSEST);
+  return { matches: closest.map(({ match }) => match), total: found.length, searched: all.length, exact: false };
+}
+
+function scenariosOf(plan: QaAppPlanDetail, hu: QaAppUserStory): { match: QaScenarioMatch; content: string }[] {
+  const ref = { planId: plan.id, planTitle: plan.title, huId: hu.customId, huTitle: hu.title };
+  return hu.testCases.map((c, index) => ({
+    match: { ...ref, n: index + 1, title: c.title },
+    content: plain([c.title, c.preconditions, ...c.steps, c.expectedResults].join('\n')),
+  }));
 }
 
 export function toSummary(plan: PickerPlan): QaAppPlanSummary {

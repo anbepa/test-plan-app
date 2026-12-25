@@ -85,6 +85,9 @@ describe('QaPlanReaderService · buscar dentro de los escenarios', () => {
   });
 
   it('si ninguno tiene todas las palabras da los más cercanos y lo dice; sin coincidencias, vacío', () => {
+    // «duplicadas» encuentra «duplicados», y pesa más que «cargar», que está en los dos.
+    const closest = findScenarios([plan], 'cargar duplicadas extranjera');
+    expect([closest.total, closest.exact, closest.matches[0].n]).toEqual([2, false, 2]);
     const near = findScenarios([plan], 'factura moneda extranjera');
     expect([near.total, near.exact]).toEqual([1, false]);
     expect(findScenarios([plan], 'castigo')).toEqual({ matches: [], total: 0, searched: 2, exact: false });

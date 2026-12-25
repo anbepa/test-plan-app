@@ -88,7 +88,7 @@ export const searchScenarios = defineTool({
       data: [
         found.exact
           ? `${found.total} de ${found.searched} escenarios mencionan «${args.text}»${shown}.`
-          : `Ningún escenario tiene todas las palabras de «${args.text}»; ${found.total} tienen parte de ellas${shown}.`,
+          : `Ningún escenario tiene todas las palabras de «${args.text}»; ${found.total} tienen parte de ellas. Los más cercanos:`,
         '\n| HU | CP | Escenario | Plan | Id del plan |',
         '|---|---|---|---|---|',
         ...found.matches.map(
