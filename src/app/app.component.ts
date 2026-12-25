@@ -120,6 +120,8 @@ export class AppComponent {
     const isExecution = url.startsWith('/viewer/execute-plan');
     if (route === '/manual-execution' && isExecution) return true;
     if (route === '/viewer' && isExecution) return false;
+    // "Previsualizar" un plan vive en /preview.
+    if (route === '/viewer' && url.startsWith('/preview/')) return true;
     return url === route || url.startsWith(`${route}/`);
   }
 

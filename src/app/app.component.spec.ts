@@ -103,6 +103,7 @@ describe('AppComponent', () => {
     };
     expect(go('/viewer?id=7')).toBe('Ver planes de prueba');
     expect(go('/viewer/hu/7')).toBe('Ver planes de prueba');
+    expect(go('/preview/7')).toBe('Ver planes de prueba');
     expect(go('/viewer/execute-plan/7')).toBe('Ejecución manual');
     expect(go('/configuracion')).toBe('Configuración');
     expect(go('/welcome')).toBeUndefined();
