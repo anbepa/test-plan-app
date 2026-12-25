@@ -33,10 +33,14 @@
       </div>
     </div>
 
+    <span class="touch-hint">Toca la franja izquierda de una fila para pintarla.</span>
+
     <div class="tool-gap"></div>
 
     <div class="tool-group">
-      <label class="check-label"> <input data-testid="data-check-header" type="checkbox" [(ngModel)]="hasHeader" /> Encabezado </label>
+      <label class="check-label">
+        <input data-testid="data-check-header" type="checkbox" [(ngModel)]="hasHeader" /> Encabezado
+      </label>
     </div>
   </div>
 
@@ -56,10 +60,7 @@
           }
           <tbody>
             @for (row of visibleRows(); track $index) {
-              <tr
-                [class.is-header-row]="isHeader(row.index)"
-                [style.background-color]="colors()[row.index]"
-              >
+              <tr [class.is-header-row]="isHeader(row.index)" [style.background-color]="colors()[row.index]">
                 <td
                   class="paint-strip"
                   (click)="applyColorToRow(row.index)"

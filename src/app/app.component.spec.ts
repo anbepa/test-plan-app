@@ -103,9 +103,24 @@ describe('AppComponent', () => {
     };
     expect(go('/viewer?id=7')).toBe('Ver planes de prueba');
     expect(go('/viewer/hu/7')).toBe('Ver planes de prueba');
+    expect(go('/preview/7')).toBe('Ver planes de prueba');
     expect(go('/viewer/execute-plan/7')).toBe('Ejecución manual');
     expect(go('/configuracion')).toBe('Configuración');
     expect(go('/welcome')).toBeUndefined();
+  }));
+
+  it('en móvil la cabecera dice en qué sección estás', fakeAsync(() => {
+    user$.next(user('u1'));
+    resizeTo(390);
+    const title = (): string => find('[data-testid="menu-title-section"]').textContent!.trim();
+    void TestBed.inject(Router).navigateByUrl('/viewer/execute-plan');
+    tick();
+    fixture.detectChanges();
+    expect(title()).toBe('Ejecución manual');
+    void TestBed.inject(Router).navigateByUrl('/welcome');
+    tick();
+    fixture.detectChanges();
+    expect(title()).toBe('Gestor de Planes de Prueba');
   }));
 
   it('en escritorio se abre con el puntero o se deja fijo; en móvil se abre encima y se cierra al elegir', () => {

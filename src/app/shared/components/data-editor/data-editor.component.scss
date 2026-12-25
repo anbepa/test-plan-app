@@ -448,3 +448,60 @@ td {
 }
 
 /* LOADING OVERLAY */
+
+/* En pantallas táctiles no hay "title" al pasar el cursor: la ayuda se escribe */
+.touch-hint {
+  display: none;
+}
+@media (max-width: 767px) {
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 10px 12px;
+  }
+  .group-label,
+  .hint-wrap,
+  .tool-gap {
+    display: none;
+  }
+  .color-swatches {
+    gap: 8px;
+  }
+  .swatch-btn {
+    width: 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+  }
+  .check-label {
+    min-height: 32px;
+    margin-left: auto;
+  }
+  .touch-hint {
+    display: block;
+    order: 1;
+    flex: 1 1 100%;
+    font-size: 12px;
+    color: #64748b;
+  }
+  .paint-column {
+    width: 28px;
+  }
+  .paint-strip {
+    width: 28px;
+    min-width: 28px;
+    max-width: 28px;
+  }
+  /* El desplazamiento de la tabla cuenta con filas de alto fijo */
+  .cell-editor-input {
+    min-height: 0 !important;
+  }
+  .editor-footer {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .btn-cancel,
+  .btn-save {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 46px;
+  }
+}

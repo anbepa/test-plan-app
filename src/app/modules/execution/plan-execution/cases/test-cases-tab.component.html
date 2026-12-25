@@ -32,7 +32,12 @@
             </button>
           </div>
           <div class="tc-col-check">
-            <input data-testid="exec-check-case" type="checkbox" class="tc-checkbox" (click)="$event.stopPropagation()" />
+            <input
+              data-testid="exec-check-case"
+              type="checkbox"
+              class="tc-checkbox"
+              (click)="$event.stopPropagation()"
+            />
           </div>
           <div class="tc-col-title">
             <div class="tc-title-wrapper">
@@ -41,9 +46,7 @@
                 [attr.contenteditable]="isEditingTitle ? true : null"
                 (click)="isEditingTitle ? $event.stopPropagation() : null"
                 (keydown.enter)="isEditingTitle ? $any($event).stopPropagation() : null"
-                (keydown.space)="
-                  isEditingTitle ? $any($event).stopPropagation() : $event.preventDefault()
-                "
+                (keydown.space)="isEditingTitle ? $any($event).stopPropagation() : $event.preventDefault()"
                 tabindex="0"
                 role="button"
                 (blur)="editing.finishTitle(row.index, titleSpan)"
@@ -140,9 +143,7 @@
                           [attr.contenteditable]="isEditingStep ? true : null"
                           (click)="isEditingStep ? $event.stopPropagation() : null"
                           (keydown.enter)="isEditingStep ? $any($event).stopPropagation() : null"
-                          (keydown.space)="
-                            isEditingStep ? $any($event).stopPropagation() : $event.preventDefault()
-                          "
+                          (keydown.space)="isEditingStep ? $any($event).stopPropagation() : $event.preventDefault()"
                           tabindex="0"
                           role="button"
                           (blur)="editing.finishStep(row.index, si, stepSpan)"
@@ -198,7 +199,7 @@
                       <button
                         data-testid="exec-btn-delete-step"
                         class="btn-delete-step-minimal"
-                        (click)="editing.deleteStep(row.index, si)"
+                        (click)="editing.askToDeleteStep(row.index, si)"
                         title="Eliminar paso"
                       >
                         <svg
@@ -226,7 +227,12 @@
 
               <!-- Botón: Agregar paso al escenario -->
               <div class="add-step-row">
-                <button data-testid="exec-btn-add-step" type="button" class="btn-add-step" (click)="editing.addStep(row.index)">
+                <button
+                  data-testid="exec-btn-add-step"
+                  type="button"
+                  class="btn-add-step"
+                  (click)="editing.addStep(row.index)"
+                >
                   <svg
                     width="14"
                     height="14"
@@ -262,8 +268,7 @@
       <div class="pagination-container">
         <div class="pagination-info">
           <p>
-            Mostrando <strong>{{ list.pageRange().from }}</strong> -
-            <strong>{{ list.pageRange().to }}</strong> de
+            Mostrando <strong>{{ list.pageRange().from }}</strong> - <strong>{{ list.pageRange().to }}</strong> de
             <strong>{{ list.filtered().length }}</strong> casos
           </p>
         </div>

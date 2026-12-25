@@ -17,6 +17,8 @@ export const QA_AGENT_TEXTS = {
   loadingList: 'Cargando conversaciones…',
   loadingConversation: 'Cargando la conversación…',
   placeholder: 'Escribe tu pedido… (Enter envía, Shift+Enter salto de línea, Esc detiene)',
+  /** En el celular Enter hace salto de línea y se envía con el botón. */
+  placeholderTouch: 'Escribe tu pedido…',
   inputLabel: 'Pedido para el Agente de QA',
   emptyTitle: '¿En qué te ayudo?',
   emptyHint: 'Elige una de tus preguntas frecuentes, aquí abajo, o escribe tu pedido.',

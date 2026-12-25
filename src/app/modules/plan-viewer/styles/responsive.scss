@@ -45,30 +45,6 @@
     align-self: flex-start;
   }
 
-  .hu-table-actions {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    white-space: nowrap;
-    gap: 0.45rem;
-    padding-bottom: 0.2rem;
-    justify-content: flex-start;
-  }
-
-  .hu-table-actions .button-secondary {
-    width: auto;
-    flex: 0 0 auto;
-    min-height: 36px;
-    padding: 0.36rem 0.72rem;
-    font-size: 0.84rem;
-    line-height: 1.15;
-    text-align: center;
-    white-space: nowrap;
-    border-radius: 10px;
-  }
-
   .detail-view {
     padding: 0 0.75rem;
   }
@@ -249,15 +225,19 @@
   .filters-bar {
     padding: 0.75rem;
   }
+}
 
-  .search-input {
-    font-size: 0.875rem;
+@media (max-width: 767px) {
+  .filters-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem 0.75rem;
   }
-
-  .hu-table-actions .button-secondary {
-    min-height: 34px;
-    padding: 0.3rem 0.62rem;
-    font-size: 0.8rem;
-    border-radius: 9px;
+  .filters-bar .search-container,
+  .filters-bar .results-count {
+    grid-column: 1 / -1;
+  }
+  .filters-bar .filter-select {
+    padding-inline: 0.75rem 0.25rem;
+    text-overflow: ellipsis;
   }
 }

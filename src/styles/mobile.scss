@@ -1,0 +1,330 @@
+/* =====================================================================
+   MÓVIL (≤ 767 px, el mismo corte que el menú lateral de la app)
+   Reglas comunes a todas las pantallas. Lo propio de una pantalla va en
+   los estilos de su componente.
+   · Objetivos táctiles de 44 px y campos con letra de 16 px (con menos,
+     iOS amplía la página al escribir).
+   · `!important` porque los estilos de componente llevan más prioridad.
+   ===================================================================== */
+:root {
+  --touch-target: 44px;
+  --mobile-header: calc(56px + env(safe-area-inset-top));
+}
+
+@media (max-width: 767px) {
+  :root {
+    /* Nada por debajo de 12 px */
+    --font-size-xs: 12px;
+    --btn-height: var(--touch-target);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  button,
+  a,
+  label,
+  select,
+  summary,
+  [role='button'] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: rgba(37, 99, 235, 0.12);
+  }
+
+  /* Cada pantalla llena lo que queda bajo la cabecera, sin desplazar de más */
+  .main-content > * > :first-child {
+    min-height: calc(100dvh - var(--mobile-header)) !important;
+  }
+
+  /* ── Campos ── */
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+  select,
+  textarea,
+  [contenteditable='true'] {
+    max-width: 100%;
+    min-width: 0;
+    font-size: 16px !important;
+  }
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+  select {
+    min-height: var(--touch-target) !important;
+  }
+  select {
+    line-height: 1.25;
+    text-overflow: ellipsis;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    flex: 0 0 auto;
+    width: 24px !important;
+    height: 24px !important;
+    min-height: 0;
+  }
+
+  /* ── Botones ── */
+  button,
+  .btn {
+    min-height: var(--touch-target);
+  }
+
+  /* Botones de solo icono: cuadrados y con área completa */
+  .close-btn,
+  .close-button,
+  .modal-close,
+  .modal-close-btn,
+  .toast-close,
+  .icon-btn:not(.icon-btn-ai),
+  .row-menu-btn,
+  .row-edit-btn,
+  .tc-chevron,
+  .btn-remove-row,
+  .prompt-icon-btn,
+  .act-kebab-btn,
+  .clear-search,
+  .search-clear-btn,
+  [aria-label='Copiar'],
+  [aria-label='Copiado'] {
+    flex: 0 0 auto;
+    width: var(--touch-target) !important;
+    min-width: var(--touch-target) !important;
+    height: var(--touch-target) !important;
+    min-height: var(--touch-target) !important;
+    padding: 0 !important;
+  }
+
+  .pagination-button,
+  .pagination-number {
+    min-width: 42px !important;
+    height: var(--touch-target) !important;
+    min-height: var(--touch-target) !important;
+  }
+  .pagination-info {
+    text-align: center;
+  }
+
+  /* ── Barras de acciones ──
+     Se reparten en filas que llenan el ancho: con scroll horizontal se escondían botones. */
+  :where(.table-actions, .topbar-actions, .header-actions, .hu-table-actions, .welcome-actions, .actions) {
+    display: flex;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: stretch !important;
+    gap: 0.5rem !important;
+    max-width: 100%;
+  }
+  :where(.table-actions, .topbar-actions, .header-actions, .hu-table-actions, .welcome-actions, div.actions)
+    > :where(button, .btn, a) {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-height: var(--touch-target) !important;
+    padding: 0.5rem 0.85rem !important;
+    font-size: 0.875rem !important;
+    border-radius: 12px !important;
+  }
+
+  /* ── Migas de pan ──
+     Con tres pasos se oculta "Lista de Planes" (el paso intermedio ya lleva de vuelta) y la
+     página actual se recorta con "…" para que quepa en una línea. */
+  :where(.breadcrumb-row, .breadcrumb-nav) {
+    display: flex;
+    flex-wrap: nowrap !important;
+    align-items: center;
+    gap: 0.35rem;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+  :where(.breadcrumb-row, .breadcrumb-nav) > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .breadcrumb-row:has(> :nth-child(5)) > :nth-child(1),
+  .breadcrumb-row:has(> :nth-child(5)) > :nth-child(2) {
+    display: none !important;
+  }
+  .breadcrumb-row:has(> :nth-child(5)) > :nth-child(3)::before {
+    content: '← ';
+  }
+  .breadcrumb-row:has(> :nth-child(7)) > :nth-child(-n + 4) {
+    display: none !important;
+  }
+  .breadcrumb-row:has(> :nth-child(7)) > :nth-child(5)::before {
+    content: '← ';
+  }
+  .breadcrumb-row > :last-child {
+    display: block;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+  }
+  :where(.breadcrumb-row, .breadcrumb-nav) :where(.breadcrumb-button) {
+    width: auto !important;
+    min-height: 40px !important;
+    padding: 0.35rem 0.75rem !important;
+    font-size: 0.875rem !important;
+    border-radius: 10px !important;
+  }
+  :where(.breadcrumb-row, .breadcrumb-nav) :where(.breadcrumb-separator) {
+    font-size: 0.75rem;
+    opacity: 0.7;
+  }
+
+  /* Barras fijas de página: debajo de la cabecera de la app, no detrás */
+  .page-topbar,
+  .scenarios-header,
+  .exec-header,
+  .plans-table thead th,
+  .detailed-test-cases-table thead th {
+    top: var(--mobile-header) !important;
+  }
+
+  /* ── Listas en tarjetas ──
+     Sin encabezado de tabla, la raya azul que lo coronaba queda suelta; y las esquinas redondeadas
+     del título recortaban su primera letra. */
+  .table-container::before {
+    content: none !important;
+  }
+  .plan-title-link {
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .md-toggle button {
+    min-height: 40px !important;
+    padding-inline: 1rem !important;
+  }
+
+  /* Sincronizar con el plan: el título del escenario va debajo, a todo el ancho */
+  .sync-item-head {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .sync-item-head .sync-item-title {
+    order: 1;
+    flex: 1 1 100%;
+  }
+  .sync-item-head .sync-link {
+    margin-left: auto;
+  }
+  .sync-link {
+    box-shadow: none;
+  }
+
+  /* ── Letra mínima ── */
+  .section-summary,
+  .inline-status-label,
+  .meta-chip,
+  .row-tag-chip,
+  .form-hint,
+  .form-label-optional,
+  .predefined-tag-btn,
+  .picker-count,
+  .tree-plan-meta,
+  .tree-hu-id,
+  .tree-hu-count,
+  .steps-section-label {
+    font-size: 12px !important;
+  }
+
+  /* ── Barra de selección múltiple ── */
+  .bulk-delete-bar {
+    left: 12px !important;
+    right: 12px !important;
+    bottom: calc(12px + env(safe-area-inset-bottom)) !important;
+    transform: none !important;
+    animation: none !important;
+    flex-wrap: wrap !important;
+    gap: 0.5rem !important;
+    padding: 0.75rem !important;
+    border-radius: 18px !important;
+  }
+  .bulk-delete-bar .bulk-count {
+    flex: 1 1 100%;
+    padding: 0;
+    text-align: center;
+    font-size: 0.9rem;
+  }
+  .bulk-delete-bar button {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: var(--touch-target);
+    font-size: 0.9rem;
+  }
+  /* Que la barra no tape el último elemento de la lista */
+  .main-content:has(.bulk-delete-bar) {
+    padding-bottom: 128px;
+  }
+
+  /* ── Ventanas: hoja inferior con el pie siempre a la vista ── */
+  .modal-overlay,
+  .modal-backdrop,
+  .evidence-modal-backdrop,
+  .upload-modal-backdrop,
+  .pe-backdrop {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+  .modal-container,
+  .modal-box,
+  .evidence-modal,
+  .upload-modal,
+  .pe-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top)) !important;
+    border-radius: 20px 20px 0 0 !important;
+  }
+  .modal-header,
+  .modal-top {
+    align-items: center !important;
+    padding: 0.75rem 0.75rem 0.75rem 1rem !important;
+  }
+  .modal-body {
+    overscroll-behavior: contain;
+  }
+  .modal-footer,
+  .upload-modal-footer,
+  .sync-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom)) !important;
+  }
+  .modal-footer > button,
+  .upload-modal-footer > button,
+  .sync-footer > button {
+    flex: 1 1 0 !important;
+    justify-content: center;
+    min-width: 0;
+    min-height: 46px !important;
+    padding-inline: 0.75rem !important;
+    white-space: normal;
+    line-height: 1.2;
+  }
+
+  /* ── Que nada ensanche la página ── */
+  /* (sin canvas: fabric.js calcula el puntero con el tamaño real) */
+  img,
+  video {
+    max-width: 100%;
+  }
+  pre,
+  code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .tab-actions-right {
+    width: 100%;
+  }
+  .tab-actions-right .btn-add-testcase-top {
+    flex: 1 1 0;
+  }
+}

@@ -13,7 +13,13 @@ import { FormsModule } from '@angular/forms';
 import { type AgentPrompt, pendingBlank } from '@domain/models/agent-prompts/agent-prompt.model';
 import { AgentPromptBarComponent } from '../agent-prompt-bar/agent-prompt-bar.component';
 
-/** Caja de texto del chat, con sus prompts frecuentes: Enter envía, Shift+Enter hace salto de línea y Esc detiene. */
+/** Pantalla táctil sin teclado físico: ahí Enter es salto de línea, porque no hay Shift+Enter. */
+export const isTouchDevice = (): boolean => matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+/**
+ * Caja de texto del chat, con sus prompts frecuentes. Con teclado, Enter envía, Shift+Enter hace salto de
+ * línea y Esc detiene; en el celular Enter hace salto de línea y se envía con el botón.
+ */
 @Component({
   selector: 'app-agent-input',
   imports: [FormsModule, AgentPromptBarComponent],
@@ -33,6 +39,7 @@ export class AgentInputComponent {
   readonly submitted = output<void>();
   readonly stopped = output<void>();
 
+  private readonly touch = isTouchDevice();
   private readonly box = viewChild<ElementRef<HTMLTextAreaElement>>('box');
   /** Espacio de un prompt que faltó llenar al intentar enviar. */
   private readonly missing = signal('');
@@ -43,7 +50,7 @@ export class AgentInputComponent {
     if (event.key === 'Escape' && this.running()) {
       event.preventDefault();
       this.stopped.emit();
-    } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !this.touch) {
       event.preventDefault();
       if (!this.running()) this.submit();
     }

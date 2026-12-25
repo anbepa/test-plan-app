@@ -3,6 +3,7 @@ import { ToastService } from '@core/services/toast.service';
 import { TestCaseExecution } from '@domain/models/hu-data.model';
 import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
 import { logError } from '@shared/utils/log-error';
+import { DeletionStore } from './deletion.store';
 import { CaseListStore } from './case-list.store';
 import { ExecutionStore } from './execution.store';
 import { blankCase, blankStep, moveStep, renumber } from './execution.utils';
@@ -13,6 +14,7 @@ type CaseDetails = Pick<TestCaseExecution, 'title' | 'preconditions' | 'expected
 @Injectable()
 export class CaseEditingStore {
   private readonly exec = inject(ExecutionStore);
+  private readonly deletion = inject(DeletionStore);
   private readonly list = inject(CaseListStore);
   private readonly storage = inject(ExecutionStorageService);
   private readonly toast = inject(ToastService);
@@ -152,6 +154,19 @@ export class CaseEditingStore {
     this.exec.activate(caseIndex, steps.length);
     await this.exec.saveProgress();
     this.toast.success('Paso agregado');
+  }
+
+  askToDeleteStep(caseIndex: number, stepIndex: number): void {
+    const steps = this.exec.cases()[caseIndex]?.steps ?? [];
+    if (steps.length <= 1) return void this.deleteStep(caseIndex, stepIndex);
+    const evidences = steps[stepIndex].evidences?.length ?? 0;
+    this.deletion.ask({
+      title: `Eliminar el paso ${stepIndex + 1}`,
+      message: evidences
+        ? `Se borrará el paso con ${evidences === 1 ? 'su evidencia' : `sus ${evidences} evidencias`}. No se puede deshacer.`
+        : 'Se borrará el paso de esta ejecución. No se puede deshacer.',
+      run: () => this.deleteStep(caseIndex, stepIndex),
+    });
   }
 
   async deleteStep(caseIndex: number, stepIndex: number): Promise<void> {

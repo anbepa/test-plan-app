@@ -214,9 +214,7 @@
                 [style.width.%]="progress()"
               ></span>
               @if (streamingPhase() !== 'idle' || isAcceptancePhase()) {
-                <span class="progress-percent"
-                  >{{ progressPercent() }}%</span
-                >
+                <span class="progress-percent">{{ progressPercent() }}%</span>
               }
             </div>
           }
@@ -229,7 +227,12 @@
           <!-- Acción de control del usuario -->
           @if (allowCancelProgress()) {
             <div class="progress-actions">
-              <button data-testid="confirm-btn-cancel-progress" type="button" class="btn-cancel-progress" (click)="onCancelProgress()">
+              <button
+                data-testid="confirm-btn-cancel-progress"
+                type="button"
+                class="btn-cancel-progress"
+                (click)="onCancelProgress()"
+              >
                 {{ cancelProgressText() }}
               </button>
             </div>
@@ -240,7 +243,12 @@
       @if (!isProgressMode()) {
         <div class="modal-footer">
           <button data-testid="confirm-btn-cancel" class="btn-cancel" (click)="onCancel()">{{ cancelText() }}</button>
-          <button data-testid="confirm-btn-confirm" class="btn-confirm btn-primary" (click)="onConfirm()">
+          <button
+            data-testid="confirm-btn-confirm"
+            class="btn-confirm btn-primary"
+            [class.is-danger]="type() === 'danger'"
+            (click)="onConfirm()"
+          >
             {{ confirmText() }}
           </button>
         </div>

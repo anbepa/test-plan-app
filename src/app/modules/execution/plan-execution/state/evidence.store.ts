@@ -6,6 +6,7 @@ import { readCsvTable } from '@shared/utils/csv-table';
 import type { ExcelFile, ExcelTable } from '@shared/utils/excel-table';
 import { imageSize, readDataUrl, readText } from '@shared/utils/files';
 import { logError, logWarning } from '@shared/utils/log-error';
+import { DeletionStore } from './deletion.store';
 import { ExecutionStore } from './execution.store';
 import { hasContent } from './execution.utils';
 
@@ -18,6 +19,7 @@ interface MenuPosition {
 @Injectable()
 export class EvidenceStore {
   private readonly exec = inject(ExecutionStore);
+  private readonly deletion = inject(DeletionStore);
   private readonly storage = inject(ExecutionStorageService);
   private readonly toast = inject(ToastService);
 
@@ -294,13 +296,21 @@ export class EvidenceStore {
     }
   }
 
+  askToRemove(id: string): void {
+    this.deletion.ask({
+      title: 'Eliminar evidencia',
+      message: '¿Eliminar esta evidencia del paso? No se puede deshacer.',
+      run: () => this.remove(id),
+    });
+  }
+
   async remove(id: string): Promise<void> {
     const evidences = this.exec.currentStep()?.evidences ?? [];
     if (!evidences.some((evidence) => evidence.id === id)) return;
     this.exec.patchCurrentStep({ evidences: evidences.filter((evidence) => evidence.id !== id) });
     await this.storage.deleteImage(id);
     await this.exec.saveProgress();
-    this.toast.success('Imagen eliminada');
+    this.toast.success('Evidencia eliminada');
   }
 
   /** Vuelve a pedir una evidencia que no llegó a cargarse. */

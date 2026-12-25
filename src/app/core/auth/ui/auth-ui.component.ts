@@ -67,16 +67,30 @@ import { describeError } from '@shared/utils/error-message';
 
             <label>
               Contraseña
-              <input
-                data-testid="auth-input-password"
-                type="password"
-                [(ngModel)]="password"
-                name="password"
-                placeholder="••••••••"
-                minlength="8"
-                autocomplete="current-password"
-                required
-              />
+              <div class="password-field">
+                <input
+                  data-testid="auth-input-password"
+                  [type]="showPassword() ? 'text' : 'password'"
+                  [(ngModel)]="password"
+                  name="password"
+                  placeholder="••••••••"
+                  minlength="8"
+                  autocomplete="current-password"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  required
+                />
+                <button
+                  data-testid="auth-btn-toggle-password"
+                  type="button"
+                  class="password-toggle"
+                  [attr.aria-pressed]="showPassword()"
+                  aria-label="Mostrar la contraseña"
+                  (click)="showPassword.set(!showPassword())"
+                >
+                  {{ showPassword() ? 'Ocultar' : 'Mostrar' }}
+                </button>
+              </div>
             </label>
 
             <button data-testid="auth-btn-submit" type="submit" class="primary-btn" [disabled]="isLoading()">
@@ -106,6 +120,8 @@ export class AuthUiComponent {
   protected readonly sessionEnded = this.authService.sessionEnded;
   protected readonly username = signal('');
   protected readonly password = signal('');
+  /** En el celular es fácil teclear mal la contraseña: el botón «Mostrar» deja revisarla. */
+  protected readonly showPassword = signal(false);
   protected readonly isLoading = signal(false);
   protected readonly errorMessage = signal('');
 

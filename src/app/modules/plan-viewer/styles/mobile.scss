@@ -33,28 +33,32 @@
     margin-bottom: 0.25rem;
   }
   .plans-table:not(.hu-table) tbody td.plan-title-cell .plan-title-link {
-    font-size: 0.95rem;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 32px;
+    font-size: 1rem;
     font-weight: 600;
+    line-height: 1.35;
     text-align: left;
     padding: 0;
   }
-  /* Datos en una línea: 04/11/2026 · Sprint 252 · 1 HU · 5 casos · 15 pasos */
-  .plans-table:not(.hu-table) tbody td[data-label='Sprint']::before,
-  .plans-table:not(.hu-table) tbody td[data-label='Número de HU']::before,
-  .plans-table:not(.hu-table) tbody td[data-label='Número de casos']::before,
-  .plans-table:not(.hu-table) tbody td[data-label='Número de pasos']::before {
+  /* Datos en una línea: 04/11/2026 · Sprint 252 · 1 HU · 5 casos · 15 pasos. El punto va detrás
+     del dato: si la línea no cabe, la segunda no empieza con un punto suelto. */
+  .plans-table:not(.hu-table) tbody td.col-num {
+    font-weight: 500;
+  }
+  .plans-table:not(.hu-table) tbody td[data-label='Fecha Creación']::after,
+  .plans-table:not(.hu-table) tbody td[data-label='Sprint']::after {
     content: '·';
     margin: 0 0.4rem;
-    color: #d1d5db;
-    font-weight: 400;
-    text-transform: none;
-    letter-spacing: 0;
   }
   .plans-table:not(.hu-table) tbody td[data-label='Número de HU']::after {
-    content: ' HU';
+    content: ' HU ·';
+    margin-right: 0.4rem;
   }
   .plans-table:not(.hu-table) tbody td[data-label='Número de casos']::after {
-    content: ' casos';
+    content: ' casos ·';
+    margin-right: 0.4rem;
   }
   .plans-table:not(.hu-table) tbody td[data-label='Número de pasos']::after {
     content: ' pasos';
@@ -92,9 +96,6 @@
     justify-content: center;
     text-align: center;
     min-height: 44px;
-  }
-  .hu-table-actions > button:first-child {
-    grid-column: 1 / -1;
   }
 
   .plans-table.hu-table tbody tr {

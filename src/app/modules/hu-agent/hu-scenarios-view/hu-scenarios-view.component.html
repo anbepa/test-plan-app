@@ -1,13 +1,22 @@
 <div class="scenarios-page">
   <div class="scenarios-header">
     <div class="breadcrumb-row">
-      <button data-testid="scenarios-btn-plans-list" type="button" class="breadcrumb-button" (click)="goToPlansList()">← Lista de Planes</button>
+      <button data-testid="scenarios-btn-plans-list" type="button" class="breadcrumb-button" (click)="goToPlansList()">
+        ← Lista de Planes
+      </button>
       <span class="breadcrumb-separator">/</span>
-      <button data-testid="scenarios-btn-plan-detail" type="button" class="breadcrumb-button breadcrumb-link" (click)="goToPlanDetail()">
+      <button
+        data-testid="scenarios-btn-plan-detail"
+        type="button"
+        class="breadcrumb-button breadcrumb-link"
+        (click)="goToPlanDetail()"
+      >
         Detalle del Plan
       </button>
       <span class="breadcrumb-separator">/</span>
-      <span data-testid="scenarios-title" class="breadcrumb-current-text">{{ editing.isOpen() ? 'Editar Matriz' : 'Ver escenarios de prueba' }}</span>
+      <span data-testid="scenarios-title" class="breadcrumb-current-text">{{
+        editing.isOpen() ? 'Editar Matriz' : 'Ver escenarios de prueba'
+      }}</span>
     </div>
   </div>
 
@@ -22,7 +31,12 @@
       <!-- Collapsible scope panel -->
       @if (hu.generatedScope && hu.generatedScope.trim()) {
         <div class="plan-section-block">
-          <button data-testid="scenarios-btn-toggle-scope" type="button" class="scope-toggle" (click)="scopeExpanded.set(!scopeExpanded())">
+          <button
+            data-testid="scenarios-btn-toggle-scope"
+            type="button"
+            class="scope-toggle"
+            (click)="scopeExpanded.set(!scopeExpanded())"
+          >
             <span class="scope-toggle-title">Alcance Generado</span>
             <span class="scope-toggle-chevron" [class.rotated]="scopeExpanded()">
               <span class="icon-chevron"></span>
@@ -40,7 +54,9 @@
         <!-- ==================== MODO NORMAL (solo lectura) ==================== -->
         @if (!editing.isOpen()) {
           <div class="actions table-actions">
-            <button data-testid="scenarios-btn-edit-matrix" (click)="editMatrix()" class="button-ai-primary">Editar Matriz</button>
+            <button data-testid="scenarios-btn-edit-matrix" (click)="editMatrix()" class="button-ai-primary">
+              Editar Matriz
+            </button>
             <button
               data-testid="scenarios-btn-refine-ai"
               type="button"
@@ -75,13 +91,31 @@
               </button>
               @if (exportMenuOpen()) {
                 <div class="export-menu-panel" role="menu" appClickBoundary>
-                  <button data-testid="scenarios-btn-export-pdf" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('pdf')">
+                  <button
+                    data-testid="scenarios-btn-export-pdf"
+                    type="button"
+                    class="export-menu-item"
+                    role="menuitem"
+                    (click)="exportMatrix('pdf')"
+                  >
                     Descargar escenarios PDF
                   </button>
-                  <button data-testid="scenarios-btn-export-docx" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('docx')">
+                  <button
+                    data-testid="scenarios-btn-export-docx"
+                    type="button"
+                    class="export-menu-item"
+                    role="menuitem"
+                    (click)="exportMatrix('docx')"
+                  >
                     Exportar como .docx
                   </button>
-                  <button data-testid="scenarios-btn-export-xlsx" type="button" class="export-menu-item" role="menuitem" (click)="exportMatrix('xlsx')">
+                  <button
+                    data-testid="scenarios-btn-export-xlsx"
+                    type="button"
+                    class="export-menu-item"
+                    role="menuitem"
+                    (click)="exportMatrix('xlsx')"
+                  >
                     Exportar como .xlsx
                   </button>
                 </div>
@@ -126,7 +160,13 @@
                 <p data-testid="scenarios-refine-error" class="refine-panel-error" role="alert">{{ refine.error() }}</p>
               }
               <div class="refine-panel-actions">
-                <button data-testid="scenarios-btn-cancel-refine" type="button" class="button-secondary" (click)="refine.close()" [disabled]="refine.isRefining()">
+                <button
+                  data-testid="scenarios-btn-cancel-refine"
+                  type="button"
+                  class="button-secondary"
+                  (click)="refine.close()"
+                  [disabled]="refine.isRefining()"
+                >
                   Cancelar
                 </button>
                 <button
@@ -183,7 +223,13 @@
                       clip-rule="evenodd"
                     />
                   </svg>
-                  <input data-testid="scenarios-input-search" type="text" class="tc-search-input" placeholder="Buscar caso..." [(ngModel)]="search" />
+                  <input
+                    data-testid="scenarios-input-search"
+                    type="text"
+                    class="tc-search-input"
+                    placeholder="Buscar caso..."
+                    [(ngModel)]="search"
+                  />
                 </div>
               </div>
               <div class="detailed-test-cases-table-container">
@@ -232,8 +278,12 @@
         <!-- ==================== MODO EDICION (trasladado de refiner) ==================== -->
         @if (editing.isOpen()) {
           <div class="actions table-actions" style="margin-top: 0; margin-bottom: 1rem">
-            <button data-testid="scenarios-btn-add-case" (click)="editing.addCase()" class="button-secondary">+ Agregar Caso</button>
-            <button data-testid="scenarios-btn-view-mode" (click)="editing.close()" class="button-secondary">Volver a vista</button>
+            <button data-testid="scenarios-btn-add-case" (click)="editing.addCase()" class="button-secondary">
+              + Agregar Caso
+            </button>
+            <button data-testid="scenarios-btn-view-mode" (click)="editing.close()" class="button-secondary">
+              Volver a vista
+            </button>
           </div>
 
           @if (editing.rows().length) {
@@ -261,7 +311,11 @@
                   <tbody>
                     @for (row of editing.rows(); track row.index; let i = $index) {
                       @let tc = row.tc;
-                      <tr data-testid="scenarios-edit-row" [class.row-editing]="row.editing" [class.row-selected]="selection.selected().includes(row.index)">
+                      <tr
+                        data-testid="scenarios-edit-row"
+                        [class.row-editing]="row.editing"
+                        [class.row-selected]="selection.selected().includes(row.index)"
+                      >
                         <td class="check-col" data-label="Seleccionar">
                           <input
                             data-testid="scenarios-check-row"
@@ -450,7 +504,7 @@
                                 (click)="editing.save()"
                                 title="Guardar cambios"
                               >
-                                ✓
+                                ✓<span class="action-label">Guardar</span>
                               </button>
                               <button
                                 data-testid="scenarios-btn-cancel-case"
@@ -458,7 +512,7 @@
                                 (click)="editing.cancel()"
                                 title="Cancelar edición"
                               >
-                                ✕
+                                ✕<span class="action-label">Cancelar</span>
                               </button>
                             </div>
                           } @else {

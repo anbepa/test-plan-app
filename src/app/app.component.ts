@@ -68,6 +68,11 @@ export class AppComponent {
     { initialValue: this.router.url },
   );
 
+  /** Título de la cabecera en móvil: la sección abierta (el menú está plegado y no se ve cuál es). */
+  protected readonly sectionTitle = computed(
+    () => this.menuItems.find((item) => this.isMenuItemActive(item.route))?.label ?? 'Gestor de Planes de Prueba',
+  );
+
   constructor() {
     // Solo navegar a /welcome si el navegador está en la raíz. Se usa la URL real
     // (Location) y no router.url: al recargar, router.url aún vale '/' mientras
@@ -115,6 +120,8 @@ export class AppComponent {
     const isExecution = url.startsWith('/viewer/execute-plan');
     if (route === '/manual-execution' && isExecution) return true;
     if (route === '/viewer' && isExecution) return false;
+    // "Previsualizar" un plan vive en /preview.
+    if (route === '/viewer' && url.startsWith('/preview/')) return true;
     return url === route || url.startsWith(`${route}/`);
   }
 

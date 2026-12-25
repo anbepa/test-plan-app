@@ -81,9 +81,9 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .agent-messages {
-    padding-left: 1rem;
-    padding-right: 1rem;
+    padding: 0.75rem;
+    overscroll-behavior: contain;
   }
 }

@@ -1,4 +1,7 @@
 <div class="qa-agent" [class.list-open]="listOpen()">
+  @if (listOpen()) {
+    <div class="list-backdrop" appBackdrop (dismiss)="listOpen.set(false)"></div>
+  }
   <aside class="sidebar" id="qa-conversations">
     <app-conversation-list
       [conversations]="store.conversations()"
@@ -85,20 +88,8 @@
       </div>
     }
 
-    <div class="files">
-      <label class="attach" [attr.title]="texts.files.attach" [attr.aria-label]="texts.files.attach">
-        📎
-        <input
-          data-testid="qa-agent-input-files"
-          type="file"
-          class="file-input"
-          multiple
-          [disabled]="store.isRunning()"
-          (change)="onFiles(fileInput)"
-          #fileInput
-        />
-      </label>
-      @if (store.attachments().length) {
+    @if (store.attachments().length) {
+      <div class="files">
         <ul class="file-list" [attr.aria-label]="texts.files.label">
           @for (file of store.attachments(); track file.name) {
             <li class="file">
@@ -116,21 +107,33 @@
           }
         </ul>
         <span class="muted file-note">{{ texts.files.note }}</span>
-      }
-    </div>
+      </div>
+    }
 
     <app-agent-input
       [value]="store.question()"
       (valueChange)="store.question.set($event)"
       [running]="store.isRunning()"
       [disabled]="store.loadingConversation() || store.awaitingApproval()"
-      [placeholder]="texts.placeholder"
+      [placeholder]="placeholder"
       [label]="texts.inputLabel"
       [prompts]="prompts()"
       [promptsSection]="store.awaitingApproval() ? '' : 'qaPrompts'"
       (submitted)="store.send()"
       (stopped)="store.cancel()"
     >
+      <label agentInputStart class="attach" [attr.title]="texts.files.attach" [attr.aria-label]="texts.files.attach">
+        📎
+        <input
+          data-testid="qa-agent-input-files"
+          type="file"
+          class="file-input"
+          multiple
+          [disabled]="store.isRunning()"
+          (change)="onFiles(fileInput)"
+          #fileInput
+        />
+      </label>
       <app-agent-model-picker agentInputFooter [disabled]="store.isRunning() || store.awaitingApproval()" />
     </app-agent-input>
   </section>

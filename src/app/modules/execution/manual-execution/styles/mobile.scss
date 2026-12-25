@@ -69,15 +69,6 @@
   }
 }
 @media (max-width: 640px) {
-  .filters-bar .filter-group {
-    flex-direction: column;
-    width: 100%;
-  }
-  .filters-bar .filter-select {
-    width: 100%;
-  }
-}
-@media (max-width: 640px) {
   .plans-table tbody td {
     width: auto;
     min-width: 0;
@@ -106,8 +97,17 @@
     justify-content: flex-start;
   }
   .filters-bar .filter-group {
-    display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: 1.2fr 1fr;
+  }
+  .filters-bar .filter-select {
+    padding-left: 10px;
+    padding-right: 26px;
+    background-position: right 8px center;
+    text-overflow: ellipsis;
+  }
+  .plans-table tbody td[data-label='Nombre'] .plan-title-link {
+    width: 100%;
+    min-height: 32px;
   }
 }
 

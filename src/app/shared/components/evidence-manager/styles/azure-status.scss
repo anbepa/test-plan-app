@@ -213,35 +213,27 @@
 
 /* Responsive */
 @media (max-width: 640px) {
+  /* Un formato por fila: icono y nombre a la izquierda, botón a la derecha */
   .ev-row {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 0.75rem;
   }
   .ev-row-actions {
-    width: 100%;
-    justify-content: flex-end;
+    flex: 0 0 auto;
+  }
+  .opt-btn {
+    min-height: 44px;
+    font-size: 0.875rem;
   }
 
   .btn-evidence-manager {
-    padding: 6px 12px;
-    font-size: 12px;
+    min-height: 44px;
+    font-size: 0.875rem;
     width: 100%;
   }
 
   .evidence-manager {
     display: block;
-  }
-
-  .evidence-modal-backdrop,
-  .upload-modal-backdrop {
-    align-items: flex-end;
-  }
-
-  .evidence-modal,
-  .upload-modal {
-    width: 100%;
-    max-width: 100%;
-    max-height: 92vh;
-    border-radius: 16px 16px 0 0;
   }
 }
 

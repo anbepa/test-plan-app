@@ -149,6 +149,18 @@ describe('AgentInputComponent', () => {
     expect(sent).toHaveBeenCalledTimes(1);
   });
 
+  it('en un celular Enter hace salto de línea: se envía con el botón', () => {
+    spyOn(window, 'matchMedia').and.returnValue({ matches: true } as MediaQueryList);
+    const touch = TestBed.createComponent(AgentInputComponent).componentInstance;
+    const sent = jasmine.createSpy('sent');
+    touch.submitted.subscribe(sent);
+    const enter = key('Enter');
+    spyOn(enter, 'preventDefault');
+    touch.onKeydown(enter);
+    expect(sent).not.toHaveBeenCalled();
+    expect(enter.preventDefault).not.toHaveBeenCalled();
+  });
+
   it('Esc detiene solo mientras corre, y Enter no envía mientras corre', () => {
     const stopped = jasmine.createSpy('stopped');
     const sent = jasmine.createSpy('sent');

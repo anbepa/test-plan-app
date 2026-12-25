@@ -513,3 +513,110 @@
 .btn-group-segmented > * + * {
   border-left: 1.5px solid var(--border-color, #d1d1d6) !important;
 }
+
+@media (max-width: 767px) {
+  .step-evidence-zone {
+    padding: 12px;
+  }
+  .evidence-zone-header {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .ev-header-right {
+    margin: 0;
+  }
+  .ev-count {
+    font-size: 12px;
+  }
+  /* Los tres botones llenan el ancho */
+  .evidence-zone-header .btn-group-segmented {
+    display: flex;
+    border-radius: 12px;
+  }
+  .btn-group-segmented .upload-dropdown {
+    flex: 1 1 auto;
+  }
+  .btn-group-segmented .btn-upload,
+  .btn-group-segmented .upload-dropdown > .btn-upload {
+    flex: 1 1 auto;
+    justify-content: center;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 0.5rem;
+    font-size: 14px;
+  }
+  .btn-group-segmented .btn-report-settings {
+    width: 48px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .menu-item {
+    min-height: 48px;
+    font-size: 15px;
+  }
+  .popover-header,
+  .popover-input-hint {
+    font-size: 12px;
+  }
+  .popover-input {
+    width: 56px;
+  }
+
+  /* Evidencias: dos por fila y sus botones debajo de la imagen, no encima */
+  .ev-gallery {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ev-thumb {
+    width: auto;
+    min-width: 0;
+  }
+  .ev-thumb-img-wrap {
+    height: auto;
+  }
+  .ev-thumb img,
+  .ev-skeleton {
+    height: 120px;
+  }
+  .ev-thumb-actions {
+    position: static;
+    justify-content: space-around;
+    gap: 0;
+    opacity: 1;
+    border-top: 1px solid var(--border-color, #d1d1d6);
+  }
+  .ev-thumb-actions button {
+    flex: 1 1 0;
+    width: auto;
+    height: 44px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 1rem;
+  }
+  .ev-description-btn {
+    min-height: 40px;
+    box-shadow: none;
+  }
+  .ev-description-text,
+  .ev-skeleton-text {
+    max-width: none;
+    font-size: 13px;
+    opacity: 1;
+  }
+}
+
+/* Los menús se alinean a la pantalla: junto al botón se salían por el borde izquierdo */
+@media (max-width: 767px) {
+  .upload-menu-fixed {
+    left: 20px !important;
+    min-width: 230px;
+    transform: none;
+  }
+  .report-settings-popover {
+    right: 20px;
+    left: auto !important;
+    min-width: 170px;
+  }
+}

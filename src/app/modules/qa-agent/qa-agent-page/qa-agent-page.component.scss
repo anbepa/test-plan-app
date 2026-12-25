@@ -126,8 +126,11 @@ h1 {
   font-weight: var(--font-weight-semibold, 600);
   color: var(--text-primary);
 }
+.list-backdrop {
+  display: none;
+}
 /* Portátil con poca altura: el chat cede para que quepa la tarjeta de aprobación. */
-@media (min-width: 721px) and (max-height: 760px) {
+@media (min-width: 768px) and (max-height: 760px) {
   app-agent-chat {
     min-height: 120px;
   }
@@ -135,41 +138,6 @@ h1 {
     min-height: 140px;
   }
 }
-@media (max-width: 720px) {
-  .qa-agent {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-    height: auto;
-    min-height: 0;
-    padding: var(--spacing-sm, 0.5rem);
-    gap: var(--spacing-sm, 0.5rem);
-  }
-  /* La lista va plegada: se abre con el botón «Conversaciones» del encabezado. */
-  .sidebar {
-    display: none;
-    max-height: 55vh;
-  }
-  .qa-agent.list-open .sidebar {
-    display: flex;
-  }
-  .list-toggle {
-    display: inline-flex;
-  }
-  .chat {
-    min-height: calc(100dvh - 140px);
-    padding: var(--spacing-sm, 0.5rem);
-  }
-  h1 {
-    font-size: var(--font-size-lg, 1.1rem);
-  }
-  .subtitle {
-    display: none;
-  }
-  .empty {
-    padding: var(--spacing-sm, 0.5rem) 0;
-  }
-}
-
 .turn-actions {
   list-style: none;
   margin: var(--spacing-sm) 0 0;
@@ -233,10 +201,16 @@ h1 {
 }
 
 .attach {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 42px;
+  font-size: 1.2rem;
+  border-radius: 12px;
   cursor: pointer;
-  font-size: 1.1rem;
-  padding: 0.1rem 0.35rem;
-  border-radius: 0.375rem;
 }
 
 .attach:hover {
@@ -280,4 +254,115 @@ h1 {
 
 .file-note {
   font-size: 0.75rem;
+}
+
+/* Móvil: el chat ocupa toda la pantalla bajo la cabecera, con la caja de escribir siempre a la vista,
+   y las conversaciones se abren como un panel lateral encima (antes empujaban el chat hacia abajo). */
+@media (max-width: 767px) {
+  .qa-agent {
+    grid-template-columns: minmax(0, 1fr);
+    height: calc(100dvh - var(--mobile-header));
+    min-height: 0 !important;
+    padding: 0;
+    gap: 0;
+  }
+  .chat {
+    gap: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  app-agent-chat {
+    min-height: 120px;
+  }
+  .chat-header {
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 0.4rem 0.75rem;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--background-color);
+  }
+  .list-toggle {
+    display: inline-flex;
+    min-height: 44px;
+    white-space: nowrap;
+    box-shadow: none;
+  }
+  /* El nombre ya está en la cabecera de la app: aquí queda solo para lectores de pantalla */
+  .titles {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .domains {
+    margin-left: auto;
+    overflow: hidden;
+  }
+  .domain {
+    white-space: nowrap;
+  }
+
+  .sidebar {
+    display: none;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1001;
+    width: min(86vw, 340px);
+    padding: calc(0.75rem + env(safe-area-inset-top)) 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0 18px 18px 0;
+    background: var(--background-color);
+    box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25);
+  }
+  .list-open .sidebar {
+    display: flex;
+    animation: list-in 0.2s ease;
+  }
+  .list-open .list-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(15, 23, 42, 0.45);
+  }
+
+  .approval-zone {
+    max-height: 65%;
+    border-radius: 0;
+  }
+  .handoff {
+    margin: 0.5rem 0.75rem;
+  }
+  .handoff-button {
+    flex: 1 1 100%;
+  }
+  .files {
+    margin: 0;
+    padding: 0.5rem 0.75rem 0;
+    background: var(--background-color);
+  }
+  .file {
+    min-height: 40px;
+    padding: 0 0 0 0.75rem;
+  }
+  .file-remove {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    box-shadow: none;
+  }
+  .attach {
+    width: 44px;
+    height: 44px;
+  }
+}
+@keyframes list-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
 }

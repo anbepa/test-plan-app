@@ -45,11 +45,22 @@
   text-decoration: underline;
 }
 
-@media (max-width: 640px) {
+/* Móvil: una sola fila que se desliza con el dedo */
+@media (max-width: 767px) {
   .prompt-bar {
-    padding: 0.5rem 1rem 0;
     flex-wrap: nowrap;
     overflow-x: auto;
+    padding: 0.5rem 0.75rem 0;
     scrollbar-width: none;
+  }
+  .prompt-chip,
+  .prompt-manage {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    font-size: 0.85rem;
+  }
+  .prompt-manage {
+    padding: 0 0.75rem;
   }
 }

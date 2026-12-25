@@ -1,0 +1,281 @@
+/* Móvil: cada escenario es una tarjeta con la etiqueta encima de su contenido (en dos columnas
+   el texto quedaba en una franja angosta) y, al editar, los campos usan todo el ancho. */
+@media (max-width: 767px) {
+  .scenarios-page {
+    /* Deja libre el alto del botón flotante "Preguntar al agente" */
+    padding: 0.75rem 0.75rem calc(92px + env(safe-area-inset-bottom));
+  }
+  .scenarios-header {
+    margin-bottom: 0.75rem;
+  }
+  .scenarios-content {
+    padding: 0.875rem;
+    border-radius: 0.875rem;
+  }
+
+  /* ── Acciones ── */
+  .actions.table-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-bottom: 1.25rem;
+  }
+  .actions.table-actions > * {
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  /* "Editar Matriz" y "Exportar" en la primera fila; la opción con IA, de nombre largo, debajo */
+  .actions.table-actions > button[aria-expanded] {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+  .export-menu-trigger {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.6rem !important;
+    border-radius: 12px;
+    font-size: 0.875rem !important;
+  }
+  .export-menu-panel {
+    right: 0;
+    left: auto;
+    width: min(270px, calc(100vw - 3.5rem));
+  }
+
+  /* ── Título de casos y buscador ── */
+  .tc-header-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+  .tc-header-bar .section-subtitle {
+    margin: 0;
+  }
+  .tc-search-wrap,
+  .tc-search-input {
+    width: 100%;
+  }
+  .tc-search-input {
+    padding-left: 2.2rem;
+  }
+
+  /* ── Tarjetas ── */
+  .detailed-test-cases-table-container {
+    overflow: visible;
+    border: none;
+    background: transparent;
+  }
+  .detailed-test-cases-table,
+  .detailed-test-cases-table:has(.row-editing) {
+    display: block;
+    min-width: 0;
+  }
+  .detailed-test-cases-table thead {
+    display: none;
+  }
+  .detailed-test-cases-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .detailed-test-cases-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem 0.65rem;
+    padding: 0.9rem;
+    border: 1px solid #dbe2ef;
+    border-radius: 0.95rem;
+    background: var(--color-white);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+  .detailed-test-cases-table tbody tr.row-editing {
+    border-color: #93c5fd;
+  }
+  .detailed-test-cases-table tbody td,
+  .detailed-test-cases-table:has(.row-editing) tbody td {
+    display: block;
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .detailed-test-cases-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #64748b;
+  }
+  /* Primera fila de la tarjeta: casilla, código y editar, sin etiqueta */
+  .detailed-test-cases-table tbody td[data-label='Seleccionar']::before,
+  .detailed-test-cases-table tbody td[data-label='ID Caso']::before,
+  .detailed-test-cases-table tbody td[data-label='Acciones']::before,
+  .detailed-test-cases-table tbody tr:not(.row-editing) td[data-label='Escenario de Prueba (Titulo)']::before {
+    content: none;
+  }
+  .detailed-test-cases-table tbody td.check-col {
+    grid-column: 1;
+    width: auto;
+    line-height: 0;
+  }
+  .detailed-test-cases-table tbody td[data-label='ID Caso'] {
+    grid-column: 1 / -1;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--color-primary-darker);
+  }
+  .detailed-test-cases-table tbody td.check-col + td[data-label='ID Caso'] {
+    grid-column: 2;
+  }
+  .detailed-test-cases-table tbody tr:not(.row-editing) td[data-label='Escenario de Prueba (Titulo)'] {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .detailed-test-cases-table tbody tr:not(.row-editing) td.actions-col {
+    grid-column: 3;
+    grid-row: 1;
+    width: auto;
+  }
+
+  /* Con el dedo el gris de "pasar el cursor" se queda pegado y dibuja parches en la tarjeta */
+  .detailed-test-cases-table tbody tr:not(.row-editing):hover td {
+    background: transparent;
+  }
+
+  .row-edit-btn {
+    width: 44px !important;
+    height: 44px !important;
+  }
+
+  /* ── Edición ── */
+  .row-editing textarea.table-field {
+    min-height: 88px;
+  }
+  .row-editing textarea.step-textarea {
+    min-height: 48px;
+  }
+  .steps-editor {
+    gap: 0.75rem;
+  }
+  /* "Paso 1   ↑ ↓ 🗑" y debajo el texto a todo el ancho. Con el dedo no se arrastra: sin tirador. */
+  .step-editor-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.15rem 0.5rem;
+    align-items: center;
+  }
+  .step-handle {
+    display: none;
+  }
+  .step-number {
+    width: auto;
+    padding: 0;
+    text-align: left;
+    font-weight: 700;
+    color: #64748b;
+  }
+  .step-number::before {
+    content: 'Paso ';
+  }
+  .step-textarea {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .step-tools {
+    padding: 0;
+    gap: 4px;
+    /* En escritorio se aclaran hasta pasar el cursor; con el dedo no hay cursor */
+    opacity: 1;
+  }
+  .step-move {
+    flex-direction: row;
+    gap: 4px;
+  }
+  .step-tool,
+  .step-move .step-tool {
+    width: 44px;
+    height: 40px;
+    min-height: 40px;
+    border-radius: 8px;
+  }
+  .step-tool svg {
+    width: 18px;
+    height: 18px;
+  }
+  .steps-footer {
+    padding-left: 0;
+  }
+  .step-btn-add {
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    border: 1px dashed #93c5fd;
+    border-radius: 10px;
+    font-size: 0.9rem;
+  }
+  /* Atajos de teclado: sobran sin teclado */
+  .steps-hint {
+    display: none;
+  }
+  /* Guardar y cancelar siempre a la vista mientras se edita una tarjeta larga */
+  .detailed-test-cases-table tbody tr.row-editing td.actions-col {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    width: auto;
+    margin: 0 -0.9rem -0.9rem;
+    padding: 0.75rem 0.9rem;
+    border-top: 1px solid var(--border-color);
+    border-radius: 0 0 0.95rem 0.95rem;
+    background: var(--color-white);
+  }
+  .row-editing .row-actions {
+    display: flex;
+    flex-direction: row-reverse;
+    gap: 0.6rem;
+  }
+  .row-editing .row-actions button {
+    flex: 1 1 0;
+    width: auto;
+    padding-inline: 0.5rem;
+    white-space: nowrap;
+    height: 46px;
+    border-radius: 12px !important;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  .action-label {
+    display: inline;
+    margin-left: 0.35rem;
+  }
+
+  /* ── Ajustar con IA ── */
+  .refine-panel {
+    padding: 0.875rem;
+  }
+  .refine-panel-tags {
+    gap: 0.5rem;
+  }
+  .refine-tag {
+    min-height: 40px;
+    font-size: 0.85rem;
+  }
+  .refine-panel-actions > button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 0.75rem;
+    white-space: normal;
+    line-height: 1.2;
+  }
+}
