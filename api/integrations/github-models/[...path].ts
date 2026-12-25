@@ -24,7 +24,7 @@ import {
   validateGithubToken,
 } from './_shared';
 import { answerChat, withDirectFallback } from './_chat';
-import { listSdkModels, readQuota, sdkChat } from './_sdk-engine';
+import { listSdkModels, sdkChat } from './_sdk-engine';
 
 /**
  * Router catch-all consolidado para GitHub Models.
@@ -158,11 +158,6 @@ async function handleModels(req: VercelRequest, res: VercelResponse): Promise<vo
     return;
   }
   const user = await getAuthenticatedUser(req.headers);
-  if (req.query['quota'] === '1') {
-    const { token } = await chatAccess(deps, user);
-    res.status(200).json(await readQuota(token));
-    return;
-  }
   res.status(200).json(await listModelsFor(deps, user));
 }
 
