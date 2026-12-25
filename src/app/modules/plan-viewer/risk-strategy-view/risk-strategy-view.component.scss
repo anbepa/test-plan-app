@@ -442,8 +442,6 @@
   }
 
   .field-input {
-    min-height: 40px;
-    font-size: 0.95rem;
     padding: 0.55rem 0.75rem;
   }
 
@@ -452,8 +450,20 @@
     padding: 1rem;
   }
 
+  .risk-subtitle {
+    margin: 1.5rem 0 0.75rem;
+  }
+  .risk-form-shell > .risk-subtitle:first-child {
+    margin-top: 0;
+  }
+  .risk-grid {
+    gap: 1rem;
+    margin: 0;
+  }
+
   .scenarios-block {
-    padding: 1rem;
+    margin-top: 0.875rem;
+    padding: 0.875rem;
   }
 
   .scenario-row {
@@ -467,11 +477,6 @@
 }
 
 @media (max-width: 480px) {
-  .btn-action {
-    width: 100%;
-    flex: unset;
-  }
-
   .risk-subtitle {
     font-size: 0.8rem;
   }
@@ -593,4 +598,28 @@
 .btn-azure:hover:not(:disabled) {
   background: color-mix(in srgb, #0078d4 9%, var(--color-white));
   border-color: #0078d4;
+}
+
+@media (max-width: 767px) {
+  .copy-icon-btn {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    color: var(--color-muted);
+  }
+  .input-with-copy .copy-icon-btn {
+    top: 3px;
+    right: 3px;
+  }
+  .field-textarea {
+    padding: 0.7rem 3rem 0.7rem 0.85rem;
+  }
+  .topbar-actions .btn-action {
+    white-space: nowrap;
+  }
+  .btn-link-add {
+    width: 100%;
+    min-height: 44px !important;
+    justify-content: center;
+  }
 }

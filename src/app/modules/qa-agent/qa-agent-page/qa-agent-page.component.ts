@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AgentChatComponent } from '@shared/components/agent-chat/agent-chat.component';
-import { AgentInputComponent } from '@shared/components/agent-chat/agent-input/agent-input.component';
+import { AgentInputComponent, isTouchDevice } from '@shared/components/agent-chat/agent-input/agent-input.component';
 import { AgentModelPickerComponent } from '@shared/components/agent-chat/agent-model-picker/agent-model-picker.component';
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { ConversationListComponent } from '../conversation-list/conversation-list.component';
 import { ActionApprovalCardComponent } from '../action-approval-card/action-approval-card.component';
 import { QaAgentStore, type QaChatTurn } from '../state/qa-agent.store';
@@ -23,6 +24,7 @@ import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
     AgentModelPickerComponent,
     ConversationListComponent,
     ActionApprovalCardComponent,
+    BackdropDirective,
   ],
   providers: [QaAgentStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,6 +38,7 @@ export class QaAgentPageComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly promptsService = inject(QaAgentPromptsService);
   protected readonly texts = QA_AGENT_TEXTS;
+  protected readonly placeholder = isTouchDevice() ? QA_AGENT_TEXTS.placeholderTouch : QA_AGENT_TEXTS.placeholder;
   protected readonly prompts = toSignal(this.promptsService.prompts$, { initialValue: [] });
   protected readonly domainLabels = computed(() =>
     this.store.domains().map((domain) => QA_DOMAIN_LABELS[domain] ?? domain),

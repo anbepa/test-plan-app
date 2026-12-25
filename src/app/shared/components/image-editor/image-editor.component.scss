@@ -371,36 +371,71 @@
 
 /* ── Overlay de texto sobre el lienzo ── */
 
-/* ── Responsive ── */
-@media (max-width: 680px) {
+/* ── Móvil: una fila de herramientas, otra de trazo y color, y otra de acciones ── */
+@media (max-width: 767px) {
   .editor-toolbar {
-    padding: 10px 12px;
+    padding: 8px 12px;
   }
-  .toolbar-row {
-    gap: 6px;
-  }
-  .action-group {
-    margin-left: 0;
-    width: 100%;
-    justify-content: flex-end;
-    margin-top: 4px;
-  }
-  .toolbar-divider:last-of-type {
+  .toolbar-divider {
     display: none;
   }
-  .size-slider {
-    width: 64px;
-  }
-}
-
-@media (max-width: 460px) {
+  .tools-group,
   .action-group {
-    justify-content: space-between;
+    width: 100%;
+    margin: 0;
+  }
+  .tool-icon-btn {
+    flex: 1 1 0;
+    width: auto !important;
+    height: 44px !important;
+    min-height: 44px !important;
+  }
+  .tool-icon-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+  .toolbar-group:has(.size-slider) {
+    flex: 1 1 0;
+  }
+  .size-slider {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 50px;
+    min-height: 6px !important;
+  }
+  .size-slider::-webkit-slider-thumb {
+    width: 26px;
+    height: 26px;
+  }
+  .size-slider::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+  }
+  .size-badge {
+    font-size: 12px;
+  }
+  .preset-colors {
+    gap: 8px;
+  }
+  .color-swatch {
+    width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
   }
   .btn-clear,
   .btn-download,
   .btn-save {
     flex: 1;
     justify-content: center;
+    min-height: 44px !important;
+    font-size: 14px;
+  }
+  .canvas-container {
+    padding: 12px;
+  }
+  .zoom-btn {
+    width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
   }
 }

@@ -14,6 +14,7 @@ import { ScenarioDetailsModalComponent } from './modals/scenario-details-modal.c
 import { SerenityHistoryModalComponent } from './modals/serenity-history-modal.component';
 import { CaseEditingStore } from './state/case-editing.store';
 import { CaseListStore } from './state/case-list.store';
+import { DeletionStore } from './state/deletion.store';
 import { EvidenceStore } from './state/evidence.store';
 import { ExecutionLoader, ExecutionTarget } from './state/execution-loader';
 import { ExecutionStore } from './state/execution.store';
@@ -45,6 +46,7 @@ import { SummaryTabComponent } from './summary/summary-tab.component';
     HuSnapshotStore,
     ExecutionLoader,
     CaseListStore,
+    DeletionStore,
     CaseEditingStore,
     EvidenceStore,
     SerenityHistoryStore,
@@ -68,6 +70,7 @@ export class PlanExecutionComponent implements OnInit {
   readonly loader = inject(ExecutionLoader);
   readonly list = inject(CaseListStore);
   readonly editing = inject(CaseEditingStore);
+  readonly deletion = inject(DeletionStore);
   readonly evidence = inject(EvidenceStore);
   readonly history = inject(SerenityHistoryStore);
   readonly attach = inject(ReportAttachStore);

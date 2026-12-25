@@ -108,6 +108,20 @@ describe('AppComponent', () => {
     expect(go('/welcome')).toBeUndefined();
   }));
 
+  it('en móvil la cabecera dice en qué sección estás', fakeAsync(() => {
+    user$.next(user('u1'));
+    resizeTo(390);
+    const title = (): string => find('[data-testid="menu-title-section"]').textContent!.trim();
+    void TestBed.inject(Router).navigateByUrl('/viewer/execute-plan');
+    tick();
+    fixture.detectChanges();
+    expect(title()).toBe('Ejecución manual');
+    void TestBed.inject(Router).navigateByUrl('/welcome');
+    tick();
+    fixture.detectChanges();
+    expect(title()).toBe('Gestor de Planes de Prueba');
+  }));
+
   it('en escritorio se abre con el puntero o se deja fijo; en móvil se abre encima y se cierra al elegir', () => {
     user$.next(user('ana'));
     fixture.detectChanges();

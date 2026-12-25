@@ -302,7 +302,15 @@ app-agent-chat {
   }
   .agent-memory {
     flex-wrap: nowrap;
-    padding: 0.55rem 1rem;
+    padding: 0.35rem 1rem;
+  }
+  .agent-icon-btn,
+  .memory-link {
+    min-height: 40px;
+  }
+  .agent-close {
+    width: 44px;
+    height: 44px;
   }
   .memory-chip {
     min-width: 0;

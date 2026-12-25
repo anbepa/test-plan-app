@@ -212,6 +212,10 @@
     flex-direction: column;
     align-items: stretch;
   }
+  .flow-actionbar-status .code-link-btn {
+    padding: 0.6rem 0;
+    margin: -0.6rem 0;
+  }
 }
 @media (max-width: 560px) {
   .form-section {
@@ -274,5 +278,24 @@
   }
   .flow-actionbar-compact {
     display: inline;
+  }
+}
+
+@media (max-width: 767px) {
+  .code-source-options {
+    flex-wrap: nowrap;
+  }
+  .code-source-option {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 0.5rem;
+    font-size: 0.82rem;
+  }
+  .flow-actionbar-compact {
+    min-height: 36px;
+    margin-left: 0;
+    padding: 0;
+    box-shadow: none;
   }
 }

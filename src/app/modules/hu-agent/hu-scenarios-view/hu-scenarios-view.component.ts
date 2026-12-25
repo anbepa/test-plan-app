@@ -34,6 +34,7 @@ import { ScenariosStore } from './state/scenarios.store';
     './styles/editing-steps.scss',
     './styles/search.scss',
     './styles/refine-panel.scss',
+    './styles/mobile.scss',
   ],
 })
 export class HuScenariosViewComponent implements OnInit {

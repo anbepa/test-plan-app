@@ -504,28 +504,6 @@
   background: #eff6ff;
   border-color: #3b82f6;
 }
-@media (max-width: 640px) {
-  .exec-body {
-    padding: 12px 12px 24px;
-  }
-  /* Filtros en una fila (buscador ocupa el resto) y el botón debajo, a todo el ancho */
-  .filter-pills {
-    width: 100%;
-    flex-wrap: nowrap;
-  }
-  .search-input-wrap {
-    flex: 1;
-    min-width: 0;
-  }
-  .search-input {
-    width: 100%;
-  }
-  .btn-add-testcase-top {
-    width: 100%;
-    justify-content: center;
-  }
-}
-
 /* Botón "Agregar escenario" en el extremo derecho de la barra de filtros.
    Estilo de botón secundario estándar: borde sólido (sin línea punteada). */
 
@@ -604,4 +582,92 @@
   font-weight: 700;
   color: #1e293b;
   margin: 0;
+}
+
+@media (max-width: 767px) {
+  .exec-header {
+    padding: 8px 12px;
+  }
+  .exec-body {
+    padding: 12px 12px 24px;
+  }
+  .exec-titlebar {
+    padding: 14px;
+  }
+  .exec-title-right,
+  .tb-actions,
+  .tb-actions app-evidence-manager {
+    width: 100%;
+  }
+  .stat-pill-evidence .stat-pill-label,
+  .hydrating-badge {
+    font-size: 12px;
+  }
+  .tab-bar {
+    padding: 0;
+  }
+  .tab-btn {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 48px !important;
+  }
+  .tab-controls {
+    padding: 12px;
+  }
+  /* Estado y buscador comparten la primera fila; las dos acciones, la segunda */
+  .filter-pills {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .filter-select {
+    flex: 0 1 46%;
+  }
+  .search-input-wrap {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 44px;
+    padding: 0 0 0 10px;
+  }
+  .search-input {
+    width: 100%;
+    padding: 0;
+    min-height: 0 !important;
+    height: 100%;
+  }
+  .btn-add-testcase-top {
+    justify-content: center;
+    min-width: 0;
+    height: 44px;
+    padding: 0 6px;
+    letter-spacing: 0;
+  }
+  /* Celulares angostos: el texto cabe sin el icono */
+  @media (max-width: 379px) {
+    .btn-add-testcase-top svg {
+      display: none;
+    }
+  }
+
+  /* Editores y visor de imagen: a pantalla casi completa */
+  .modal-box:has(app-image-editor),
+  .data-modal,
+  .viewer-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: calc(100dvh - 20px) !important;
+    max-height: calc(100dvh - 20px) !important;
+  }
+  .modal-box app-image-editor {
+    flex: 1 1 0;
+  }
+  .img-editor-desc-bar {
+    padding: 0 12px;
+  }
+  .viewer-body {
+    padding: 0.5rem;
+    border-radius: 0;
+  }
+  .sheet-option {
+    min-height: 48px;
+  }
 }

@@ -4,14 +4,26 @@
     <div data-testid="toast-item" class="toast toast-{{ toast.type }}">
       <div class="toast-content">
         <!-- Icon -->
-        <div class="toast-icon" [innerHTML]="getIcon(toast.type)"></div>
+        <div class="toast-icon" aria-hidden="true">
+          @if (toast.type === 'loading') {
+            <span class="spinner-icon"></span>
+          } @else {
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" clip-rule="evenodd" [attr.d]="iconPaths[toast.type]" />
+            </svg>
+          }
+        </div>
 
         <!-- Message -->
         <div data-testid="toast-message" class="toast-message">{{ toast.message }}</div>
 
         <!-- Action Button (opcional) -->
         @if (toast.action) {
-          <button data-testid="toast-btn-action" class="toast-action" (click)="toast.action.callback(); dismiss(toast.id)">
+          <button
+            data-testid="toast-btn-action"
+            class="toast-action"
+            (click)="toast.action.callback(); dismiss(toast.id)"
+          >
             {{ toast.action.text }}
           </button>
         }

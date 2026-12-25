@@ -88,27 +88,3 @@
     transform: rotate(360deg);
   }
 }
-
-/* Móvil: título de casos y buscador en filas separadas */
-@media (max-width: 600px) {
-  .tc-header-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.5rem;
-  }
-
-  .tc-search-wrap,
-  .tc-search-input {
-    width: 100%;
-    max-width: none;
-  }
-}
-
-/* Móvil: el menú de exportación se abría hacia la izquierda, fuera de la pantalla */
-@media (max-width: 600px) {
-  .export-menu-panel {
-    left: 0;
-    right: auto;
-    max-width: calc(100vw - 2rem);
-  }
-}

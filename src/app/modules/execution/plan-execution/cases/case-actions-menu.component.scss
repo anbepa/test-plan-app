@@ -42,6 +42,9 @@
   transform: translateX(-100%);
   z-index: 1400;
   min-width: 236px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   background: #ffffff;
   border: 1px solid #e5e5ea;
@@ -137,8 +140,15 @@
 }
 @media (max-width: 640px) {
   .act-menu-panel {
-    min-width: 210px;
+    min-width: 250px;
     max-width: calc(100vw - 24px);
+  }
+  .act-menu-label {
+    font-size: 12px;
+  }
+  .act-menu-item {
+    min-height: 44px;
+    font-size: 15px;
   }
 }
 /* ────────────────────────────────────────────────────────────────

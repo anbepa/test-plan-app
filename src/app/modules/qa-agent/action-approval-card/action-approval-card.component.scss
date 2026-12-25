@@ -232,8 +232,30 @@ button:disabled {
   cursor: not-allowed;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 767px) {
+  .approval {
+    padding: 12px;
+    border-radius: 0;
+    border-right: 0;
+  }
   .row {
     grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .choice {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 44px;
+  }
+  .link {
+    padding: 0 0.75rem;
+    box-shadow: none;
+  }
+  .confirm {
+    min-height: 44px;
+  }
+  .approval-footer button {
+    flex: 1 1 0;
+    min-height: 46px;
   }
 }

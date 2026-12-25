@@ -323,3 +323,34 @@ input:focus {
     font-size: 0.95rem;
   }
 }
+
+.password-field {
+  display: grid;
+}
+.password-toggle {
+  display: none;
+}
+@media (max-width: 767px) {
+  .password-field {
+    position: relative;
+  }
+  .password-field input {
+    width: 100%;
+    padding-right: 88px;
+  }
+  .password-toggle {
+    display: block;
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    height: 44px;
+    padding: 0 14px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-primary-darker);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+  }
+}

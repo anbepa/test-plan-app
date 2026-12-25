@@ -6,8 +6,11 @@ import { CaseStatus, caseStatus } from './execution.utils';
 export type StatusFilter = CaseStatus | 'all';
 
 const PAGE_SIZE = 10;
-/** Alto aproximado del menú ⋮: si no cabe debajo del botón, se abre hacia arriba. */
-const MENU_HEIGHT = 230;
+/**
+ * Alto aproximado del menú ⋮: si no cabe debajo del botón, se abre hacia arriba. En móvil las opciones
+ * son más altas, para tocarlas con el dedo.
+ */
+const menuHeight = (): number => (window.innerWidth < 768 ? 430 : 230);
 
 /** Lista de escenarios: filtros, páginas, escenario abierto, menú de acciones y estado de los pasos. */
 @Injectable()
@@ -85,8 +88,10 @@ export class CaseListStore {
   toggleMenu(index: number, event: MouseEvent): void {
     event.stopPropagation();
     const { top, bottom, right } = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const opensUp = bottom + MENU_HEIGHT > window.innerHeight;
-    const position = { index, top: opensUp ? Math.max(8, top - MENU_HEIGHT - 6) : bottom + 6, left: right };
+    const height = menuHeight();
+    const opensUp = bottom + height > window.innerHeight;
+    // Con el celular acostado no cabe ni arriba ni abajo: se pega al borde y las opciones se desplazan.
+    const position = { index, top: opensUp ? Math.max(12, top - height - 6) : bottom + 6, left: right };
     this.menu.update((menu) => (menu?.index === index ? null : position));
   }
 

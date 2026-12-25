@@ -201,6 +201,11 @@
   flex-shrink: 0;
 }
 
+/* En escritorio bastan ✓ y ✕; en móvil se lee "Guardar" y "Cancelar" */
+.action-label {
+  display: none;
+}
+
 /* Guardar: circulo azul relleno con check blanco */
 .action-btn-save {
   background: var(--color-primary-strong);

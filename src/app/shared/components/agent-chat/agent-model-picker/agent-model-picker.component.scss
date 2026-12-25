@@ -55,21 +55,18 @@
   cursor: pointer;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .model-picker {
-    padding: 0 1rem calc(0.7rem + env(safe-area-inset-bottom));
+    padding: 0 0.75rem calc(0.7rem + env(safe-area-inset-bottom));
     gap: 0.25rem 0.6rem;
   }
   /* Los dos en una sola fila. */
   .picker-field {
     flex: 1 1 0;
   }
-  /* iOS amplía la página al tocar un campo con letra menor a 16 px. */
   .picker-field select {
     width: 100%;
     max-width: none;
-    min-height: 40px;
-    font-size: 16px;
   }
   /* Solo para lectores de pantalla. */
   .picker-label {

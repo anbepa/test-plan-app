@@ -56,12 +56,13 @@
   border: 1px solid #f1b5b0;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .agent-composer {
-    padding: 0.5rem 1rem 0.7rem;
+    gap: 0.4rem;
+    padding: 0.5rem 0.75rem 0.6rem;
   }
-  /* iOS amplía la página al escribir en campos con letra menor a 16 px. */
-  .agent-composer textarea {
-    font-size: 16px;
+  .agent-send {
+    min-height: 44px;
+    padding: 0 1rem;
   }
 }

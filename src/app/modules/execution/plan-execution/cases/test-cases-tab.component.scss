@@ -420,37 +420,6 @@
     grid-template-columns: 36px 36px 1fr 180px 48px;
   }
 }
-@media (max-width: 640px) {
-  /* Móvil: el estado baja bajo el título; el menú ⋮ no se recorta */
-  .tc-table-head,
-  .tc-row-header {
-    grid-template-columns: 24px 28px minmax(0, 1fr) 36px;
-    gap: 6px 4px;
-    padding: 10px 8px;
-  }
-  .tc-col-title {
-    min-width: 0;
-    padding-right: 4px;
-    overflow-wrap: anywhere;
-  }
-  .tc-col-status {
-    grid-area: 2/3;
-  }
-  .tc-col-actions {
-    grid-area: 1/4;
-  }
-  .tc-table-head .tc-col-status,
-  .tc-table-head .tc-col-actions {
-    display: none;
-  }
-  /* El menú (⋮) sí se mantiene en móvil: ocupa poco y agrupa todas las acciones */
-  .tc-col-actions {
-    display: flex;
-  }
-  .tc-row-body {
-    padding: 0 8px 12px 12px;
-  }
-}
 /* ── Pagination ── */
 .pagination-container {
   display: flex;
@@ -581,38 +550,108 @@
   margin: 0;
   padding: 0;
 }
-/* Móvil: flecha del caso con área táctil de 40 px (el icono no cambia de tamaño) */
-@media (max-width: 640px) {
-  .tc-chevron {
-    width: 40px !important;
-    height: 40px !important;
-    min-height: 40px !important;
+
+@media (max-width: 767px) {
+  /* El estado baja bajo el título; el menú ⋮ agrupa las acciones y no se recorta */
+  .tc-table-head {
+    display: none;
   }
-  /* Móvil: PASO N y acciones arriba, el texto del paso debajo a todo el ancho */
+  .tc-row-header {
+    grid-template-columns: 44px 30px minmax(0, 1fr) 44px;
+    gap: 4px;
+    padding: 10px 6px 12px;
+  }
+  .tc-col-title {
+    min-width: 0;
+    padding-right: 4px;
+    overflow-wrap: anywhere;
+  }
+  .tc-title-text {
+    font-size: 15px;
+  }
+  .tc-chevron {
+    width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+  }
+  .tc-chevron:hover {
+    background: transparent !important;
+  }
+  .tc-col-status {
+    grid-area: 2 / 3;
+  }
+  .tc-col-actions {
+    grid-area: 1 / 4;
+  }
+  .tc-row-body {
+    padding: 0 8px 12px;
+  }
+
+  /* Paso: "PASO N · estado · editar · eliminar" y debajo el texto a todo el ancho. Con el dedo no
+     se arrastra: sin tirador. */
+  .step-drag-handle {
+    display: none;
+  }
   .step-item-row {
     flex-wrap: wrap;
-    padding: 8px 10px;
-    row-gap: 6px;
+    gap: 2px 4px;
+    padding: 6px 6px 10px 12px;
   }
-  .step-main-content {
-    flex-wrap: wrap;
-    flex-basis: calc(100% - 140px);
+  .step-main-content,
+  .step-action-wrapper,
+  .step-item-actions {
+    display: contents;
   }
-  .step-action-wrapper {
-    flex-basis: 100%;
+  .step-status-badge-wrap {
+    order: 1;
+    margin-left: auto;
+  }
+  .step-status-overlay {
+    /* El selector cubre el estado y un margen alrededor, para acertar con el dedo */
+    inset: -9px -4px;
+    width: calc(100% + 8px);
+    height: calc(100% + 18px);
+  }
+  .btn-edit-step-minimal,
+  .btn-delete-step-minimal {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    color: #64748b;
+  }
+  .btn-edit-step-minimal {
     order: 2;
   }
+  .btn-edit-step-minimal svg {
+    width: 16px;
+    height: 16px;
+  }
+  .btn-delete-step-minimal {
+    order: 3;
+    color: #dc2626;
+  }
   .step-action-text {
+    order: 4;
+    flex: 1 1 100%;
+    padding-right: 6px;
+    font-size: 15px;
     white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
   }
-  .step-item-active .step-action-text {
-    display: block;
+  .add-step-row {
+    padding: 4px 0 0;
   }
-  .step-item-actions {
-    opacity: 1;
-    margin-left: auto;
+  .btn-add-step {
+    justify-content: center;
+    width: 100%;
+    border: 1px dashed #93c5fd;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  .pagination-container {
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem 0.75rem;
   }
 }

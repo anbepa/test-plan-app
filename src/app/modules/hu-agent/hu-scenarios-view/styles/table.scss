@@ -194,7 +194,7 @@
 
 /* Acciones fija al borde derecho: en edición la tabla es más ancha que la
    pantalla y los botones Guardar/Cancelar quedaban fuera de la vista. */
-@media (min-width: 769px) {
+@media (min-width: 768px) {
   .detailed-test-cases-table th.actions-col,
   .detailed-test-cases-table td.actions-col {
     position: sticky;

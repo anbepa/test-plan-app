@@ -219,3 +219,17 @@
     left: 0;
   }
 }
+
+/* "•••" ocupaba una fila entera entre los botones: en móvil lleva también su nombre */
+@media (max-width: 767px) {
+  .overflow-menu-trigger::after {
+    content: ' Más acciones';
+    letter-spacing: 0;
+  }
+  .overflow-menu-list {
+    right: 0;
+  }
+  .overflow-menu-item {
+    min-height: 44px;
+  }
+}

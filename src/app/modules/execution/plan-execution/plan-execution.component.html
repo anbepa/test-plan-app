@@ -26,34 +26,34 @@
         <div class="exec-titlebar">
           <div class="exec-title-left">
             <h2 data-testid="exec-title" class="exec-title">{{ execution.huTitle }}</h2>
-              <div class="exec-meta">
-                <div class="stat-pill stat-pill-evidence" title="Evidencias adjuntas en el plan">
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"
-                    />
-                  </svg>
-                  <span class="stat-pill-value">{{ exec.stats().evidences }}</span>
-                  <span class="stat-pill-label">evidencias</span>
-                </div>
-                <div class="progress-track-wrap" title="Progreso de ejecución">
-                  <div class="progress-track">
-                    <div class="progress-fill" [style.width.%]="exec.stats().completion"></div>
-                  </div>
-                  <span class="progress-pct">{{ exec.stats().completion | number: '1.0-0' }}%</span>
-                </div>
-                @if (exec.isHydrating()) {
-                  <span class="hydrating-badge"> <span class="hydrating-spinner"></span> Cargando imágenes… </span>
-                }
+            <div class="exec-meta">
+              <div class="stat-pill stat-pill-evidence" title="Evidencias adjuntas en el plan">
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"
+                  />
+                </svg>
+                <span class="stat-pill-value">{{ exec.stats().evidences }}</span>
+                <span class="stat-pill-label">evidencias</span>
               </div>
+              <div class="progress-track-wrap" title="Progreso de ejecución">
+                <div class="progress-track">
+                  <div class="progress-fill" [style.width.%]="exec.stats().completion"></div>
+                </div>
+                <span class="progress-pct">{{ exec.stats().completion | number: '1.0-0' }}%</span>
+              </div>
+              @if (exec.isHydrating()) {
+                <span class="hydrating-badge"> <span class="hydrating-spinner"></span> Cargando imágenes… </span>
+              }
+            </div>
           </div>
           <div class="exec-title-right">
             <div class="tb-actions">
@@ -74,10 +74,20 @@
         <!-- Tab bar -->
         <div class="tab-bar-wrapper">
           <div class="tab-bar">
-            <button data-testid="exec-btn-tab-cases" class="tab-btn" [class.active]="activeTab() === 'test-cases'" (click)="activeTab.set('test-cases')">
+            <button
+              data-testid="exec-btn-tab-cases"
+              class="tab-btn"
+              [class.active]="activeTab() === 'test-cases'"
+              (click)="activeTab.set('test-cases')"
+            >
               Casos de prueba
             </button>
-            <button data-testid="exec-btn-tab-summary" class="tab-btn" [class.active]="activeTab() === 'summary'" (click)="activeTab.set('summary')">
+            <button
+              data-testid="exec-btn-tab-summary"
+              class="tab-btn"
+              [class.active]="activeTab() === 'summary'"
+              (click)="activeTab.set('summary')"
+            >
               Resumen
             </button>
           </div>
@@ -86,7 +96,12 @@
           @if (activeTab() === 'test-cases') {
             <div class="tab-controls">
               <div class="filter-pills">
-                <select data-testid="exec-select-status" class="filter-select" [ngModel]="list.statusFilter()" (ngModelChange)="list.filterByStatus($event)">
+                <select
+                  data-testid="exec-select-status"
+                  class="filter-select"
+                  [ngModel]="list.statusFilter()"
+                  (ngModelChange)="list.filterByStatus($event)"
+                >
                   <option value="all">Todos ({{ execution.testCases.length }})</option>
                   <option value="completed">Completados ({{ list.counts().completed }})</option>
                   <option value="failed">Fallidos ({{ list.counts().failed }})</option>
@@ -203,7 +218,9 @@
       <div data-testid="exec-empty" class="empty-state">
         <p>No hay ejecución en progreso</p>
         <div class="empty-actions">
-          <button data-testid="exec-btn-start-new" (click)="loader.startFresh()" class="btn-save">Iniciar Nueva Ejecución</button>
+          <button data-testid="exec-btn-start-new" (click)="loader.startFresh()" class="btn-save">
+            Iniciar Nueva Ejecución
+          </button>
           <button data-testid="exec-btn-back-empty" (click)="goBack()" class="btn-tb-sec">Volver</button>
         </div>
       </div>
@@ -224,6 +241,18 @@
   >
   </app-confirmation-modal>
 
+  <!-- Modal para eliminar un paso o una evidencia -->
+  <app-confirmation-modal
+    [isOpen]="!!deletion.pending()"
+    [title]="deletion.pending()?.title ?? ''"
+    [message]="deletion.pending()?.message ?? ''"
+    type="danger"
+    confirmText="Eliminar"
+    cancelText="Cancelar"
+    (confirm)="deletion.confirm()"
+    (cancelled)="deletion.cancel()"
+  />
+
   <!-- Modal: detalle del escenario (título, precondiciones / datos, resultado esperado) -->
   @if (editing.details()) {
     <app-scenario-details-modal />
@@ -241,16 +270,13 @@
 
   <!-- Image Editor Modal -->
   @if (evidence.imageInEditor(); as image) {
-    <div
-      class="modal-backdrop"
-      appBackdrop
-      [closeOnEscape]="false"
-      (dismiss)="evidence.closeImageEditor()"
-    >
+    <div class="modal-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="evidence.closeImageEditor()">
       <div class="modal-box" role="dialog" aria-modal="true" aria-label="Editor de imagen">
         <div class="modal-top">
           <span>Editar imagen</span>
-          <button data-testid="exec-btn-close-image-editor" class="modal-close" (click)="evidence.closeImageEditor()">&#x2715;</button>
+          <button data-testid="exec-btn-close-image-editor" class="modal-close" (click)="evidence.closeImageEditor()">
+            &#x2715;
+          </button>
         </div>
         <!-- Descripción de la imagen (campo sutil antes del canvas) -->
         <div class="img-editor-desc-bar">
@@ -291,7 +317,9 @@
       <div class="modal-box viewer-modal" role="dialog" aria-modal="true" aria-label="Vista previa de evidencia">
         <div class="modal-top">
           <span>Vista Previa de Evidencia</span>
-          <button data-testid="exec-btn-close-image-viewer" class="modal-close" (click)="evidence.preview.set(null)">✕</button>
+          <button data-testid="exec-btn-close-image-viewer" class="modal-close" (click)="evidence.preview.set(null)">
+            ✕
+          </button>
         </div>
         <div class="viewer-body">
           <img [src]="image.base64Data" class="full-size-preview" alt="Vista previa" />
@@ -306,12 +334,21 @@
       <div class="modal-box sheet-modal" role="dialog" aria-modal="true" aria-labelledby="sheet-choice-title">
         <div class="modal-top">
           <span id="sheet-choice-title" class="modal-title-strong">¿Qué hoja quieres cargar?</span>
-          <button data-testid="exec-btn-close-sheets" class="modal-close" aria-label="Cerrar" (click)="evidence.sheetChoice.set(null)">✕</button>
+          <button
+            data-testid="exec-btn-close-sheets"
+            class="modal-close"
+            aria-label="Cerrar"
+            (click)="evidence.sheetChoice.set(null)"
+          >
+            ✕
+          </button>
         </div>
         <div class="sheet-list">
           <span class="sheet-file">{{ choice.fileName }}</span>
           @for (sheet of choice.excel.sheets; track sheet) {
-            <button data-testid="exec-btn-sheet" class="sheet-option" (click)="evidence.chooseSheet(sheet)">{{ sheet }}</button>
+            <button data-testid="exec-btn-sheet" class="sheet-option" (click)="evidence.chooseSheet(sheet)">
+              {{ sheet }}
+            </button>
           }
         </div>
       </div>
@@ -340,7 +377,13 @@
             </svg>
             Editor de Datos
           </span>
-          <button data-testid="exec-btn-close-data-editor" class="modal-close" (click)="evidence.tableInEditor.set(null)">✕</button>
+          <button
+            data-testid="exec-btn-close-data-editor"
+            class="modal-close"
+            (click)="evidence.tableInEditor.set(null)"
+          >
+            ✕
+          </button>
         </div>
         <app-data-editor
           [data]="table.tabularData || []"

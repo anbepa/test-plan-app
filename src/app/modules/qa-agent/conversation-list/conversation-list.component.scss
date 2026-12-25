@@ -200,3 +200,23 @@
   color: var(--error-color);
   font-size: var(--font-size-sm, 0.85rem);
 }
+
+@media (max-width: 767px) {
+  .item.active {
+    background: var(--color-primary-soft);
+  }
+  .name {
+    font-size: 0.95rem;
+  }
+  .delete {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    border-color: transparent;
+  }
+  .confirm-actions button {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 44px;
+  }
+}

@@ -221,11 +221,36 @@
   color: var(--text-primary, var(--color-text));
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .msg .bubble {
     max-width: 92%;
+    font-size: 0.95rem;
   }
   .msg-agent .bubble {
     max-width: 100%;
+    padding: 0.7rem 0.75rem;
+  }
+  .msg-plan summary,
+  .msg-sources summary {
+    min-height: 40px;
+    padding: 0.6rem 0;
+    font-size: 0.85rem;
+  }
+  .msg-meta {
+    font-size: 0.75rem;
+  }
+  :host ::ng-deep .md .md-diagram-expand {
+    min-height: 40px;
+    padding: 0 0.9rem;
+    font-size: 0.85rem;
+  }
+  /* Las tablas se deslizan de lado: comprimidas, las palabras quedaban partidas letra por letra. */
+  :host ::ng-deep .md .md-table {
+    width: max-content;
+    min-width: 100%;
+  }
+  :host ::ng-deep .md .md-table :is(th, td) {
+    max-width: 15rem;
+    overflow-wrap: break-word;
   }
 }
