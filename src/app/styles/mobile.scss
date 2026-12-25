@@ -151,14 +151,9 @@
 
   .sidebar.collapsed .menu-label,
   .sidebar.collapsed .menu-toggle-label,
-  .sidebar.collapsed .menu-toggle-arrow,
-  .sidebar.collapsed .submenu-arrow {
+  .sidebar.collapsed .menu-toggle-arrow {
     opacity: 1;
     pointer-events: auto;
-  }
-
-  .sidebar.collapsed .submenu {
-    display: block;
   }
 
   /* Desactivar efectos de hover en móvil */

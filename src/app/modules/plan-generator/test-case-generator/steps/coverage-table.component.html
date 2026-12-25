@@ -1,24 +1,24 @@
 <div class="coverage-editor">
   <div class="coverage-editor-title">
     <span>Cobertura de criterios en el código</span>
-    @if (vm.codeCoverageSummary.length) {
+    @if (chips().length) {
       <div class="code-coverage-chips" aria-label="Resumen de cobertura">
-        @for (item of vm.codeCoverageSummary; track vm.trackByLabel($index, item)) {
+        @for (item of chips(); track item.key) {
           <button
             data-testid="generator-btn-coverage-filter"
             type="button"
             class="code-coverage-chip"
-            [ngClass]="item.css"
-            [class.is-selected]="vm.coverageFilter === item.key"
-            [attr.aria-pressed]="vm.coverageFilter === item.key"
-            (click)="vm.toggleCoverageFilter(item.key)"
-            [title]="vm.coverageFilter === item.key ? 'Mostrar todos' : 'Mostrar solo ' + item.label.toLowerCase()"
+            [ngClass]="item.chip"
+            [class.is-selected]="context.filter() === item.key"
+            [attr.aria-pressed]="context.filter() === item.key"
+            (click)="context.toggleFilter(item.key)"
+            [title]="context.filter() === item.key ? 'Mostrar todos' : 'Mostrar solo ' + item.label.toLowerCase()"
           >
             {{ item.label }}: {{ item.count }}
           </button>
         }
-        @if (vm.coverageFilter) {
-          <button data-testid="generator-btn-coverage-clear" type="button" class="code-link-btn coverage-filter-clear" (click)="vm.coverageFilter = null">
+        @if (context.filter()) {
+          <button data-testid="generator-btn-coverage-clear" type="button" class="code-link-btn coverage-filter-clear" (click)="context.filter.set(null)">
             Ver todos
           </button>
         }
@@ -37,7 +37,7 @@
         </tr>
       </thead>
       <tbody>
-        @for (row of vm.visibleCoverageRows; track vm.trackCoverageRow($index, row)) {
+        @for (row of context.visibleRows(); track row.id) {
           <tr>
             <td class="md-id">{{ row.id }}</td>
             <td>{{ row.criterion }}</td>
@@ -45,24 +45,23 @@
               <select
                 data-testid="generator-select-coverage-status"
                 class="coverage-status-select"
-                [ngClass]="vm.coverageStatusCss(row.status)"
+                [ngClass]="css(row.status)"
                 [ngModel]="row.status"
                 [ngModelOptions]="{ standalone: true }"
-                (ngModelChange)="vm.setCoverageStatus(row.id, $event)"
+                (ngModelChange)="context.setStatus(row.id, $event)"
                 [attr.aria-label]="'Estado de ' + row.id"
-                [disabled]="vm.codeExploring || vm.loadingScenarios"
+                [disabled]="isLocked()"
               >
-                @for (status of vm.coverageStatuses; track status) {
-                  <option [value]="status">{{ status }}</option>
+                @for (status of statuses; track status.key) {
+                  <option [value]="status.key">{{ status.key }}</option>
                 }
               </select>
             </td>
             <td class="coverage-detail">
-              @for (part of row.detailParts; track part) {
+              @for (part of row.detail; track $index) {
                 @if (part.code) {
                   <code>{{ part.text }}</code>
-                }
-                @if (!part.code) {
+                } @else {
                   {{ part.text }}
                 }
               }

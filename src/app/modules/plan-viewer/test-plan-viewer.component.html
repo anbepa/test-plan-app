@@ -1,10 +1,9 @@
-<!-- src/app/test-plan-viewer/test-plan-viewer.component.html -->
 <div class="viewer-container">
   <!-- VISTA DE LISTA -->
-  @if (!selectedTestPlan) {
+  @if (!list.selectedTestPlan()) {
     <div class="list-view">
       <!-- Encabezado de la lista -->
-      @if (!isLoading && !errorMessage) {
+      @if (!list.isLoading() && !list.errorMessage()) {
         <div class="title-bar">
           <div>
             <h2 data-testid="plans-title" class="section-title">Planes de Prueba</h2>
@@ -13,7 +12,7 @@
       }
 
       <!-- Loading State -->
-      @if (isLoading) {
+      @if (list.isLoading()) {
         <div class="loading-state">
           <div class="spinner"></div>
           <p>Cargando planes de prueba...</p>
@@ -21,7 +20,7 @@
       }
 
       <!-- Error State -->
-      @if (!isLoading && errorMessage) {
+      @if (!list.isLoading() && list.errorMessage()) {
         <div data-testid="plans-error" class="error-state">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="error-icon">
             <path
@@ -31,8 +30,8 @@
             />
           </svg>
           <h3>Error al cargar</h3>
-          <p>{{ errorMessage }}</p>
-          <button data-testid="plans-btn-retry" class="button-retry" (click)="loadTestPlans()">
+          <p>{{ list.errorMessage() }}</p>
+          <button data-testid="plans-btn-retry" class="button-retry" (click)="list.loadTestPlans()">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
               <path
                 fill-rule="evenodd"
@@ -46,7 +45,7 @@
       }
 
       <!-- Empty State -->
-      @if (!isLoading && !errorMessage && testPlans.length === 0) {
+      @if (!list.isLoading() && !list.errorMessage() && list.testPlans().length === 0) {
         <div data-testid="plans-empty" class="empty-state">
           <div class="empty-icon-wrapper">
             <svg
@@ -78,7 +77,7 @@
       }
 
       <!-- Barra de búsqueda y filtros -->
-      @if (!isLoading && !errorMessage && testPlans.length > 0) {
+      @if (!list.isLoading() && !list.errorMessage() && list.testPlans().length > 0) {
         <div class="filters-bar">
           <div class="search-container">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="search-icon">
@@ -93,15 +92,15 @@
               type="text"
               class="search-input"
               placeholder="Buscar por nombre o HU..."
-              [(ngModel)]="searchQuery"
-              (input)="onSearchChange()"
+              [ngModel]="list.searchQuery()"
+              (ngModelChange)="list.search($event)"
             />
-            @if (searchQuery) {
+            @if (list.searchQuery()) {
               <button
                 data-testid="plans-btn-clear-search"
                 class="clear-search"
                 aria-label="Limpiar búsqueda"
-                (click)="searchQuery = ''; onSearchChange()"
+                (click)="list.search('')"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                   <path
@@ -127,11 +126,11 @@
               data-testid="plans-select-sprint"
               id="filter-sprint"
               class="filter-select"
-              [(ngModel)]="selectedSprintFilter"
-              (change)="onSprintFilterChange()"
+              [(ngModel)]="list.selectedSprintFilter"
+              (ngModelChange)="list.applyFilters()"
             >
               <option value="all">Todos los Sprints</option>
-              @for (sprint of getAvailableSprints(); track sprint) {
+              @for (sprint of list.availableSprints(); track sprint) {
                 <option [value]="sprint">{{ sprint }}</option>
               }
             </select>
@@ -150,25 +149,25 @@
               data-testid="plans-select-cell"
               id="filter-cell"
               class="filter-select"
-              [(ngModel)]="selectedCellFilter"
-              (change)="onCellFilterChange()"
+              [(ngModel)]="list.selectedCellFilter"
+              (ngModelChange)="list.applyFilters()"
             >
               <option value="all">Todas las Células</option>
-              @for (cell of getAvailableCells(); track cell) {
+              @for (cell of list.availableCells(); track cell) {
                 <option [value]="cell">{{ cell }}</option>
               }
             </select>
           </div>
 
           <div class="results-count">
-            <span class="count-badge">{{ filteredTestPlans.length }}</span>
-            <span class="count-text">{{ filteredTestPlans.length === 1 ? 'resultado' : 'resultados' }}</span>
+            <span class="count-badge">{{ list.filteredTestPlans().length }}</span>
+            <span class="count-text">{{ list.filteredTestPlans().length === 1 ? 'resultado' : 'resultados' }}</span>
           </div>
         </div>
       }
 
       <!-- Tabla de resultados -->
-      @if (!isLoading && !errorMessage && paginatedTestPlans.length > 0) {
+      @if (!list.isLoading() && !list.errorMessage() && list.paginatedTestPlans().length > 0) {
         <div class="table-results-wrapper">
           <div class="table-container">
             <table data-testid="plans-table" class="plans-table">
@@ -178,8 +177,8 @@
                     <input
                       data-testid="plans-check-all"
                       type="checkbox"
-                      [checked]="areAllVisiblePlansSelected()"
-                      (change)="onToggleSelectAllVisible($any($event.target).checked)"
+                      [checked]="list.allVisibleSelected()"
+                      (change)="list.onToggleSelectAllVisible($any($event.target).checked)"
                     />
                   </th>
                   <th>Fecha Creación</th>
@@ -191,17 +190,17 @@
                 </tr>
               </thead>
               <tbody>
-                @for (testPlan of paginatedTestPlans; track testPlan) {
-                  <tr data-testid="plans-row" [class.row-selected]="isPlanSelected(testPlan)">
+                @for (testPlan of list.paginatedTestPlans(); track testPlan) {
+                  <tr data-testid="plans-row" [class.row-selected]="list.isPlanSelected(testPlan)">
                     <td class="check-col" data-label="Seleccionar">
                       <input
                         data-testid="plans-check-row"
                         type="checkbox"
-                        [checked]="isPlanSelected(testPlan)"
-                        (change)="onPlanSelectionChange(testPlan, $any($event.target).checked)"
+                        [checked]="list.isPlanSelected(testPlan)"
+                        (change)="list.onPlanSelectionChange(testPlan, $any($event.target).checked)"
                       />
                     </td>
-                    <td data-label="Fecha Creación" [title]="getFullDateTime(testPlan.created_at)">
+                    <td data-label="Fecha Creación" [title]="formatDateTime(testPlan.created_at)">
                       {{ formatDate(testPlan.created_at) }}
                     </td>
                     <td class="plan-title-cell" data-label="Nombre Test plan" [title]="testPlan.title">
@@ -209,15 +208,15 @@
                         data-testid="plans-btn-open-plan"
                         type="button"
                         class="plan-title-link"
-                        (click)="viewPlanDirectly(testPlan)"
+                        (click)="detail.selectTestPlan(testPlan)"
                       >
-                        {{ toSentenceCase(testPlan.title) || 'Sin título' }}
+                        {{ capitalizeWords(testPlan.title) || 'Sin título' }}
                       </button>
                     </td>
-                    <td class="col-num" data-label="Sprint">{{ getMainSprint(testPlan) }}</td>
-                    <td class="col-num" data-label="Número de HU">{{ getUserStoriesCount(testPlan) }}</td>
-                    <td class="col-num" data-label="Número de casos">{{ getTestCaseCount(testPlan) }}</td>
-                    <td class="col-num" data-label="Número de pasos">{{ getTotalStepsCount(testPlan) }}</td>
+                    <td class="col-num" data-label="Sprint">{{ mainSprint(testPlan) }}</td>
+                    <td class="col-num" data-label="Número de HU">{{ userStoriesCount(testPlan) }}</td>
+                    <td class="col-num" data-label="Número de casos">{{ testCaseCount(testPlan) }}</td>
+                    <td class="col-num" data-label="Número de pasos">{{ stepsCount(testPlan) }}</td>
                   </tr>
                 }
               </tbody>
@@ -227,25 +226,31 @@
       }
 
       <!-- Barra flotante de borrado masivo -->
-      @if (selectedPlanIds.length > 0) {
+      @if (list.selectedPlanIds().length > 0) {
         <div class="bulk-delete-bar">
           <span class="bulk-count"
-            >{{ selectedPlanIds.length }} plan{{ selectedPlanIds.length !== 1 ? 'es' : '' }} seleccionado{{
-              selectedPlanIds.length !== 1 ? 's' : ''
-            }}</span
+            >{{ list.selectedPlanIds().length }} plan{{
+              list.selectedPlanIds().length !== 1 ? 'es' : ''
+            }}
+            seleccionado{{ list.selectedPlanIds().length !== 1 ? 's' : '' }}</span
           >
-          <button data-testid="plans-btn-delete-selected" class="bulk-delete-btn" (click)="deleteSelectedPlans()">
+          <button data-testid="plans-btn-delete-selected" class="bulk-delete-btn" (click)="list.deleteSelectedPlans()">
             <span class="icon-trash-white"></span>
             Eliminar seleccionados
           </button>
-          <button data-testid="plans-btn-clear-selection" class="bulk-cancel-btn" (click)="clearSelection()">
+          <button data-testid="plans-btn-clear-selection" class="bulk-cancel-btn" (click)="list.clearSelection()">
             Cancelar
           </button>
         </div>
       }
 
       <!-- Sin resultados de búsqueda -->
-      @if (!isLoading && !errorMessage && testPlans.length > 0 && filteredTestPlans.length === 0) {
+      @if (
+        !list.isLoading() &&
+        !list.errorMessage() &&
+        list.testPlans().length > 0 &&
+        list.filteredTestPlans().length === 0
+      ) {
         <div data-testid="plans-empty-search" class="no-results">
           <div class="no-results-icon">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -259,40 +264,36 @@
           </div>
           <h3>No se encontraron resultados</h3>
           <p>Intenta con otros términos de búsqueda o filtros</p>
-          <button
-            data-testid="plans-btn-clear-filters"
-            class="button-secondary"
-            (click)="searchQuery = ''; selectedSprintFilter = 'all'; selectedCellFilter = 'all'; applyFilters()"
-          >
+          <button data-testid="plans-btn-clear-filters" class="button-secondary" (click)="list.clearFilters()">
             Limpiar filtros
           </button>
         </div>
       }
 
       <!-- PAGINADOR -->
-      @if (!isLoading && !errorMessage && filteredTestPlans.length > 0) {
+      @if (!list.isLoading() && !list.errorMessage() && list.filteredTestPlans().length > 0) {
         <div class="pagination-container">
           <div class="pagination-info">
             <p>
-              Mostrando <strong>{{ (currentPage - 1) * itemsPerPage + 1 }}</strong> -
-              <strong>{{ Math.min(currentPage * itemsPerPage, filteredTestPlans.length) }}</strong>
-              de <strong>{{ filteredTestPlans.length }}</strong>
-              {{ filteredTestPlans.length === 1 ? 'plan' : 'planes' }}
+              Mostrando <strong>{{ list.firstVisible() + 1 }}</strong> -
+              <strong>{{ list.lastVisible() }}</strong>
+              de <strong>{{ list.filteredTestPlans().length }}</strong>
+              {{ list.filteredTestPlans().length === 1 ? 'plan' : 'planes' }}
               <span class="results-text"
-                >({{ filteredTestPlans.length }}
-                {{ filteredTestPlans.length === 1 ? 'resultado' : 'resultados' }})</span
+                >({{ list.filteredTestPlans().length }}
+                {{ list.filteredTestPlans().length === 1 ? 'resultado' : 'resultados' }})</span
               >
             </p>
           </div>
 
-          @if (totalPages > 1) {
+          @if (list.totalPages() > 1) {
             <div class="pagination-controls">
               <!-- Botón Anterior -->
               <button
                 data-testid="plans-btn-prev-page"
                 class="pagination-button pagination-prev"
-                [disabled]="currentPage === 1"
-                (click)="previousPage()"
+                [disabled]="list.currentPage() === 1"
+                (click)="list.goToPage(list.currentPage() - 1)"
                 title="Página anterior"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
@@ -306,14 +307,14 @@
 
               <!-- Números de página -->
               <div class="pagination-numbers">
-                @for (page of getPageNumbers(); track page) {
+                @for (page of list.pageNumbers(); track page) {
                   @if (page > 0) {
                     <button
                       data-testid="plans-btn-page"
                       class="pagination-number"
-                      [class.active]="page === currentPage"
-                      [disabled]="page === currentPage"
-                      (click)="goToPage(page)"
+                      [class.active]="page === list.currentPage()"
+                      [disabled]="page === list.currentPage()"
+                      (click)="list.goToPage(page)"
                     >
                       {{ page }}
                     </button>
@@ -328,8 +329,8 @@
               <button
                 data-testid="plans-btn-next-page"
                 class="pagination-button pagination-next"
-                [disabled]="currentPage === totalPages"
-                (click)="nextPage()"
+                [disabled]="list.currentPage() === list.totalPages()"
+                (click)="list.goToPage(list.currentPage() + 1)"
                 title="Página siguiente"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
@@ -348,14 +349,14 @@
   }
 
   <!-- VISTA DETALLADA / EDICIÓN -->
-  @if (selectedTestPlan) {
+  @if (list.selectedTestPlan()) {
     <div class="detail-view">
       <!-- Cabecera mejorada estilo Apple/Linear/Notion -->
       <div class="detail-header">
         <div class="header-container">
           <!-- Breadcrumb Navigation -->
           <div class="breadcrumb-nav">
-            <button data-testid="plans-btn-back-to-list" class="breadcrumb-button" (click)="backToList()">
+            <button data-testid="plans-btn-back-to-list" class="breadcrumb-button" (click)="detail.close()">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   fill-rule="evenodd"
@@ -378,7 +379,7 @@
 
           <!-- Título principal -->
           <div class="header-title-section">
-            <h1 data-testid="plans-detail-title" class="header-title">{{ toSentenceCase(testPlanTitle) }}</h1>
+            <h1 data-testid="plans-detail-title" class="header-title">{{ capitalizeWords(plan.title()) }}</h1>
           </div>
         </div>
       </div>
@@ -389,7 +390,7 @@
         <section class="results-section">
           <div class="hu-table-wrapper">
             <div class="hu-table-actions table-actions">
-              <button data-testid="plans-btn-add-hu" class="button-primary-solid" (click)="addNewHU()">
+              <button data-testid="plans-btn-add-hu" class="button-primary-solid" (click)="hus.addNewHU()">
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox="0 0 20 20"
@@ -406,7 +407,7 @@
                 data-testid="plans-btn-preview"
                 class="button-secondary"
                 (click)="openPreview()"
-                [disabled]="huList.length === 0"
+                [disabled]="plan.huList().length === 0"
               >
                 Previsualizar
               </button>
@@ -414,7 +415,7 @@
                 data-testid="plans-btn-general-sections"
                 class="button-secondary"
                 (click)="openGeneralSectionsView()"
-                [disabled]="huList.length === 0"
+                [disabled]="plan.huList().length === 0"
               >
                 Ver secciones generales del plan
               </button>
@@ -422,13 +423,13 @@
                 data-testid="plans-btn-risk-strategy"
                 class="button-secondary"
                 (click)="openRiskStrategyView()"
-                [disabled]="huList.length === 0"
+                [disabled]="plan.huList().length === 0"
               >
                 Ver riesgos del plan
               </button>
             </div>
 
-            @if (huList.length > 0) {
+            @if (plan.huList().length > 0) {
               <div class="table-container hu-table-container">
                 <table data-testid="plans-table-hu" class="plans-table hu-table">
                   <thead>
@@ -437,8 +438,8 @@
                         <input
                           data-testid="plans-check-all-hu"
                           type="checkbox"
-                          [checked]="areAllVisibleHusSelected()"
-                          (change)="onToggleSelectAllVisibleHus($any($event.target).checked)"
+                          [checked]="hus.allVisibleSelected()"
+                          (change)="hus.onToggleSelectAllVisible($any($event.target).checked)"
                         />
                       </th>
                       <th>Numero HU</th>
@@ -448,29 +449,29 @@
                     </tr>
                   </thead>
                   <tbody>
-                    @for (hu of paginatedHuList; track trackHuById(i, hu); let i = $index) {
-                      <tr data-testid="plans-hu-row" [class.row-selected]="isHuSelected(hu)">
+                    @for (hu of hus.paginatedHuList(); track hus.trackHuById(i, hu); let i = $index) {
+                      <tr data-testid="plans-hu-row" [class.row-selected]="hus.isHuSelected(hu)">
                         <td class="check-col" data-label="Seleccionar">
                           <input
                             data-testid="plans-check-hu-row"
                             type="checkbox"
-                            [checked]="isHuSelected(hu)"
-                            (change)="onHuSelectionChange(hu, $any($event.target).checked)"
+                            [checked]="hus.isHuSelected(hu)"
+                            (change)="hus.onHuSelectionChange(hu, $any($event.target).checked)"
                           />
                         </td>
                         <td data-label="Numero HU">{{ hu.id }}</td>
                         <td
                           class="hu-name-cell hu-name-link"
                           data-label="Nombre HU"
-                          (click)="openHUScenarios(hu, $event)"
-                          (keydown.enter)="openHUScenarios(hu, $any($event))"
-                          (keydown.space)="$event.preventDefault(); openHUScenarios(hu, $any($event))"
+                          (click)="hus.openHUScenarios(hu, $event)"
+                          (keydown.enter)="hus.openHUScenarios(hu, $any($event))"
+                          (keydown.space)="$event.preventDefault(); hus.openHUScenarios(hu, $any($event))"
                           tabindex="0"
                           role="button"
                         >
                           {{ hu.title }}
                         </td>
-                        <td data-label="Técnica">{{ getHuTechnique(hu) }}</td>
+                        <td data-label="Técnica">{{ hus.techniqueOf(hu) }}</td>
                         <td class="col-num" data-label="Número de casos">
                           {{ hu.testCasesCount || hu.detailedTestCases?.length || 0 }}
                         </td>
@@ -482,17 +483,17 @@
             }
 
             <!-- Floating bulk action bar -->
-            @if (selectedHuIds.length > 0) {
+            @if (hus.selectedHuIds().length > 0) {
               <div class="bulk-delete-bar">
                 <span class="bulk-count"
-                  >{{ selectedHuIds.length }}
-                  {{ selectedHuIds.length === 1 ? 'HU seleccionada' : 'HUs seleccionadas' }}</span
+                  >{{ hus.selectedHuIds().length }}
+                  {{ hus.selectedHuIds().length === 1 ? 'HU seleccionada' : 'HUs seleccionadas' }}</span
                 >
                 <button
                   data-testid="plans-btn-delete-selected-hu"
                   type="button"
                   class="bulk-delete-btn"
-                  (click)="requestDeleteSelectedHU()"
+                  (click)="hus.requestDeleteSelected()"
                 >
                   <span class="icon-trash-white"></span>
                   Eliminar seleccionadas
@@ -501,30 +502,30 @@
                   data-testid="plans-btn-cancel-hu-selection"
                   type="button"
                   class="bulk-cancel-btn"
-                  (click)="selectedHuIds = []"
+                  (click)="hus.selectedHuIds.set([])"
                 >
                   Cancelar
                 </button>
               </div>
             }
 
-            @if (huList.length > 0) {
+            @if (plan.huList().length > 0) {
               <div class="pagination-container">
                 <div class="pagination-info">
                   <p>
-                    Mostrando <strong>{{ (huCurrentPage - 1) * huItemsPerPage + 1 }}</strong> -
-                    <strong>{{ Math.min(huCurrentPage * huItemsPerPage, huList.length) }}</strong>
-                    de <strong>{{ huList.length }}</strong> {{ huList.length === 1 ? 'HU' : 'HUs' }}
+                    Mostrando <strong>{{ hus.firstVisible() + 1 }}</strong> -
+                    <strong>{{ hus.lastVisible() }}</strong>
+                    de <strong>{{ plan.huList().length }}</strong> {{ plan.huList().length === 1 ? 'HU' : 'HUs' }}
                   </p>
                 </div>
 
-                @if (huTotalPages > 1) {
+                @if (hus.totalPages() > 1) {
                   <div class="pagination-controls">
                     <button
                       data-testid="plans-btn-hu-prev-page"
                       class="pagination-button pagination-prev"
-                      [disabled]="huCurrentPage === 1"
-                      (click)="previousHuPage()"
+                      [disabled]="hus.currentPage() === 1"
+                      (click)="hus.goToPage(hus.currentPage() - 1)"
                       title="Página anterior"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
@@ -537,14 +538,14 @@
                     </button>
 
                     <div class="pagination-numbers">
-                      @for (page of getHuPageNumbers(); track page) {
+                      @for (page of hus.pageNumbers(); track page) {
                         @if (page > 0) {
                           <button
                             data-testid="plans-btn-hu-page"
                             class="pagination-number"
-                            [class.active]="page === huCurrentPage"
-                            [disabled]="page === huCurrentPage"
-                            (click)="goToHuPage(page)"
+                            [class.active]="page === hus.currentPage()"
+                            [disabled]="page === hus.currentPage()"
+                            (click)="hus.goToPage(page)"
                           >
                             {{ page }}
                           </button>
@@ -558,8 +559,8 @@
                     <button
                       data-testid="plans-btn-hu-next-page"
                       class="pagination-button pagination-next"
-                      [disabled]="huCurrentPage === huTotalPages"
-                      (click)="nextHuPage()"
+                      [disabled]="hus.currentPage() === hus.totalPages()"
+                      (click)="hus.goToPage(hus.currentPage() + 1)"
                       title="Página siguiente"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
@@ -576,7 +577,7 @@
             }
 
             <!-- Empty state when no HUs -->
-            @if (huList.length === 0) {
+            @if (plan.huList().length === 0) {
               <div data-testid="plans-hu-empty" class="no-hu-state">
                 <div class="empty-hu-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -601,25 +602,25 @@
 
 <!-- Modal de Confirmación de Eliminación -->
 <app-confirmation-modal
-  [isOpen]="isDeleteModalOpen"
+  [isOpen]="list.isDeleteModalOpen()"
   title="Eliminar Test Plan"
-  [message]="deleteModalMessage"
+  [message]="list.deleteModalMessage()"
   confirmText="Eliminar"
   cancelText="Cancelar"
   type="danger"
-  (confirm)="onConfirmDelete()"
-  (cancelled)="onCancelDeleteTestPlan()"
+  (confirm)="list.onConfirmDelete()"
+  (cancelled)="list.closeDeleteModal()"
 >
 </app-confirmation-modal>
 
 <app-confirmation-modal
-  [isOpen]="isDeleteHuModalOpen"
+  [isOpen]="hus.isDeleteModalOpen()"
   title="Eliminar Historia de Usuario"
-  [message]="deleteHuModalMessage"
+  [message]="hus.deleteModalMessage()"
   confirmText="Eliminar"
   cancelText="Cancelar"
   type="danger"
-  (confirm)="onConfirmDeleteHU()"
-  (cancelled)="onCancelDeleteHU()"
+  (confirm)="hus.onConfirmDelete()"
+  (cancelled)="hus.closeDeleteModal()"
 >
 </app-confirmation-modal>

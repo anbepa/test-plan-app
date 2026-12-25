@@ -1,28 +1,7 @@
-import { DetailedTestCase as OriginalDetailedTestCase, HUData as OriginalHUData } from '@domain/models/hu-data.model';
-import { CriterionCodeStatus } from '@domain/models/code-agent.model';
-export interface CoverageRow {
-  id: string;
-  criterion: string;
-  status: CriterionCodeStatus;
-  /** Detalle partido en texto y `código` para mostrarlo sin las comillas invertidas. */
-  detailParts: { text: string; code: boolean }[];
-  detail: string;
-}
-
-export interface UIDetailedTestCase extends OriginalDetailedTestCase {
-  isExpanded?: boolean;
-}
-
-export interface UIHUData extends OriginalHUData {
-  detailedTestCases: UIDetailedTestCase[];
-}
-
-export type ComponentState = 'initialForm' | 'previewingGenerated' | 'editingForRefinement' | 'submitting';
-
 /** Pasos del flujo de generación, en el orden en que se alimentan entre sí. */
-export type FlowStepId = 'hu' | 'criteria' | 'code' | 'context' | 'generate';
+export type FlowStepId = 'hu' | 'criteria' | 'code' | 'context';
 
-export type FlowStepStatus = 'pending' | 'running' | 'done' | 'stale' | 'optional';
+export type FlowStepStatus = 'pending' | 'running' | 'done' | 'stale';
 
 export interface FlowStep {
   id: FlowStepId;
@@ -30,16 +9,17 @@ export interface FlowStep {
   title: string;
   status: FlowStepStatus;
   statusLabel: string;
+  /** Lo que contiene el paso, en una línea. */
   summary: string;
 }
 
-export const FLOW_STATUS_LABELS: Record<FlowStepStatus, string> = {
-  pending: 'Pendiente',
-  running: 'En curso',
-  done: 'Listo',
-  stale: 'Desactualizado',
-  optional: 'Opcional',
-};
+/** Lo que se ve en la pantalla: el formulario, los casos generados, su edición o el envío al plan. */
+export type GeneratorView = 'form' | 'preview' | 'editing' | 'submitting';
 
-/** Pasos que se resumen en una línea al completarse (el contexto técnico se revisa antes de generar). */
-export const COLLAPSIBLE_STEPS: FlowStepId[] = ['hu', 'criteria', 'code'];
+/** La técnica de prueba la elige la IA. */
+export const AUTO_TECHNIQUE = 'Automática';
+
+/** Errores que se arreglan actualizando el PAT de Azure DevOps en Configuración. */
+export function isPatError(message: string | null): boolean {
+  return !!message && /\bPAT\b/.test(message);
+}

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
+import { logWarning } from '@shared/utils/log-error';
 
 export interface Toast {
   id: string;
@@ -62,7 +63,7 @@ export class ToastService {
   show(toast: Omit<Toast, 'id'>): string {
     // Validar que haya mensaje
     if (!toast.message || toast.message.trim() === '') {
-      console.warn('⚠️ Intento de mostrar toast sin mensaje:', toast);
+      logWarning('Intento de mostrar toast sin mensaje', toast);
       return '';
     }
 
@@ -96,7 +97,7 @@ export class ToastService {
   update(id: string, updates: Partial<Omit<Toast, 'id'>>): void {
     // Validar que si hay mensaje, no esté vacío
     if (updates.message !== undefined && (!updates.message || updates.message.trim() === '')) {
-      console.warn('⚠️ Intento de actualizar toast con mensaje vacío:', { id, updates });
+      logWarning('Intento de actualizar toast con mensaje vacío', { id, updates });
       return;
     }
 
@@ -116,7 +117,7 @@ export class ToastService {
         }, updates.duration);
       }
     } else {
-      console.warn('⚠️ No se encontró toast con ID:', id);
+      logWarning('No se encontró toast con ID', id);
     }
   }
 }

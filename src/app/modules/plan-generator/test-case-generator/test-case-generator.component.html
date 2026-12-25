@@ -1,6 +1,6 @@
 <div
   class="form-section"
-  [class.is-flow]="componentState === 'initialForm'"
+  [class.is-flow]="generation.view() === 'form'"
   aria-labelledby="test-case-form-section-title"
 >
   <div class="form-header-compact">
@@ -8,36 +8,24 @@
       <div class="header-main">
         <div class="header-text-column">
           <h2 data-testid="generator-form-title" id="test-case-form-section-title" class="section-title">
-            @if (componentState === 'initialForm') {
-              <span>Generar casos de prueba</span>
-            }
-            @if (componentState === 'previewingGenerated') {
-              <span>Previsualización de Casos</span>
-            }
-            @if (componentState === 'editingForRefinement') {
-              <span>Editando/Refinando Casos</span>
-            }
-            @if (componentState === 'submitting') {
-              <span>Enviando</span>
-            }
+            <span>{{ titles[generation.view()] }}</span>
           </h2>
           <div class="header-subtitle-row">
-            @if (componentState !== 'initialForm' && generatedHUData) {
-              <span class="hu-subtitle">{{ generatedHUData.title }}</span>
-            }
-            @if (componentState === 'initialForm') {
+            @if (generation.view() === 'form') {
               <span class="subtitle-inline">Importa la HU, revisa sus criterios y genera la matriz.</span>
+            } @else {
+              <span class="hu-subtitle">{{ generation.hu()?.title }}</span>
             }
           </div>
         </div>
       </div>
-      @if (componentState !== 'initialForm') {
+      @if (generation.view() !== 'form') {
         <button
           data-testid="generator-btn-discard"
           type="button"
-          (click)="handleCancelGeneration()"
+          (click)="leave()"
           class="btn-cancel-compact"
-          [disabled]="componentState === 'submitting'"
+          [disabled]="generation.view() === 'submitting'"
           title="Descartar todos los cambios generados y volver al formulario inicial"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -50,230 +38,206 @@
   </div>
 
   <!-- FORMULARIO INICIAL: flujo de trabajo por pasos -->
-  @if (componentState === 'initialForm') {
-    <form (ngSubmit)="generateInitialHuAndCases()" #huForm="ngForm" class="flow-form">
-      @if (currentGenerationMode === 'text') {
-        <!-- Tipo de generación: define qué pasos tiene el flujo -->
-        <div class="flow-mode" role="radiogroup" aria-labelledby="tcContextSourceLabel">
-          <span class="flow-mode-label" id="tcContextSourceLabel">¿Con qué generas los casos?</span>
-          <div class="code-source-options">
-            @for (option of contextSourceOptions; track option) {
-              <label
-                class="code-source-option"
-                [class.is-active]="contextSource === option.value"
-                [title]="option.hint"
-              >
-                <input
-                  data-testid="generator-radio-context-source"
-                  type="radio"
-                  name="contextSource"
-                  [value]="option.value"
-                  [ngModel]="contextSource"
-                  (ngModelChange)="onContextSourceChange($event)"
-                  [disabled]="codeExploring || loadingScenarios"
-                />
-                <span>{{ option.label }}</span>
-              </label>
-            }
-          </div>
-          <p class="code-source-hint">
-            @for (option of contextSourceOptions; track option) {
-              @if (option.value === contextSource) {
-                <span>{{ option.hint }}</span>
-              }
-            }
-          </p>
-        </div>
-
-        <!-- PASO: HISTORIA DE USUARIO -->
-        <app-hu-step [vm]="this" />
-
-        <!-- PASO: CRITERIOS -->
-        <app-criteria-step [vm]="this" />
-
-        @if (usesCodeContext) {
-          <!-- PASO: CÓDIGO DE LA HU -->
-          <app-code-step [vm]="this" />
-
-          <!-- PASO: CONTEXTO TÉCNICO -->
-          <app-context-step [vm]="this" />
-        }
-
-        <!-- HUs guardadas temporalmente: permite crear el plan sin generar otra HU -->
-        @if (accumulatedHUsCount() > 0) {
-          <div class="saved-hus-banner" role="status">
-            <p class="saved-hus-text">
-              <strong
-                >{{ accumulatedHUsCount() }} HU{{ accumulatedHUsCount() > 1 ? 's' : '' }} guardada{{
-                  accumulatedHUsCount() > 1 ? 's' : ''
-                }}</strong
-              >
-              temporalmente, aún sin añadir al plan. Genera otra HU o confírmala{{
-                accumulatedHUsCount() > 1 ? 's' : ''
-              }}
-              ya.
-            </p>
-            <button data-testid="generator-btn-confirm-add-to-plan" type="button" class="saved-hus-btn" (click)="confirmAndEmitHUDataToPlan()" [disabled]="isFlowBusy">
-              Confirmar y añadir al plan
-            </button>
-          </div>
-        }
-
-        <!-- Barra de acción fija: qué falta o qué se enviará, junto al botón de generar -->
-        <div class="flow-actionbar" id="flow-step-generate">
-          @if (formError) {
-            <div data-testid="generator-error" class="error-message initial-form-error" role="alert">
-              <p>{{ formError }}</p>
-            </div>
-          }
-          <div class="flow-actionbar-row">
-            <p class="flow-actionbar-status" aria-live="polite">
-              @if (generateBlockers.length) {
-                <span class="flow-actionbar-full">
-                  <span class="flow-actionbar-label">Falta:</span>
-                  @for (blocker of generateBlockers; track trackByLabel($index, blocker); let last = $last) {
-                    <button data-testid="generator-btn-go-to-missing" type="button" class="code-link-btn" (click)="scrollToFlowStep(blocker.step)">
-                      {{ blocker.label }}
-                    </button>
-                    @if (!last) {
-                      <span>, </span>
-                    }
-                  }
-                </span>
-                <button
-                  data-testid="generator-btn-go-to-missing-compact"
-                  type="button"
-                  class="code-link-btn flow-actionbar-compact"
-                  (click)="scrollToFlowStep(generateBlockers[0].step)"
-                  [attr.aria-label]="'Faltan: ' + generateBlockers.length + '. Ir a ' + generateBlockers[0].label"
-                >
-                  {{
-                    generateBlockers.length === 1
-                      ? 'Falta: ' + generateBlockers[0].label
-                      : 'Faltan ' + generateBlockers.length + ' datos'
-                  }}
-                </button>
-              } @else {
-                @if (isFlowBusy) {
-                  <span class="spinner-inline" aria-hidden="true"></span>
-                } @else {
-                  <span class="flow-actionbar-ready" aria-hidden="true">✓</span>
-                }
-
-                {{ generateSummary || (isFlowBusy ? 'Preparando criterios…' : 'Listo para generar') }}
-              }
-            </p>
-            <button
-              data-testid="generator-btn-submit"
-              type="submit"
-              class="button-primary compact-action"
-              [disabled]="isFormInvalidForGeneration() || loadingScope || loadingScenarios || normalizingCriteria"
+  @if (generation.view() === 'form') {
+    <form (ngSubmit)="generation.generate()" #huForm="ngForm" class="flow-form">
+      <!-- Tipo de generación: define qué pasos tiene el flujo -->
+      <div class="flow-mode" role="radiogroup" aria-labelledby="tcContextSourceLabel">
+        <span class="flow-mode-label" id="tcContextSourceLabel">¿Con qué generas los casos?</span>
+        <div class="code-source-options">
+          @for (option of sources; track option.value) {
+            <label
+              class="code-source-option"
+              [class.is-active]="form.source() === option.value"
+              [title]="option.hint"
             >
-              @if (loadingScope || loadingScenarios || codeExploring || normalizingCriteria) {
-                <span class="spinner"></span>
-              }
-              {{ generateButtonLabel }}
-            </button>
-          </div>
+              <input
+                data-testid="generator-radio-context-source"
+                type="radio"
+                name="contextSource"
+                [value]="option.value"
+                [ngModel]="form.source()"
+                (ngModelChange)="target.chooseSource($event)"
+                [disabled]="explorer.isExploring()"
+              />
+              <span>{{ option.label }}</span>
+            </label>
+          }
+        </div>
+        <p class="code-source-hint">
+          @for (option of sources; track option.value) {
+            @if (option.value === form.source()) {
+              <span>{{ option.hint }}</span>
+            }
+          }
+        </p>
+      </div>
+
+      <!-- PASO: HISTORIA DE USUARIO -->
+      <app-hu-step />
+
+      <!-- PASO: CRITERIOS -->
+      <app-criteria-step />
+
+      @if (form.usesCode()) {
+        <!-- PASO: CÓDIGO DE LA HU -->
+        <app-code-step />
+
+        <!-- PASO: CONTEXTO TÉCNICO -->
+        <app-context-step />
+      }
+
+      <!-- HUs guardadas temporalmente: permite crear el plan sin generar otra HU -->
+      @if (accumulatedHUsCount() > 0) {
+        <div class="saved-hus-banner" role="status">
+          <p class="saved-hus-text">
+            <strong
+              >{{ accumulatedHUsCount() }} HU{{ accumulatedHUsCount() > 1 ? 's' : '' }} guardada{{
+                accumulatedHUsCount() > 1 ? 's' : ''
+              }}</strong
+            >
+            temporalmente, aún sin añadir al plan. Genera otra HU o confírmala{{
+              accumulatedHUsCount() > 1 ? 's' : ''
+            }}
+            ya.
+          </p>
+          <button data-testid="generator-btn-confirm-add-to-plan" type="button" class="saved-hus-btn" (click)="confirm()" [disabled]="generation.isBusy()">
+            Confirmar y añadir al plan
+          </button>
         </div>
       }
+
+      <!-- Barra de acción fija: qué falta o qué se enviará, junto al botón de generar -->
+      <div class="flow-actionbar" id="flow-step-generate">
+        @if (generation.requestError()) {
+          <div data-testid="generator-error" class="error-message initial-form-error" role="alert">
+            <p>{{ generation.requestError() }}</p>
+          </div>
+        }
+        <div class="flow-actionbar-row">
+          <p class="flow-actionbar-status" aria-live="polite">
+            @if (generation.blockers().length) {
+              <span class="flow-actionbar-full">
+                <span class="flow-actionbar-label">Falta:</span>
+                @for (blocker of generation.blockers(); track blocker.label; let last = $last) {
+                  <button data-testid="generator-btn-go-to-missing" type="button" class="code-link-btn" (click)="flow.goTo(blocker.step)">
+                    {{ blocker.label }}
+                  </button>
+                  @if (!last) {
+                    <span>, </span>
+                  }
+                }
+              </span>
+              <button
+                data-testid="generator-btn-go-to-missing-compact"
+                type="button"
+                class="code-link-btn flow-actionbar-compact"
+                (click)="flow.goTo(generation.blockers()[0].step)"
+                [attr.aria-label]="'Faltan: ' + generation.blockers().length + '. Ir a ' + generation.blockers()[0].label"
+              >
+                {{
+                  generation.blockers().length === 1
+                    ? 'Falta: ' + generation.blockers()[0].label
+                    : 'Faltan ' + generation.blockers().length + ' datos'
+                }}
+              </button>
+            } @else {
+              @if (generation.isBusy()) {
+                <span class="spinner-inline" aria-hidden="true"></span>
+              } @else {
+                <span class="flow-actionbar-ready" aria-hidden="true">✓</span>
+              }
+
+              {{ flow.generateSummary() || (generation.isBusy() ? 'Preparando criterios…' : 'Listo para generar') }}
+            }
+          </p>
+          <button
+            data-testid="generator-btn-submit"
+            type="submit"
+            class="button-primary compact-action"
+            [disabled]="!generation.canGenerate()"
+          >
+            @if (generation.isBusy()) {
+              <span class="spinner"></span>
+            }
+            {{ flow.generateLabel() }}
+          </button>
+        </div>
+      </div>
     </form>
   }
 
-  <!-- SECCIÓN DE PREVISUALIZACIÓN Y/O EDICIÓN/REFINAMIENTO -->
-  @if (
-    generatedHUData &&
-    (componentState === 'previewingGenerated' ||
-      componentState === 'editingForRefinement' ||
-      componentState === 'submitting')
-  ) {
+  <!-- CASOS GENERADOS: previsualización, edición o envío al plan -->
+  @if (generation.hu(); as hu) {
     <div>
-      @if (formError) {
+      @if (generation.requestError()) {
         <div data-testid="generator-error-form" class="error-message generated-data-error" role="alert">
-          <p>{{ formError }}</p>
+          <p>{{ generation.requestError() }}</p>
         </div>
       }
-      @if (errorScope || errorScenarios) {
+      @if (generation.answerError()) {
         <div data-testid="generator-error-generation" class="error-message generated-data-error" role="alert">
-          @if (errorScope) {
-            <p>Error en Alcance: {{ errorScope }}</p>
-          }
-          @if (errorScenarios) {
-            <p>Error en Escenarios: {{ errorScenarios }}</p>
-          }
+          <p>Error en Escenarios: {{ generation.answerError() }}</p>
         </div>
       }
 
       <div class="generated-test-cases-editor">
-        @if (componentState !== 'submitting' && componentState === 'previewingGenerated') {
-          <h3>Alcance y Casos de Prueba</h3>
-        }
-        @if (componentState === 'editingForRefinement') {
-          <h3>Casos de Prueba</h3>
-        }
-        @if (componentState === 'submitting') {
-          <h3>Procesando...</h3>
-        }
-
-        @if (componentState === 'previewingGenerated') {
-          <app-generated-preview [vm]="this" [hu]="generatedHUData" />
-        }
-
-        <!-- MODO EDICIÓN PARA REFINAMIENTO (NUEVO COMPONENTE) -->
-        @if (componentState === 'editingForRefinement') {
-          <app-test-case-editor
-            [testCases]="generatedHUData.detailedTestCases"
-            [huId]="generatedHUData.id || 'temp'"
-            [isLoading]="loadingScenarios"
-            [isRefining]="loadingScenarios"
-            [(refinementTechnique)]="refinementTechnique"
-            [(userRefinementContext)]="userRefinementContext"
-            [showRefinementControls]="true"
-            (refineWithAI)="handleRefineWithAI($event)"
-            (testCasesChanged)="handleTestCasesChanged($event)"
-            (cancelled)="cancelRefinementEditing()"
-          >
-          </app-test-case-editor>
-        }
-
-        <!-- Acciones Finales -->
-        <!-- Advertencia de guardado temporal - Ahora se muestra en tooltips de los botones -->
-
-        @if (componentState === 'submitting') {
-          <div class="loading-message-full-editor"><span class="spinner"></span> Enviando al plan de pruebas...</div>
+        @switch (generation.view()) {
+          @case ('preview') {
+            <h3>Alcance y Casos de Prueba</h3>
+            <app-generated-preview
+              [hu]="hu"
+              [savedHus]="accumulatedHUsCount()"
+              (saved)="save()"
+              (confirmed)="confirm()"
+            />
+          }
+          @case ('editing') {
+            <h3>Casos de Prueba</h3>
+            <app-test-case-editor
+              [testCases]="hu.detailedTestCases"
+              (testCasesChange)="generation.setCases($event)"
+              [(refinementContext)]="generation.refinementContext"
+              [isRefining]="generation.isGenerating()"
+              (refineWithAI)="generation.refine()"
+            />
+          }
+          @case ('submitting') {
+            <h3>Procesando...</h3>
+            <div class="loading-message-full-editor"><span class="spinner"></span> Enviando al plan de pruebas...</div>
+          }
         }
       </div>
     </div>
   }
-
-  <!-- Modal de Guardado -->
 </div>
 
 <app-confirmation-modal
-  [isOpen]="isCancelModalOpen"
-  [title]="cancelModalTitle"
-  [message]="cancelModalMessage"
+  [isOpen]="isAskingToSave()"
+  title="Cancelar generación"
+  [message]="
+    '¿Deseas guardar la HU &quot;' +
+    generation.hu()?.title +
+    '&quot; antes de cancelar? Si no guardas, se perderán los casos de prueba generados.'
+  "
   confirmText="Guardar HU"
   cancelText="Descartar"
   type="warning"
-  (confirm)="confirmSaveOnCancel()"
-  (cancelled)="discardOnCancel()"
->
-</app-confirmation-modal>
+  (confirm)="saveAndLeave()"
+  (cancelled)="discard()"
+/>
 
 <app-confirmation-modal
-  [isOpen]="isAiBusy"
+  [isOpen]="generation.isGenerating()"
   mode="progress"
   [allowBackdropClose]="false"
-  [title]="aiProgressTitle"
-  [message]="aiProgressMessage"
-  [streamingReasoning]="streamingReasoning"
-  [streamingContent]="streamingContent"
-  [acceptedScenarioIndices]="acceptedScenarioIndices"
-  [isAcceptancePhase]="isAcceptancePhase"
-  [testPlanData]="currentHuDataForModal"
+  [title]="generation.progressTitle()"
+  [message]="progressMessage()"
+  [streamingReasoning]="generation.reasoning()"
+  [streamingContent]="generation.content()"
+  [acceptedScenarioIndices]="generation.acceptedCases()"
+  [isAcceptancePhase]="generation.isAccepting()"
+  [testPlanData]="progressHu()"
   progressHint=""
-  [allowCancelProgress]="!isAcceptancePhase"
-  (cancelProgress)="cancelAiGeneration()"
->
-</app-confirmation-modal>
+  [allowCancelProgress]="!generation.isAccepting()"
+  (cancelProgress)="generation.cancel()"
+/>

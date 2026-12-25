@@ -1,6 +1,7 @@
 // src/app/services/ai/ai-providers.service.ts
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, distinctUntilChanged, map } from 'rxjs';
+import { logWarning } from '@shared/utils/log-error';
 
 /**
  * Interface para proveedores de IA
@@ -107,7 +108,7 @@ export class AiProvidersService {
     const activeProvider = providers.find((p) => p.isActive);
 
     if (!activeProvider) {
-      console.warn('[AI Providers] No hay proveedor activo, usando DeepSeek por defecto');
+      logWarning('[AI Providers] No hay proveedor activo, usando DeepSeek por defecto');
       return providers.find((p) => p.id === 'deepseek') || null;
     }
 

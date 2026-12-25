@@ -1,15 +1,15 @@
-import { Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PlanDataState } from '../state/plan-data.state';
+import { RiskMatrixStore } from '../state/risk-matrix.store';
 
-/** Panel de la matriz de riesgos. El estado vive en la pantalla (`vm`). */
+/** Panel de la matriz de riesgos. */
 @Component({
   selector: 'app-risk-matrix-panel',
-  standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './risk-matrix-panel.component.html',
   styleUrls: ['./config-panel.scss'],
 })
 export class RiskMatrixPanelComponent {
-  @Input({ required: true }) vm!: PlanDataState;
+  protected readonly risk = inject(RiskMatrixStore);
 }

@@ -2,6 +2,9 @@ import type * as ExcelJS from 'exceljs';
 
 export const BLUE = 'FF2E74B5';
 
+/** Color de Excel (con opacidad) a partir de uno hexadecimal: "#2E74B5" → "FF2E74B5". */
+export const argb = (hex: string): string => `FF${hex.slice(1).toUpperCase()}`;
+
 const thin = { style: 'thin' as const, color: { argb: 'FF9AA5B1' } };
 export const ALL_BORDERS = { top: thin, bottom: thin, left: thin, right: thin };
 

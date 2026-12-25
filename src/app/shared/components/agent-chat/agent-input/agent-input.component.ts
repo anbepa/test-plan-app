@@ -16,7 +16,6 @@ import { AgentPromptBarComponent } from '../agent-prompt-bar/agent-prompt-bar.co
 /** Caja de texto del chat, con sus prompts frecuentes: Enter envía, Shift+Enter hace salto de línea y Esc detiene. */
 @Component({
   selector: 'app-agent-input',
-  standalone: true,
   imports: [FormsModule, AgentPromptBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './agent-input.component.html',

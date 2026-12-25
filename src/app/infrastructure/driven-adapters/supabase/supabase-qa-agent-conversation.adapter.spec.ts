@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { SupabaseClientService } from '@infrastructure/driven-adapters/supabase/supabase-client.service';
 import { SessionService } from '@core/auth/session.service';
-import { QaAgentConversationGateway, cleanTitle } from '@domain/models/qa-agent-conversation/gateway/qa-agent-conversation.gateway';
+import {
+  QaAgentConversationGateway,
+  cleanTitle,
+} from '@domain/models/qa-agent-conversation/gateway/qa-agent-conversation.gateway';
 import { SupabaseQaAgentConversationAdapter, toConversation } from './supabase-qa-agent-conversation.adapter';
 
 /** Constructor de consultas falso que registra lo aplicado. */
@@ -25,7 +28,10 @@ describe('SupabaseQaAgentConversationAdapter', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: SupabaseClientService, useValue: fake },
-        { provide: SessionService, useValue: { requireVerifiedUserId: async () => 'u1' } },
+        {
+          provide: SessionService,
+          useValue: { requireUserId: async () => 'u1', requireVerifiedUserId: async () => 'u1' },
+        },
         { provide: QaAgentConversationGateway, useClass: SupabaseQaAgentConversationAdapter },
       ],
     });

@@ -1,34 +1,36 @@
+@let githubCode = code.githubCode();
+@let indexPlan = codeIndex.indexPlan();
 <div class="card-header">
   <h3 class="card-title sr-only">GitHub (código de la HU)</h3>
-  <app-status-tag [tone]="vm.githubCodeStatusTone">{{ vm.githubCodeStatusLabel }}</app-status-tag>
+  <app-status-tag [tone]="code.githubCodeStatusTone()">{{ code.githubCodeStatusLabel() }}</app-status-tag>
 </div>
 <p class="field-hint">
   El generador busca el código de la HU en GitHub: PRs que mencionan el ID de la HU (título, descripción o "AB#id") y
   ramas con el ID en el nombre. Si no encuentra nada, eliges el repositorio y la rama a mano.
 </p>
 
-@if (vm.githubCode) {
+@if (githubCode) {
   <div class="inline-status-grid">
     <div class="inline-status-item">
       <span class="inline-status-label">Organización</span>
-      <strong class="inline-status-value">{{ vm.githubCode.owner }}</strong>
+      <strong class="inline-status-value">{{ githubCode.owner }}</strong>
     </div>
     <div class="inline-status-item">
       <span class="inline-status-label">Repositorios</span>
       <strong class="inline-status-value">{{
-        vm.githubCode.repoFilter ? 'Empiezan por ' + vm.githubCode.repoFilter : 'Todos'
+        githubCode.repoFilter ? 'Empiezan por ' + githubCode.repoFilter : 'Todos'
       }}</strong>
     </div>
     <div class="inline-status-item">
       <span class="inline-status-label">Token</span>
-      <strong class="inline-status-value">{{ vm.githubCode.tokenHint }}</strong>
+      <strong class="inline-status-value">{{ githubCode.tokenHint }}</strong>
     </div>
   </div>
 }
 
-@if (vm.githubCode?.status === 'expired' || vm.githubCode?.status === 'invalid') {
+@if (githubCode?.status === 'expired' || githubCode?.status === 'invalid') {
   <p data-testid="settings-github-code-token-error" class="message error" role="alert">
-    GitHub rechazó el token {{ vm.githubCode?.tokenHint }}: está vencido o fue revocado. Pega uno nuevo y guarda.
+    GitHub rechazó el token {{ githubCode?.tokenHint }}: está vencido o fue revocado. Pega uno nuevo y guarda.
   </p>
 }
 
@@ -41,8 +43,8 @@
       name="githubCodeOwner"
       class="form-control"
       type="text"
-      [(ngModel)]="vm.githubCodeOwner"
-      [disabled]="vm.githubCodeBusy"
+      [(ngModel)]="code.githubCodeOwner"
+      [disabled]="code.githubCodeBusy()"
       aria-describedby="githubCodeOwner-hint"
       placeholder="cib-bancolombia o https://github.com/cib-bancolombia/NU0139001_SAF_ms_maintenance"
     />
@@ -60,8 +62,8 @@
       name="githubCodeFilter"
       class="form-control"
       type="text"
-      [(ngModel)]="vm.githubCodeFilter"
-      [disabled]="vm.githubCodeBusy"
+      [(ngModel)]="code.githubCodeFilter"
+      [disabled]="code.githubCodeBusy()"
       aria-describedby="githubCodeFilter-hint"
       placeholder="NU0139001_SAF"
     />
@@ -79,24 +81,22 @@
         id="githubCodeToken"
         name="githubCodeToken"
         class="form-control"
-        [type]="vm.showGithubCodeToken ? 'text' : 'password'"
-        [(ngModel)]="vm.githubCodeToken"
-        [disabled]="vm.githubCodeBusy"
+        [type]="code.showGithubCodeToken() ? 'text' : 'password'"
+        [(ngModel)]="code.githubCodeToken"
+        [disabled]="code.githubCodeBusy()"
         autocomplete="new-password"
         aria-describedby="githubCodeToken-hint"
-        [placeholder]="
-          vm.githubCode ? 'Déjalo vacío para conservar ' + vm.githubCode.tokenHint : 'ghp_… o github_pat_…'
-        "
+        [placeholder]="githubCode ? 'Déjalo vacío para conservar ' + githubCode.tokenHint : 'ghp_… o github_pat_…'"
       />
       <button
         data-testid="settings-btn-github-toggle-token"
         type="button"
         class="input-action-btn"
-        (click)="vm.showGithubCodeToken = !vm.showGithubCodeToken"
-        [attr.aria-pressed]="vm.showGithubCodeToken"
-        [attr.aria-label]="vm.showGithubCodeToken ? 'Ocultar token' : 'Mostrar token'"
+        (click)="code.showGithubCodeToken.set(!code.showGithubCodeToken())"
+        [attr.aria-pressed]="code.showGithubCodeToken()"
+        [attr.aria-label]="code.showGithubCodeToken() ? 'Ocultar token' : 'Mostrar token'"
       >
-        {{ vm.showGithubCodeToken ? '🙈' : '👁️' }}
+        {{ code.showGithubCodeToken() ? '🙈' : '👁️' }}
       </button>
     </div>
     <p class="field-hint" id="githubCodeToken-hint">
@@ -107,7 +107,7 @@
   </div>
 </div>
 
-@if (vm.githubCode) {
+@if (githubCode) {
   <div class="code-index-box" aria-live="polite">
     <h4 class="code-index-title">Índice de código del aplicativo</h4>
     <p class="field-hint">
@@ -122,55 +122,73 @@
         name="indexPrefix"
         class="form-control"
         type="text"
-        [(ngModel)]="vm.indexPrefix"
-        [disabled]="vm.indexBusy"
+        [(ngModel)]="codeIndex.indexPrefix"
+        [disabled]="codeIndex.indexBusy()"
         placeholder="NU0139001_"
         aria-label="Prefijo de los repos del aplicativo"
       />
-      <button data-testid="settings-btn-check-index" type="button" class="btn-secondary" (click)="vm.checkCodeIndex()" [disabled]="vm.indexBusy">
+      <button
+        data-testid="settings-btn-check-index"
+        type="button"
+        class="btn-secondary"
+        (click)="codeIndex.checkCodeIndex()"
+        [disabled]="codeIndex.indexBusy()"
+      >
         Revisar
       </button>
-      <button data-testid="settings-btn-build-index" type="button" class="btn-primary" (click)="vm.buildCodeIndex()" [disabled]="vm.indexBusy">
+      <button
+        data-testid="settings-btn-build-index"
+        type="button"
+        class="btn-primary"
+        (click)="codeIndex.buildCodeIndex()"
+        [disabled]="codeIndex.indexBusy()"
+      >
         Indexar ahora
       </button>
     </div>
-    @if (vm.indexPlan) {
+    @if (indexPlan) {
       <p class="field-hint">
-        {{ vm.indexPlan.indexedRepos }} de {{ vm.indexPlan.repos }} repos indexados · {{ vm.indexPlan.files }} líneas
-        @if (vm.indexPlan.lastIndexedAt) {
-          · última actualización {{ vm.indexPlan.lastIndexedAt | date: 'dd/MM/yyyy HH:mm' }}
+        {{ indexPlan.indexedRepos }} de {{ indexPlan.repos }} repos indexados · {{ indexPlan.files }} líneas
+        @if (indexPlan.lastIndexedAt) {
+          · última actualización {{ indexPlan.lastIndexedAt | date: 'dd/MM/yyyy HH:mm' }}
         }
-        @if (vm.indexPlan.pending.length) {
-          · {{ vm.indexPlan.pending.length }} pendiente(s)
+        @if (indexPlan.pending.length) {
+          · {{ indexPlan.pending.length }} pendiente(s)
         }
       </p>
     }
-    @if (vm.indexProgress) {
-      <p class="field-hint" role="status">{{ vm.indexProgress }}</p>
+    @if (codeIndex.indexProgress()) {
+      <p class="field-hint" role="status">{{ codeIndex.indexProgress() }}</p>
     }
-    @if (vm.indexError) {
-      <p data-testid="settings-index-error" class="message error" role="alert">{{ vm.indexError }}</p>
+    @if (codeIndex.indexError()) {
+      <p data-testid="settings-index-error" class="message error" role="alert">{{ codeIndex.indexError() }}</p>
     }
   </div>
 }
 
-@if (vm.githubCodeInfo) {
-  <p class="message success" role="status">{{ vm.githubCodeInfo }}</p>
+@if (code.githubCodeInfo()) {
+  <p class="message success" role="status">{{ code.githubCodeInfo() }}</p>
 }
-@if (vm.githubCodeError) {
-  <p data-testid="settings-github-code-error" class="message error" role="alert">{{ vm.githubCodeError }}</p>
+@if (code.githubCodeError()) {
+  <p data-testid="settings-github-code-error" class="message error" role="alert">{{ code.githubCodeError() }}</p>
 }
 
 <div class="actions-row">
-  <button data-testid="settings-btn-save-github-code" class="btn-primary" type="button" (click)="vm.saveGithubCode()" [disabled]="vm.githubCodeBusy">
-    {{ vm.githubCodeBusy ? 'Validando...' : 'Guardar y validar' }}
+  <button
+    data-testid="settings-btn-save-github-code"
+    class="btn-primary"
+    type="button"
+    (click)="code.saveGithubCode()"
+    [disabled]="code.githubCodeBusy()"
+  >
+    {{ code.githubCodeBusy() ? 'Validando...' : 'Guardar y validar' }}
   </button>
   <button
     data-testid="settings-btn-disconnect-github-code"
     class="btn-danger"
     type="button"
-    (click)="vm.disconnectGithubCode()"
-    [disabled]="vm.githubCodeBusy || !vm.githubCode"
+    (click)="code.disconnectGithubCode()"
+    [disabled]="code.githubCodeBusy() || !githubCode"
   >
     Desconectar
   </button>

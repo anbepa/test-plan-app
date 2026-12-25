@@ -93,7 +93,7 @@ export class SessionService {
 
   /**
    * Id del usuario validado con el proveedor (va a la red). Úsalo antes de escribir datos
-   * del usuario. Lanza el error del proveedor si lo hay; `null` si no hay usuario.
+   * del usuario; para leer basta `requireUserId`. Lanza el error del proveedor si lo hay; `null` si no hay usuario.
    */
   async verifiedUserId(): Promise<string | null> {
     const { data, error } = await this.auth.getUser();

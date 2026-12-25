@@ -475,6 +475,35 @@
   height: 90vh !important;
   overflow: hidden !important;
 }
+.sheet-modal {
+  max-width: 420px;
+}
+.sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px 20px;
+}
+.sheet-file {
+  font-size: 13px;
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+.sheet-option {
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 14px;
+  color: #0f172a;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.sheet-option:hover,
+.sheet-option:focus-visible {
+  background: #eff6ff;
+  border-color: #3b82f6;
+}
 @media (max-width: 640px) {
   .exec-body {
     padding: 12px 12px 24px;
@@ -546,4 +575,33 @@
 
 .btn-add-testcase-top svg {
   flex-shrink: 0;
+}
+
+.global-loading-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+.loading-box {
+  background: white;
+  padding: 28px 44px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+}
+.loading-box p {
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0;
 }

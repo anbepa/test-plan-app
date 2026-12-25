@@ -5,6 +5,7 @@ import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { API, apiUrl } from '@core/http/api-config';
 import { OwnApiFetch } from '@core/http/own-api-fetch';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 export interface DeepSeekMessage {
   role: 'user' | 'assistant' | 'system';
@@ -225,7 +226,7 @@ export class DeepSeekClientService {
             // Procesar resto del buffer si quedó algo
             if (buffer.trim()) processLine(buffer.trim());
             if (finishReason === 'length') {
-              console.warn('[DeepSeek Stream] La respuesta alcanzó max_tokens: puede estar incompleta.');
+              logWarning('[DeepSeek Stream] La respuesta alcanzó max_tokens: puede estar incompleta.');
             }
           } catch (err) {
             this.ngZone.run(() => observer.error(err));
@@ -249,7 +250,7 @@ export class DeepSeekClientService {
             const detail = receivedAnyToken
               ? 'El stream terminó con razonamiento pero sin contenido final (posible corte por timeout de la función serverless).'
               : 'El stream no devolvió ningún token.';
-            console.error('[DeepSeek Stream] Contenido vacío.', detail);
+            logError('[DeepSeek Stream] Contenido vacío.', detail);
             this.ngZone.run(() =>
               observer.error({
                 userMessage: 'La respuesta llegó incompleta. Vuelve a intentar la generación.',
@@ -300,7 +301,7 @@ export class DeepSeekClientService {
         try {
           await request();
         } catch (error) {
-          console.error('Error procesando petición DeepSeek:', error);
+          logError('Error procesando petición DeepSeek', error);
         }
         this.lastRequestTime = Date.now();
       }
@@ -313,7 +314,7 @@ export class DeepSeekClientService {
     let userMessage = 'Error en servicio DeepSeek.';
     let technicalDetails = '';
 
-    console.error('Error DeepSeek capturado:', errorResponse);
+    logError('Error DeepSeek capturado', errorResponse);
 
     if (errorResponse.error?.userMessage) {
       userMessage = errorResponse.error.userMessage;

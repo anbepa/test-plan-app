@@ -33,6 +33,7 @@ import type {
   QaConversationSummary,
   QaPendingAction,
 } from './qa-agent.models';
+import { logWarning } from '@shared/utils/log-error';
 
 /**
  * Puente del Agente de QA: conversaciones (repositorio), proveedor de IA activo, lecturas de
@@ -228,7 +229,7 @@ export class QaAgentService {
     try {
       await write();
     } catch (error: unknown) {
-      console.warn('[QA_AGENT] No se pudo registrar la auditoría de acciones:', errorMessage(error) || error);
+      logWarning('[QA_AGENT] No se pudo registrar la auditoría de acciones', errorMessage(error) || error);
     }
   }
 
@@ -329,7 +330,7 @@ export class QaAgentService {
         );
       } catch (error) {
         if (isFinalError(providerId, error)) throw error;
-        console.warn('[QA_AGENT] Streaming no disponible, se usa la llamada normal:', errorMessage(error) || error);
+        logWarning('[QA_AGENT] Streaming no disponible, se usa la llamada normal', errorMessage(error) || error);
         options.onText('');
       }
     }

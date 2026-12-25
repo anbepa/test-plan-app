@@ -34,3 +34,14 @@ export function errorMessage(error: unknown): string | undefined {
   }
   return undefined;
 }
+
+/**
+ * Texto que se le muestra al usuario: primero lo que explica el servidor, después el mensaje del
+ * propio error y, si no hay nada útil, `fallback`. El texto técnico de HttpClient no se muestra.
+ */
+export function describeError(error: unknown, fallback: string): string {
+  if (typeof error === 'string' && error.trim()) return error;
+  const { name, message, error: body } = asApiError(error);
+  const own = name === 'HttpErrorResponse' ? undefined : message;
+  return aiUserMessage(error) || body?.message || body?.error || own || fallback;
+}

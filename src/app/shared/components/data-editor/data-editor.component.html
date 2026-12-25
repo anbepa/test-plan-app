@@ -4,15 +4,15 @@
     <div class="tool-group">
       <span class="group-label">RESALTAR FILA</span>
       <div class="color-swatches">
-        @for (c of highlightColors; track c; let i = $index) {
+        @for (c of highlightColors; track c.value) {
           <button
             data-testid="data-btn-color"
             class="swatch-btn"
             [class.swatch-clear]="c.value === 'transparent'"
             [style.background]="c.value === 'transparent' ? '#fff' : c.value"
-            [class.active]="selectedColor === c.value"
+            [class.active]="selectedColor() === c.value"
             [title]="c.name"
-            (click)="selectedColor = c.value"
+            (click)="selectedColor.set(c.value)"
           >
             @if (c.value === 'transparent') {
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5">
@@ -40,17 +40,25 @@
     </div>
   </div>
 
-  <div class="editor-viewport" #tableScrollContainer (scroll)="onTableScroll()">
+  <div class="editor-viewport" #viewport (scroll)="onScroll()">
     <!-- Ghost element that defines the total scrollable height -->
-    <div class="scroll-height-ghost" [style.height.px]="localData.length * ROW_HEIGHT">
+    <div class="scroll-height-ghost" [style.height.px]="totalHeight()">
       <!-- Table window that follows the scroll position -->
-      <div class="table-window" [style.transform]="'translateY(' + topSpacerHeight + 'px)'">
-        <table data-testid="data-table">
+      <div class="table-window" [style.transform]="'translateY(' + topOffset() + 'px)'">
+        <table data-testid="data-table" [class.with-format]="tableFormat()">
+          @if (tableFormat(); as format) {
+            <colgroup>
+              <col class="paint-column" />
+              @for (width of format.columnWidths; track $index) {
+                <col [style.width.px]="width" />
+              }
+            </colgroup>
+          }
           <tbody>
-            @for (row of virtualRows; track trackByFn($index, row)) {
+            @for (row of visibleRows(); track $index) {
               <tr
-                [class.is-header-row]="hasHeader() && row.index === 0"
-                [style.background-color]="localRowColors[row.index]"
+                [class.is-header-row]="isHeader(row.index)"
+                [style.background-color]="colors()[row.index]"
               >
                 <td
                   class="paint-strip"
@@ -62,15 +70,30 @@
                   [title]="'Pintar fila ' + (row.index + 1)"
                 ></td>
 
-                @for (cell of row.data; track trackByFn(c, cell); let c = $index) {
-                  <td [class.cell-numeric]="!(hasHeader() && row.index === 0) && isNumericColumn(c)">
-                    <input
-                      data-testid="data-input-cell"
-                      type="text"
-                      [(ngModel)]="localData[row.index][c]"
-                      class="cell-editor-input"
-                      [class.input-numeric]="!(hasHeader() && row.index === 0) && isNumericColumn(c)"
-                    />
+                @for (cell of row.cells; track $index) {
+                  <td
+                    [attr.colspan]="cell.colSpan > 1 ? cell.colSpan : null"
+                    [class.cell-numeric]="isNumeric(row.index, cell.column)"
+                    [class.joins-above]="cell.joinsAbove"
+                    [class.joins-below]="cell.joinsBelow"
+                    [style.background-color]="fillOf(row.index, cell.style)"
+                  >
+                    @if (!cell.joinsAbove) {
+                      <input
+                        data-testid="data-input-cell"
+                        type="text"
+                        [ngModel]="cell.text"
+                        (ngModelChange)="setCell(row.index, cell.column, $event)"
+                        class="cell-editor-input"
+                        [class.input-numeric]="isNumeric(row.index, cell.column)"
+                        [style.color]="cell.style.color"
+                        [style.font-weight]="cell.style.bold ? 700 : null"
+                        [style.font-style]="cell.style.italic ? 'italic' : null"
+                        [style.text-decoration]="cell.style.underline ? 'underline' : null"
+                        [style.text-align]="cell.style.align"
+                        [style.font-size.pt]="cell.style.size"
+                      />
+                    }
                   </td>
                 }
               </tr>
@@ -79,20 +102,11 @@
         </table>
       </div>
     </div>
-
-    @if (isLoading) {
-      <div class="loading-overlay">
-        <div class="loading-content">
-          <div class="spinner"></div>
-          <span>Cargando datos...</span>
-        </div>
-      </div>
-    }
   </div>
 
   <!-- Footer actions -->
   <div class="editor-footer">
-    <button data-testid="data-btn-cancel" class="btn-cancel" (click)="onCancel()">Cancelar</button>
+    <button data-testid="data-btn-cancel" class="btn-cancel" (click)="cancelled.emit()">Cancelar</button>
     <button data-testid="data-btn-save" class="btn-save" (click)="onSave()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z" />

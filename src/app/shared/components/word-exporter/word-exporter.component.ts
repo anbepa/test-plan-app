@@ -1,18 +1,17 @@
-import { Component, inject, input, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 
 import { drawScenarioMatrix, MATRIX_MARGIN, scenarioRows } from '@infrastructure/helpers/export/pdf-matrix';
 import { ToastService } from '@core/services/toast.service';
 import { HUData } from '@domain/models/hu-data.model';
+import { logError } from '@shared/utils/log-error';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-word-exporter',
-  imports: [],
   templateUrl: './word-exporter.component.html',
   styleUrl: './word-exporter.component.scss',
 })
 export class WordExporterComponent {
-  private readonly cdr = inject(ChangeDetectorRef);
   readonly testPlanTitle = input<string>('');
   readonly repositoryLink = input<string>('');
   readonly outOfScopeContent = input<string>('');
@@ -22,8 +21,8 @@ export class WordExporterComponent {
   readonly teamContent = input<string>('');
   readonly huList = input<HUData[]>([]);
 
-  isExporting: boolean = false;
-  private toastService = inject(ToastService);
+  readonly isExporting = signal(false);
+  private readonly toastService = inject(ToastService);
 
   async downloadScenariosPdf(): Promise<void> {
     if (!this.testPlanTitle() || this.huList().length === 0) {
@@ -54,7 +53,7 @@ export class WordExporterComponent {
 
       this.toastService.success('Matriz de ejecución PDF descargada exitosamente');
     } catch (error) {
-      console.error('Error generando matriz de ejecución PDF:', error);
+      logError('Error generando matriz de ejecución PDF', error);
       this.toastService.error('Error al generar la matriz de ejecución PDF');
     }
   }
@@ -66,7 +65,7 @@ export class WordExporterComponent {
     }
 
     try {
-      this.isExporting = true;
+      this.isExporting.set(true);
 
       const { buildPlanDocument } = await import('./plan-word-document');
       const blob = await buildPlanDocument({
@@ -91,11 +90,10 @@ export class WordExporterComponent {
 
       this.toastService.success('Documento Word descargado exitosamente con formato APA');
     } catch (error) {
-      console.error('Error exportando a Word:', error);
+      logError('Error exportando a Word', error);
       this.toastService.error('Error al generar el documento Word');
     } finally {
-      this.isExporting = false;
-      this.cdr.markForCheck();
+      this.isExporting.set(false);
     }
   }
 }

@@ -1,15 +1,15 @@
-import { Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PlanDataState } from '../state/plan-data.state';
+import { CellsStore } from '../state/cells.store';
 
-/** Panel de la lista de células. El estado vive en la pantalla (`vm`). */
+/** Panel de la lista de células. */
 @Component({
   selector: 'app-cells-panel',
-  standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './cells-panel.component.html',
   styleUrls: ['./config-panel.scss', './config-table.scss'],
 })
 export class CellsPanelComponent {
-  @Input({ required: true }) vm!: PlanDataState;
+  protected readonly cells = inject(CellsStore);
 }

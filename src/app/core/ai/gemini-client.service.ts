@@ -5,6 +5,7 @@ import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { environment } from '@env/environment';
 import { API, apiUrl } from '@core/http/api-config';
+import { logError } from '@shared/utils/log-error';
 
 export interface GeminiTextPart {
   text: string;
@@ -131,7 +132,7 @@ export class GeminiClientService {
         try {
           await request();
         } catch (error) {
-          console.error('Error procesando petición de la cola:', error);
+          logError('Error procesando petición de la cola', error);
         }
         this.lastRequestTime = Date.now();
       }
@@ -144,7 +145,7 @@ export class GeminiClientService {
     let userMessage = 'Ocurrió un error al comunicarse con el servicio de IA.';
     let technicalDetails = '';
 
-    console.error('Error de API capturado:', errorResponse);
+    logError('Error de API capturado', errorResponse);
 
     // Error del cliente o de red
     if (errorResponse.error instanceof ErrorEvent) {

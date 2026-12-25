@@ -1,3 +1,4 @@
+import { By } from '@angular/platform-browser';
 import { Component, input } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -44,7 +45,7 @@ describe('HuScenariosViewComponent (caracterización)', () => {
   let query: Record<string, string>;
 
   const text = (): string => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
-  const cases = () => component.hu!.detailedTestCases!;
+  const cases = () => component.scenarios.cases();
   const titles = () => cases().map((tc) => tc.title);
 
   function button(label: string): HTMLButtonElement {
@@ -142,7 +143,7 @@ describe('HuScenariosViewComponent (caracterización)', () => {
         testPlanId: 'plan-1',
         customId: '7632264',
       });
-      expect(component.hu!.dbUuid).toBe(UUID);
+      expect(component.scenarios.hu()!.dbUuid).toBe(UUID);
     });
 
     it('HU sin casos: muestra el estado vacío', async () => {
@@ -156,7 +157,7 @@ describe('HuScenariosViewComponent (caracterización)', () => {
       db.getTestPlanHeaderById.and.resolveTo({ id: 'plan-9', title: 'Plan 9' });
       await open(null);
       expect(db.getUserStoryWithTestCases).toHaveBeenCalledOnceWith(UUID);
-      expect(component.testPlanTitle).toBe('Plan 9');
+      expect(component.scenarios.testPlanTitle()).toBe('Plan 9');
       expect(text()).toContain('HU: HU-1 - Pagar factura');
     });
 
@@ -189,7 +190,7 @@ describe('HuScenariosViewComponent (caracterización)', () => {
 
   it('la búsqueda filtra sin cambiar el número de caso', async () => {
     await open();
-    component.tcSearch = 'BLOQUEADA';
+    component.search.set('BLOQUEADA');
     fixture.detectChanges();
     const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr');
     expect(rows.length).toBe(1);
@@ -211,25 +212,26 @@ describe('HuScenariosViewComponent (caracterización)', () => {
       () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
     ]) {
       component.toggleExportMenu(event());
-      expect(component.exportMenuOpen).toBeTrue();
+      expect(component.exportMenuOpen()).toBeTrue();
       close();
-      expect(component.exportMenuOpen).toBeFalse();
+      expect(component.exportMenuOpen()).toBeFalse();
     }
   });
 
   it('exporta solo la HU en Word, Excel y PDF', async () => {
     await open();
     component.toggleExportMenu(event());
-    await component.exportMatrix('docx', event());
-    expect(component.exportMenuOpen).toBeFalse();
-    expect(exporter.exportToDOCX).toHaveBeenCalledOnceWith(component.hu!);
-    await component.exportMatrix('xlsx', event());
-    expect(component.matrixExporter()!.generateMatrixExcel).toHaveBeenCalledOnceWith(component.hu!);
-    await component.exportMatrix('pdf', event());
-    expect(exporter.exportScenariosToPDF).toHaveBeenCalledOnceWith(component.hu!, 'Plan de pagos');
+    await component.exportMatrix('docx');
+    expect(component.exportMenuOpen()).toBeFalse();
+    expect(exporter.exportToDOCX).toHaveBeenCalledOnceWith(component.scenarios.hu()!);
+    await component.exportMatrix('xlsx');
+    const excel = fixture.debugElement.query(By.directive(ExcelStubComponent)).componentInstance as ExcelStubComponent;
+    expect(excel.generateMatrixExcel).toHaveBeenCalledOnceWith(component.scenarios.hu()!);
+    await component.exportMatrix('pdf');
+    expect(exporter.exportScenariosToPDF).toHaveBeenCalledOnceWith(component.scenarios.hu()!, 'Plan de pagos');
     expect(toast.success).toHaveBeenCalledWith('Escenarios PDF descargados exitosamente');
     exporter.exportScenariosToPDF.and.rejectWith(new Error('sin fuente'));
-    await component.exportMatrix('pdf', event());
+    await component.exportMatrix('pdf');
     expect(toast.error).toHaveBeenCalledWith('sin fuente');
   });
 
@@ -242,66 +244,68 @@ describe('HuScenariosViewComponent (caracterización)', () => {
 
     it('guarda solo el caso editado, sin pasos vacíos, y avisa al resto de la app', async () => {
       db.saveSingleTestCase.and.callFake(async (_id, tc) => ({ ...tc, dbId: 'tc-9' }));
-      component.handleMenuEdit(0, event());
-      cases()[0].title = 'Nuevo título';
-      component.addStepToTestCase(0);
-      await component.saveEditTestCase(0);
+      component.editing.edit(0);
+      component.editing.patch({ title: 'Nuevo título' });
+      component.editing.addStep();
+      expect(titles()[0]).not.toBe('Nuevo título');
+      await component.editing.save();
       expect(db.saveSingleTestCase).toHaveBeenCalledOnceWith(UUID, jasmine.objectContaining({ title: 'Nuevo título' }));
       expect(cases()[0].dbId).toBe('tc-9');
       expect(cases()[0].steps.map((s) => s.numero_paso)).toEqual([1, 2]);
       expect(toast.success).toHaveBeenCalledWith('Escenario guardado correctamente');
-      expect(sync.publishHuUpdate).toHaveBeenCalledWith(component.hu!, 'plan-1', 'viewer');
-      expect(component.isEditingTestCase(0)).toBeFalse();
+      expect(sync.publishHuUpdate).toHaveBeenCalledWith(component.scenarios.hu()!, 'plan-1', 'viewer');
+      expect(component.editing.draft()).toBeNull();
     });
 
     it('cancelar restaura el caso original', () => {
-      component.startEditTestCase(0);
-      cases()[0].title = 'X';
-      cases()[0].steps[0].accion = 'X';
-      component.cancelEditTestCase(0);
-      expect(cases()[0]).toEqual(buildDetailedTestCases()[0]);
+      component.editing.edit(0);
+      component.editing.patch({ title: 'X' });
+      component.editing.setStep(0, 'X');
+      component.editing.cancel();
+      expect(component.editing.rows()[0].tc).toEqual(buildDetailedTestCases()[0]);
     });
 
     it('un caso nuevo se edita arriba y al guardar queda de último', async () => {
       db.saveSingleTestCase.and.callFake(async (_id, tc) => tc);
-      component.selectedTestCaseIndexes = [0];
+      component.selection.toggle(0, true);
       button('+ Agregar Caso').click();
-      expect(cases().length).toBe(3);
-      expect(component.selectedTestCaseIndexes).toEqual([1]);
-      cases()[0].title = 'Caso nuevo';
-      await component.saveEditTestCase(0);
+      expect(component.editing.rows().map((row) => row.tc.title)).toEqual(['', ...titles()]);
+      component.editing.patch({ title: 'Caso nuevo' });
+      await component.editing.save();
       expect(titles()[2]).toBe('Caso nuevo');
+      expect(component.selection.selected()).toEqual([0]);
     });
 
     it('un caso nuevo vacío se descarta; uno sin título no se guarda', async () => {
-      component.addNewTestCase();
-      await component.saveEditTestCase(0);
+      component.editing.addCase();
+      await component.editing.save();
+      expect(component.editing.draft()).toBeNull();
       expect(cases().length).toBe(2);
       expect(toast.warning).toHaveBeenCalledWith(jasmine.stringContaining('escenario vacío'));
-      component.startEditTestCase(0);
-      cases()[0].title = '';
-      await component.saveEditTestCase(0);
+      component.editing.edit(0);
+      component.editing.patch({ title: '' });
+      await component.editing.save();
       expect(toast.warning).toHaveBeenCalledWith('El escenario debe tener un título para poder guardarse.');
       expect(db.saveSingleTestCase).not.toHaveBeenCalled();
-      expect(component.isEditingTestCase(0)).toBeTrue();
+      expect(component.editing.rows()[0].editing).toBeTrue();
     });
 
     it('si guardar falla o no hay UUID avisa', async () => {
       db.saveSingleTestCase.and.rejectWith(new Error('x'));
-      component.startEditTestCase(0);
-      await component.saveEditTestCase(0);
+      component.editing.edit(0);
+      await component.editing.save();
       expect(toast.error).toHaveBeenCalledWith('Error al guardar el escenario');
-      component.hu!.dbUuid = undefined;
-      component.startEditTestCase(0);
-      await component.saveEditTestCase(0);
+      component.scenarios.hu.update((hu) => ({ ...hu!, dbUuid: undefined }));
+      component.editing.edit(0);
+      await component.editing.save();
       expect(toast.error).toHaveBeenCalledWith('Error de sistema: ID de HU no válido para guardado');
     });
 
     it('teclado y arrastre reordenan y renumeran los pasos', () => {
-      component.startEditTestCase(0);
-      const steps = () => cases()[0].steps.map((s) => `${s.numero_paso}:${s.accion}`);
+      component.editing.edit(0);
+      const steps = () => component.editing.draft()!.steps.map((s) => `${s.numero_paso}:${s.accion}`);
       const key = (init: KeyboardEventInit, i: number) =>
-        component.onStepKeydown(new KeyboardEvent('keydown', init), 0, i);
+        component.editing.onStepKeydown(new KeyboardEvent('keydown', init), i);
       key({ key: 'ArrowDown', altKey: true }, 0);
       expect(steps()).toEqual(['1:Seleccionar la cuenta', '2:Ingresar a la consulta de saldo']);
       key({ key: 'Enter' }, 0);
@@ -311,25 +315,25 @@ describe('HuScenariosViewComponent (caracterización)', () => {
       key({ key: 'Enter', shiftKey: true }, 0);
       expect(steps().length).toBe(2);
 
-      component.onStepDragStart(new DragEvent('dragstart'), 0, 1);
-      component.onStepDragOver(new DragEvent('dragover'), 0, 0);
-      expect(component.stepDropPosition(0, 0)).toBe('above');
-      component.onStepDrop(new DragEvent('drop'), 0, 0);
+      component.editing.onDragStart(new DragEvent('dragstart'), 1);
+      component.editing.onDragOver(new DragEvent('dragover'), 0);
+      expect(component.editing.dropPosition(0)).toBe('above');
+      component.editing.onDrop(new DragEvent('drop'), 0);
       expect(steps()).toEqual(['1:Ingresar a la consulta de saldo', '2:Seleccionar la cuenta']);
-      expect(component.dragStep).toBeNull();
-      component.removeStepFromTestCase(0, 0);
-      component.removeStepFromTestCase(0, 0);
+      expect(component.editing.draggedStep()).toBeNull();
+      component.editing.removeStep(0);
+      component.editing.removeStep(0);
       expect(steps()).toEqual(['1:']);
     });
 
     it('elimina los casos seleccionados tras confirmar y guarda la matriz completa', async () => {
       db.getUserStoryWithTestCases.and.resolveTo(null);
-      component.onToggleSelectAllTestCases(true);
-      expect(component.areAllTestCasesSelected()).toBeTrue();
-      component.onTestCaseSelectionChange(0, false);
-      component.requestDeleteSelectedTestCases();
-      expect(component.deleteModalMessage).toContain('eliminar 1 caso(s)');
-      component.onConfirmDeleteTestCase();
+      component.selection.toggleAll(true);
+      expect(component.selection.allSelected()).toBeTrue();
+      component.selection.toggle(0, false);
+      component.selection.askToDelete();
+      expect(component.selection.deleteMessage()).toContain('eliminar 1 caso(s)');
+      void component.selection.confirmDelete();
       await settle();
       expect(titles()).toEqual(['Consultar saldo con cuenta activa']);
       expect(db.saveHuScenariosTransactional).toHaveBeenCalledOnceWith(UUID, [
@@ -337,6 +341,24 @@ describe('HuScenariosViewComponent (caracterización)', () => {
       ]);
       expect(toast.success).toHaveBeenCalledWith('Escenario eliminado correctamente');
     });
+  });
+
+  it('si no se puede guardar la eliminación la matriz queda como estaba', async () => {
+    await open();
+    component.editMatrix();
+    const before = titles();
+    component.editing.edit(1);
+    component.selection.toggle(0, true);
+    db.saveHuScenariosTransactional.and.rejectWith(new Error('rls'));
+    await component.selection.confirmDelete();
+    expect(titles()).toEqual(before);
+    expect(component.selection.selected()).toEqual([0]);
+    expect(component.editing.rows().map((row) => row.editing)).toEqual([false, true]);
+
+    db.saveHuScenariosTransactional.and.resolveTo();
+    db.getUserStoryWithTestCases.and.resolveTo(null);
+    await component.selection.confirmDelete();
+    expect(component.editing.rows().map((row) => row.editing)).toEqual([true]);
   });
 
   describe('refinar con IA', () => {
@@ -349,20 +371,20 @@ describe('HuScenariosViewComponent (caracterización)', () => {
       );
       db.getUserStoryWithTestCases.and.resolveTo(null);
       await open();
-      component.toggleRefinePanel();
+      component.refine.toggle();
     });
 
     it('las etiquetas se combinan y se quitan del contexto', () => {
-      component.toggleRefineTag('Casos negativos');
-      component.toggleRefineTag('Solo 5 escenarios');
-      expect(component.refineContext).toBe('Casos negativos. Solo 5 escenarios');
-      component.toggleRefineTag('Casos negativos');
-      expect(component.refineContext).toBe('Solo 5 escenarios');
+      component.refine.toggleTag('Casos negativos');
+      component.refine.toggleTag('Solo 5 escenarios');
+      expect(component.refine.context()).toBe('Casos negativos. Solo 5 escenarios');
+      component.refine.toggleTag('Casos negativos');
+      expect(component.refine.context()).toBe('Solo 5 escenarios');
     });
 
     it('aplica la respuesta, la guarda y recuerda el contexto', async () => {
-      component.refineContext = ' Solo negativos ';
-      component.refineWithContext();
+      component.refine.context.set(' Solo negativos ');
+      component.refine.refine();
       expect(ai.refineTestCasesDirectStream).toHaveBeenCalledOnceWith(
         jasmine.objectContaining({ contextSource: 'criteria', codeContext: '' }),
         jasmine.any(Array),
@@ -378,42 +400,42 @@ describe('HuScenariosViewComponent (caracterización)', () => {
       expect(cases()[0].steps.map((s) => s.accion)).toEqual(['a', 'b', 'c']);
       expect(toast.success).toHaveBeenCalledWith('1 escenarios refinados y guardados');
       expect(db.updateUserStoryRefinement).toHaveBeenCalledOnceWith(UUID, 'Solo negativos', 'Automática');
-      expect(component.isRefinePanelOpen).toBeFalse();
+      expect(component.refine.isOpen()).toBeFalse();
     });
 
     it('conserva los escenarios si la IA falla, responde mal o no se puede guardar', async () => {
       const original = titles();
-      component.refineWithContext();
-      expect(component.refineError).toBe('Escribe qué quieres ajustar, ampliar o priorizar.');
-      component.refineContext = 'x';
-      component.refineWithContext();
+      component.refine.refine();
+      expect(component.refine.error()).toBe('Escribe qué quieres ajustar, ampliar o priorizar.');
+      component.refine.context.set('x');
+      component.refine.refine();
       stream.next({ content: 'no es json' });
       stream.complete();
       await settle();
-      expect(component.refineError).toBe('La IA no devolvió escenarios válidos. Intenta de nuevo.');
+      expect(component.refine.error()).toBe('La IA no devolvió escenarios válidos. Intenta de nuevo.');
 
       stream = new Subject();
       ai.refineTestCasesDirectStream.and.returnValue(
         stream as unknown as ReturnType<AiUnifiedService['refineTestCasesDirectStream']>,
       );
-      component.refineWithContext();
+      component.refine.refine();
       stream.error({ userMessage: 'Sin cupo' });
-      expect(component.refineError).toBe('Sin cupo');
-      expect(component.isRefining).toBeFalse();
+      expect(component.refine.error()).toBe('Sin cupo');
+      expect(component.refine.isRefining()).toBeFalse();
 
       db.saveHuScenariosTransactional.and.rejectWith(new Error('rls'));
-      expect(await component.applyAgentScenarios([{ ...buildDetailedTestCases()[0], title: 'IA' }], 'r')).toBeFalse();
+      expect(await component.refine.applyFromAgent([{ ...buildDetailedTestCases()[0], title: 'IA' }], 'r')).toBeFalse();
       expect(toast.error).toHaveBeenCalledWith('No se pudo guardar: rls');
       expect(titles()).toEqual(original);
     });
 
     it('el agente aplica su propuesta y se recarga con los ids de la base de datos', async () => {
       db.getUserStoryWithTestCases.and.resolveTo(buildDbUserStory());
-      expect(await component.applyAgentScenarios(buildDetailedTestCases(), 'Aplicado')).toBeTrue();
+      expect(await component.refine.applyFromAgent(buildDetailedTestCases(), 'Aplicado')).toBeTrue();
       expect(toast.success).toHaveBeenCalledWith('Aplicado');
       expect(cases().map((tc) => tc.dbId)).toEqual(['tc-1']);
-      component.isEditingMode = true;
-      expect(await component.applyAgentScenarios([], 'x')).toBeFalse();
+      component.editMatrix();
+      expect(await component.refine.applyFromAgent([], 'x')).toBeFalse();
     });
   });
 });

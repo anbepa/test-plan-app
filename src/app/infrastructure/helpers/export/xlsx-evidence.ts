@@ -1,14 +1,17 @@
 import type * as ExcelJS from 'exceljs';
 import type { AssetEvidence } from '@domain/models/hu-data.model';
 import { EVIDENCE_PLACEHOLDER, scaleImageDimensions } from './export-image.utils';
+import { addDataSheet } from './xlsx-data-sheet';
 import { ALL_BORDERS, BLUE } from './xlsx-styles';
 
 const STEP_COLUMN_CHARS = 45; // Ancho de "Paso a paso"
 const PX_PER_CHAR = 7; // px por unidad de ancho de Excel (aprox.)
 const PT_PER_PX = 0.75; // px a pt para el alto de fila (aprox.)
 const EVIDENCE_AREA_PX = 980; // Ancho total del área de evidencias
-const MAX_IMAGE_HEIGHT = 675;
 const IMAGE_PADDING = 8;
+/** Excel no permite filas de más de 409 pt: con una imagen más alta, se montaría sobre la siguiente. */
+const MAX_ROW_HEIGHT = 409;
+const MAX_IMAGE_HEIGHT = Math.floor(MAX_ROW_HEIGHT / PT_PER_PX) - IMAGE_PADDING * 2;
 
 /** Hoja de un escenario: "Paso a paso" y tantas columnas de evidencia como el paso que más use. */
 export interface EvidenceSheet {
@@ -52,16 +55,16 @@ export function addPlaceholderRow({ sheet, cols, lastCol }: EvidenceSheet, headi
 /** Cuadrícula de evidencias, llenada por filas. */
 export function addEvidenceRows(
   view: EvidenceSheet,
-  images: AssetEvidence[],
+  evidences: AssetEvidence[],
   { cols, rows }: { cols: number; rows: number },
 ): void {
   // Si el paso usa menos columnas que la hoja, cada celda abarca varias para llenar el ancho.
   const span = Math.max(1, Math.floor(view.cols / cols));
-  const totalRows = Math.max(rows, Math.ceil(images.length / cols));
+  const totalRows = Math.max(rows, Math.ceil(evidences.length / cols));
   for (let r = 0; r < totalRows; r++) {
     const cells = Array.from({ length: cols }, (_, c): GridCell => {
       const from = 2 + c * span;
-      return { from, to: c === cols - 1 ? view.lastCol : from + span - 1, evidence: images[r * cols + c] };
+      return { from, to: c === cols - 1 ? view.lastCol : from + span - 1, evidence: evidences[r * cols + c] };
     });
     if (cells.some(({ evidence }) => evidence?.description?.trim())) addDescriptionRow(view, cells, span);
     addImageRow(view, cells, span);
@@ -94,7 +97,7 @@ function addImageRow(view: EvidenceSheet, cells: GridCell[], span: number): void
   const { sheet } = view;
   const maxWidth = Math.max(200, view.colPx * span - IMAGE_PADDING * 2);
   const sizes = cells.map(({ evidence }) =>
-    evidence
+    evidence?.base64Data
       ? scaleImageDimensions(evidence.naturalWidth || 1280, evidence.naturalHeight || 720, maxWidth, MAX_IMAGE_HEIGHT)
       : { width: 0, height: 0 },
   );
@@ -102,11 +105,20 @@ function addImageRow(view: EvidenceSheet, cells: GridCell[], span: number): void
 
   const row = sheet.addRow([]);
   row.getCell(1).border = ALL_BORDERS;
-  row.height = Math.max(24, Math.round((tallest + IMAGE_PADDING * 2) * PT_PER_PX));
+  row.height = Math.max(24, Math.min(MAX_ROW_HEIGHT, Math.ceil((tallest + IMAGE_PADDING * 2) * PT_PER_PX)));
   cells.forEach((cell, i) => {
     mergeCell(sheet, row, cell);
-    if (cell.evidence) placeImage(view, row, cell, cell.evidence, sizes[i]);
+    if (cell.evidence?.type === 'csv') linkToData(view, row.getCell(cell.from), cell.evidence);
+    else if (cell.evidence?.base64Data) placeImage(view, row, cell, cell.evidence, sizes[i]);
   });
+}
+
+/** Los datos van completos en su propia hoja; en la celda queda el enlace. */
+function linkToData({ workbook }: EvidenceSheet, cell: ExcelJS.Cell, evidence: AssetEvidence): void {
+  const name = addDataSheet(workbook, evidence);
+  cell.value = { text: `${evidence.fileName || 'Datos'}: ver la hoja "${name}"`, hyperlink: `#'${name}'!A1` };
+  cell.font = { underline: true, color: { argb: BLUE } };
+  cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
 }
 
 function placeImage(

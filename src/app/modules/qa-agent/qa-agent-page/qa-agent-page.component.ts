@@ -17,7 +17,6 @@ import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
 /** Pantalla del Agente de QA (contenedor): conversaciones a la izquierda y chat a la derecha. */
 @Component({
   selector: 'app-qa-agent-page',
-  standalone: true,
   imports: [
     AgentChatComponent,
     AgentInputComponent,

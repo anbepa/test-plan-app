@@ -1,16 +1,16 @@
-import { BackdropDirective } from '@shared/directives/backdrop.directive';
-import { Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CaseEditingState } from '../state/case-editing.state';
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
+import { CaseEditingStore } from '../state/case-editing.store';
 
-/** Detalle del escenario: título, datos y resultado esperado. El estado vive en la pantalla (`vm`). */
+/** Detalle del escenario: título, datos y resultado esperado. */
 @Component({
   selector: 'app-scenario-details-modal',
-  standalone: true,
   imports: [BackdropDirective, FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './scenario-details-modal.component.html',
   styleUrls: ['../styles/child-host.scss', '../styles/shared.scss'],
 })
 export class ScenarioDetailsModalComponent {
-  @Input({ required: true }) vm!: CaseEditingState;
+  protected readonly editing = inject(CaseEditingStore);
 }

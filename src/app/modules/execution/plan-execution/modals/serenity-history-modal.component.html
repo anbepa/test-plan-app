@@ -1,4 +1,4 @@
-<div class="modal-backdrop" appBackdrop (dismiss)="vm.closeSerenityHistory()">
+<div class="modal-backdrop" appBackdrop (dismiss)="history.close()">
   <div
     class="modal-box serenity-history-modal"
     role="dialog"
@@ -26,8 +26,8 @@
           data-testid="serenity-btn-refresh"
           class="sh-refresh-btn"
           type="button"
-          (click)="vm.refreshSerenityHistory()"
-          [disabled]="vm.isLoadingSerenityHistory"
+          (click)="history.refresh()"
+          [disabled]="history.isLoading()"
           title="Actualizar estado del reporte"
           aria-label="Actualizar"
         >
@@ -38,19 +38,19 @@
             fill="none"
             stroke="currentColor"
             stroke-width="2"
-            [class.sh-spin]="vm.isLoadingSerenityHistory"
+            [class.sh-spin]="history.isLoading()"
             aria-hidden="true"
           >
             <path d="M21 12a9 9 0 11-3-6.7" />
             <polyline points="21 3 21 9 15 9" />
           </svg>
         </button>
-        <button data-testid="serenity-btn-close" class="modal-close" (click)="vm.closeSerenityHistory()" type="button" aria-label="Cerrar">✕</button>
+        <button data-testid="serenity-btn-close" class="modal-close" (click)="history.close()" type="button" aria-label="Cerrar">✕</button>
       </div>
     </div>
     <div class="serenity-history-body">
       <!-- Skeleton mientras carga -->
-      @if (vm.isLoadingSerenityHistory && vm.serenityHistory.length === 0) {
+      @if (history.isLoading() && !history.reports().length) {
         <div class="sh-skeleton" aria-hidden="true">
           <div class="sh-skeleton-line w40"></div>
           <div class="sh-skeleton-line w70"></div>
@@ -59,7 +59,7 @@
       }
 
       <!-- Vacío -->
-      @if (!vm.isLoadingSerenityHistory && vm.serenityHistory.length === 0) {
+      @if (!history.isLoading() && !history.reports().length) {
         <div data-testid="serenity-empty" class="serenity-history-empty">
           <svg
             width="40"
@@ -81,15 +81,15 @@
         </div>
       }
 
-      @for (r of vm.serenityHistory; track r) {
+      @for (r of history.reports(); track r.id) {
         <div class="sh-card" [class.is-pending]="r.status === 'pending'">
           <div class="sh-card-row">
             <div class="sh-card-field">
               <span class="sh-card-label">Generado</span>
-              <span class="sh-card-value sh-date" [title]="vm.formatSerenityDate(r.generatedAt)">
-                {{ vm.formatSerenityDate(r.generatedAt) }}
-                @if (vm.formatSerenityRelative(r.generatedAt)) {
-                  <em class="sh-relative">{{ vm.formatSerenityRelative(r.generatedAt) }}</em>
+              <span class="sh-card-value sh-date" [title]="formatDateTime(r.generatedAt)">
+                {{ formatDateTime(r.generatedAt) }}
+                @if (timeAgo(r.generatedAt); as ago) {
+                  <em class="sh-relative">{{ ago }}</em>
                 }
               </span>
             </div>
@@ -106,7 +106,7 @@
                 [class.sh-status-error]="r.status === 'error'"
                 role="status"
                 aria-live="polite"
-                >{{ vm.serenityStatusLabel(r.status) }}</span
+                >{{ statusLabel[r.status] || r.status }}</span
               >
             </div>
           </div>
@@ -142,8 +142,8 @@
               class="sh-btn sh-btn-del"
               type="button"
               title="Eliminar del historial"
-              [disabled]="vm.isAttaching"
-              (click)="vm.removeFromHistory(r.id)"
+              [disabled]="attach.isAttaching()"
+              (click)="history.remove(r.id)"
             >
               <svg
                 width="12"
@@ -161,13 +161,13 @@
               </svg>
               Eliminar
             </button>
-            @if (vm.lastAttachedReportId === r.id && vm.lastAttachedPlanUrl) {
+            @if (attach.published()?.reportId === r.id && attach.published()?.planUrl) {
               <button
                 data-testid="serenity-btn-open-devops"
                 class="sh-btn sh-btn-azure"
                 type="button"
                 title="Abrir el plan en Azure DevOps"
-                (click)="vm.openAttachedPlanInDevOps()"
+                (click)="attach.openPublishedPlan()"
               >
                 <svg
                   width="13"
@@ -187,9 +187,9 @@
             }
           </div>
           <!-- Formulario de vinculación a plan -->
-          @if (vm.attachingReportId === r.id) {
+          @if (attach.reportId() === r.id) {
             <div class="sh-attach-form">
-              @if (vm.lastValidatedPlanId) {
+              @if (attach.validatedPlanId()) {
                 <div class="sh-attach-hint">
                   <svg
                     width="12"
@@ -202,7 +202,7 @@
                   >
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
-                  Usando el plan ya validado <strong>{{ vm.lastValidatedPlanId }}</strong>. Puedes cambiarlo si es
+                  Usando el plan ya validado <strong>{{ attach.validatedPlanId() }}</strong>. Puedes cambiarlo si es
                   necesario.
                 </div>
               }
@@ -212,12 +212,12 @@
                 id="sh-plan-id"
                 type="text"
                 class="form-input"
-                [(ngModel)]="vm.attachPlanIdInput"
+                [(ngModel)]="attach.planId"
                 inputmode="numeric"
                 autocomplete="off"
                 placeholder="ID del Plan de Pruebas (ej: 7695070)"
-                [disabled]="vm.isAttaching"
-                (keyup.enter)="vm.confirmAttachToPlan(vm.getAttachingReport())"
+                [disabled]="attach.isAttaching()"
+                (keyup.enter)="attach.confirm(r)"
               />
               <label class="sh-field-label" for="sh-file-name">Nombre del archivo</label>
               <input
@@ -225,35 +225,35 @@
                 id="sh-file-name"
                 type="text"
                 class="form-input"
-                [(ngModel)]="vm.attachFileNameInput"
+                [(ngModel)]="attach.fileName"
                 autocomplete="off"
                 placeholder="Nombre del archivo (ej: Evidencia_EVC00057.zip)"
                 title="Nombre del archivo"
-                [disabled]="vm.isAttaching"
-                (keyup.enter)="vm.confirmAttachToPlan(vm.getAttachingReport())"
+                [disabled]="attach.isAttaching()"
+                (keyup.enter)="attach.confirm(r)"
               />
               <div class="sh-attach-form-buttons">
                 <button
                   data-testid="serenity-btn-confirm-attach"
                   class="btn btn-primary btn-sm"
                   type="button"
-                  (click)="vm.confirmAttachToPlan(vm.getAttachingReport())"
-                  [attr.aria-busy]="vm.isAttaching"
+                  (click)="attach.confirm(r)"
+                  [attr.aria-busy]="attach.isAttaching()"
                   [title]="
-                    !vm.attachPlanIdInput.trim() || !vm.attachFileNameInput.trim()
+                    !attach.planId().trim() || !attach.fileName().trim()
                       ? 'Completa el ID del plan y el nombre del archivo'
                       : 'Publicar el reporte en el plan'
                   "
-                  [disabled]="!vm.attachPlanIdInput.trim() || !vm.attachFileNameInput.trim() || vm.isAttaching"
+                  [disabled]="!attach.planId().trim() || !attach.fileName().trim() || attach.isAttaching()"
                 >
-                  {{ vm.isAttaching ? 'Publicando...' : 'Publicar evidencia' }}
+                  {{ attach.isAttaching() ? 'Publicando...' : 'Publicar evidencia' }}
                 </button>
                 <button
                   data-testid="serenity-btn-cancel-attach"
                   class="btn btn-secondary btn-sm"
                   type="button"
-                  [disabled]="vm.isAttaching"
-                  (click)="vm.cancelAttachToPlan()"
+                  [disabled]="attach.isAttaching()"
+                  (click)="attach.cancel()"
                 >
                   Cancelar
                 </button>

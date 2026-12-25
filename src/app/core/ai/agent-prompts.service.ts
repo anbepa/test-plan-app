@@ -4,6 +4,7 @@ import type { AgentPrompt, PromptAgent } from '@domain/models/agent-prompts/agen
 import { AgentPromptsGateway } from '@domain/models/agent-prompts/gateway/agent-prompts.gateway';
 import { errorMessage } from '@shared/utils/error-message';
 import { SessionService } from '@core/auth/session.service';
+import { logWarning } from '@shared/utils/log-error';
 
 export const AGENT_PROMPT_LIMITS = { maxPrompts: 12, maxLabel: 40, maxText: 4000 };
 
@@ -68,7 +69,7 @@ export abstract class AgentPromptsService {
       try {
         data = await this.store.get(userId, this.agent);
       } catch (error) {
-        console.warn('No se pudieron cargar los prompts del agente:', errorMessage(error));
+        logWarning('No se pudieron cargar los prompts del agente', errorMessage(error));
         return this.subject.value;
       }
       this.loadedFor = userId;

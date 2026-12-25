@@ -1,27 +1,31 @@
-import { FocusOnOpenDirective } from '@shared/directives/focus-on-open.directive';
-import { BackdropDirective } from '@shared/directives/backdrop.directive';
-import { Component, ElementRef, Input, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ExecutionStep } from '@domain/models/hu-data.model';
-import { EvidenceState } from '../state/evidence.state';
+import { AssetEvidence, ExecutionStep } from '@domain/models/hu-data.model';
+import { BackdropDirective } from '@shared/directives/backdrop.directive';
+import { FocusOnOpenDirective } from '@shared/directives/focus-on-open.directive';
+import { TableCellView, tableView } from '@shared/utils/table-view';
+import { EvidenceStore } from '../state/evidence.store';
 
-/** Evidencias del paso activo: subir, pegar, describir y abrir. El estado vive en la pantalla (`vm`). */
+/** Evidencias del paso activo: subir, pegar, describir y abrir. */
 @Component({
   selector: 'app-step-evidence',
-  standalone: true,
   imports: [FocusOnOpenDirective, BackdropDirective, FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './step-evidence.component.html',
   styleUrls: ['../styles/child-host.scss', '../styles/shared.scss', './step-evidence.component.scss'],
 })
 export class StepEvidenceComponent {
-  @Input({ required: true }) vm!: EvidenceState;
-  @Input({ required: true }) step!: ExecutionStep;
+  protected readonly evidence = inject(EvidenceStore);
+  readonly step = input.required<ExecutionStep>();
 
-  /** La pantalla abre los selectores de archivo del panel visible. */
-  @ViewChild('fileInput') set fileInput(ref: ElementRef<HTMLInputElement> | undefined) {
-    this.vm.fileInput = ref;
-  }
-  @ViewChild('csvInput') set csvInput(ref: ElementRef<HTMLInputElement> | undefined) {
-    this.vm.csvInput = ref;
+  /** Esquina de la tabla para la miniatura; de un Excel se muestra más, para reconocerlo por su formato. */
+  protected peek(evidence: AssetEvidence): TableCellView[][] {
+    const [rows, columns] = evidence.tableFormat ? [7, 5] : [3, 2];
+    const cellsOf = tableView(evidence);
+    return (evidence.tabularData ?? []).slice(0, rows).map((_, row) =>
+      cellsOf(row)
+        .filter(({ column }) => column < columns)
+        .map((cell) => ({ ...cell, colSpan: Math.min(cell.colSpan, columns - cell.column) })),
+    );
   }
 }

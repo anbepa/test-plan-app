@@ -3,22 +3,14 @@ import { saveAs } from 'file-saver';
 import type { HUData, PlanExecution } from '@domain/models/hu-data.model';
 import type { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
 import { buildEvidenceGrid } from './docx-evidence';
-import { cover, emptyEvidence, expectedResult, scenarioTitle, stepRow, stepsTable } from './docx-parts';
-import {
-  configuredGrid,
-  forEachScenario,
-  loadedEvidences,
-  stepHeading,
-  stepsToRender,
-  type ProgressFn,
-} from './execution-steps';
+import { cover, emptyEvidence, expectedResult, PAGE_SIZE, scenarioTitle, stepRow, stepsTable } from './docx-parts';
+import { configuredGrid, forEachScenario, stepHeading, stepsToRender, type ProgressFn } from './execution-steps';
 import { escapeFilename } from './export-utils';
 
-const PAGE_SIZE_TWIP = 31675; // Página cuadrada de 55.8 cm
 const NO_CASES = 'No hay casos de prueba para exportar';
 
 function toBlob(children: (Paragraph | Table)[]): Promise<Blob> {
-  const size = { width: PAGE_SIZE_TWIP, height: PAGE_SIZE_TWIP };
+  const size = { width: PAGE_SIZE, height: PAGE_SIZE };
   return Packer.toBlob(new Document({ sections: [{ properties: { page: { size } }, children }] }));
 }
 
@@ -59,7 +51,7 @@ export async function exportExecutionToDOCX(
   await forEachScenario(storageService, execution, onProgress, (testCase, index) => {
     const rows = stepsToRender(testCase).map((step, i) => {
       const { cols, rows: gridRows } = configuredGrid(step);
-      const content = buildEvidenceGrid(loadedEvidences(storageService, step), cols, gridRows, step.notes);
+      const content = buildEvidenceGrid(step.evidences, cols, gridRows, step.notes);
       return stepRow(stepHeading(step, i), content, cols > 1 || gridRows > 1);
     });
     children.push(

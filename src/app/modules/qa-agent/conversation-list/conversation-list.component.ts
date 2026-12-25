@@ -6,7 +6,6 @@ import { QA_AGENT_TEXTS } from '../qa-agent.texts';
 /** Lista de conversaciones (presentacional): elegir, crear y eliminar con confirmación. */
 @Component({
   selector: 'app-conversation-list',
-  standalone: true,
   imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './conversation-list.component.html',

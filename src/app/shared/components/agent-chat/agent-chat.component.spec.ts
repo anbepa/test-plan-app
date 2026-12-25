@@ -6,7 +6,6 @@ import { AgentMessageComponent } from './agent-message/agent-message.component';
 import { AgentChatRun, AgentChatTurn, agentStatsLabel } from './agent-chat.models';
 
 @Component({
-  standalone: true,
   imports: [AgentChatComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `

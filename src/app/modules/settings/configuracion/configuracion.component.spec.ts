@@ -190,7 +190,7 @@ describe('ConfiguracionComponent (caracterización)', () => {
     expect(text()).toContain('Conexiones');
     expect(text()).toContain('Datos de los planes');
     const summary = (['azure', 'githubCode', 'github', 'global', 'cells', 'risk', 'prompts', 'qaPrompts'] as const).map(
-      (s) => component.sectionSummary(s),
+      (s) => component.summaries()[s],
     );
     expect(summary).toEqual([
       'Sin configurar',
@@ -203,9 +203,9 @@ describe('ConfiguracionComponent (caracterización)', () => {
       '1 prompt',
     ]);
     component.toggleSection('cells');
-    expect(Object.entries(component.accordionOpen).filter(([, isOpen]) => isOpen)).toEqual([['cells', true]]);
+    expect(component.openSection()).toBe('cells');
     component.toggleSection('cells');
-    expect(Object.values(component.accordionOpen)).not.toContain(true);
+    expect(component.openSection()).toBeNull();
   }));
 
   it('todas las secciones se dibujan con sus datos', fakeAsync(() => {
@@ -234,61 +234,75 @@ describe('ConfiguracionComponent (caracterización)', () => {
     query = { seccion: 'prompts' };
     open();
     tick(100);
-    expect(component.accordionOpen.prompts).toBeTrue();
-    expect(component.accordionOpen.azure).toBeFalse();
+    expect(component.openSection()).toBe('prompts');
   }));
 
   it('con ?seccion=qaPrompts abre los del Agente de QA y los guarda aparte', fakeAsync(() => {
     query = { seccion: 'qaPrompts' };
     open();
     tick(100);
-    expect(component.accordionOpen.qaPrompts).toBeTrue();
+    expect(component.openSection()).toBe('qaPrompts');
     expect(text()).toContain('Prompts del Agente de QA');
     void component.qaPrompts.save();
     flushMicrotasks();
     expect(qaPrompts.save).toHaveBeenCalledOnceWith([PROMPTS[1]]);
     expect(prompts.save).not.toHaveBeenCalled();
-    expect(component.qaPrompts.infoMessage).toContain('chat del Agente de QA');
+    expect(component.qaPrompts.infoMessage()).toContain('chat del Agente de QA');
   }));
 
   describe('Azure DevOps', () => {
     it('valida los datos y guarda la conexión sin conservar el PAT', fakeAsync(() => {
       open();
-      component.saveConnection();
-      expect(component.errorMessage).toBe('Debes ingresar un PAT para guardar o reemplazar la conexión.');
-      component.organization = ' ';
-      component.saveConnection();
-      expect(component.errorMessage).toBe('La organización es obligatoria.');
+      component.azure.saveConnection();
+      expect(component.azure.errorMessage()).toBe('Debes ingresar un PAT para guardar o reemplazar la conexión.');
+      component.azure.organization.set(' ');
+      component.azure.saveConnection();
+      expect(component.azure.errorMessage()).toBe('La organización es obligatoria.');
       azure.saveConnection.and.returnValue(of(AZURE));
-      component.organization = ' OrgPruebas ';
-      component.personalAccessToken = ' pat-falso ';
-      component.saveConnection();
+      component.azure.organization.set(' OrgPruebas ');
+      component.azure.personalAccessToken.set(' pat-falso ');
+      component.azure.saveConnection();
       expect(azure.saveConnection).toHaveBeenCalledOnceWith({
         organization: 'OrgPruebas',
         personalAccessToken: 'pat-falso',
       });
-      expect(component.personalAccessToken).toBe('');
-      expect(component.infoMessage).toBe('Conexión guardada y validada correctamente.');
-      expect([component.azureStatusLabel, component.azureStatusTone]).toEqual(['Conectado', 'success']);
+      expect(component.azure.personalAccessToken()).toBe('');
+      expect(component.azure.infoMessage()).toBe('Conexión guardada y validada correctamente.');
+      expect([component.azure.azureStatusLabel(), component.azure.azureStatusTone()]).toEqual(['Conectado', 'success']);
+    }));
+
+    it('el panel dice qué falta y confirma al guardar', fakeAsync(() => {
+      open();
+      component.openSection.set('azure');
+      fixture.detectChanges();
+      button('Guardar y validar').click();
+      fixture.detectChanges();
+      expect(text()).toContain('Debes ingresar un PAT para guardar o reemplazar la conexión.');
+      azure.saveConnection.and.returnValue(of(AZURE));
+      component.azure.personalAccessToken.set('pat-falso');
+      button('Guardar y validar').click();
+      fixture.detectChanges();
+      expect(text()).not.toContain('Debes ingresar un PAT');
+      expect(text()).toContain('Conexión guardada y validada correctamente.');
     }));
 
     it('muestra el mensaje del servidor si falla', fakeAsync(() => {
       open();
-      component.personalAccessToken = 'pat-falso';
+      component.azure.personalAccessToken.set('pat-falso');
       azure.saveConnection.and.returnValue(apiError('PAT sin permisos'));
-      component.saveConnection();
+      component.azure.saveConnection();
       expect(toast.error).toHaveBeenCalledWith('PAT sin permisos');
       azure.saveConnection.and.returnValue(throwError(() => null));
-      component.saveConnection();
-      expect(component.errorMessage).toBe('No se pudo completar la operación con Azure DevOps.');
-      expect(component.isBusy).toBeFalse();
+      component.azure.saveConnection();
+      expect(component.azure.errorMessage()).toBe('No se pudo completar la operación con Azure DevOps.');
+      expect(component.azure.isBusy()).toBeFalse();
     }));
 
     it('traduce cada estado de la conexión', fakeAsync(() => {
       open();
       const labels = (['disconnected', 'expired', 'invalid'] as const).map((status) => {
-        component.connection = { ...AZURE, status };
-        return [component.azureStatusLabel, component.azureStatusTone];
+        component.azure.connection.set({ ...AZURE, status });
+        return [component.azure.azureStatusLabel(), component.azure.azureStatusTone()];
       });
       expect(labels).toEqual([
         ['Pendiente', 'warning'],
@@ -302,14 +316,14 @@ describe('ConfiguracionComponent (caracterización)', () => {
       azure.disconnectConnection.and.returnValue(of({ success: true }) as Observable<never>);
       open();
       component.requestDisconnect('azure');
-      expect(component.disconnectConfirmTitle).toBe('Desconectar Azure DevOps');
+      expect(component.disconnectConfirmTitle()).toBe('Desconectar Azure DevOps');
       component.closeDisconnectConfirm();
       component.confirmDisconnect();
       expect(azure.disconnectConnection).not.toHaveBeenCalled();
       component.requestDisconnect('azure');
       component.confirmDisconnect();
       expect(azure.disconnectConnection).toHaveBeenCalledOnceWith('OrgPruebas');
-      expect(component.infoMessage).toBe('Conexión de Azure DevOps desconectada.');
+      expect(component.azure.infoMessage()).toBe('Conexión de Azure DevOps desconectada.');
     }));
   });
 
@@ -320,14 +334,20 @@ describe('ConfiguracionComponent (caracterización)', () => {
       copilot.getConnection.and.returnValue(of(COPILOT));
       open();
       expect(providers.setActiveProvider).toHaveBeenCalledOnceWith('github-models');
-      expect([component.githubStatusLabel, component.githubStatusTone]).toEqual(['Conectado', 'success']);
+      expect([component.copilot.githubStatusLabel(), component.copilot.githubStatusTone()]).toEqual([
+        'Conectado',
+        'success',
+      ]);
       providers.getActiveProviderId.and.returnValue('github-models');
       copilot.updatePreferences.and.returnValue(of({ ...COPILOT, enabled: false }));
-      component.githubEnabled = false;
-      component.onGithubEnabledChange();
+      component.copilot.githubEnabled.set(false);
+      component.copilot.onGithubEnabledChange();
       expect(copilot.updatePreferences).toHaveBeenCalledOnceWith({ enabled: false });
       expect(providers.setActiveProvider).toHaveBeenCalledWith('deepseek');
-      expect([component.githubStatusLabel, component.githubStatusTone]).toEqual(['Inactivo', 'warning']);
+      expect([component.copilot.githubStatusLabel(), component.copilot.githubStatusTone()]).toEqual([
+        'Inactivo',
+        'warning',
+      ]);
     }));
 
     it('con la cuenta conectada dice que el modelo se elige en el chat', fakeAsync(() => {
@@ -349,17 +369,17 @@ describe('ConfiguracionComponent (caracterización)', () => {
         of({ pending: true, slowDown: true }),
         of({ pending: false, connection: COPILOT }),
       );
-      component.connectWithGithub();
+      component.copilot.connectWithGithub();
       expect(window.open).toHaveBeenCalledWith('https://gh.local', '_blank', 'noopener,noreferrer');
-      expect(component.githubUserCode).toBe('ABCD-1');
+      expect(component.copilot.githubUserCode()).toBe('ABCD-1');
       tick(5000);
-      expect(component.githubConnecting).toBeTrue();
+      expect(component.copilot.githubConnecting()).toBeTrue();
       tick(6999);
       expect(copilot.devicePoll).toHaveBeenCalledTimes(1);
       tick(1);
       expect(copilot.devicePoll).toHaveBeenCalledTimes(2);
-      expect(component.githubConnecting).toBeFalse();
-      expect(component.githubConnection?.id).toBe('gh-1');
+      expect(component.copilot.githubConnecting()).toBeFalse();
+      expect(component.copilot.githubConnection()?.id).toBe('gh-1');
       // Primera conexión: queda en uso y con un modelo elegido.
       expect(copilot.devicePoll.calls.mostRecent().args).toEqual(['dev', { enabled: true }]);
       expect(copilotModel.load).toHaveBeenCalledTimes(1);
@@ -370,17 +390,17 @@ describe('ConfiguracionComponent (caracterización)', () => {
       open();
       const start = { deviceCode: 'd', userCode: 'X', verificationUri: 'u', expiresIn: 5, interval: 6 };
       copilot.deviceStart.and.returnValue(of(start));
-      component.connectWithGithub();
+      component.copilot.connectWithGithub();
       tick(6000);
-      expect(component.githubErrorMessage).toContain('El código expiró');
-      component.connectWithGithub();
-      component.cancelGithubConnect();
+      expect(component.copilot.githubErrorMessage()).toContain('El código expiró');
+      component.copilot.connectWithGithub();
+      component.copilot.cancelGithubConnect();
       tick(10_000);
       expect(copilot.devicePoll).not.toHaveBeenCalled();
       copilot.deviceStart.and.returnValue(apiError('sin red'));
-      component.connectWithGithub();
-      expect(component.githubErrorMessage).toBe('sin red');
-      expect(component.isGithubBusy).toBeFalse();
+      component.copilot.connectWithGithub();
+      expect(component.copilot.githubErrorMessage()).toBe('sin red');
+      expect(component.copilot.isGithubBusy()).toBeFalse();
     }));
 
     it('al desconectar vuelve a DeepSeek', fakeAsync(() => {
@@ -392,38 +412,40 @@ describe('ConfiguracionComponent (caracterización)', () => {
       component.confirmDisconnect();
       expect(providers.setActiveProvider).toHaveBeenCalledWith('deepseek');
       expect(copilotModel.clear).toHaveBeenCalled();
-      expect(component.githubStatusLabel).toBe('No configurado');
+      expect(component.copilot.githubStatusLabel()).toBe('No configurado');
     }));
   });
 
   describe('GitHub como origen del código', () => {
     it('exige organización y token, guarda y no conserva el token', fakeAsync(() => {
       open();
-      component.saveGithubCode();
-      expect(component.githubCodeError).toContain('Indica la organización');
-      component.githubCodeOwner = ' org-codigo ';
-      component.saveGithubCode();
-      expect(component.githubCodeError).toBe('El token de GitHub es obligatorio.');
+      component.code.saveGithubCode();
+      expect(component.code.githubCodeError()).toContain('Indica la organización');
+      component.code.githubCodeOwner.set(' org-codigo ');
+      component.code.saveGithubCode();
+      expect(component.code.githubCodeError()).toBe('El token de GitHub es obligatorio.');
       repos.saveGithubConnection.and.returnValue(
         of({ ...CODE, login: 'qa', repositories: 4, sample: ['a', 'b', 'c', 'd'] }),
       );
-      component.githubCodeToken = 'token-falso';
-      component.githubCodeFilter = ' APP001_ ';
-      component.saveGithubCode();
+      component.code.githubCodeToken.set('token-falso');
+      component.code.githubCodeFilter.set(' APP001_ ');
+      component.code.saveGithubCode();
       expect(repos.saveGithubConnection).toHaveBeenCalledOnceWith({
         owner: 'org-codigo',
         repoFilter: 'APP001_',
         token: 'token-falso',
         enabled: true,
       });
-      expect(component.githubCodeToken).toBe('');
-      expect(component.githubCodeInfo).toBe('Conexión validada como qa: 4 repositorio(s) visibles (p. ej. a, b, c).');
+      expect(component.code.githubCodeToken()).toBe('');
+      expect(component.code.githubCodeInfo()).toBe(
+        'Conexión validada como qa: 4 repositorio(s) visibles (p. ej. a, b, c).',
+      );
     }));
 
     it('deduce el prefijo del índice, indexa los pendientes y reporta los que fallan', fakeAsync(() => {
       repos.getGithubConnection.and.returnValue(of(CODE));
       open();
-      expect(component.indexPrefix).toBe('APP001_');
+      expect(component.codeIndex.indexPrefix()).toBe('APP001_');
       const plan = { repos: 2, indexedRepos: 0, files: 0, lastIndexedAt: null };
       repos.getIndexPlan.and.returnValues(
         of({
@@ -436,71 +458,76 @@ describe('ConfiguracionComponent (caracterización)', () => {
         of({ ...plan, indexedRepos: 1, pending: [] }),
       );
       repos.refreshIndexRepo.and.callFake((repo) => (repo === 'APP001_b' ? apiError('x') : of({ results: [] })));
-      void component.buildCodeIndex();
+      void component.codeIndex.buildCodeIndex();
       flushMicrotasks();
       expect(repos.getIndexPlan).toHaveBeenCalledWith(['APP001_']);
       expect(repos.refreshIndexRepo.calls.allArgs()).toEqual([['APP001_a'], ['APP001_b']]);
-      expect(component.indexProgress).toMatch(/^Listo en \d+ s: 1 repo\(s\) indexado\(s\); con error: APP001_b\.$/);
-      expect(component.indexBusy).toBeFalse();
-      component.indexPrefix = '';
-      void component.checkCodeIndex();
-      expect(component.indexError).toContain('Indica el prefijo');
+      expect(component.codeIndex.indexProgress()).toMatch(
+        /^Listo en \d+ s: 1 repo\(s\) indexado\(s\); con error: APP001_b\.$/,
+      );
+      expect(component.codeIndex.indexBusy()).toBeFalse();
+      component.codeIndex.indexPrefix.set('');
+      void component.codeIndex.checkCodeIndex();
+      expect(component.codeIndex.indexError()).toContain('Indica el prefijo');
     }));
 
     it('token rechazado y desconexión', fakeAsync(() => {
       repos.getGithubConnection.and.returnValue(of({ ...CODE, status: 'expired' as const }));
       open();
-      expect([component.githubCodeStatusLabel, component.githubCodeStatusTone]).toEqual(['Token rechazado', 'error']);
+      expect([component.code.githubCodeStatusLabel(), component.code.githubCodeStatusTone()]).toEqual([
+        'Token rechazado',
+        'error',
+      ]);
       repos.disconnectGithub.and.returnValue(of({ success: true }));
-      component.disconnectGithubCode();
-      expect(component.githubCode).toBeNull();
-      expect(component.githubCodeInfo).toContain('Conexión de GitHub eliminada');
+      component.code.disconnectGithubCode();
+      expect(component.code.githubCode()).toBeNull();
+      expect(component.code.githubCodeInfo()).toContain('Conexión de GitHub eliminada');
       repos.disconnectGithub.and.returnValue(NEVER);
-      component.disconnectGithubCode();
-      expect(component.githubCodeBusy).toBeTrue();
+      component.code.disconnectGithubCode();
+      expect(component.code.githubCodeBusy()).toBeTrue();
     }));
   });
 
   describe('parámetros globales', () => {
     it('separa el equipo en filas, detecta cambios y guarda', fakeAsync(() => {
       open();
-      expect(component.teamRows).toEqual([
+      expect(component.params.teamRows()).toEqual([
         { role: 'Analista – TCS', name: 'Ana' },
         { role: 'Líder', name: 'Luis' },
       ]);
-      expect(component.generalDirty).toBeFalse();
-      component.addTeamRow();
-      expect(component.generalDirty).toBeFalse();
-      component.teamRows[2] = { role: 'QA', name: 'Eva' };
-      expect(component.generalDirty).toBeTrue();
-      void component.saveGeneralSectionsConfig();
+      expect(component.params.generalDirty()).toBeFalse();
+      component.params.addTeamRow();
+      expect(component.params.generalDirty()).toBeFalse();
+      component.params.updateTeamRow(2, { role: 'QA', name: 'Eva' });
+      expect(component.params.generalDirty()).toBeTrue();
+      void component.params.saveGeneralSectionsConfig();
       flushMicrotasks();
       expect(general.saveConfig).toHaveBeenCalledOnceWith({
         repositoryLink: 'https://repo.local',
         teamContent: 'Analista – TCS: Ana\nLíder: Luis\nQA: Eva',
         planTitleTemplate: 'Plan {HU} {SPRINT}',
       });
-      expect(component.generalInfoMessage).toBe('Parámetros guardados en tu cuenta.');
-      expect(component.generalDirty).toBeFalse();
+      expect(component.params.generalInfoMessage()).toBe('Parámetros guardados en tu cuenta.');
+      expect(component.params.generalDirty()).toBeFalse();
     }));
 
     it('valida los campos y avisa si solo quedó en el navegador', fakeAsync(() => {
       open();
       const save = () => {
-        void component.saveGeneralSectionsConfig();
+        void component.params.saveGeneralSectionsConfig();
         flushMicrotasks();
-        return component.generalErrorMessage;
+        return component.params.generalErrorMessage();
       };
-      component.teamRows = [{ role: 'QA', name: '' }];
+      component.params.teamRows.set([{ role: 'QA', name: '' }]);
       expect(save()).toBe('Completa el rol y el nombre del integrante 1.');
-      component.removeTeamRow(0);
-      expect(component.teamRows).toEqual([{ role: '', name: '' }]);
+      component.params.removeTeamRow(0);
+      expect(component.params.teamRows()).toEqual([{ role: '', name: '' }]);
       expect(save()).toBe('Agrega al menos un integrante al equipo de trabajo.');
-      component.repositoryLink = ' ';
+      component.params.repositoryLink.set(' ');
       expect(save()).toBe('El repositorio de pruebas es obligatorio.');
       expect(general.saveConfig).not.toHaveBeenCalled();
-      component.repositoryLink = 'r';
-      component.teamRows = [{ role: 'QA', name: 'Eva' }];
+      component.params.repositoryLink.set('r');
+      component.params.teamRows.set([{ role: 'QA', name: 'Eva' }]);
       general.saveConfig.and.resolveTo({ config: GENERAL, savedToDatabase: false, error: 'rls' });
       expect(save()).toContain('Se guardaron solo en este navegador');
     }));
@@ -508,56 +535,67 @@ describe('ConfiguracionComponent (caracterización)', () => {
     it('los datos que llegan de la base no pisan lo que se está editando', fakeAsync(() => {
       open();
       config$.next({ ...GENERAL, repositoryLink: 'bd-1' });
-      expect(component.repositoryLink).toBe('bd-1');
-      component.repositoryLink = 'editando';
+      expect(component.params.repositoryLink()).toBe('bd-1');
+      component.params.repositoryLink.set('editando');
       config$.next({ ...GENERAL, repositoryLink: 'bd-2' });
-      expect(component.repositoryLink).toBe('editando');
-      expect(component.generalStatusText).toContain('Valores por defecto');
+      expect(component.params.repositoryLink()).toBe('editando');
+      expect(component.params.generalStatusText()).toContain('Valores por defecto');
       meta$.next({ source: 'local', updatedAt: null });
-      expect(component.generalStatusText).toContain('solo en este navegador');
+      expect(component.params.generalStatusText()).toContain('solo en este navegador');
       meta$.next({ source: 'database', updatedAt: '2026-01-10T10:00:00Z' });
-      expect(component.generalStatusText).toMatch(/^Guardado en tu cuenta · /);
+      expect(component.params.generalStatusText()).toMatch(/^Guardado en tu cuenta · /);
     }));
 
     it('la plantilla del nombre muestra un ejemplo e inserta comodines', fakeAsync(() => {
       open();
-      expect(component.planTitlePreview).toContain('7932235');
-      component.planTitleTemplate = 'Plan ';
-      component.insertPlanTitleToken('{HU}');
+      expect(component.params.planTitlePreview()).toContain('7932235');
+      component.params.planTitleTemplate.set('Plan ');
+      component.toggleSection('global');
+      fixture.detectChanges();
       flush();
-      expect(component.planTitleTemplate).toBe('Plan {HU}');
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('#planTitleTemplate');
+      input.setSelectionRange(5, 5);
+      fixture.nativeElement.querySelector('[data-testid="settings-btn-insert-token"]').click();
+      fixture.detectChanges();
+      flush();
+      expect(component.params.planTitleTemplate()).toBe('Plan {HU}');
     }));
   });
 
   it('células: quita vacías y repetidas, exige una y restaura', fakeAsync(() => {
     open();
-    component.cellRows = [' Pagos ', '', 'PAGOS', 'Fury'];
-    component.saveCellsConfig();
+    component.cells.cellRows.set([' Pagos ', '', 'PAGOS', 'Fury']);
+    component.cells.saveCellsConfig();
     flushMicrotasks();
     expect(cells.saveForCurrentUser).toHaveBeenCalledOnceWith(['Pagos', 'Fury']);
-    expect(component.cellsInfoMessage).toBe('Lista de células guardada correctamente.');
-    component.cellRows = [' '];
-    component.saveCellsConfig();
-    expect(component.cellsErrorMessage).toBe('Debes definir al menos una célula.');
-    component.removeCellRow(0);
-    expect(component.cellRows).toEqual(['']);
-    component.confirmResetCells();
+    expect(component.cells.cellsInfoMessage()).toBe('Lista de células guardada correctamente.');
+    component.cells.cellRows.set([' ']);
+    component.cells.saveCellsConfig();
+    expect(component.cells.cellsErrorMessage()).toBe('Debes definir al menos una célula.');
+    component.cells.removeCellRow(0);
+    expect(component.cells.cellRows()).toEqual(['']);
+    component.cells.confirmResetCells();
     flushMicrotasks();
-    expect(component.cellRows).toEqual(['BASE']);
+    expect(component.cells.cellRows()).toEqual(['BASE']);
     cells.saveForCurrentUser.and.rejectWith(new Error('rls'));
-    component.saveCellsConfig();
+    component.cells.saveCellsConfig();
     flushMicrotasks();
-    expect(component.cellsErrorMessage).toBe('rls');
+    expect(component.cells.cellsErrorMessage()).toBe('rls');
     cells$.next(['Desde BD']);
-    expect(component.cellRows).toEqual(['Desde BD']);
+    expect(component.cells.cellRows()).toEqual(['Desde BD']);
   }));
 
   it('matriz de riesgos: exige código y responsable y guarda sin espacios', fakeAsync(() => {
     open();
-    void component.saveRiskMatrix();
-    expect(component.riskErrorMessage).toBe('El código de aplicación y el responsable son obligatorios.');
-    component.riskMatrix = { appCode: ' APP ', repositoryName: ' r ', repositoryTable: '', responsible: ' Ana ' };
-    void component.saveRiskMatrix();
+    void component.risk.saveRiskMatrix();
+    expect(component.risk.riskErrorMessage()).toBe('El código de aplicación y el responsable son obligatorios.');
+    component.risk.riskMatrix.set({
+      appCode: ' APP ',
+      repositoryName: ' r ',
+      repositoryTable: '',
+      responsible: ' Ana ',
+    });
+    void component.risk.saveRiskMatrix();
     flushMicrotasks();
     expect(settings.saveRiskMatrix).toHaveBeenCalledOnceWith({
       appCode: 'APP',
@@ -565,40 +603,40 @@ describe('ConfiguracionComponent (caracterización)', () => {
       repositoryTable: '',
       responsible: 'Ana',
     });
-    expect(component.riskInfoMessage).toBe('Datos de la matriz de riesgos guardados.');
+    expect(component.risk.riskInfoMessage()).toBe('Datos de la matriz de riesgos guardados.');
     settings.saveRiskMatrix.and.rejectWith(new Error('rls'));
-    void component.saveRiskMatrix();
+    void component.risk.saveRiskMatrix();
     flushMicrotasks();
-    expect(component.riskErrorMessage).toBe('rls');
+    expect(component.risk.riskErrorMessage()).toBe('rls');
   }));
 
   it('prompts del agente: ordenar, agregar, validar, guardar y restaurar', fakeAsync(() => {
     open();
-    const ids = () => component.huPrompts.rows.map((p) => p.id);
+    const ids = () => component.huPrompts.rows().map((p) => p.id);
     component.huPrompts.move(0, -1);
     expect(ids()).toEqual(['p1', 'p2']);
     component.huPrompts.move(0, 1);
     expect(ids()).toEqual(['p2', 'p1']);
     component.huPrompts.add();
     void component.huPrompts.save();
-    expect(component.huPrompts.errorMessage).toBe('El prompt 3 necesita nombre del botón y texto.');
+    expect(component.huPrompts.errorMessage()).toBe('El prompt 3 necesita nombre del botón y texto.');
     component.huPrompts.removeAt(2);
     void component.huPrompts.save();
     flushMicrotasks();
     expect(prompts.save).toHaveBeenCalledTimes(1);
-    expect(component.huPrompts.infoMessage).toContain('Prompts guardados');
+    expect(component.huPrompts.infoMessage()).toContain('Prompts guardados');
     void component.huPrompts.confirmReset();
     flushMicrotasks();
     expect(ids()).toEqual(['p1']);
     for (let i = 0; i < 20; i++) component.huPrompts.add();
-    expect(component.huPrompts.rows.length).toBe(component.huPrompts.limits.maxPrompts);
+    expect(component.huPrompts.rows().length).toBe(component.huPrompts.limits.maxPrompts);
   }));
 
   it('el botón de cada sección la abre desde la pantalla', fakeAsync(() => {
     open();
     button('Células').click();
     fixture.detectChanges();
-    expect(component.accordionOpen.cells).toBeTrue();
+    expect(component.openSection()).toBe('cells');
     expect(text()).toContain('+ Agregar célula');
   }));
 });

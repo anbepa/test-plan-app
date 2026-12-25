@@ -15,6 +15,7 @@ import { renderAgentMarkdown } from '@shared/utils/agent-markdown';
 import { errorMessage } from '@shared/utils/error-message';
 import { ToastService } from '@core/services/toast.service';
 import { QA_AGENT_TEXTS } from '../qa-agent.texts';
+import { logError } from '@shared/utils/log-error';
 
 /** Turno del chat con las acciones de escritura que se decidieron en él. */
 export interface QaChatTurn extends AgentChatTurn {
@@ -311,7 +312,7 @@ export class QaAgentStore {
   }
 
   private logError(error: unknown): void {
-    if (isDevMode()) console.error('[QA_AGENT]', error);
+    if (isDevMode()) logError('[QA_AGENT]', error);
   }
 }
 

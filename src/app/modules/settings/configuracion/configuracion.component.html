@@ -10,13 +10,13 @@
     data-testid="settings-section-azure"
     sectionKey="azure"
     heading="Azure DevOps"
-    [summary]="sectionSummary('azure')"
-    [open]="accordionOpen.azure"
-    [busy]="isBusy"
+    [summary]="summaries().azure"
+    [open]="openSection() === 'azure'"
+    [busy]="azure.isBusy()"
     (toggled)="toggleSection('azure')"
   >
-    @if (accordionOpen.azure) {
-      <app-azure-panel [vm]="this" (disconnectRequest)="requestDisconnect('azure')" />
+    @if (openSection() === 'azure') {
+      <app-azure-panel (disconnectRequest)="requestDisconnect('azure')" />
     }
   </app-config-section>
 
@@ -24,13 +24,13 @@
     data-testid="settings-section-github-code"
     sectionKey="githubCode"
     heading="GitHub (código de la HU)"
-    [summary]="sectionSummary('githubCode')"
-    [open]="accordionOpen.githubCode"
-    [busy]="githubCodeBusy"
+    [summary]="summaries().githubCode"
+    [open]="openSection() === 'githubCode'"
+    [busy]="code.githubCodeBusy()"
     (toggled)="toggleSection('githubCode')"
   >
-    @if (accordionOpen.githubCode) {
-      <app-github-code-panel [vm]="this" />
+    @if (openSection() === 'githubCode') {
+      <app-github-code-panel />
     }
   </app-config-section>
 
@@ -38,13 +38,13 @@
     data-testid="settings-section-github-models"
     sectionKey="github"
     heading="GitHub Models (IA opcional)"
-    [summary]="sectionSummary('github')"
-    [open]="accordionOpen.github"
-    [busy]="isGithubBusy"
+    [summary]="summaries().github"
+    [open]="openSection() === 'github'"
+    [busy]="copilot.isGithubBusy()"
     (toggled)="toggleSection('github')"
   >
-    @if (accordionOpen.github) {
-      <app-github-models-panel [vm]="this" (disconnectRequest)="requestDisconnect('github')" />
+    @if (openSection() === 'github') {
+      <app-github-models-panel (disconnectRequest)="requestDisconnect('github')" />
     }
   </app-config-section>
 
@@ -54,12 +54,12 @@
     data-testid="settings-section-general"
     sectionKey="global"
     heading="Parámetros globales"
-    [summary]="sectionSummary('global')"
-    [open]="accordionOpen.global"
+    [summary]="summaries().global"
+    [open]="openSection() === 'global'"
     (toggled)="toggleSection('global')"
   >
-    @if (accordionOpen.global) {
-      <app-general-params-panel [vm]="this" />
+    @if (openSection() === 'global') {
+      <app-general-params-panel />
     }
   </app-config-section>
 
@@ -67,13 +67,13 @@
     data-testid="settings-section-cells"
     sectionKey="cells"
     heading="Células"
-    [summary]="sectionSummary('cells')"
-    [open]="accordionOpen.cells"
-    [busy]="savingCells"
+    [summary]="summaries().cells"
+    [open]="openSection() === 'cells'"
+    [busy]="cells.savingCells()"
     (toggled)="toggleSection('cells')"
   >
-    @if (accordionOpen.cells) {
-      <app-cells-panel [vm]="this" />
+    @if (openSection() === 'cells') {
+      <app-cells-panel />
     }
   </app-config-section>
 
@@ -81,13 +81,13 @@
     data-testid="settings-section-risk"
     sectionKey="risk"
     heading="Matriz de riesgos"
-    [summary]="sectionSummary('risk')"
-    [open]="accordionOpen.risk"
-    [busy]="savingRisk"
+    [summary]="summaries().risk"
+    [open]="openSection() === 'risk'"
+    [busy]="risk.savingRisk()"
     (toggled)="toggleSection('risk')"
   >
-    @if (accordionOpen.risk) {
-      <app-risk-matrix-panel [vm]="this" />
+    @if (openSection() === 'risk') {
+      <app-risk-matrix-panel />
     }
   </app-config-section>
 
@@ -95,12 +95,12 @@
     data-testid="settings-section-prompts"
     sectionKey="prompts"
     heading="Prompts del agente de la HU"
-    [summary]="sectionSummary('prompts')"
-    [open]="accordionOpen.prompts"
-    [busy]="huPrompts.saving || huPrompts.loading"
+    [summary]="summaries().prompts"
+    [open]="openSection() === 'prompts'"
+    [busy]="huPrompts.saving() || huPrompts.loading()"
     (toggled)="toggleSection('prompts')"
   >
-    @if (accordionOpen.prompts) {
+    @if (openSection() === 'prompts') {
       <app-prompts-panel [list]="huPrompts" place="Ver escenarios de prueba" />
     }
   </app-config-section>
@@ -109,19 +109,19 @@
     data-testid="settings-section-qa-prompts"
     sectionKey="qaPrompts"
     heading="Prompts del Agente de QA"
-    [summary]="sectionSummary('qaPrompts')"
-    [open]="accordionOpen.qaPrompts"
-    [busy]="qaPrompts.saving || qaPrompts.loading"
+    [summary]="summaries().qaPrompts"
+    [open]="openSection() === 'qaPrompts'"
+    [busy]="qaPrompts.saving() || qaPrompts.loading()"
     (toggled)="toggleSection('qaPrompts')"
   >
-    @if (accordionOpen.qaPrompts) {
+    @if (openSection() === 'qaPrompts') {
       <app-prompts-panel [list]="qaPrompts" place="Agente de QA" />
     }
   </app-config-section>
 
   @for (list of promptLists; track list.agentName) {
     <app-confirmation-modal
-      [isOpen]="list.isResetConfirmOpen"
+      [isOpen]="list.isResetConfirmOpen()"
       title="Restaurar prompts predeterminados"
       [message]="
         'Se reemplazará tu lista de prompts del ' +
@@ -134,27 +134,27 @@
       cancelText="Cancelar"
       type="warning"
       (confirm)="list.confirmReset()"
-      (cancelled)="list.isResetConfirmOpen = false"
+      (cancelled)="list.isResetConfirmOpen.set(false)"
     >
     </app-confirmation-modal>
   }
 
   <app-confirmation-modal
-    [isOpen]="isResetCellsConfirmOpen"
+    [isOpen]="cells.isResetCellsConfirmOpen()"
     title="Restaurar células por defecto"
     message="Se reemplazará tu lista de células por la lista por defecto y se perderán las que agregaste. ¿Quieres continuar?"
     confirmText="Restaurar"
     cancelText="Cancelar"
     type="warning"
-    (confirm)="confirmResetCells()"
-    (cancelled)="isResetCellsConfirmOpen = false"
+    (confirm)="cells.confirmResetCells()"
+    (cancelled)="cells.isResetCellsConfirmOpen.set(false)"
   >
   </app-confirmation-modal>
 
   <app-confirmation-modal
-    [isOpen]="isDisconnectConfirmOpen"
-    [title]="disconnectConfirmTitle"
-    [message]="disconnectConfirmMessage"
+    [isOpen]="isDisconnectConfirmOpen()"
+    [title]="disconnectConfirmTitle()"
+    [message]="disconnectConfirmMessage()"
     confirmText="Desconectar"
     cancelText="Cancelar"
     type="danger"

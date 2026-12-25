@@ -23,39 +23,39 @@
           type="text"
           class="search-input"
           placeholder="Buscar por nombre, HU o plan..."
-          [(ngModel)]="searchQuery"
-          (input)="onSearchChange()"
+          [ngModel]="runs.searchQuery()"
+          (ngModelChange)="runs.search($event)"
         />
       </div>
       <div class="filter-group">
-        <select data-testid="manual-select-status" class="filter-select" [(ngModel)]="statusFilter" (change)="onStatusFilterChange()">
+        <select data-testid="manual-select-status" class="filter-select" [ngModel]="runs.statusFilter()" (ngModelChange)="runs.filterByStatus($event)">
           <option value="all">Todos los estados</option>
           @for (s of statusOptions; track s) {
-            <option [value]="s">{{ getStatusLabel(s) }}</option>
+            <option [value]="s">{{ statusLabel(s) }}</option>
           }
         </select>
-        <select data-testid="manual-select-sort" class="filter-select" [(ngModel)]="sortOrder" (change)="onSortChange()">
+        <select data-testid="manual-select-sort" class="filter-select" [(ngModel)]="runs.sortOrder">
           <option value="newest">Más recientes</option>
           <option value="oldest">Más antiguos</option>
         </select>
       </div>
     </div>
 
-    @if (isLoading) {
+    @if (runs.isLoading()) {
       <div class="loading-state">
         <app-loader />
         <p>Cargando ejecuciones...</p>
       </div>
     }
 
-    @if (!isLoading && loadError) {
+    @if (!runs.isLoading() && runs.loadError()) {
       <div data-testid="manual-error" class="load-error" role="alert">
-        <p>{{ loadError }}</p>
-        <button data-testid="manual-btn-retry" type="button" class="load-error-retry" (click)="loadTestRuns()">Reintentar</button>
+        <p>{{ runs.loadError() }}</p>
+        <button data-testid="manual-btn-retry" type="button" class="load-error-retry" (click)="runs.load()">Reintentar</button>
       </div>
     }
 
-    @if (!isLoading && paginatedRuns.length > 0) {
+    @if (!runs.isLoading() && runs.visibleRuns().length > 0) {
       <div class="table-results-wrapper">
         <div class="table-container">
           <table data-testid="manual-table" class="plans-table">
@@ -65,8 +65,8 @@
                   <input
                     data-testid="manual-check-all"
                     type="checkbox"
-                    [checked]="areAllVisibleSelected()"
-                    (change)="onToggleSelectAll($any($event.target).checked)"
+                    [checked]="selection.allVisibleSelected()"
+                    (change)="selection.selectVisible($any($event.target).checked)"
                   />
                 </th>
                 <th>Nombre</th>
@@ -78,14 +78,14 @@
               </tr>
             </thead>
             <tbody>
-              @for (run of paginatedRuns; track run) {
-                <tr data-testid="manual-row" [class.row-selected]="isRunSelected(run)">
+              @for (run of runs.visibleRuns(); track run.id) {
+                <tr data-testid="manual-row" [class.row-selected]="selection.isSelected(run)">
                   <td class="check-col" data-label="Seleccionar">
                     <input
                       data-testid="manual-check-row"
                       type="checkbox"
-                      [checked]="isRunSelected(run)"
-                      (change)="onRunSelectionChange(run, $any($event.target).checked)"
+                      [checked]="selection.isSelected(run)"
+                      (change)="selection.select([run], $any($event.target).checked)"
                     />
                   </td>
                   <td data-label="Nombre">
@@ -94,11 +94,11 @@
                       type="button"
                       class="plan-title-link"
                       (click)="executeRun(run)"
-                      [disabled]="navigatingRunId === run.id"
+                      [disabled]="openingRunId() === run.id"
                       [title]="run.name"
                     >
                       {{ run.name }}
-                      @if (navigatingRunId === run.id) {
+                      @if (openingRunId() === run.id) {
                         <span
                           class="spinner-sm"
                           style="
@@ -117,8 +117,8 @@
                     <span class="cell-meta" [title]="run.huTitle || 'N/A'">{{ run.huTitle || 'N/A' }}</span>
                   </td>
                   <td data-label="Estado">
-                    <span class="status-badge" [ngClass]="getStatusClass(run.status)">{{
-                      getStatusLabel(run.status)
+                    <span class="status-badge" [ngClass]="statusClass(run.status)">{{
+                      statusLabel(run.status)
                     }}</span>
                   </td>
                   <td data-label="Etiquetas">
@@ -133,17 +133,17 @@
                   </td>
                   <td data-label="Fecha">
                     <div class="date-cell">
-                      <span class="date-main">{{ formatDate(run.createdAt) }}</span>
-                      <span class="date-ago">⏱ {{ formatTimeAgo(run.updatedAt) }}</span>
+                      <span class="date-main">{{ runDate(run.createdAt) }}</span>
+                      <span class="date-ago">⏱ {{ timeAgo(run.updatedAt) }}</span>
                     </div>
                   </td>
                   <td data-label="Progreso">
                     <div class="progress-cell">
                       <div class="progress-bar-bg">
-                        <div class="progress-bar-fill" [style.width.%]="getProgressPercent(run)"></div>
+                        <div class="progress-bar-fill" [style.width.%]="progressPercent(run)"></div>
                       </div>
                       <span class="progress-text"
-                        >{{ getProgressPercent(run) }}% ({{ run.completedTestCases }}/{{ run.totalTestCases }})</span
+                        >{{ progressPercent(run) }}% ({{ run.completedTestCases }}/{{ run.totalTestCases }})</span
                       >
                     </div>
                   </td>
@@ -156,51 +156,51 @@
     }
 
     <!-- Bulk delete bar -->
-    @if (selectedRunIds.length > 0) {
+    @if (selection.selectedIds().length > 0) {
       <div class="bulk-delete-bar">
         <span class="bulk-count"
-          >{{ selectedRunIds.length }} {{ selectedRunIds.length !== 1 ? 'ejecuciones' : 'ejecución' }} seleccionada{{
-            selectedRunIds.length !== 1 ? 's' : ''
+          >{{ selection.selectedIds().length }} {{ selection.selectedIds().length !== 1 ? 'ejecuciones' : 'ejecución' }} seleccionada{{
+            selection.selectedIds().length !== 1 ? 's' : ''
           }}</span
         >
-        <button data-testid="manual-btn-delete-selected" class="bulk-delete-btn" (click)="deleteSelectedRuns()">
+        <button data-testid="manual-btn-delete-selected" class="bulk-delete-btn" (click)="selection.askToDeleteSelected()">
           <span class="icon-trash-white"></span>
           Eliminar seleccionadas
         </button>
-        <button data-testid="manual-btn-clear-selection" class="bulk-cancel-btn" (click)="clearSelection()">Cancelar</button>
+        <button data-testid="manual-btn-clear-selection" class="bulk-cancel-btn" (click)="selection.clear()">Cancelar</button>
       </div>
     }
 
-    @if (!isLoading && !loadError && testRuns.length === 0) {
+    @if (!runs.isLoading() && !runs.loadError() && runs.runs().length === 0) {
       <app-empty-state data-testid="manual-empty" heading="No hay ejecuciones" text="Crea tu primera ejecución para comenzar a rastrear el progreso.">
         <button data-testid="manual-btn-create-empty" type="button" class="button-primary" (click)="openCreateModal()">Nueva Ejecución</button>
       </app-empty-state>
     }
 
-    @if (!isLoading && testRuns.length > 0 && filteredRuns.length === 0) {
+    @if (!runs.isLoading() && runs.runs().length > 0 && runs.filteredRuns().length === 0) {
       <div class="no-results">
         <p>No se encontraron ejecuciones que coincidan con tu búsqueda.</p>
       </div>
     }
 
-    @if (!isLoading && filteredRuns.length > 0) {
-      <div class="pagination-container" [class.has-bulk-bar]="selectedRunIds.length > 0">
+    @if (!runs.isLoading() && runs.filteredRuns().length > 0) {
+      <div class="pagination-container" [class.has-bulk-bar]="selection.selectedIds().length > 0">
         <div class="pagination-info">
           <p>
-            Mostrando <strong>{{ (currentPage - 1) * itemsPerPage + 1 }}</strong> al
-            <strong>{{ Math.min(currentPage * itemsPerPage, filteredRuns.length) }}</strong> de
-            <strong>{{ filteredRuns.length }}</strong> {{ filteredRuns.length === 1 ? 'ejecución' : 'ejecuciones' }}
+            Mostrando <strong>{{ runs.firstShown() }}</strong> al
+            <strong>{{ runs.lastShown() }}</strong> de
+            <strong>{{ runs.filteredRuns().length }}</strong> {{ runs.filteredRuns().length === 1 ? 'ejecución' : 'ejecuciones' }}
           </p>
         </div>
-        @if (totalPages > 1) {
+        @if (runs.totalPages() > 1) {
           <div class="pagination-controls">
-            <button data-testid="manual-btn-prev-page" class="pagination-button pagination-prev" [disabled]="currentPage === 1" (click)="previousPage()">
+            <button data-testid="manual-btn-prev-page" class="pagination-button pagination-prev" [disabled]="runs.currentPage() === 1" (click)="runs.goToPage(runs.currentPage() - 1)">
               ‹ Anterior
             </button>
             <div class="pagination-numbers">
-              @for (page of getPageNumbers(); track page) {
+              @for (page of runs.pageNumbers(); track $index) {
                 @if (page > 0) {
-                  <button data-testid="manual-btn-page" class="pagination-number" [class.active]="page === currentPage" (click)="goToPage(page)">
+                  <button data-testid="manual-btn-page" class="pagination-number" [class.active]="page === runs.currentPage()" (click)="runs.goToPage(page)">
                     {{ page }}
                   </button>
                 }
@@ -212,8 +212,8 @@
             <button
               data-testid="manual-btn-next-page"
               class="pagination-button pagination-next"
-              [disabled]="currentPage === totalPages"
-              (click)="nextPage()"
+              [disabled]="runs.currentPage() === runs.totalPages()"
+              (click)="runs.goToPage(runs.currentPage() + 1)"
             >
               Siguiente ›
             </button>
@@ -225,15 +225,15 @@
 </div>
 
 <!-- MODAL CREAR EJECUCIÓN -->
-@if (showCreateModal) {
-  <div class="modal-overlay" appBackdrop (dismiss)="closeCreateModal()">
+@if (form.isOpen()) {
+  <div class="modal-overlay" appBackdrop (dismiss)="form.close()">
     <div class="modal-container modal-wide" role="dialog" aria-modal="true" aria-labelledby="create-run-title">
       <div class="modal-header">
         <div class="modal-header-text">
           <h3 id="create-run-title">Nueva Ejecución</h3>
           <p class="modal-subtitle">Define el nombre, las etiquetas y elige los casos de prueba a ejecutar.</p>
         </div>
-        <button data-testid="manual-btn-close-create" type="button" class="modal-close-btn" aria-label="Cerrar" title="Cerrar" (click)="closeCreateModal()">
+        <button data-testid="manual-btn-close-create" type="button" class="modal-close-btn" aria-label="Cerrar" title="Cerrar" (click)="form.close()">
           ✕
         </button>
       </div>
@@ -248,7 +248,7 @@
                 type="text"
                 class="form-input"
                 placeholder="Ej: Ejecución de Regresión - Módulo Login"
-                [(ngModel)]="newRunName"
+                [(ngModel)]="form.name"
               />
               <p class="form-hint">Usa un nombre descriptivo para identificarla luego.</p>
             </div>
@@ -261,8 +261,8 @@
                       data-testid="manual-btn-predefined-tag"
                       type="button"
                       class="predefined-tag-btn"
-                      [class.active]="newRunTags.includes(pt)"
-                      (click)="togglePredefinedTag(pt)"
+                      [class.active]="form.tags().includes(pt)"
+                      (click)="form.toggleTag(pt)"
                     >
                       {{ pt }}
                     </button>
@@ -277,24 +277,24 @@
                     +
                   </button>
                 </div>
-                @if (showTagInput) {
+                @if (showTagInput()) {
                   <div class="custom-tag-input-group">
                     <input
                       data-testid="manual-input-tag"
                       type="text"
                       class="form-input custom-tag-input"
                       placeholder="Nueva etiqueta..."
-                      [(ngModel)]="tagInput"
-                      (keydown)="onTagKeydown($event)"
+                      [(ngModel)]="form.tagInput"
+                      (keydown.enter)="confirmTag($event)"
                     />
-                    <button data-testid="manual-btn-add-tag" type="button" class="btn-confirm-tag" (click)="addTag(); showTagInput = false">OK</button>
+                    <button data-testid="manual-btn-add-tag" type="button" class="btn-confirm-tag" (click)="confirmTag()">OK</button>
                   </div>
                 }
-                @if (newRunTags.length > 0) {
+                @if (form.tags().length > 0) {
                   <div class="tags-chips-list">
-                    @for (tag of newRunTags; track tag; let i = $index) {
+                    @for (tag of form.tags(); track tag) {
                       <span class="tag-chip">
-                        {{ tag }} <button data-testid="manual-btn-remove-tag" type="button" class="tag-remove" (click)="removeTag(i)">×</button>
+                        {{ tag }} <button data-testid="manual-btn-remove-tag" type="button" class="tag-remove" (click)="form.removeTag(tag)">×</button>
                       </span>
                     }
                   </div>
@@ -303,9 +303,9 @@
             </div>
             <div class="form-group">
               <label class="form-label" for="run-status">Estado</label>
-              <select data-testid="manual-select-new-status" id="run-status" class="form-input form-select" [(ngModel)]="newRunStatus">
+              <select data-testid="manual-select-new-status" id="run-status" class="form-input form-select" [(ngModel)]="form.status">
                 @for (s of statusOptions; track s) {
-                  <option [value]="s">{{ getStatusLabel(s) }}</option>
+                  <option [value]="s">{{ statusLabel(s) }}</option>
                 }
               </select>
             </div>
@@ -328,33 +328,33 @@
                         class="form-input search-tc-input"
                         placeholder="Buscar plan, ID o título de HU…"
                         aria-label="Buscar plan o HU"
-                        [(ngModel)]="planSearch"
-                        (ngModelChange)="onPlanSearchChange()"
+                        [ngModel]="picker.search()"
+                        (ngModelChange)="picker.onSearchChange($event)"
                       />
                     </div>
                     <p class="tc-sidebar-label">
-                      {{ planSearch.trim() ? 'Resultados' : 'Planes recientes' }}
-                      @if (!isLoadingPlans) {
-                        <span class="picker-count">{{ planTotal }}</span>
+                      {{ picker.search().trim() ? 'Resultados' : 'Planes recientes' }}
+                      @if (!picker.isLoading()) {
+                        <span class="picker-count">{{ picker.total() }}</span>
                       }
                     </p>
 
-                    @if (isLoadingPlans) {
+                    @if (picker.isLoading()) {
                       <div class="tree-loading">
                         <app-loader size="sm" />
-                        <span>{{ planSearch.trim() ? 'Buscando…' : 'Cargando planes…' }}</span>
+                        <span>{{ picker.search().trim() ? 'Buscando…' : 'Cargando planes…' }}</span>
                       </div>
                     }
 
-                    @if (!isLoadingPlans) {
+                    @if (!picker.isLoading()) {
                       <div class="plan-tree">
-                        @for (plan of planTree; track plan) {
+                        @for (plan of picker.plans(); track plan.id) {
                           <div class="tree-plan-node">
                             <button
                               data-testid="manual-btn-toggle-plan"
                               type="button"
                               class="tree-plan-header"
-                              (click)="togglePlanNode(plan)"
+                              (click)="picker.togglePlan(plan)"
                               [class.expanded]="plan.expanded"
                               [attr.aria-expanded]="plan.expanded"
                               [title]="plan.title"
@@ -370,15 +370,15 @@
                             </button>
                             @if (plan.expanded) {
                               <div class="tree-hu-list">
-                                @for (hu of plan.hus; track hu) {
+                                @for (hu of plan.hus; track hu.dbUuid) {
                                   <button
                                     data-testid="manual-btn-select-hu"
                                     type="button"
                                     class="tree-hu-item"
-                                    [class.selected]="!!selectedHuNode && selectedHuNode.dbUuid === hu.dbUuid"
+                                    [class.selected]="picker.selectedHu()?.dbUuid === hu.dbUuid"
                                     [class.empty]="hu.testCasesCount === 0"
                                     [title]="hu.title"
-                                    (click)="selectHuNode(hu)"
+                                    (click)="picker.selectHu(hu)"
                                   >
                                     <span class="tree-hu-text">
                                       <span class="tree-hu-id">HU {{ hu.id }}</span>
@@ -397,33 +397,33 @@
                           </div>
                         }
 
-                        @if (planTree.length === 0) {
+                        @if (picker.plans().length === 0) {
                           <div class="tree-empty">
                             {{
-                              planSearch.trim()
-                                ? 'Ningún plan o HU coincide con “' + planSearch.trim() + '”.'
+                              picker.search().trim()
+                                ? 'Ningún plan o HU coincide con “' + picker.search().trim() + '”.'
                                 : 'No hay planes disponibles.'
                             }}
-                            @if (planSearch.trim()) {
-                              <button data-testid="manual-btn-clear-plan-search" type="button" class="tc-select-all-link" (click)="clearPlanSearch()">
+                            @if (picker.search().trim()) {
+                              <button data-testid="manual-btn-clear-plan-search" type="button" class="tc-select-all-link" (click)="picker.clearSearch()">
                                 Limpiar búsqueda
                               </button>
                             }
                           </div>
                         }
 
-                        @if (hasMorePlans) {
+                        @if (picker.hasMore()) {
                           <button
                             data-testid="manual-btn-load-more-plans"
                             type="button"
                             class="picker-load-more"
-                            (click)="loadMorePlans()"
-                            [disabled]="isLoadingMorePlans"
+                            (click)="picker.loadMore()"
+                            [disabled]="picker.isLoadingMore()"
                           >
                             {{
-                              isLoadingMorePlans
+                              picker.isLoadingMore()
                                 ? 'Cargando…'
-                                : 'Cargar más (' + planTree.length + ' de ' + planTotal + ')'
+                                : 'Cargar más (' + picker.plans().length + ' de ' + picker.total() + ')'
                             }}
                           </button>
                         }
@@ -433,13 +433,13 @@
 
                   <!-- Columna 2: casos de la HU -->
                   <div class="plan-tree-main">
-                    @if (isLoadingTestCases) {
+                    @if (picker.isLoadingCases()) {
                       <div class="tree-main-placeholder">
                         <app-loader size="sm" />
                         <p>Cargando casos de prueba…</p>
                       </div>
                     }
-                    @if (!isLoadingTestCases && !selectedHuNode) {
+                    @if (!picker.isLoadingCases() && !picker.selectedHu()) {
                       <div class="tree-main-placeholder">
                         <div class="placeholder-illustration" aria-hidden="true">🗂️</div>
                         <p class="placeholder-title">Elige una HU</p>
@@ -449,28 +449,28 @@
                         </p>
                       </div>
                     }
-                    @if (!isLoadingTestCases && selectedHuNode) {
+                    @if (!picker.isLoadingCases() && picker.selectedHu(); as hu) {
                       <div class="tc-panel">
                         <div class="tc-folder-header">
-                          <span class="tc-folder-id">HU {{ selectedHuNode.id }}</span>
-                          <strong class="tc-folder-title" [title]="selectedHuNode.title">{{
-                            selectedHuNode.title
+                          <span class="tc-folder-id">HU {{ hu.id }}</span>
+                          <strong class="tc-folder-title" [title]="hu.title">{{
+                            hu.title
                           }}</strong>
                         </div>
                         <div class="tc-toolbar">
-                          @if (selectedHuTestCases.length > 0) {
+                          @if (form.cases().length > 0) {
                             <label class="tc-select-all">
                               <input
                                 data-testid="manual-check-all-cases"
                                 type="checkbox"
-                                [checked]="selectAllState === 'all'"
-                                [indeterminate]="selectAllState === 'some'"
-                                (change)="toggleSelectAllTestCases()"
+                                [checked]="form.selectAllState() === 'all'"
+                                [indeterminate]="form.selectAllState() === 'some'"
+                                (change)="form.toggleVisibleCases()"
                               />
                               <span>Seleccionar todos</span>
                             </label>
                           }
-                          @if (selectedHuTestCases.length > 6) {
+                          @if (form.cases().length > 6) {
                             <div class="search-tc-wrapper">
                               <span class="search-icon-sm" aria-hidden="true">🔍</span>
                               <input
@@ -479,30 +479,30 @@
                                 class="form-input search-tc-input"
                                 placeholder="Filtrar casos…"
                                 aria-label="Filtrar casos"
-                                [(ngModel)]="testCaseSelectorSearch"
+                                [(ngModel)]="form.caseSearch"
                               />
                             </div>
                           }
                         </div>
                         <div class="tc-list" role="group" aria-label="Casos de prueba">
-                          @for (tc of filteredTestCasesForSelector; track tc; let i = $index) {
-                            <label class="tc-list-item" [class.checked]="isTestCaseSelected(tc)">
+                          @for (tc of form.visibleCases(); track tc; let i = $index) {
+                            <label class="tc-list-item" [class.checked]="form.isCaseSelected(tc)">
                               <input
                                 data-testid="manual-check-case"
                                 type="checkbox"
                                 class="tc-native-check"
-                                [checked]="isTestCaseSelected(tc)"
-                                (change)="toggleTestCaseSelection(tc)"
+                                [checked]="form.isCaseSelected(tc)"
+                                (change)="form.toggleCase(tc)"
                               />
                               <span class="tc-item-info">
                                 <span class="tc-item-title">{{ i + 1 }}. {{ tc.title }}</span>
                               </span>
                             </label>
                           }
-                          @if (filteredTestCasesForSelector.length === 0) {
+                          @if (form.visibleCases().length === 0) {
                             <div class="tree-empty" style="padding: 1rem">
                               {{
-                                selectedHuTestCases.length === 0
+                                form.cases().length === 0
                                   ? 'Esta HU no tiene casos de prueba.'
                                   : 'Ningún caso coincide con el filtro.'
                               }}
@@ -519,26 +519,26 @@
         </div>
       </div>
       <div class="modal-footer">
-        <span class="modal-footer-hint" [class.ready]="newRunName.trim() && newRunSelectedTestCaseIds.length > 0">
+        <span class="modal-footer-hint" [class.ready]="form.name().trim() && form.selectedCaseIds().length > 0">
           {{
-            !selectedHuNode
+            !picker.selectedHu()
               ? 'Elige una HU para continuar'
-              : newRunSelectedTestCaseIds.length === 0
+              : form.selectedCaseIds().length === 0
                 ? 'Selecciona al menos un caso'
-                : !newRunName.trim()
+                : !form.name().trim()
                   ? 'Falta el nombre de la ejecución'
-                  : newRunSelectedTestCaseIds.length + ' de ' + selectedHuTestCases.length + ' casos se ejecutarán'
+                  : form.selectedCaseIds().length + ' de ' + form.cases().length + ' casos se ejecutarán'
           }}
         </span>
-        <button data-testid="manual-btn-cancel-create" type="button" class="button-cancel" (click)="closeCreateModal()">Cancelar</button>
+        <button data-testid="manual-btn-cancel-create" type="button" class="button-cancel" (click)="form.close()">Cancelar</button>
         <button
           data-testid="manual-btn-submit-create"
           type="button"
           class="button-primary"
-          (click)="createTestRun()"
-          [disabled]="!newRunName.trim() || !selectedHuNode || newRunSelectedTestCaseIds.length === 0 || isCreating"
+          (click)="createRun()"
+          [disabled]="!form.name().trim() || !picker.selectedHu() || form.selectedCaseIds().length === 0 || form.isCreating()"
         >
-          {{ isCreating ? 'Creando...' : 'Crear' }}
+          {{ form.isCreating() ? 'Creando...' : 'Crear' }}
         </button>
       </div>
     </div>
@@ -547,13 +547,13 @@
 
 <!-- Delete confirmation modal -->
 <app-confirmation-modal
-  [isOpen]="showDeleteModal"
+  [isOpen]="selection.showDeleteModal()"
   title="Eliminar Ejecución"
-  [message]="deleteModalMessage"
+  [message]="selection.deleteMessage()"
   confirmText="Eliminar"
   cancelText="Cancelar"
   type="danger"
-  (confirm)="deleteRun()"
-  (cancelled)="cancelDelete()"
+  (confirm)="selection.confirmDelete()"
+  (cancelled)="selection.cancelDelete()"
 >
 </app-confirmation-modal>

@@ -1,5 +1,6 @@
 import type { AssetEvidence, PlanExecution } from '@domain/models/hu-data.model';
 import type { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
+import { imageForDocument } from './export-image.utils';
 
 type ExecutionCase = PlanExecution['testCases'][number];
 export type ExecutionStep = ExecutionCase['steps'][number];
@@ -33,12 +34,20 @@ export function configuredGrid(step: ExecutionStep): { cols: number; rows: numbe
   };
 }
 
-/** Evidencias del paso con la imagen que ya está en memoria. */
-export function loadedEvidences(storage: ExecutionStorageService, step: ExecutionStep): AssetEvidence[] {
-  return (step.evidences || []).map((ev) => {
-    const cached = storage.getCachedImage(ev.id);
-    return cached ? { ...ev, base64Data: cached.base64Data } : ev;
-  });
+/** Descarga las evidencias del escenario y deja sus imágenes listas para el documento. */
+async function withEvidences(storage: ExecutionStorageService, testCase: ExecutionCase): Promise<ExecutionCase> {
+  const evidences = testCase.steps.flatMap((step) => step.evidences || []);
+  if (!evidences.length) return testCase;
+  await storage.hydrateStepEvidence(evidences);
+  const ready = (evidence: AssetEvidence) => {
+    const cached = storage.getCachedImage(evidence.id);
+    return imageForDocument(cached ? { ...evidence, base64Data: cached.base64Data } : evidence);
+  };
+  const steps = testCase.steps.map(async (step) => ({
+    ...step,
+    evidences: await Promise.all((step.evidences || []).map(ready)),
+  }));
+  return { ...testCase, steps: await Promise.all(steps) };
 }
 
 /** Recorre los escenarios de a uno, descargando antes solo sus evidencias, e informa el avance. */
@@ -48,11 +57,10 @@ export async function forEachScenario(
   onProgress: ProgressFn | undefined,
   render: (testCase: ExecutionCase, index: number) => void,
 ): Promise<void> {
-  await storage.buildStorageIndex();
+  await storage.indexExecution(execution.id);
   for (const [index, testCase] of execution.testCases.entries()) {
-    const evidences = testCase.steps.flatMap((step) => step.evidences || []);
-    if (evidences.length > 0) await storage.hydrateStepEvidence(evidences);
+    const ready = await withEvidences(storage, testCase);
     onProgress?.(index + 1, execution.testCases.length);
-    render(testCase, index);
+    render(ready, index);
   }
 }

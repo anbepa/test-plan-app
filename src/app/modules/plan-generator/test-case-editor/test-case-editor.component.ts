@@ -1,14 +1,47 @@
-import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
-import { Component, ChangeDetectorRef, OnInit, OnDestroy, inject, input, model, output } from '@angular/core';
-
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  computed,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DetailedTestCase, TestCaseStep } from '@domain/models/hu-data.model';
+import { TestCaseStep } from '@domain/models/hu-data.model';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
+import { focusAfterRender } from '@shared/utils/focus-after-render';
+import { moveStep, renumberSteps } from '@shared/utils/test-case-steps';
+import { EditableCase } from './editable-case';
 
-export interface UIDetailedTestCase extends DetailedTestCase {
-  isExpanded?: boolean;
+/** Lugar de un paso: su caso y su posición. */
+interface StepPlace {
+  tcIndex: number;
+  stepIndex: number;
 }
 
+type Deletion = { type: 'all' } | { type: 'case'; tcIndex: number } | ({ type: 'step' } & StepPlace);
+
+const DELETION_TEXTS: Record<Deletion['type'], { title: string; message: string }> = {
+  all: {
+    title: 'Eliminar todos los casos de prueba',
+    message: '¿Estás seguro de eliminar TODOS los casos de prueba? Esta acción no se puede deshacer.',
+  },
+  case: {
+    title: 'Eliminar caso de prueba',
+    message: '¿Estás seguro de eliminar este caso de prueba? Esta acción no se puede deshacer.',
+  },
+  step: {
+    title: 'Eliminar paso',
+    message: '¿Estás seguro de eliminar este paso del caso de prueba? Esta acción no se puede deshacer.',
+  },
+};
+
+/** Edición de los casos generados y refinamiento con IA. */
 @Component({
   selector: 'app-test-case-editor',
   templateUrl: './test-case-editor.component.html',
@@ -20,300 +53,116 @@ export interface UIDetailedTestCase extends DetailedTestCase {
     './styles/steps.scss',
     './styles/responsive-loading.scss',
   ],
-  standalone: true,
   imports: [ClickBoundaryDirective, FormsModule, ConfirmationModalComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class TestCaseEditorComponent implements OnInit, OnDestroy {
-  private cdr = inject(ChangeDetectorRef);
+export class TestCaseEditorComponent {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
-  private readonly AUTO_TECHNIQUE = 'Automática';
+  readonly testCases = model<EditableCase[]>([]);
+  /** Indicaciones adicionales para refinar con IA. */
+  readonly refinementContext = model('');
+  readonly isRefining = input(false);
+  readonly refineWithAI = output<void>();
 
-  readonly testCases = input<UIDetailedTestCase[]>([]);
-  readonly huId = input<string>('');
-  readonly isLoading = input<boolean>(false);
-  readonly isRefining = input<boolean>(false);
-  readonly refinementTechnique = model<string>(this.AUTO_TECHNIQUE);
-  readonly userRefinementContext = model<string>('');
-  readonly showRefinementControls = input<boolean>(true);
+  /** Lo que se va a eliminar si el usuario confirma. */
+  protected readonly deletion = signal<Deletion | null>(null);
+  protected readonly deletionText = computed(() => DELETION_TEXTS[this.deletion()?.type ?? 'case']);
 
-  refineWithAI = output<{ technique: string; context: string }>();
-  readonly testCasesChanged = output<UIDetailedTestCase[]>();
-  readonly cancelled = output<void>();
+  protected readonly dragged = signal<StepPlace | null>(null);
+  protected readonly dragOver = signal<StepPlace | null>(null);
 
-  draggedStep: TestCaseStep | null = null;
-  draggedStepTestCase: UIDetailedTestCase | null = null;
-  dragOverStepId: string = '';
+  // ── Casos ──
 
-  isDeleteModalOpen = false;
-  deleteModalTitle = '';
-  deleteModalMessage = '';
-  pendingDeletion: { type: 'testCase' | 'step' | 'allTestCases'; testCaseIndex?: number; stepIndex?: number } | null =
-    null;
-
-  private debounceTimer: any = null;
-  private readonly DEBOUNCE_TIME = 1000;
-
-  ngOnInit() {
-    if (!this.refinementTechnique()) {
-      this.refinementTechnique.set(this.AUTO_TECHNIQUE);
-    }
-
-    if (this.testCases() && this.testCases().length > 0 && !this.testCases().some((tc) => tc.isExpanded)) {
-      this.testCases()[0].isExpanded = true;
-    }
+  protected toggle(tcIndex: number): void {
+    this.expandOnly(this.testCases()[tcIndex].isExpanded ? -1 : tcIndex);
   }
 
-  toggleTestCaseExpansion(tc: UIDetailedTestCase, tcIndex: number): void {
-    const scrollY = window.scrollY;
-    const scrollX = window.scrollX;
-
-    const willExpand = !tc.isExpanded;
-
-    if (willExpand) {
-      this.ensureSingleExpanded(tcIndex);
-    } else {
-      tc.isExpanded = false;
-    }
-
-    this.cdr.markForCheck();
-
-    setTimeout(() => {
-      window.scrollTo(scrollX, scrollY);
-
-      if (tc.isExpanded) {
-        this.autoGrowTextareasInCard(tcIndex);
-      }
-    }, 0);
+  protected patch(tcIndex: number, change: Partial<EditableCase>): void {
+    this.testCases.update((cases) => cases.map((tc, index) => (index === tcIndex ? { ...tc, ...change } : tc)));
   }
 
-  onRefineWithAI(): void {
-    this.refineWithAI.emit({
-      technique: this.refinementTechnique() || this.AUTO_TECHNIQUE,
-      context: this.userRefinementContext(),
-    });
+  protected addCase(): void {
+    this.testCases.update((cases) => [
+      ...cases,
+      { title: 'Nuevo Caso de Prueba', preconditions: '', steps: [], expectedResults: '' },
+    ]);
+    this.expandOnly(this.testCases().length - 1);
   }
 
-  addTestCaseStep(testCase: UIDetailedTestCase): void {
-    if (!testCase.steps) testCase.steps = [];
-    const newStepIndex = testCase.steps.length;
-
-    testCase.steps.push({
-      numero_paso: newStepIndex + 1,
-      accion: '',
-    });
-
-    const tcIndex = this.testCases().indexOf(testCase);
-
-    this.ensureSingleExpanded(tcIndex);
-
-    const scrollY = window.scrollY;
-    const scrollX = window.scrollX;
-
-    this.emitChanges();
-
-    this.cdr.markForCheck();
-
-    setTimeout(() => {
-      window.scrollTo(scrollX, scrollY);
-
-      const stepInput = document.querySelector(
-        `textarea[name="stepAction-tc${tcIndex}-step${newStepIndex}"]`,
-      ) as HTMLTextAreaElement;
-      if (stepInput) {
-        stepInput.focus();
-      }
-    }, 0);
+  /** Se ve un solo caso desplegado a la vez. */
+  private expandOnly(tcIndex: number): void {
+    this.testCases.update((cases) => cases.map((tc, index) => ({ ...tc, isExpanded: index === tcIndex })));
   }
 
-  addStep(testCase: UIDetailedTestCase): void {
-    this.addTestCaseStep(testCase);
+  // ── Pasos ──
+
+  protected setStep(tcIndex: number, stepIndex: number, accion: string): void {
+    this.updateSteps(tcIndex, (steps) => steps.map((step, i) => (i === stepIndex ? { ...step, accion } : step)));
   }
 
-  addTestCase(): void {
-    const newTestCase: UIDetailedTestCase = {
-      title: 'Nuevo Caso de Prueba',
-      preconditions: '',
-      steps: [],
-      expectedResults: '',
-      isExpanded: true,
-    };
-    this.testCases().push(newTestCase);
-    const newIndex = this.testCases().length - 1;
-    this.ensureSingleExpanded(newIndex);
-    this.emitChanges();
-    this.cdr.detectChanges();
+  protected addStep(tcIndex: number): void {
+    this.updateSteps(tcIndex, (steps) => [...steps, { numero_paso: steps.length + 1, accion: '' }]);
+    // Solo se ve el caso desplegado: su último paso es el nuevo.
+    focusAfterRender(this.injector, () =>
+      Array.from(
+        this.host.nativeElement.querySelectorAll<HTMLTextAreaElement>('[data-testid="case-input-step-action"]'),
+      ).at(-1),
+    );
   }
 
-  deleteTestCase(testCaseIndex: number): void {
-    this.pendingDeletion = { type: 'testCase', testCaseIndex };
-    this.deleteModalTitle = 'Eliminar caso de prueba';
-    this.deleteModalMessage = '¿Estás seguro de eliminar este caso de prueba? Esta acción no se puede deshacer.';
-    this.isDeleteModalOpen = true;
+  private updateSteps(tcIndex: number, change: (steps: TestCaseStep[]) => TestCaseStep[]): void {
+    this.patch(tcIndex, { steps: change(this.testCases()[tcIndex].steps ?? []) });
   }
 
-  deleteAllTestCases(): void {
-    this.pendingDeletion = { type: 'allTestCases' };
-    this.deleteModalTitle = 'Eliminar todos los casos de prueba';
-    this.deleteModalMessage = '¿Estás seguro de eliminar TODOS los casos de prueba? Esta acción no se puede deshacer.';
-    this.isDeleteModalOpen = true;
+  // ── Arrastrar pasos dentro de su caso ──
+
+  protected isStep(place: StepPlace | null, tcIndex: number, stepIndex: number): boolean {
+    return place?.tcIndex === tcIndex && place.stepIndex === stepIndex;
   }
 
-  // Drag and drop functionality
-  onStepDragStart(event: DragEvent, step: TestCaseStep, testCase: UIDetailedTestCase): void {
-    this.draggedStep = step;
-    this.draggedStepTestCase = testCase;
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-    }
+  protected startDrag(event: DragEvent, tcIndex: number, stepIndex: number): void {
+    this.dragged.set({ tcIndex, stepIndex });
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
   }
 
-  onStepDragOver(event: DragEvent, step: TestCaseStep, testCase: UIDetailedTestCase): void {
+  protected moveOver(event: DragEvent, tcIndex: number, stepIndex: number): void {
     event.preventDefault();
-    if (event.dataTransfer) {
-      event.dataTransfer.dropEffect = 'move';
-    }
-    this.dragOverStepId = this.getStepDragId(testCase, step);
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    if (!this.isStep(this.dragOver(), tcIndex, stepIndex)) this.dragOver.set({ tcIndex, stepIndex });
   }
 
-  onStepDrop(event: DragEvent, targetStep: TestCaseStep, targetTestCase: UIDetailedTestCase): void {
+  protected leave(event: DragEvent): void {
+    const row = event.currentTarget as HTMLElement;
+    if (!row.contains(event.relatedTarget as Node | null)) this.dragOver.set(null);
+  }
+
+  protected drop(event: DragEvent, tcIndex: number, stepIndex: number): void {
     event.preventDefault();
     event.stopPropagation();
+    const dragged = this.dragged();
+    this.endDrag();
+    if (dragged?.tcIndex !== tcIndex || dragged.stepIndex === stepIndex) return;
+    this.updateSteps(tcIndex, (steps) => moveStep(steps, dragged.stepIndex, stepIndex));
+  }
 
-    if (!this.draggedStep || !this.draggedStepTestCase || !targetTestCase.steps) {
-      return;
+  protected endDrag(): void {
+    this.dragged.set(null);
+    this.dragOver.set(null);
+  }
+
+  // ── Eliminar ──
+
+  protected confirmDeletion(): void {
+    const deletion = this.deletion();
+    this.deletion.set(null);
+    if (deletion?.type === 'all') this.testCases.set([]);
+    if (deletion?.type === 'case') {
+      this.testCases.update((cases) => cases.filter((_, index) => index !== deletion.tcIndex));
     }
-
-    if (this.draggedStepTestCase !== targetTestCase) {
-      this.dragOverStepId = '';
-      return;
+    if (deletion?.type === 'step') {
+      this.updateSteps(deletion.tcIndex, (steps) => renumberSteps(steps.filter((_, i) => i !== deletion.stepIndex)));
     }
-
-    const draggedIndex = targetTestCase.steps.indexOf(this.draggedStep);
-    const targetIndex = targetTestCase.steps.indexOf(targetStep);
-
-    if (draggedIndex !== -1 && targetIndex !== -1 && draggedIndex !== targetIndex) {
-      targetTestCase.steps.splice(draggedIndex, 1);
-      targetTestCase.steps.splice(targetIndex, 0, this.draggedStep);
-
-      targetTestCase.steps.forEach((step, idx) => {
-        step.numero_paso = idx + 1;
-      });
-
-      this.emitChanges();
-    }
-
-    this.dragOverStepId = '';
-  }
-
-  onStepDragEnd(_event: DragEvent): void {
-    this.draggedStep = null;
-    this.draggedStepTestCase = null;
-    this.dragOverStepId = '';
-  }
-
-  onStepDragLeave(event: DragEvent): void {
-    const relatedTarget = event.relatedTarget as HTMLElement;
-    if (!relatedTarget || !event.currentTarget || !(event.currentTarget as HTMLElement).contains(relatedTarget)) {
-      this.dragOverStepId = '';
-    }
-  }
-
-  getStepDragId(testCase: UIDetailedTestCase, step: TestCaseStep): string {
-    const tcIndex = this.testCases().indexOf(testCase);
-    const stepIndex = testCase.steps?.indexOf(step) ?? -1;
-    return `${this.huId()}-tc${tcIndex}-step${stepIndex}`;
-  }
-
-  autoGrowTextarea(element: any): void {
-    if (element && element.style) {
-      element.style.height = 'auto';
-      element.style.height = element.scrollHeight + 'px';
-    }
-  }
-
-  autoGrowTextareasInCard(tcIndex: number): void {
-    setTimeout(() => {
-      const card = document.getElementById(`test-case-card-${this.huId()}-${tcIndex}`);
-      if (card) {
-        const textareas = card.querySelectorAll('textarea');
-        textareas.forEach((textarea: any) => {
-          this.autoGrowTextarea(textarea);
-        });
-      }
-    }, 0);
-  }
-
-  emitChanges(): void {
-    this.testCasesChanged.emit(this.testCases());
-  }
-
-  emitChangesWithDebounce(): void {
-    if (this.debounceTimer) {
-      clearTimeout(this.debounceTimer);
-    }
-
-    this.debounceTimer = setTimeout(() => {
-      this.emitChanges();
-    }, this.DEBOUNCE_TIME);
-  }
-
-  onTestCaseChange(): void {
-    this.emitChangesWithDebounce();
-  }
-
-  ngOnDestroy(): void {
-    if (this.debounceTimer) {
-      clearTimeout(this.debounceTimer);
-      this.emitChanges();
-    }
-  }
-
-  onUserRefinementContextChange(): void {}
-
-  confirmDeletion(): void {
-    if (!this.pendingDeletion) return;
-
-    if (this.pendingDeletion.type === 'testCase' && this.pendingDeletion.testCaseIndex !== undefined) {
-      this.testCases().splice(this.pendingDeletion.testCaseIndex, 1);
-    } else if (
-      this.pendingDeletion.type === 'step' &&
-      this.pendingDeletion.testCaseIndex !== undefined &&
-      this.pendingDeletion.stepIndex !== undefined
-    ) {
-      const targetTestCase = this.testCases()[this.pendingDeletion.testCaseIndex];
-      if (targetTestCase?.steps) {
-        targetTestCase.steps.splice(this.pendingDeletion.stepIndex, 1);
-        targetTestCase.steps.forEach((step, idx) => {
-          step.numero_paso = idx + 1;
-        });
-        this.ensureSingleExpanded(this.pendingDeletion.testCaseIndex);
-      }
-    } else if (this.pendingDeletion.type === 'allTestCases') {
-      this.testCases().splice(0, this.testCases().length);
-    }
-
-    this.emitChanges();
-    this.cdr.detectChanges();
-    this.closeDeleteModal();
-  }
-
-  closeDeleteModal(): void {
-    this.isDeleteModalOpen = false;
-    this.pendingDeletion = null;
-  }
-
-  requestDeleteStep(testCase: UIDetailedTestCase, stepIndex: number): void {
-    const tcIndex = this.testCases().indexOf(testCase);
-    this.pendingDeletion = { type: 'step', testCaseIndex: tcIndex, stepIndex };
-    this.deleteModalTitle = 'Eliminar paso';
-    this.deleteModalMessage =
-      '¿Estás seguro de eliminar este paso del caso de prueba? Esta acción no se puede deshacer.';
-    this.isDeleteModalOpen = true;
-  }
-
-  private ensureSingleExpanded(activeIndex: number): void {
-    this.testCases().forEach((testCase, idx) => {
-      testCase.isExpanded = idx === activeIndex && activeIndex >= 0;
-    });
   }
 }

@@ -1,51 +1,51 @@
 <section
   class="flow-step"
   id="flow-step-hu"
-  [ngClass]="'is-' + vm.flowStep('hu').status"
-  [class.is-collapsed]="vm.isStepCollapsed('hu')"
-  (focusin)="vm.onStepFocusIn('hu', $event)"
-  (focusout)="vm.onStepFocusOut('hu', $event)"
+  [ngClass]="'is-' + flow.step('hu').status"
+  [class.is-collapsed]="flow.isCollapsed('hu')"
+  (focusin)="panels.onFocusIn('hu', $event)"
+  (focusout)="panels.onFocusOut('hu', $event)"
 >
   <app-flow-step-header
-    [vm]="vm"
-    [step]="vm.flowStep('hu')"
+    step="hu"
     [help]="
       'Escribe el ID y pulsa Importar para traer la HU desde Azure DevOps' +
-      (vm.usesCodeContext ? ' junto con sus PRs y commits.' : '.')
+      (form.usesCode() ? ' junto con sus PRs y commits.' : '.')
     "
   />
-  <div class="flow-step-body" id="flow-body-hu" [hidden]="vm.isStepCollapsed('hu')">
+  <div class="flow-step-body" id="flow-body-hu" [hidden]="flow.isCollapsed('hu')">
     <div class="metadata-block full-width">
       <div class="metadata-grid">
         <div class="form-group">
           <label for="tcCurrentHuIdText">ID de la HU:<span class="required-indicator">*</span></label>
-          <div class="id-hybrid-field" [class.is-loading]="vm.azureImportLoading">
+          <div class="id-hybrid-field" [class.is-loading]="importer.isImporting()">
             <input
               data-testid="generator-input-hu-id"
               id="tcCurrentHuIdText"
               type="text"
               name="currentHuId"
-              [(ngModel)]="vm.currentHuId"
+              [(ngModel)]="form.huId"
+              #huId="ngModel"
               required
               placeholder="Ej: 7632264"
               class="form-control id-hybrid-input"
-              [disabled]="vm.azureImportLoading"
+              [disabled]="importer.isImporting()"
             />
             <button
               data-testid="generator-btn-import-azure"
               type="button"
               class="id-hybrid-import-btn"
-              (click)="vm.importFromAzureDevOps()"
-              [disabled]="vm.azureImportLoading"
+              (click)="importer.import()"
+              [disabled]="importer.isImporting()"
               [attr.aria-label]="
-                vm.azureImportLoading ? 'Importando desde Azure DevOps' : 'Importar desde Azure DevOps'
+                importer.isImporting() ? 'Importando desde Azure DevOps' : 'Importar desde Azure DevOps'
               "
               title="Importar desde Azure DevOps"
             >
-              @if (vm.azureImportLoading) {
+              @if (importer.isImporting()) {
                 <span class="spinner spinner-dark"></span>
               }
-              @if (!vm.azureImportLoading) {
+              @if (!importer.isImporting()) {
                 <svg
                   class="id-hybrid-import-icon"
                   xmlns="http://www.w3.org/2000/svg"
@@ -62,23 +62,23 @@
                   />
                 </svg>
               }
-              <span class="id-hybrid-import-label">{{ vm.azureImportLoading ? 'Importando...' : 'Importar' }}</span>
+              <span class="id-hybrid-import-label">{{ importer.isImporting() ? 'Importando...' : 'Importar' }}</span>
             </button>
           </div>
-          @if (vm.showFieldError(huForm, 'currentHuId')) {
+          @if (showsError(huId)) {
             <div data-testid="generator-error-hu-id" class="validation-error" role="alert">ID de la HU es requerido.</div>
           }
-          @if (vm.azureImportErrorMessage) {
+          @if (importer.error()) {
             <div data-testid="generator-error-import" class="import-feedback import-error" role="alert">
-              {{ vm.azureImportErrorMessage }}
-              @if (vm.isPatError(vm.azureImportErrorMessage)) {
+              {{ importer.error() }}
+              @if (isPatError(importer.error())) {
                 <a routerLink="/configuracion" class="import-error-link">Actualizar el PAT en Configuración</a>
               }
             </div>
           }
-          @if (vm.azureNodeNameWarning) {
+          @if (importer.cellWarning()) {
             <div class="import-feedback import-warning" role="alert">
-              {{ vm.azureNodeNameWarning }}
+              {{ importer.cellWarning() }}
             </div>
           }
         </div>
@@ -89,12 +89,13 @@
             id="tcCurrentHuTitleText"
             type="text"
             name="currentHuTitle"
-            [(ngModel)]="vm.currentHuTitle"
+            [(ngModel)]="form.title"
+            #title="ngModel"
             required
             placeholder="Ej: Como usuario, quiero..."
             class="form-control"
           />
-          @if (vm.showFieldError(huForm, 'currentHuTitle')) {
+          @if (showsError(title)) {
             <div data-testid="generator-error-hu-title" class="validation-error" role="alert">Título de la HU es requerido.</div>
           }
         </div>
@@ -104,17 +105,18 @@
             data-testid="generator-select-cell"
             id="tcCellName"
             name="cellName"
-            [(ngModel)]="vm.cellName"
-            (ngModelChange)="vm.onCellNameChange($event)"
+            [ngModel]="form.cellName()"
+            (ngModelChange)="form.chooseCell($event)"
+            #cellName="ngModel"
             required
             class="form-control"
           >
             <option value="" disabled selected>Seleccione una célula</option>
-            @for (cell of vm.cellOptions; track cell) {
+            @for (cell of form.cellOptions(); track cell) {
               <option [value]="cell">{{ cell }}</option>
             }
           </select>
-          @if (vm.showFieldError(huForm, 'cellName')) {
+          @if (showsError(cellName)) {
             <div data-testid="generator-error-cell" class="validation-error" role="alert">Nombre de Célula es requerido.</div>
           }
         </div>
@@ -125,12 +127,13 @@
             id="tcCurrentSprint"
             type="text"
             name="currentSprint"
-            [(ngModel)]="vm.currentSprint"
+            [(ngModel)]="form.sprint"
+            #sprint="ngModel"
             required
             placeholder="Ej: Sprint 1"
             class="form-control"
           />
-          @if (vm.showFieldError(huForm, 'currentSprint')) {
+          @if (showsError(sprint)) {
             <div data-testid="generator-error-sprint" class="validation-error" role="alert">Sprint es requerido.</div>
           }
         </div>
@@ -143,14 +146,15 @@
         data-testid="generator-input-description"
         id="tcCurrentDescription"
         name="currentDescription"
-        [(ngModel)]="vm.currentDescription"
+        [(ngModel)]="form.description"
+        #description="ngModel"
         rows="3"
         required
         placeholder="Ej: La HU describe la funcionalidad..."
         class="form-control auto-grow"
-        (input)="vm.autoGrowTextarea($event.target)"
+        (input)="dom.growField($event.target)"
       ></textarea>
-      @if (vm.showFieldError(huForm, 'currentDescription')) {
+      @if (showsError(description)) {
         <div data-testid="generator-error-description" class="validation-error" role="alert">Descripción de la HU es requerida.</div>
       }
     </div>

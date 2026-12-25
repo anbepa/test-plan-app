@@ -1,7 +1,6 @@
 /**
  * Carga un script externo una sola vez y resuelve cuando está listo.
- * Sirve para librerías de CDN que solo se necesitan en algunas pantallas
- * (fabric.js en el editor de imágenes, JSZip al comprimir evidencias).
+ * Sirve para librerías de CDN que solo se necesitan en algunas pantallas (fabric.js en el editor de imágenes).
  */
 const loading = new Map<string, Promise<void>>();
 

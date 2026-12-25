@@ -2,28 +2,26 @@
   <div class="evidence-zone-header">
     <div class="btn-group-segmented">
       <div class="upload-dropdown">
-        <button data-testid="exec-btn-upload-menu" (click)="vm.openUploadMenu($event)" class="btn-upload btn-unified">
+        <button data-testid="exec-btn-upload-menu" (click)="evidence.toggleUploadMenu($event)" class="btn-upload btn-unified">
           + Subir Evidencia <span class="chevron">▾</span>
         </button>
-        @if (vm.showUploadMenu) {
-          <div class="upload-menu-backdrop" appBackdrop (dismiss)="vm.showUploadMenu = false"></div>
-        }
-        @if (vm.showUploadMenu) {
+        @if (evidence.uploadMenu(); as menu) {
+          <div class="upload-menu-backdrop" appBackdrop (dismiss)="evidence.uploadMenu.set(null)"></div>
           <div
             class="upload-menu upload-menu-fixed"
-            [style.top.px]="vm.uploadMenuPos.top"
-            [style.left.px]="vm.uploadMenuPos.left"
+            [style.top.px]="menu.top"
+            [style.left.px]="menu.left"
           >
-            <button data-testid="exec-btn-upload-photo" (click)="vm.triggerFileInput(); vm.showUploadMenu = false" class="menu-item">📷 Subir Foto</button>
-            <button data-testid="exec-btn-upload-csv" (click)="vm.triggerCsvInput(); vm.showUploadMenu = false" class="menu-item">📄 Subir CSV</button>
+            <button data-testid="exec-btn-upload-photo" (click)="fileInput.click(); evidence.uploadMenu.set(null)" class="menu-item">📷 Subir Foto</button>
+            <button data-testid="exec-btn-upload-csv" (click)="csvInput.click(); evidence.uploadMenu.set(null)" class="menu-item">📄 Subir Excel o CSV</button>
           </div>
         }
       </div>
-      <button data-testid="exec-btn-paste-image" (click)="vm.pasteImageFromClipboard()" class="btn-upload btn-upload-secondary">Pegar imagen</button>
+      <button data-testid="exec-btn-paste-image" (click)="evidence.pasteImage()" class="btn-upload btn-upload-secondary">Pegar imagen</button>
       <div class="report-settings-dropdown">
         <button
           data-testid="exec-btn-report-settings"
-          (click)="vm.openReportSettings($event)"
+          (click)="evidence.toggleReportSettings($event)"
           class="btn-report-settings"
           title="Ajustes de reporte de evidencias"
         >
@@ -34,14 +32,12 @@
             />
           </svg>
         </button>
-        @if (vm.showReportSettings) {
-          <div class="upload-menu-backdrop" appBackdrop (dismiss)="vm.showReportSettings = false"></div>
-        }
-        @if (vm.showReportSettings) {
+        @if (evidence.reportSettings(); as menu) {
+          <div class="upload-menu-backdrop" appBackdrop (dismiss)="evidence.reportSettings.set(null)"></div>
           <div
             class="upload-menu upload-menu-fixed report-settings-popover"
-            [style.top.px]="vm.reportSettingsPos.top"
-            [style.left.px]="vm.reportSettingsPos.left"
+            [style.top.px]="menu.top"
+            [style.left.px]="menu.left"
           >
             <div class="popover-header">Ajustes de Reporte</div>
             <div class="popover-body">
@@ -52,8 +48,8 @@
                     type="number"
                     min="1"
                     max="10"
-                    [ngModel]="step.evidenceColumns || 1"
-                    (ngModelChange)="vm.updateGridConfig($event, step.evidenceRows || 1)"
+                    [ngModel]="step().evidenceColumns || 1"
+                    (ngModelChange)="evidence.setReportGrid($event, step().evidenceRows || 1)"
                     class="popover-input"
                   />
                   <span class="popover-input-hint">Cols</span>
@@ -65,8 +61,8 @@
                     type="number"
                     min="1"
                     max="10"
-                    [ngModel]="step.evidenceRows || 1"
-                    (ngModelChange)="vm.updateGridConfig(step.evidenceColumns || 1, $event)"
+                    [ngModel]="step().evidenceRows || 1"
+                    (ngModelChange)="evidence.setReportGrid(step().evidenceColumns || 1, $event)"
                     class="popover-input"
                   />
                   <span class="popover-input-hint">Filas</span>
@@ -78,24 +74,24 @@
       </div>
     </div>
     <!-- /btn-group-segmented -->
-    <input data-testid="exec-input-file-image" #fileInput type="file" accept="image/*" (change)="vm.onFileSelected($event)" hidden />
-    <input data-testid="exec-input-file-csv" #csvInput type="file" accept=".csv" (change)="vm.onCsvSelected($event)" hidden />
+    <input data-testid="exec-input-file-image" #fileInput type="file" accept="image/*" (change)="evidence.uploadImage(fileInput)" hidden />
+    <input data-testid="exec-input-file-csv" #csvInput type="file" accept=".csv,.xlsx,.xlsm" (change)="evidence.uploadTable(csvInput)" hidden />
 
     <div class="ev-header-right">
       <span class="evidence-zone-label"
-        >Evidencias <span class="ev-count">{{ step.evidences.length }}</span></span
+        >Evidencias <span class="ev-count">{{ step().evidences.length }}</span></span
       >
     </div>
   </div>
 
   <!-- Gallery -->
-  @if (step.evidences.length > 0) {
+  @if (step().evidences.length > 0) {
     <div class="ev-gallery">
-      @for (ev of step.evidences; track ev) {
+      @for (ev of step().evidences; track ev.id) {
         <div class="ev-thumb">
           <!-- Descripción sutil de la evidencia (ARRIBA) -->
           <div class="ev-description-wrap">
-            @if (vm.editingDescriptionId === ev.id) {
+            @if (evidence.describingId() === ev.id) {
               <input
                 data-testid="exec-input-evidence-description"
                 class="ev-description-input"
@@ -104,9 +100,9 @@
                 placeholder="Agregar descripción..."
                 [value]="ev.description || ''"
                 #descInput
-                (blur)="vm.saveImageDescription(ev, descInput.value)"
-                (keydown.enter)="vm.saveImageDescription(ev, descInput.value)"
-                (keydown.escape)="vm.editingDescriptionId = null"
+                (blur)="evidence.saveDescription(ev, descInput.value)"
+                (keydown.enter)="evidence.saveDescription(ev, descInput.value)"
+                (keydown.escape)="evidence.describingId.set(null)"
                 (click)="$event.stopPropagation()"
                 appFocusOnOpen
               />
@@ -115,7 +111,7 @@
                 data-testid="exec-btn-edit-description"
                 class="ev-description-btn"
                 [class.ev-description-has-text]="ev.description"
-                (click)="$event.stopPropagation(); vm.editingDescriptionId = ev.id"
+                (click)="$event.stopPropagation(); evidence.describingId.set(ev.id)"
                 title="Agregar o editar descripción"
               >
                 <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -133,18 +129,18 @@
                 <img
                   [src]="ev.base64Data"
                   alt="Evidencia"
-                  (click)="vm.openImageViewer(ev)"
-                  (keydown.enter)="vm.openImageViewer(ev)"
-                  (keydown.space)="$event.preventDefault(); vm.openImageViewer(ev)"
+                  (click)="evidence.view(ev)"
+                  (keydown.enter)="evidence.view(ev)"
+                  (keydown.space)="$event.preventDefault(); evidence.view(ev)"
                   tabindex="0"
                   role="button"
                 />
               } @else {
                 <div
                   class="ev-skeleton"
-                  (click)="vm.hydrateAndOpen(ev)"
-                  (keydown.enter)="vm.hydrateAndOpen(ev)"
-                  (keydown.space)="$event.preventDefault(); vm.hydrateAndOpen(ev)"
+                  (click)="evidence.reload(ev)"
+                  (keydown.enter)="evidence.reload(ev)"
+                  (keydown.space)="$event.preventDefault(); evidence.reload(ev)"
                   tabindex="0"
                   role="button"
                 >
@@ -155,9 +151,9 @@
             } @else {
               <div
                 class="csv-thumb-preview"
-                (click)="vm.openAssetEditor(ev)"
-                (keydown.enter)="vm.openAssetEditor(ev)"
-                (keydown.space)="$event.preventDefault(); vm.openAssetEditor(ev)"
+                (click)="evidence.edit(ev)"
+                (keydown.enter)="evidence.edit(ev)"
+                (keydown.space)="$event.preventDefault(); evidence.edit(ev)"
                 tabindex="0"
                 role="button"
               >
@@ -165,10 +161,15 @@
                 @if (ev.tabularData) {
                   <div class="csv-peek">
                     <table data-testid="exec-table-evidence-csv">
-                      @for (row of ev.tabularData.slice(0, 3); track row) {
+                      @for (row of peek(ev); track $index) {
                         <tr>
-                          @for (cell of row.slice(0, 2); track cell) {
-                            <td>{{ cell }}</td>
+                          @for (cell of row; track $index) {
+                            <td
+                              [attr.colspan]="cell.colSpan > 1 ? cell.colSpan : null"
+                              [style.background-color]="cell.style.fill"
+                              [style.color]="cell.style.color"
+                              [style.font-weight]="cell.style.bold ? 700 : null"
+                            >{{ cell.text }}</td>
                           }
                         </tr>
                       }
@@ -179,9 +180,9 @@
             }
 
             <div class="ev-thumb-actions">
-              <button data-testid="exec-btn-view-evidence" (click)="vm.openImageViewer(ev)" title="Ver">👁️</button>
-              <button data-testid="exec-btn-edit-evidence" (click)="vm.openAssetEditor(ev)" title="Editar">✏️</button>
-              <button data-testid="exec-btn-delete-evidence" (click)="vm.deleteImage(ev.id)" title="Eliminar">🗑️</button>
+              <button data-testid="exec-btn-view-evidence" (click)="evidence.view(ev)" title="Ver">👁️</button>
+              <button data-testid="exec-btn-edit-evidence" (click)="evidence.edit(ev)" title="Editar">✏️</button>
+              <button data-testid="exec-btn-delete-evidence" (click)="evidence.remove(ev.id)" title="Eliminar">🗑️</button>
             </div>
           </div>
         </div>

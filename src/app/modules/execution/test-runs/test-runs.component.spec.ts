@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
 import { HuSyncService } from '@domain/usecases/settings-sync/hu-sync.service';
 import { ToastService } from '@core/services/toast.service';
+import { longTimeAgo, runPageNumbers } from '../runs/run.utils';
 import { TestRunsComponent } from './test-runs.component';
 import { FakePorts, createFakePorts, provideFakePorts } from '../../../../testing/fake-ports';
 import {
@@ -79,7 +80,7 @@ describe('TestRunsComponent (caracterización)', () => {
     await open(null);
     expect(toast.warning).toHaveBeenCalledWith('No se encontró la HU seleccionada');
     expect(ports.testRuns.listByUser).not.toHaveBeenCalled();
-    expect(component.isLoading).toBeFalse();
+    expect(component.runs.isLoading()).toBeFalse();
   });
 
   it('toma la HU de la navegación y guarda el contexto para recargas', async () => {
@@ -132,7 +133,7 @@ describe('TestRunsComponent (caracterización)', () => {
       ]),
     );
     await open();
-    const status = Object.fromEntries(component.testRuns.map((r) => [r.id, r.status]));
+    const status = Object.fromEntries(component.runs.runs().map((r) => [r.id, r.status]));
     expect(status).toEqual({
       'tr-1': 'Failed',
       exec_ok: 'Completed',
@@ -154,7 +155,7 @@ describe('TestRunsComponent (caracterización)', () => {
     ]);
     storage.getExecutionSummaries.and.resolveTo(summariesOf([pending, done]));
     await open();
-    expect(component.testRuns.map((r) => r.status)).toEqual(['Blocked', 'Completed']);
+    expect(component.runs.runs().map((r) => r.status)).toEqual(['Blocked', 'Completed']);
   });
 
   it('si la base de datos falla lo avisa y permite reintentar', async () => {
@@ -163,7 +164,8 @@ describe('TestRunsComponent (caracterización)', () => {
     expect(text()).toContain('No se pudieron cargar todas las ejecuciones.');
     expect(text()).not.toContain('No hay ejecuciones');
     ports.testRuns.listByUser.and.resolveTo([]);
-    await component.loadTestRuns();
+    await component.runs.load();
+    fixture.detectChanges();
     expect(text()).toContain('No hay ejecuciones');
     expect(text()).not.toContain('No se pudieron cargar');
   });
@@ -174,23 +176,20 @@ describe('TestRunsComponent (caracterización)', () => {
       buildTestRunRecord({ id: 'tr-b', name: 'Regresión', status: 'Failed', created_at: '2026-01-02T00:00:00Z' }),
     ]);
     await open();
-    const ids = () => component.paginatedRuns.map((r) => r.id);
+    const ids = () => component.runs.visibleRuns().map((r) => r.id);
     expect(ids()).toEqual(['tr-b', 'tr-a']);
-    component.sortOrder = 'oldest';
-    component.onSortChange();
+    component.runs.sortOrder.set('oldest');
     expect(ids()).toEqual(['tr-a', 'tr-b']);
     for (const [query, expected] of [
       ['web', 'tr-a'],
       ['REGRES', 'tr-b'],
       ['tr-a', 'tr-a'],
     ]) {
-      component.searchQuery = query;
-      component.onSearchChange();
+      component.runs.search(query);
       expect(ids()).toEqual([expected]);
     }
-    component.searchQuery = '';
-    component.statusFilter = 'Failed';
-    component.onStatusFilterChange();
+    component.runs.search('');
+    component.runs.filterByStatus('Failed');
     expect(ids()).toEqual(['tr-b']);
     change('.filter-select', (select) => (select.value = 'Blocked'));
     expect(text()).toContain('No se encontraron ejecuciones que coincidan con tu búsqueda.');
@@ -201,33 +200,31 @@ describe('TestRunsComponent (caracterización)', () => {
       Array.from({ length: 8 }, (_, i) => buildTestRunRecord({ id: `tr-${i}`, name: `Corrida ${i}` })),
     );
     await open();
-    expect(component.paginatedRuns.length).toBe(6);
+    expect(component.runs.visibleRuns().length).toBe(6);
     expect(text().replace(/\s+/g, ' ')).toContain('Mostrando 1 al 6 de 8 ejecuciones');
     button('Siguiente').click();
     fixture.detectChanges();
     expect(text().replace(/\s+/g, ' ')).toContain('Mostrando 7 al 8 de 8 ejecuciones');
-    component.nextPage();
-    expect(component.currentPage).toBe(2);
-    component.previousPage();
-    expect(component.currentPage).toBe(1);
-    component.totalPages = 10;
-    component.goToPage(5);
-    expect(component.getPageNumbers()).toEqual([1, -1, 4, 5, 6, -1, 10]);
+    component.runs.goToPage(component.runs.currentPage() + 1);
+    expect(component.runs.currentPage()).toBe(2);
+    component.runs.goToPage(1);
+    expect(component.runs.currentPage()).toBe(1);
+    expect(runPageNumbers(10, 5)).toEqual([1, -1, 4, 5, 6, -1, 10]);
   });
 
   it('crea una ejecución con los casos elegidos, etiquetas y notas', async () => {
     await open();
     component.openCreateModal();
-    component.newRunName = '  Humo  ';
-    component.tagInput = ' web ';
-    component.addTag();
-    component.tagInput = 'web';
-    component.addTag();
-    component.newRunNotes = 'nota';
-    component.toggleTestCaseSelection(component.testCases[0]);
-    component.toggleTestCaseSelection(component.testCases[1]);
-    component.toggleTestCaseSelection(component.testCases[0]);
-    await component.createTestRun();
+    component.form.name.set('  Humo  ');
+    component.form.tagInput.set(' web ');
+    component.form.addTag();
+    component.form.tagInput.set('web');
+    component.form.addTag();
+    component.form.notes.set('nota');
+    component.form.toggleCase(component.form.cases()[0]);
+    component.form.toggleCase(component.form.cases()[1]);
+    component.form.toggleCase(component.form.cases()[0]);
+    await component.createRun();
 
     expect(ports.testRuns.create).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({
@@ -246,23 +243,23 @@ describe('TestRunsComponent (caracterización)', () => {
       }),
     );
     expect(toast.success).toHaveBeenCalledWith('Test Run creado exitosamente');
-    expect(component.showCreateModal).toBeFalse();
+    expect(component.form.isOpen()).toBeFalse();
     expect(ports.testRuns.listByUser).toHaveBeenCalledTimes(2);
   });
 
   it('si crear falla avisa y deja el modal abierto; sin nombre no crea', async () => {
     await open();
     component.openCreateModal();
-    await component.createTestRun();
+    await component.createRun();
     expect(ports.testRuns.create).not.toHaveBeenCalled();
     ports.testRuns.create.and.rejectWith(new Error('x'));
-    component.newRunName = 'Humo';
-    component.newRunIncludeAll = true;
-    await component.createTestRun();
+    component.form.name.set('Humo');
+    component.includeAllCases.set(true);
+    await component.createRun();
     expect(ports.testRuns.create.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ total_test_cases: 2 }));
     expect(toast.error).toHaveBeenCalledWith('Error al crear el Test Run');
-    expect(component.showCreateModal).toBeTrue();
-    expect(component.isCreating).toBeFalse();
+    expect(component.form.isOpen()).toBeTrue();
+    expect(component.form.isCreating()).toBeFalse();
   });
 
   it('el selector de casos busca y selecciona solo los visibles', async () => {
@@ -272,12 +269,12 @@ describe('TestRunsComponent (caracterización)', () => {
     button('seleccionar casos').click();
     fixture.detectChanges();
     expect(text()).toContain('Seleccionar Casos de Prueba');
-    component.testCaseSelectorSearch = 'ERRADA';
-    component.selectAllTestCases();
-    expect(component.newRunSelectedTestCaseIds).toEqual(['case-2']);
-    expect(component.isTestCaseSelected(component.testCases[1])).toBeTrue();
+    component.form.caseSearch.set('ERRADA');
+    component.form.selectVisibleCases();
+    expect(component.form.selectedCaseIds()).toEqual(['case-2']);
+    expect(component.form.isCaseSelected(component.form.cases()[1])).toBeTrue();
     component.closeCreateModal();
-    expect(component.showTestCaseSelector).toBeFalse();
+    expect(component.showCaseSelector()).toBeFalse();
   });
 
   it('ejecutar abre la ejecución solo con los casos de la corrida', async () => {
@@ -302,7 +299,7 @@ describe('TestRunsComponent (caracterización)', () => {
   it('una corrida ya vinculada a una ejecución se reanuda con todos los casos', async () => {
     ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord({ execution_id: 'exec_1' })]);
     await open();
-    component.executeRun(component.testRuns[0]);
+    component.executeRun(component.runs.runs()[0]);
     const { state } = navigate.calls.mostRecent().args[1];
     expect(state.forceNewExecution).toBeFalse();
     expect(state.hu.detailedTestCases.length).toBe(2);
@@ -315,27 +312,27 @@ describe('TestRunsComponent (caracterización)', () => {
     ]);
     await open();
     change('th.check-col input', (box) => (box.checked = true));
-    expect(component.areAllVisibleSelected()).toBeTrue();
+    expect(component.selection.allVisibleSelected()).toBeTrue();
     button('Eliminar seleccionadas').click();
-    expect(component.deleteModalMessage).toContain('eliminar 2 ejecuciones');
+    expect(component.selection.deleteMessage()).toContain('eliminar 2 ejecuciones');
     expect(ports.testRuns.delete).not.toHaveBeenCalled();
-    await component.deleteRun();
+    await component.selection.confirmDelete();
     expect(storage.deleteExecution).toHaveBeenCalledOnceWith('exec_1');
     expect(ports.testRuns.delete.calls.allArgs()).toEqual([
       ['tr-1', FAKE_USER_ID],
       ['tr-2', FAKE_USER_ID],
     ]);
     expect(toast.success).toHaveBeenCalledWith('2 ejecuciones eliminadas');
-    expect(component.selectedRunIds).toEqual([]);
+    expect(component.selection.selectedIds()).toEqual([]);
   });
 
   it('cancelar el borrado no elimina nada', async () => {
     ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord()]);
     await open();
-    component.confirmDeleteRun(component.testRuns[0]);
-    expect(component.deleteModalMessage).toContain('la ejecución "Regresión"');
-    component.cancelDelete();
-    await component.deleteRun();
+    component.selection.askToDelete(component.runs.runs()[0]);
+    expect(component.selection.deleteMessage()).toContain('la ejecución "Regresión"');
+    component.selection.cancelDelete();
+    await component.selection.confirmDelete();
     expect(ports.testRuns.delete).not.toHaveBeenCalled();
   });
 
@@ -354,7 +351,7 @@ describe('TestRunsComponent (caracterización)', () => {
 
   it('formatea tiempos relativos', async () => {
     await open();
-    const ago = (ms: number) => component.formatTimeAgo(Date.now() - ms);
+    const ago = (ms: number) => longTimeAgo(Date.now() - ms);
     expect(ago(0)).toBe('hace un momento');
     expect(ago(60_000)).toBe('hace 1 minuto');
     expect(ago(2 * 3_600_000)).toBe('hace 2 horas');

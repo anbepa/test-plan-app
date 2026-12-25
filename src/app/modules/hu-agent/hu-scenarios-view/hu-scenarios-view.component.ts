@@ -1,20 +1,22 @@
-import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, ActivatedRoute } from '@angular/router';
-import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
+import { ActivatedRoute, Router } from '@angular/router';
+import { ToastService } from '@core/services/toast.service';
+import { ExportService } from '@infrastructure/helpers/export/export.service';
 import { ConfirmationModalComponent } from '@shared/components/confirmation-modal/confirmation-modal.component';
-import { HUData } from '@domain/models/hu-data.model';
-import { sortTestCasesByPosition } from '@domain/usecases/data/database.service';
-import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
-import { Subscription } from 'rxjs';
+import { ExcelMatrixExporterComponent } from '@shared/components/excel-matrix-exporter/excel-matrix-exporter.component';
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
+import { describeError } from '@shared/utils/error-message';
+import { logError } from '@shared/utils/log-error';
 import { HuAgentChatComponent } from './hu-agent-chat/hu-agent-chat.component';
-import { UserStoryGateway } from '@domain/models/user-story/gateway/user-story.gateway';
-import { ScenarioRefineState } from './state/scenario-refine.state';
+import { ScenarioEditingStore } from './state/scenario-editing.store';
+import { ScenarioRefineStore } from './state/scenario-refine.store';
+import { ScenarioSelectionStore } from './state/scenario-selection.store';
+import { ScenariosStore } from './state/scenarios.store';
 
+/** Escenarios de una HU: ver, buscar, editar a mano o con IA y exportar. */
 @Component({
   selector: 'app-hu-scenarios-view',
-  standalone: true,
   imports: [
     ClickBoundaryDirective,
     FormsModule,
@@ -22,6 +24,8 @@ import { ScenarioRefineState } from './state/scenario-refine.state';
     ConfirmationModalComponent,
     HuAgentChatComponent,
   ],
+  providers: [ScenariosStore, ScenarioEditingStore, ScenarioSelectionStore, ScenarioRefineStore],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './hu-scenarios-view.component.html',
   styleUrls: [
     './styles/table.scss',
@@ -32,182 +36,85 @@ import { ScenarioRefineState } from './state/scenario-refine.state';
     './styles/refine-panel.scss',
   ],
 })
-export class HuScenariosViewComponent extends ScenarioRefineState implements OnInit, OnDestroy {
-  private router = inject(Router);
-  private route = inject(ActivatedRoute);
-  private readonly userStories = inject(UserStoryGateway);
-  private mapper = inject(TestPlanMapperService);
-  isLoadingScenarios: boolean = false;
-  scopeExpanded: boolean = false;
-  private componentLoadedAt = Date.now();
-  private huSyncSubscription: Subscription | null = null;
+export class HuScenariosViewComponent implements OnInit {
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly toast = inject(ToastService);
+  private readonly exporter = inject(ExportService);
+  private readonly matrixExporter = viewChild.required<ExcelMatrixExporterComponent>('matrixExporter');
+
+  readonly scenarios = inject(ScenariosStore);
+  readonly editing = inject(ScenarioEditingStore);
+  readonly selection = inject(ScenarioSelectionStore);
+  readonly refine = inject(ScenarioRefineStore);
+
+  readonly scopeExpanded = signal(false);
+  readonly exportMenuOpen = signal(false);
+  readonly search = signal('');
+  /** Casos que coinciden con la búsqueda, con su lugar en la matriz (de ahí sale su número). */
+  protected readonly foundCases = computed(() => {
+    const query = this.search().toLowerCase();
+    return this.scenarios
+      .cases()
+      .map((tc, index) => ({ tc, index }))
+      .filter(
+        ({ tc }) =>
+          !query.trim() ||
+          [tc.title, tc.preconditions, tc.expectedResults].some((text) => text?.toLowerCase().includes(query)),
+      );
+  });
 
   ngOnInit(): void {
     const state = this.router.getCurrentNavigation()?.extras.state || history.state;
-
     if (state?.hu) {
-      // Initialize with fresh data and clear cases to avoid flash of old data
-      const initialHu = state.hu as HUData;
-      this.testPlanId = state.testPlanId || '';
-      this.testPlanTitle = state.testPlanTitle || '';
-
-      // Check if we have a more recent version in sync service
-      const latestHu = this.huSyncService.getLatestHu(initialHu.id);
-      const sameRecord = latestHu?.dbUuid && initialHu.dbUuid && latestHu.dbUuid === initialHu.dbUuid;
-      const resolvedHu = sameRecord ? latestHu! : initialHu;
-
-      // ── Optimización: si el padre ya envió los test cases, usarlos directamente ──
-      // Evita un segundo round-trip a user_stories que el padre ya hizo en
-      // getHuWithTestCasesLoaded() → getUserStoryWithTestCases()
-      const hasTestCasesFromState = (initialHu.detailedTestCases?.length ?? 0) > 0;
-
-      if (hasTestCasesFromState) {
-        // Los datos vienen completos del padre — no hace falta re-fetch
-        this.hu = resolvedHu;
-      } else {
-        // Sin test cases en el state: inicializar vacío y cargar desde BD
-        this.hu = { ...resolvedHu, detailedTestCases: [] };
-      }
-
-      this.componentLoadedAt = Date.now();
-
-      if (!hasTestCasesFromState) {
-        this.loadScenariosFromDb();
-      } else {
-        this.isLoadingScenarios = false;
-      }
-
-      this.subscribeToHuUpdates();
+      void this.scenarios.open(state.hu, state.testPlanId || '', state.testPlanTitle || '');
       return;
     }
-
-    // ── Fallback: page refresh — recover from query params ──
-    const huId = this.route.snapshot.queryParamMap.get('huId');
-    const testPlanId = this.route.snapshot.queryParamMap.get('testPlanId');
-
-    if (huId) {
-      this.testPlanId = testPlanId || '';
-      this.loadHuFromDatabase(huId);
-      return;
-    }
-
-    this.toastService.warning('No se encontró la HU seleccionada');
+    // Al recargar la página no hay estado de navegación: la HU se recupera por la URL.
+    const params = this.route.snapshot.queryParamMap;
+    const huId = params.get('huId');
+    if (huId) void this.recover(huId, params.get('testPlanId') || '');
+    else this.toast.warning('No se encontró la HU seleccionada');
   }
 
-  /**
-   * Carga la HU completa desde Supabase cuando se recarga la página (sin state)
-   */
-  private async loadHuFromDatabase(dbUuid: string): Promise<void> {
-    this.isLoadingScenarios = true;
-    this.cdr.detectChanges();
-
-    try {
-      const fullHuDb = await this.databaseService.getUserStoryWithTestCases(dbUuid);
-      if (!fullHuDb) {
-        this.toastService.warning('No se encontró la HU en la base de datos');
-        this.goBackToHuTable();
-        return;
-      }
-
-      // Recover test plan title from DB if we have testPlanId
-      if (this.testPlanId && !this.testPlanTitle) {
-        try {
-          const header = await this.databaseService.getTestPlanHeaderById(this.testPlanId);
-          this.testPlanTitle = header?.title || '';
-        } catch {
-          /* non-critical */
-        }
-      }
-
-      // Map DB data to HUData using the existing mapper
-      const mappedList = this.mapper.mapDbTestPlanToHUList({ user_stories: [fullHuDb] });
-      if (mappedList && mappedList.length > 0) {
-        this.hu = mappedList[0];
-        this.componentLoadedAt = Date.now();
-        this.subscribeToHuUpdates();
-      } else {
-        this.toastService.warning('No se pudo procesar la HU desde la base de datos');
-        this.goBackToHuTable();
-      }
-    } catch (error) {
-      console.error('Error loading HU from database:', error);
-      this.toastService.error('Error al recuperar la HU desde la base de datos');
-      this.goBackToHuTable();
-    } finally {
-      this.isLoadingScenarios = false;
-      this.cdr.detectChanges();
-    }
+  private async recover(huId: string, testPlanId: string): Promise<void> {
+    const found = await this.scenarios.openFromDatabase(huId, testPlanId);
+    if (!found) this.goToPlanDetail();
   }
 
-  private async loadScenariosFromDb(): Promise<void> {
-    if (!this.hu) return;
-
-    try {
-      this.isLoadingScenarios = true;
-      this.cdr.detectChanges();
-
-      const dbUuid = this.hu.dbUuid;
-      const customId = this.hu.id;
-
-      let data;
-      if (dbUuid) {
-        data = await this.userStories.findWithTestCases({ id: dbUuid });
-      } else if (this.testPlanId) {
-        data = await this.userStories.findWithTestCases({ testPlanId: this.testPlanId, customId });
-      } else {
-        return;
-      }
-
-      if (!data) return;
-
-      const testCases = sortTestCasesByPosition(data.test_cases || []).map((tc: any) => ({
-        dbId: tc.id,
-        title: tc.title,
-        preconditions: tc.preconditions,
-        expectedResults: tc.expected_results,
-        steps: (tc.test_case_steps || [])
-          .sort((a: any, b: any) => (a.step_number || 0) - (b.step_number || 0))
-          .map((s: any) => ({
-            dbId: s.id,
-            numero_paso: s.step_number,
-            accion: s.action,
-          })),
-        isExpanded: false,
-      }));
-
-      if (this.hu) {
-        this.hu.detailedTestCases = testCases;
-        // CRITICAL: Guardar el UUID real para futuros guardados
-        if (data.id) {
-          this.hu.dbUuid = data.id;
-        }
-      }
-    } catch (error) {
-      console.error('Error loading scenarios:', error);
-    } finally {
-      this.isLoadingScenarios = false;
-      this.cdr.detectChanges();
-    }
+  editMatrix(): void {
+    this.selection.clear();
+    this.editing.open();
   }
 
-  private subscribeToHuUpdates(): void {
-    if (!this.hu?.id) {
-      return;
-    }
-
-    // Usar watchHuWithTimestamp para ignorar emisiones de cache previas a la carga del componente
-    this.huSyncSubscription = this.huSyncService.watchHuWithTimestamp(this.hu.id).subscribe(({ hu, updatedAt }) => {
-      // Ignorar si la actualización es anterior a cuando abrimos esta vista
-      if (updatedAt < this.componentLoadedAt) return;
-
-      this.hu = hu;
-      this.cdr.detectChanges();
-    });
+  protected lines(text: string): string[] {
+    return (text || '').split('\n').filter((line) => line.trim());
   }
 
-  ngOnDestroy(): void {
-    this.refineSub?.unsubscribe();
-    this.huSyncSubscription?.unsubscribe();
+  toggleExportMenu(event: Event): void {
+    event.stopPropagation();
+    this.exportMenuOpen.update((open) => !open);
+  }
+
+  async exportMatrix(format: 'docx' | 'xlsx' | 'pdf'): Promise<void> {
+    const hu = this.scenarios.hu();
+    if (!hu) return;
+    // Se cierra antes de esperar la carga de la librería de exportación.
+    this.exportMenuOpen.set(false);
+    if (format === 'docx') {
+      this.exporter.exportToDOCX(hu);
+    } else if (format === 'xlsx') {
+      this.matrixExporter().generateMatrixExcel(hu);
+    } else {
+      try {
+        // Solo los escenarios de ESTA HU, no los del plan completo.
+        await this.exporter.exportScenariosToPDF(hu, this.scenarios.testPlanTitle());
+        this.toast.success('Escenarios PDF descargados exitosamente');
+      } catch (error) {
+        logError('Error al generar el PDF de escenarios', error);
+        this.toast.error(describeError(error, 'Error al generar el PDF de escenarios'));
+      }
+    }
   }
 
   goToPlansList(): void {
@@ -215,18 +122,8 @@ export class HuScenariosViewComponent extends ScenarioRefineState implements OnI
   }
 
   goToPlanDetail(): void {
-    if (this.testPlanId) {
-      this.router.navigate(['/viewer'], { queryParams: { id: this.testPlanId } });
-    } else {
-      this.router.navigate(['/viewer']);
-    }
-  }
-
-  goBackToHuTable(): void {
-    if (this.testPlanId) {
-      this.router.navigate(['/viewer'], { queryParams: { id: this.testPlanId } });
-    } else {
-      this.router.navigate(['/viewer']);
-    }
+    const id = this.scenarios.testPlanId();
+    if (id) this.router.navigate(['/viewer'], { queryParams: { id } });
+    else this.goToPlansList();
   }
 }

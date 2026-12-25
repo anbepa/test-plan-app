@@ -165,7 +165,7 @@ export function createExecutionStorageSpy(executions: PlanExecution[] = []): Exe
     'deleteExecution',
     'saveImage',
     'getCachedImage',
-    'buildStorageIndex',
+    'indexExecution',
     'hydrateStepEvidence',
     'getImage',
     'deleteImage',
@@ -184,7 +184,7 @@ export function createExecutionStorageSpy(executions: PlanExecution[] = []): Exe
   storage.deleteExecution.and.resolveTo();
   storage.saveImage.and.resolveTo();
   storage.getCachedImage.and.returnValue(null);
-  storage.buildStorageIndex.and.resolveTo();
+  storage.indexExecution.and.resolveTo();
   storage.hydrateStepEvidence.and.callFake(async (evidences: AssetEvidence[]) => evidences);
   storage.getImage.and.resolveTo(null);
   storage.deleteImage.and.resolveTo();

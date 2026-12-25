@@ -1,3 +1,4 @@
+import { Workbook } from 'exceljs';
 import { Component, input, output } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { HttpClient } from '@angular/common/http';
@@ -45,6 +46,7 @@ class DataEditorStubComponent {
   readonly data = input<unknown[][]>([]);
   readonly hasHeader = input(true);
   readonly rowColors = input<string[] | undefined>();
+  readonly tableFormat = input<string[] | undefined>();
   readonly save = output<{ data: unknown[][]; hasHeader: boolean }>();
   readonly cancelled = output<void>();
 }
@@ -52,13 +54,12 @@ class DataEditorStubComponent {
 @Component({ selector: 'app-evidence-manager', standalone: true, template: 'Gestionar evidencias' })
 class EvidenceManagerStubComponent {
   readonly execution = input<PlanExecution | null>(null);
-  readonly testRun = input<unknown>(null);
   readonly huData = input<HUData | null>(null);
   readonly prefillPlanId = input('');
   readonly autoOpen = input(false);
   readonly openSerenityHistory = output<void>();
   readonly downloadSerenityZip = output<void>();
-  readonly planValidated = output<{ planId: string; planTitle: string }>();
+  readonly planValidated = output<string>();
 }
 
 const REPORT: SerenityReportRecord = {
@@ -81,6 +82,8 @@ const change = (kind: SyncChange['kind'], title: string): SyncChange =>
     selected: true,
   }) as SyncChange;
 
+const UUID = '11111111-2222-3333-4444-555555555555';
+
 describe('PlanExecutionComponent (caracterización)', () => {
   let fixture: ComponentFixture<PlanExecutionComponent>;
   let component: PlanExecutionComponent;
@@ -97,7 +100,7 @@ describe('PlanExecutionComponent (caracterización)', () => {
 
   const host = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const text = (): string => (host().textContent ?? '').replace(/\s+/g, ' ');
-  const cases = (): TestCaseExecution[] => component.execution!.testCases;
+  const cases = (): TestCaseExecution[] => component.exec.cases();
   const titles = (): string[] => cases().map((tc) => tc.title);
   const rows = (): HTMLElement[] =>
     Array.from(host().querySelectorAll<HTMLElement>('[role="button"][tabindex="0"]')).filter((el) =>
@@ -168,7 +171,6 @@ describe('PlanExecutionComponent (caracterización)', () => {
       'getFreshDownloadUrl',
       'downloadReport',
       'generateReport',
-      'stopPolling',
     ]);
     serenity.loadHistory.and.resolveTo([]);
     azure = jasmine.createSpyObj<AzureDevOpsEvidenceService>('AzureDevOpsEvidenceService', [
@@ -234,7 +236,7 @@ describe('PlanExecutionComponent (caracterización)', () => {
 
     it('forceNewExecution crea una nueva y la enlaza al test run', fakeAsync(() => {
       openExecution({ forceNewExecution: true, testRunId: 'run-1' });
-      expect(component.execution?.id).toBe('exec_nueva');
+      expect(component.exec.execution()?.id).toBe('exec_nueva');
       expect(titles()).toEqual(['Login exitoso', 'Login con clave errada']);
       expect(storage.saveExecutionNow).toHaveBeenCalled();
       expect(ports.testRuns.linkExecution).toHaveBeenCalledOnceWith('run-1', FAKE_USER_ID, 'exec_nueva');
@@ -256,11 +258,46 @@ describe('PlanExecutionComponent (caracterización)', () => {
       flush();
     }));
 
+    it('con el id de la ejecución no consulta la corrida y lee la HU una sola vez', fakeAsync(() => {
+      const record = { id: UUID, custom_id: 'HU-1', title: 'Título nuevo', test_cases: [{ id: 'tc-1', title: 'A' }] };
+      database.getUserStoryWithTestCases.and.resolveTo(record as never);
+      open({
+        hu: buildHu({ id: UUID, dbUuid: undefined, detailedTestCases: [] }),
+        testRunId: 'run-1',
+        executionId: 'exec_1',
+      });
+      expect(component.exec.execution()?.id).toBe('exec_1');
+      expect(titles().length).toBe(4);
+      expect(component.exec.execution()?.huTitle).toBe('Título nuevo');
+      expect(component.exec.hu()?.id).toBe('HU-1');
+      expect(ports.testRuns.findExecutionId).not.toHaveBeenCalled();
+      expect(database.getUserStoryWithTestCases).toHaveBeenCalledOnceWith(UUID);
+      flush();
+    }));
+
+    it('si esa ejecución ya no existe crea otra con los casos elegidos en la corrida, nunca vacía', fakeAsync(() => {
+      const test_cases = [
+        { id: 'tc-1', title: 'Caso elegido' },
+        { id: 'tc-2', title: 'Caso sin elegir' },
+      ];
+      database.getUserStoryWithTestCases.and.resolveTo({
+        id: UUID,
+        custom_id: 'HU-1',
+        title: 'Login',
+        test_cases,
+      } as never);
+      const run = { includeAllTestCases: false, selectedTestCaseIds: ['tc-1'] };
+      open({ hu: buildHu({ id: UUID, dbUuid: undefined, detailedTestCases: [] }), executionId: 'exec_borrada', run });
+      expect(storage.getExecutionsByHU).toHaveBeenCalledOnceWith('HU-1');
+      expect(titles()).toEqual(['Caso elegido']);
+      flush();
+    }));
+
     it('por test run usa la ejecución enlazada', fakeAsync(() => {
       ports.testRuns.findExecutionId.and.resolveTo('exec_1');
       open({ hu: buildHu(), testRunId: 'run-1' });
       expect(ports.testRuns.findExecutionId).toHaveBeenCalledOnceWith('run-1');
-      expect(component.execution?.id).toBe('exec_1');
+      expect(component.exec.execution()?.id).toBe('exec_1');
       flush();
     }));
 
@@ -268,25 +305,25 @@ describe('PlanExecutionComponent (caracterización)', () => {
       const newer = buildExecution({ id: 'exec_2', updatedAt: execution.updatedAt + 1 });
       storage.getExecutionsByHU.and.resolveTo([execution, newer]);
       open({ hu: buildHu() });
-      expect(component.execution?.id).toBe('exec_2');
+      expect(component.exec.execution()?.id).toBe('exec_2');
       fixture.destroy();
       storage.getExecutionsByHU.and.resolveTo([]);
       open({ hu: buildHu({ dbUuid: 'uuid-hu' }) });
-      expect(component.execution?.id).toBe('exec_nueva');
-      expect(component.execution?.huDbUuid).toBe('uuid-hu');
+      expect(component.exec.execution()?.id).toBe('exec_nueva');
+      expect(component.exec.execution()?.huDbUuid).toBe('uuid-hu');
       flush();
     }));
 
     it('al recargar restaura la ejecución y el paso donde estaba', fakeAsync(() => {
       openExecution();
-      component.selectStepInAccordion(1, 1);
-      void component.updateStepStatusInAccordion(1, 1, 'completed');
+      component.list.selectStep(1, 1);
+      void component.list.setStepStatus(1, 1, 'completed');
       settle();
       fixture.destroy();
       open(undefined);
-      expect(component.execution?.id).toBe('exec_1');
-      expect([component.activeTestCaseIndex, component.activeStepIndex]).toEqual([1, 1]);
-      expect(component.testPlanTitle).toBe('Plan');
+      expect(component.exec.execution()?.id).toBe('exec_1');
+      expect([component.exec.activeCase(), component.exec.activeStep()]).toEqual([1, 1]);
+      expect(component.exec.testPlanTitle()).toBe('Plan');
       flush();
     }));
 
@@ -294,7 +331,7 @@ describe('PlanExecutionComponent (caracterización)', () => {
       open({ otra: 1 });
       expect(toast.warning).toHaveBeenCalledWith('No se encontró la HU seleccionada');
       expect(router.navigate.calls.mostRecent().args[0]).toEqual(['/viewer/test-runs']);
-      // COMPORTAMIENTO ACTUAL: isLoading queda en true; se nota solo si la navegación no ocurre.
+      // COMPORTAMIENTO ACTUAL: la pantalla sigue en carga; se nota solo si la navegación no ocurre.
       expect(text()).toContain('Cargando ejecución...');
       flush();
     }));
@@ -305,7 +342,7 @@ describe('PlanExecutionComponent (caracterización)', () => {
       expect(toast.error).toHaveBeenCalledWith('Error al cargar la ejecución');
       expect(text()).toContain('No hay ejecución en progreso');
       click('Iniciar Nueva Ejecución');
-      expect(component.execution?.id).toBe('exec_nueva');
+      expect(component.exec.execution()?.id).toBe('exec_nueva');
       expect(toast.success).toHaveBeenCalledWith('Nueva ejecución iniciada');
       flush();
     }));
@@ -318,8 +355,8 @@ describe('PlanExecutionComponent (caracterización)', () => {
         test_cases: [{ id: 'x', title: 'Caso nuevo', test_case_steps: [] }],
       } as never);
       openExecution({ hu: buildHu({ dbUuid: 'uuid-hu' }) });
-      expect(component.execution?.huTitle).toBe('Título nuevo');
-      expect(component.execution?.huDbUuid).toBe('uuid-hu');
+      expect(component.exec.execution()?.huTitle).toBe('Título nuevo');
+      expect(component.exec.execution()?.huDbUuid).toBe('uuid-hu');
       expect(titles()).not.toContain('Caso nuevo');
       flush();
     }));
@@ -335,15 +372,14 @@ describe('PlanExecutionComponent (caracterización)', () => {
   describe('lista de escenarios', () => {
     it('filtra por estado y por texto', fakeAsync(() => {
       openExecution();
-      component.statusFilter = 'failed';
-      component.onFilterChange();
+      component.list.filterByStatus('failed');
       settle();
       expect(rows().length).toBe(1);
       expect(text()).toContain('Login con clave errada');
-      component.searchQuery = 'saldo';
+      component.list.searchFor('saldo');
       settle();
       expect(text()).toContain('No se encontraron casos de prueba con el filtro seleccionado.');
-      component.statusFilter = 'all';
+      component.list.filterByStatus('all');
       settle();
       expect(rows().length).toBe(1);
       click('Limpiar búsqueda');
@@ -356,17 +392,17 @@ describe('PlanExecutionComponent (caracterización)', () => {
       storage.getExecution.and.resolveTo(execution);
       openExecution();
       expect(rows().length).toBe(10);
-      expect(component.visiblePages).toEqual([1, 2, 3, 4, 5, -1, 10]);
-      component.goToPage(5);
-      expect(component.visiblePages).toEqual([1, -1, 4, 5, 6, -1, 10]);
-      component.goToPage(10);
-      component.nextPage();
+      expect(component.list.pageNumbers()).toEqual([1, 2, 3, 4, 5, -1, 10]);
+      component.list.goToPage(5);
+      expect(component.list.pageNumbers()).toEqual([1, -1, 4, 5, 6, -1, 10]);
+      component.list.goToPage(10);
+      component.list.goToPage(11);
       settle();
-      expect(component.visiblePages).toEqual([1, -1, 6, 7, 8, 9, 10]);
+      expect(component.list.pageNumbers()).toEqual([1, -1, 6, 7, 8, 9, 10]);
       expect(rows().length).toBe(5);
       expect(text()).toContain('Mostrando 91 - 95 de 95 casos');
-      component.previousPage();
-      expect(component.currentPage).toBe(9);
+      component.list.goToPage(9);
+      expect(component.list.currentPage()).toBe(9);
       flush();
     }));
 
@@ -391,12 +427,12 @@ describe('PlanExecutionComponent (caracterización)', () => {
       caseAction('Login exitoso', 'Eliminar de esta ejecución');
       expect(text()).toContain('¿Estás seguro de eliminar este escenario?');
       expect(titles().length).toBe(4);
-      void component.confirmDeleteTestCase();
+      void component.editing.confirmDelete();
       settle();
       expect(storage.cleanupOrphanedImages).toHaveBeenCalledOnceWith(['ev-1']);
       expect(titles()).not.toContain('Login exitoso');
-      expect(component.execution?.deletedTestCaseDbIds).toEqual(['db-tc-1']);
-      expect(component.execution?.deletedTestCaseTitles).toEqual(['login exitoso']);
+      expect(component.exec.execution()?.deletedTestCaseDbIds).toEqual(['db-tc-1']);
+      expect(component.exec.execution()?.deletedTestCaseTitles).toEqual(['login exitoso']);
       expect(ports.testRuns.updateProgress).toHaveBeenCalled();
       expect(toast.success).toHaveBeenCalledWith('Escenario eliminado de la ejecución');
       flush();
@@ -405,9 +441,9 @@ describe('PlanExecutionComponent (caracterización)', () => {
     it('agregar escenario lo deja abierto en la última página', fakeAsync(() => {
       storage.getExecution.and.resolveTo(buildLargeExecution(10));
       openExecution();
-      component.searchQuery = 'algo';
+      component.list.searchFor('algo');
       click('Agregar escenario');
-      expect([component.searchQuery, component.currentPage, component.expandedTestCaseIndex]).toEqual(['', 2, 10]);
+      expect([component.list.search(), component.list.currentPage(), component.list.expanded()]).toEqual(['', 2, 10]);
       expect(text()).toContain('Nuevo escenario');
       expect(text()).toContain('Nuevo paso');
       flush();
@@ -417,32 +453,58 @@ describe('PlanExecutionComponent (caracterización)', () => {
       openExecution();
       caseAction('Login exitoso', 'Editar datos y resultado esperado');
       expect(text()).toContain('Editar escenario');
-      component.scenarioDetailsDraft.title = ' ';
+      component.editing.patchDetails({ title: ' ' });
       click('Guardar');
       expect(toast.warning).toHaveBeenCalledWith('El título del escenario no puede quedar vacío');
-      component.scenarioDetailsDraft = { title: ' Login ok ', preconditions: 'P', expectedResults: 'R' };
+      component.editing.patchDetails({ title: ' Login ok ', preconditions: 'P', expectedResults: 'R' });
       click('Guardar');
       expect(cases()[0]).toEqual(
         jasmine.objectContaining({ title: 'Login ok', preconditions: 'P', expectedResults: 'R' }),
       );
-      expect(component.showScenarioDetailsModal).toBeFalse();
+      expect(component.editing.details()).toBeNull();
       flush();
     }));
 
     it('el título editado en la fila se guarda; vacío se restaura', fakeAsync(() => {
       openExecution();
-      const target = document.createElement('span');
-      target.innerText = 'Otro título';
-      void component.finishEditingTitle(cases()[0], { target });
-      settle();
+      const edit = (title: string) => {
+        const field = host().querySelector<HTMLElement>('.tc-title-text')!;
+        component.editing.editTitle('tc-1', field);
+        settle();
+        field.innerText = title;
+        field.dispatchEvent(new Event('blur'));
+        settle();
+        return host().querySelector<HTMLElement>('.tc-title-text')!.innerText;
+      };
+      expect(edit('Otro título')).toBe('Otro título');
       expect(titles()[0]).toBe('Otro título');
-      target.innerText = '';
-      void component.finishEditingTitle(cases()[0], { target });
-      expect(target.innerText).toBe('Otro título');
+      expect(edit('')).toBe('Otro título');
       expect(toast.success).toHaveBeenCalledOnceWith('Título actualizado');
       flush();
     }));
   });
+
+  it('eliminar un escenario conserva abierto el que se estaba viendo', fakeAsync(() => {
+    openExecution();
+    component.list.toggle(2);
+    component.list.selectStep(2, 1);
+    component.editing.askToDelete(0);
+    void component.editing.confirmDelete();
+    settle();
+    expect(titles()[component.list.expanded()]).toBe('Consulta de saldo');
+    expect(component.exec.activeCase()).toBe(1);
+    flush();
+  }));
+
+  it('el menú ⋮ se cierra al pulsar fuera', fakeAsync(() => {
+    openExecution();
+    click('Más acciones');
+    expect(text()).toContain('Marcar como Completado');
+    document.body.click();
+    settle();
+    expect(text()).not.toContain('Marcar como Completado');
+    flush();
+  }));
 
   describe('pasos', () => {
     beforeEach(fakeAsync(() => {
@@ -453,10 +515,10 @@ describe('PlanExecutionComponent (caracterización)', () => {
 
     it('cambiar el estado de un paso recalcula el del escenario', fakeAsync(() => {
       expect(text()).toContain('PASO 2');
-      void component.updateStepStatusInAccordion(2, 1, 'completed');
+      void component.list.setStepStatus(2, 1, 'completed');
       settle();
       expect(cases()[2].status).toBe('completed');
-      expect(component.getCountByStatus('completed')).toBe(2);
+      expect(component.list.counts().completed).toBe(2);
       flush();
     }));
 
@@ -464,25 +526,24 @@ describe('PlanExecutionComponent (caracterización)', () => {
       const steps = () => cases()[2].steps.map((s) => `${s.numero_paso} ${s.accion}`);
       click('Agregar paso');
       expect(steps()).toEqual(['1 Paso 1', '2 Paso 2', '3 Nuevo paso']);
-      expect(component.activeStepIndex).toBe(2);
-      component.onStepDragStart(2, 2);
-      void component.onStepDrop(2, 0);
+      expect(component.exec.activeStep()).toBe(2);
+      component.editing.startDrag(2, 2);
+      void component.editing.dropStep(2, 0);
       settle();
       expect(steps()).toEqual(['1 Nuevo paso', '2 Paso 1', '3 Paso 2']);
-      const event = new MouseEvent('click');
-      void component.deleteStep(2, 0, event);
+      void component.editing.deleteStep(2, 0);
       settle();
       expect(steps()).toEqual(['1 Paso 1', '2 Paso 2']);
-      void component.deleteStep(3, 0, event);
+      void component.editing.deleteStep(3, 0);
       expect(toast.warning).toHaveBeenCalledWith('Un escenario debe tener al menos un paso');
       flush();
     }));
 
     it('la cuadrícula del reporte se limita entre 1 y 10', fakeAsync(() => {
-      component.selectStepInAccordion(2, 0);
-      void component.updateGridConfig(25, 0);
+      component.list.selectStep(2, 0);
+      void component.evidence.setReportGrid(25, 0);
       settle();
-      const step = component.currentStep!;
+      const step = component.exec.currentStep()!;
       expect([step.evidenceColumns, step.evidenceRows]).toEqual([10, 1]);
       flush();
     }));
@@ -496,12 +557,13 @@ describe('PlanExecutionComponent (caracterización)', () => {
       settle();
       expect(host().querySelectorAll('img[alt="Evidencia"]').length).toBe(2);
       expect(text()).toContain('2evidencias');
-      const [first] = component.currentStep!.evidences;
-      void component.saveImageDescription(first, ' Pantalla de inicio ');
+      const [first] = component.exec.currentStep()!.evidences;
+      void component.evidence.saveDescription(first, ' Pantalla de inicio ');
       settle();
       expect(text()).toContain('Pantalla de inicio');
-      expect(storage.saveImage).toHaveBeenCalledOnceWith(first);
-      void component.saveImageDescription(first, 'Pantalla de inicio');
+      const [described] = component.exec.currentStep()!.evidences;
+      expect(storage.saveImage).toHaveBeenCalledOnceWith(described);
+      void component.evidence.saveDescription(described, 'Pantalla de inicio');
       expect(storage.saveImage).toHaveBeenCalledTimes(1);
       click('Eliminar');
       expect(storage.deleteImage).toHaveBeenCalledOnceWith('ev-1');
@@ -516,27 +578,62 @@ describe('PlanExecutionComponent (caracterización)', () => {
       execution.testCases[0].steps[1].evidences = [buildEvidence('ev-2', { base64Data: undefined })];
       storage.hydrateStepEvidence.and.callFake(async (list) => list.map((ev) => ({ ...ev, base64Data: PNG })));
       openExecution();
-      expect(storage.buildStorageIndex).toHaveBeenCalledTimes(1);
       expect(storage.hydrateStepEvidence).toHaveBeenCalledTimes(1);
       expect(cases()[0].steps[0].evidences[0].base64Data).toBe(PNG);
       expect(cases()[0].steps[1].evidences[0].base64Data).toBeUndefined();
-      component.selectStepInAccordion(0, 1);
+      component.list.selectStep(0, 1);
       settle();
       expect(cases()[0].steps[1].evidences[0].base64Data).toBe(PNG);
+      flush();
+    }));
+
+    it('editar una que aún no se descarga espera su imagen; si no llega, no abre el editor vacío', fakeAsync(() => {
+      execution.testCases[0].steps[0].evidences = [buildEvidence('ev-1', { base64Data: undefined })];
+      storage.hydrateStepEvidence.and.returnValue(new Promise(() => undefined));
+      storage.getImage.and.resolveTo(null);
+      openExecution();
+      void component.evidence.edit(component.exec.currentStep()!.evidences[0]);
+      settle();
+      expect(component.evidence.imageInEditor()).toBeNull();
+      expect(toast.error).toHaveBeenCalledWith('No se pudo cargar la evidencia. Inténtalo de nuevo.');
+
+      storage.getImage.and.resolveTo(buildEvidence('ev-1', { base64Data: PNG, editorStateJson: '{}' }));
+      void component.evidence.edit(component.exec.currentStep()!.evidences[0]);
+      settle();
+      expect(component.evidence.imageInEditor()).toEqual(
+        jasmine.objectContaining({ base64Data: PNG, editorStateJson: '{}' }),
+      );
+      expect(component.exec.currentStep()!.evidences[0].base64Data).toBe(PNG);
+      flush();
+    }));
+
+    it('la descripción escrita mientras se descarga la imagen se conserva', fakeAsync(() => {
+      execution.testCases[0].steps[0].evidences = [buildEvidence('ev-1', { base64Data: undefined })];
+      storage.hydrateStepEvidence.and.callFake(async (list) => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return list.map((ev) => ({ ...ev, base64Data: PNG }));
+      });
+      openExecution();
+      void component.evidence.saveDescription(component.exec.currentStep()!.evidences[0], 'Con saldo');
+      settle();
+      expect(storage.saveImage).not.toHaveBeenCalled();
+      tick(1000);
+      expect(component.exec.currentStep()!.evidences[0]).toEqual(
+        jasmine.objectContaining({ base64Data: PNG, description: 'Con saldo' }),
+      );
       flush();
     }));
 
     it('guardar la imagen editada conserva la original', fakeAsync(() => {
       execution.testCases[0].steps[0].evidences = [buildEvidence('ev-1', { base64Data: PNG })];
       openExecution();
-      const evidence = component.currentStep!.evidences[0];
-      component.openAssetEditor(evidence);
+      component.evidence.edit(component.exec.currentStep()!.evidences[0]);
       settle();
       expect(text()).toContain('Editar imagen');
-      component.pendingImageDescription = 'Con flecha';
-      void component.onImageSaved({ base64: 'editada', stateJson: '{}' });
+      component.evidence.imageDescription.set('Con flecha');
+      void component.evidence.saveEditedImage({ base64: 'editada', stateJson: '{}' });
       settle();
-      expect(evidence).toEqual(
+      expect(component.exec.currentStep()!.evidences[0]).toEqual(
         jasmine.objectContaining({
           base64Data: 'editada',
           originalBase64: PNG,
@@ -544,7 +641,7 @@ describe('PlanExecutionComponent (caracterización)', () => {
           description: 'Con flecha',
         }),
       );
-      expect(component.showImageEditor).toBeFalse();
+      expect(component.evidence.imageInEditor()).toBeNull();
       expect(toast.success).toHaveBeenCalledWith('Imagen guardada correctamente');
       flush();
     }));
@@ -554,13 +651,13 @@ describe('PlanExecutionComponent (caracterización)', () => {
         buildEvidence('csv-1', { type: 'csv', base64Data: undefined, tabularData: [['a']] }),
       ];
       openExecution();
-      component.openImageViewer(component.currentStep!.evidences[0]);
+      component.evidence.view(component.exec.currentStep()!.evidences[0]);
       settle();
       expect(text()).toContain('Editor de Datos');
-      void component.onDataSaved({ data: [['b']], hasHeader: false });
+      void component.evidence.saveEditedTable({ data: [['b']], hasHeader: false });
       settle();
-      expect(component.currentStep!.evidences[0].tabularData).toEqual([['b']]);
-      expect(component.showDataEditor).toBeFalse();
+      expect(component.exec.currentStep()!.evidences[0].tabularData).toEqual([['b']]);
+      expect(component.evidence.tableInEditor()).toBeNull();
       flush();
     }));
 
@@ -573,18 +670,44 @@ describe('PlanExecutionComponent (caracterización)', () => {
       await component.ngOnInit();
       const upload = async (name: string) => {
         const file = new File(['account,valor,nota\n123456,1500000,hola'], name);
-        await component.onCsvSelected({ target: { files: [file], value: name } });
+        await component.evidence.uploadTable({ files: [file], value: name } as unknown as HTMLInputElement);
       };
       await upload('datos.txt');
-      expect(toast.warning).toHaveBeenCalledWith('Por favor selecciona un archivo .csv');
+      expect(toast.warning).toHaveBeenCalledWith('Por favor selecciona un archivo .csv o .xlsx');
+      await upload('viejo.xls');
+      expect(toast.warning).toHaveBeenCalledWith(jasmine.stringMatching('guárdalo como .xlsx'));
       await upload('datos.csv');
-      for (let i = 0; i < 100 && component.isParsingFile; i++) await new Promise((r) => setTimeout(r, 50));
-      expect(component.pendingTabularData).toEqual([
+      expect(component.evidence.tableInEditor()?.tabularData).toEqual([
         ['account', 'valor', 'nota'],
         ['123456', '1,500,000', 'hola'],
       ]);
-      expect(component.showDataEditor).toBeTrue();
-      expect(component.currentStep!.evidences[0].type).toBe('csv');
+      expect(component.exec.currentStep()!.evidences[0].type).toBe('csv');
+    });
+
+    it('de un Excel con varias hojas se elige cuál cargar, y conserva su formato', async () => {
+      router.getCurrentNavigation.and.returnValue({
+        extras: { state: { hu: buildHu(), executionId: 'exec_1' } },
+      } as unknown as ReturnType<Router['getCurrentNavigation']>);
+      fixture = TestBed.createComponent(PlanExecutionComponent);
+      component = fixture.componentInstance;
+      await component.ngOnInit();
+      const workbook = new Workbook();
+      workbook.addWorksheet('Resumen').addRow(['Total']);
+      const cell = workbook.addWorksheet('Detalle').getCell('A1');
+      cell.value = 'Aprobada';
+      cell.font = { bold: true };
+      const file = new File([await workbook.xlsx.writeBuffer()], 'datos.xlsx');
+      await component.evidence.uploadTable({ files: [file], value: '' } as unknown as HTMLInputElement);
+      expect(component.evidence.sheetChoice()?.excel.sheets).toEqual(['Resumen', 'Detalle']);
+      await component.evidence.chooseSheet('Detalle');
+      const [evidence] = component.exec.currentStep()!.evidences;
+      expect(evidence.fileName).toBe('datos.xlsx - Detalle');
+      expect(evidence.tabularData).toEqual([['Aprobada']]);
+      expect(evidence.tableFormat?.styles[evidence.tableFormat.cells[0][0]]).toEqual(
+        jasmine.objectContaining({ bold: true }),
+      );
+      expect(evidence.csvConfig?.hasHeader).toBeFalse();
+      expect(component.evidence.sheetChoice()).toBeNull();
     });
   });
 
@@ -592,17 +715,14 @@ describe('PlanExecutionComponent (caracterización)', () => {
     openExecution();
     click('Resumen');
     expect(text()).toContain('Resumen de Progreso');
-    expect(component.getSummaryStats()).toEqual({
-      passRate: 25,
-      failRate: 25,
-      executed: 2,
-      inProgress: 1,
-      pending: 1,
-    });
+    for (const metric of ['Tasa de Fallo25%', 'Casos Finalizados2', 'Casos en Progreso1', 'Casos Pendientes1'])
+      expect(text()).toContain(metric);
     expect(text()).toContain('EstadoFallido');
     expect(text()).toContain('Tasa de Éxito25%');
-    execution.testCases.forEach((tc) => tc.steps.forEach((s) => (s.status = 'completed')));
-    expect(component.getExecutionStatusLabel()).toBe('Completado');
+    [1, 2, 3].forEach((index) => void component.list.setCaseStatus(index, 'completed'));
+    settle();
+    expect(text()).toContain('EstadoCompletado');
+    expect(text()).toContain('Progreso de Ejecución100%');
     flush();
   }));
 
@@ -618,12 +738,12 @@ describe('PlanExecutionComponent (caracterización)', () => {
         expect(text()).toContain(label);
       click('Ver detalle');
       expect(text()).toContain('Desde la ejecución');
-      component.planSyncPreview!.changes[1].selected = false;
+      component.sync.select(1, false);
       settle();
       click('Actualizar plan (1)');
       expect(planSync.apply.calls.mostRecent().args[2].map((c) => c.title)).toEqual(['Login']);
       expect(toast.success).toHaveBeenCalledWith('Plan de pruebas actualizado: 1 cambio(s) sincronizado(s)');
-      expect(component.showPlanSyncModal).toBeFalse();
+      expect(component.sync.isOpen()).toBeFalse();
       flush();
     }));
 
@@ -654,7 +774,7 @@ describe('PlanExecutionComponent (caracterización)', () => {
       serenity.loadHistory.and.resolveTo([pending]);
       serenity.checkReportStatus.and.resolveTo(REPORT);
       openExecution();
-      void component.openSerenityHistoryModal();
+      void component.history.open();
       settle();
       expect(serenity.loadHistory).toHaveBeenCalledOnceWith('exec_1');
       expect(text()).toContain('Generando...');
@@ -663,7 +783,7 @@ describe('PlanExecutionComponent (caracterización)', () => {
       expect(text()).toContain('Completado');
       tick(10_000);
       expect(serenity.checkReportStatus).toHaveBeenCalledTimes(1);
-      component.closeSerenityHistory();
+      component.history.close();
       flush();
     }));
 
@@ -683,11 +803,11 @@ describe('PlanExecutionComponent (caracterización)', () => {
       } as never);
       azure.uploadAttachment.and.resolveTo();
       serenity.downloadReport.and.resolveTo(new Blob(['zip']));
-      component.serenityHistory = [REPORT];
-      component.onEvidencePlanValidated({ planId: '7695070', planTitle: 'Plan de pruebas' });
-      component.startAttachToPlan('rep-1');
-      expect(component.attachFileNameInput).toBe('Consulta_de_saldo.zip');
-      await component.confirmAttachToPlan(REPORT);
+      component.history.reports.set([REPORT]);
+      component.attach.validatedPlanId.set('7695070');
+      component.attach.start('rep-1');
+      expect(component.attach.fileName()).toBe('Consulta_de_saldo.zip');
+      await component.attach.confirm(REPORT);
       expect(azure.uploadAttachment).toHaveBeenCalledOnceWith(
         '7695070',
         'Area',
@@ -696,36 +816,21 @@ describe('PlanExecutionComponent (caracterización)', () => {
         'Plan de pruebas',
         'proj',
       );
-      expect(component.lastAttachedPlanUrl).toBe('https://azure.local/plan');
-      expect(component.attachingReportId).toBeNull();
+      expect(component.attach.published()).toEqual({ reportId: 'rep-1', planUrl: 'https://azure.local/plan' });
+      expect(component.attach.reportId()).toBeNull();
       azure.validateTestPlan.and.rejectWith(new Error('no existe'));
-      component.attachPlanIdInput = '1';
-      await component.confirmAttachToPlan(REPORT);
+      component.attach.planId.set('1');
+      await component.attach.confirm(REPORT);
       expect(toast.error).toHaveBeenCalledWith('Error al vincular: no existe');
     });
 
     it('sin reportes listos abre el historial', fakeAsync(() => {
       openExecution();
-      void component.downloadLatestSerenityZip();
+      void component.history.downloadLatest();
       settle();
       expect(toast.warning).toHaveBeenCalledWith('Aún no hay un reporte Serenity generado');
       expect(text()).toContain('Aún no se ha generado ningún reporte');
-      component.closeSerenityHistory();
-      flush();
-    }));
-
-    it('muestra fechas relativas', fakeAsync(() => {
-      openExecution();
-      const ago = (ms: number) => component.formatSerenityRelative(new Date(Date.now() - ms).toISOString());
-      const min = 60_000;
-      expect([ago(5000), ago(5 * min), ago(3 * 60 * min), ago(25 * 60 * min), ago(72 * 60 * min)]).toEqual([
-        'hace unos segundos',
-        'hace 5 min',
-        'hace 3 h',
-        'ayer',
-        'hace 3 días',
-      ]);
-      expect(component.formatSerenityRelative('')).toBe('');
+      component.history.close();
       flush();
     }));
   });

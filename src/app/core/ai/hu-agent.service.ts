@@ -19,6 +19,7 @@ import { CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.
 import { SessionService } from '@core/auth/session.service';
 import { isQuotaError } from './ai-quota';
 import { errorMessage } from '@shared/utils/error-message';
+import { logWarning } from '@shared/utils/log-error';
 
 /** Cómo el generador llegó al código de la HU: se reutiliza para leerlo en vivo desde el chat. */
 export type HuCodeSource = Pick<
@@ -250,7 +251,7 @@ export class HuAgentService {
         );
       } catch (error) {
         if (isQuotaError(error) || isCopilotTimeout(providerId, error)) throw error;
-        console.warn('[HU_AGENT] Streaming no disponible, se usa la llamada normal:', errorMessage(error) || error);
+        logWarning('[HU_AGENT] Streaming no disponible, se usa la llamada normal', errorMessage(error) || error);
         options.onText('');
       }
     }

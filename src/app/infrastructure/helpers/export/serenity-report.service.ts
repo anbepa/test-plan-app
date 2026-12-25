@@ -4,10 +4,14 @@ import { firstValueFrom } from 'rxjs';
 import { SerenityExportService } from './serenity-export.service';
 import { TestRun } from '@domain/models/hu-data.model';
 import { ExecutionStorageService } from '@domain/usecases/data/execution-storage.service';
-import { SerenityResultsGateway, type SerenityResultRow } from '@domain/models/serenity-results/gateway/serenity-results.gateway';
+import {
+  SerenityResultsGateway,
+  type SerenityResultRow,
+} from '@domain/models/serenity-results/gateway/serenity-results.gateway';
 import { asApiError, errorMessage } from '@shared/utils/error-message';
 import { SessionService } from '@core/auth/session.service';
 import { API, apiUrl } from '@core/http/api-config';
+import { logWarning } from '@shared/utils/log-error';
 
 export interface HydrateProgress {
   current: number;
@@ -60,36 +64,15 @@ export class SerenityReportService {
   private readonly session = inject(SessionService);
 
   state: SerenityReportState = { phase: 'idle' };
-  suppressAutoDownload = false;
-  /**
-   * Backend activo. Actualmente solo se soporta Azure DevOps.
-   */
-  backend: SerenityBackend = 'azure';
-  _currentRunName = 'Reporte Serenity';
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
   private readonly azApiUrl = apiUrl(API.serenityAzure);
   private bundlePath: string | null = null;
 
-  /**
-   * Determina que backend usar. Actualmente solo se soporta Azure DevOps.
-   */
-  private async resolveBackend(): Promise<SerenityBackend> {
-    return 'azure';
-  }
-
-  async generateReport(run: TestRun, options: { autoDetectBackend?: boolean } = {}): Promise<void> {
+  async generateReport(run: TestRun): Promise<void> {
     if (this.state.phase === 'polling' || this.state.phase === 'dispatching') return;
 
     try {
       if (!run.executionId) {
         throw new Error('Esta ejecucion no tiene datos ejecutados todavia.');
-      }
-
-      // Resolver el backend en cada ejecucion: el servicio es singleton y sin
-      // esto quedaria pegado el valor de la generacion anterior.
-      if (options.autoDetectBackend !== false) {
-        this.backend = await this.resolveBackend();
-        this._currentRunName = run.name || run.huTitle || 'Reporte Serenity';
       }
 
       this.state = { phase: 'hydrating', statusMessage: 'Cargando ejecucion desde BD...' };
@@ -274,13 +257,6 @@ export class SerenityReportService {
     return this.session.authHeaders({}, { signOutOnFailure: true });
   }
 
-  stopPolling(): void {
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
-  }
-
   /**
    * Enlace vigente para descargar el reporte. El guardado lo firma el pipeline con
    * 24 h de validez; pasado ese tiempo fallaba ("InvalidJWT") aunque el reporte
@@ -301,7 +277,7 @@ export class SerenityReportService {
         if (err.status === 404 || err.status === 410) {
           throw new Error(err.error?.error || 'El reporte Serenity ya no está disponible. Vuelve a generarlo.');
         }
-        console.warn('[Serenity] No se pudo renovar el enlace del reporte; se usa el guardado.', err.message);
+        logWarning('[Serenity] No se pudo renovar el enlace del reporte; se usa el guardado.', err.message);
       }
     }
     if (report?.artifactDownloadUrl) return report.artifactDownloadUrl;
@@ -318,7 +294,7 @@ export class SerenityReportService {
 
   async loadHistory(executionId?: string): Promise<SerenityReportRecord[]> {
     try {
-      const userId = await this.session.verifiedUserId();
+      const userId = await this.session.currentUserId();
       if (!userId) return [];
 
       const rows = await this.results.latest(userId, executionId);

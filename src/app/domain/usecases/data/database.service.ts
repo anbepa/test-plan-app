@@ -16,6 +16,7 @@ import {
 } from '@domain/models/test-plan/gateway/test-plan.gateway';
 import { UserStoryGateway } from '@domain/models/user-story/gateway/user-story.gateway';
 import { sortPlanRelations, sortTestCasesByPosition } from './plan-sorting';
+import { logError } from '@shared/utils/log-error';
 
 // Re-export para compatibilidad
 export type { DbTestPlan, DbTestPlanWithRelations, DbUserStoryWithRelations };
@@ -57,7 +58,13 @@ export class DatabaseService {
     return this.plans.isReady();
   }
 
-  private async getCurrentUserIdOrThrow(): Promise<string> {
+  /** Para consultar basta la sesión del navegador: la base de datos valida el token en cada petición. */
+  private readerId(): Promise<string> {
+    return this.session.requireUserId('No hay usuario autenticado para ejecutar esta operación.');
+  }
+
+  /** Para escribir, el usuario se verifica antes con el proveedor de identidad (va a la red). */
+  private async writerId(): Promise<string> {
     let userId: string | null;
     try {
       userId = await this.session.verifiedUserId();
@@ -73,7 +80,7 @@ export class DatabaseService {
     try {
       return await fn();
     } catch (error) {
-      console.error(label, error);
+      logError(label, error);
       return fallback;
     }
   }
@@ -83,7 +90,7 @@ export class DatabaseService {
     try {
       return await fn();
     } catch (error) {
-      console.error(label, error);
+      logError(label, error);
       throw error;
     }
   }
@@ -93,7 +100,7 @@ export class DatabaseService {
     try {
       return await this.plans.saveComplete(testPlan, userStories);
     } catch (error) {
-      console.error('❌ Error en saveCompleteTestPlan (RPC):', error);
+      logError('Error en saveCompleteTestPlan (RPC)', error);
       throw new Error(`Error guardando test plan: ${errorMessage(error)}`);
     }
   }
@@ -107,24 +114,24 @@ export class DatabaseService {
     page: number = 1,
     pageSize: number = 25,
   ): Promise<PickerPage<TestPlanPickerRow>> {
-    return this.plans.searchForPicker(await this.getCurrentUserIdOrThrow(), search, page, pageSize);
+    return this.plans.searchForPicker(await this.readerId(), search, page, pageSize);
   }
 
   async getTestPlanHeaders(): Promise<TestPlanSummary[]> {
     return this.logged('❌ Error al obtener headers desde la vista:', async () =>
-      this.plans.listHeaders(await this.getCurrentUserIdOrThrow()),
+      this.plans.listHeaders(await this.readerId()),
     );
   }
 
   async getTestPlanHeaderById(id: string): Promise<TestPlanSummary | null> {
     return this.orFallback('❌ Error al obtener resumen del plan por ID:', null, async () =>
-      this.plans.getHeaderById(id, await this.getCurrentUserIdOrThrow()),
+      this.plans.getHeaderById(id, await this.readerId()),
     );
   }
 
   async getTestPlanById(id: string): Promise<DbTestPlanWithRelations | null> {
     return this.orFallback('❌ Error:', null, async () => {
-      const data = await this.plans.getById(id, await this.getCurrentUserIdOrThrow());
+      const data = await this.plans.getById(id, await this.readerId());
       const sorted = sortPlanRelations(data);
       if (sorted?.id) this.planCache.set(sorted.id, { plan: structuredClone(sorted), at: Date.now() });
       return sorted;
@@ -155,7 +162,7 @@ export class DatabaseService {
   async updateTestPlan(id: string, updates: Partial<DbTestPlan>): Promise<boolean> {
     this.invalidateTestPlanCache();
     return this.orFallback('❌ Error:', false, async () => {
-      await this.plans.update(id, updates, await this.getCurrentUserIdOrThrow());
+      await this.plans.update(id, updates, await this.writerId());
       return true;
     });
   }
@@ -189,7 +196,7 @@ export class DatabaseService {
   async smartUpdateUserStoryTestCases(userStoryId: string, testCases: DetailedTestCase[]): Promise<void> {
     this.invalidateTestPlanCache();
     if (!userStoryId) {
-      console.error('❌ smartUpdateUserStoryTestCases: userStoryId is missing!');
+      logError('smartUpdateUserStoryTestCases: userStoryId is missing!');
       throw new Error('userStoryId is required for smartUpdateUserStoryTestCases');
     }
     return this.logged('❌ Error en smartUpdateUserStoryTestCases:', () =>
@@ -200,7 +207,7 @@ export class DatabaseService {
   async deleteTestPlan(id: string): Promise<boolean> {
     this.invalidateTestPlanCache();
     return this.orFallback('❌ Error:', false, async () => {
-      await this.plans.delete(id, await this.getCurrentUserIdOrThrow());
+      await this.plans.delete(id, await this.writerId());
       return true;
     });
   }

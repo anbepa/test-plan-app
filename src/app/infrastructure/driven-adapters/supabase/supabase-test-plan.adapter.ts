@@ -9,6 +9,7 @@ import type {
 import { SupabaseClientService } from '@infrastructure/driven-adapters/supabase/supabase-client.service';
 import { throwIfDataError } from '@domain/models/common/data-error';
 import type { PickerPage, TestPlanPickerRow, TestPlanGateway } from '@domain/models/test-plan/gateway/test-plan.gateway';
+import { logError } from '@shared/utils/log-error';
 
 const PLAN_WITH_RELATIONS = `
           *,
@@ -50,7 +51,7 @@ export class SupabaseTestPlanAdapter implements TestPlanGateway {
       p_test_plan: testPlan,
       p_user_stories: userStories,
     });
-    if (error) console.error('❌ Error RPC save_complete_test_plan:', error);
+    if (error) logError('Error RPC save_complete_test_plan', error);
     throwIfDataError(error);
     return data.id;
   }
@@ -95,7 +96,7 @@ export class SupabaseTestPlanAdapter implements TestPlanGateway {
     }
 
     const { data, error, count } = await query;
-    if (error) console.error('❌ Error al buscar planes para el selector:', error);
+    if (error) logError('Error al buscar planes para el selector', error);
     throwIfDataError(error);
     return { data: data || [], count: count || 0, matchedHuIds };
   }
@@ -128,7 +129,7 @@ export class SupabaseTestPlanAdapter implements TestPlanGateway {
       .eq('id', id)
       .eq('user_id', userId)
       .single();
-    if (error) console.error('❌ Error al obtener test plan:', error);
+    if (error) logError('Error al obtener test plan', error);
     throwIfDataError(error);
     return data;
   }
@@ -151,7 +152,7 @@ export class SupabaseTestPlanAdapter implements TestPlanGateway {
       .select('*')
       .eq('test_plan_id', testPlanId)
       .maybeSingle();
-    if (error) console.error('❌ Error al obtener riesgo del plan:', error);
+    if (error) logError('Error al obtener riesgo del plan', error);
     throwIfDataError(error);
     return data;
   }
@@ -161,7 +162,7 @@ export class SupabaseTestPlanAdapter implements TestPlanGateway {
     const { error } = await this.supabase
       .from('test_plan_risk_strategies')
       .upsert(payload, { onConflict: 'test_plan_id' });
-    if (error) console.error('❌ Error al guardar riesgo del plan:', error);
+    if (error) logError('Error al guardar riesgo del plan', error);
     throwIfDataError(error);
   }
 }

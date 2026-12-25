@@ -5,18 +5,18 @@
         <div class="modal-title-block">
           <h3 data-testid="confirm-title" class="modal-title">{{ title() }}</h3>
           <!-- Contexto inmediato (código de historia) como subtítulo -->
-          @if (isProgressMode && message() && message().trim()) {
+          @if (isProgressMode() && message() && message().trim()) {
             <p class="modal-subtitle">{{ message() }}</p>
           }
         </div>
-        @if (!isProgressMode) {
+        @if (!isProgressMode()) {
           <button data-testid="confirm-btn-close" class="close-button" (click)="onCancel()" aria-label="Cerrar">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         }
-        @if (isProgressMode && allowCancelProgress()) {
+        @if (isProgressMode() && allowCancelProgress()) {
           <button
             data-testid="confirm-btn-cancel-progress-header"
             class="close-button"
@@ -31,13 +31,13 @@
         }
       </div>
 
-      @if (!isProgressMode) {
+      @if (!isProgressMode()) {
         <div class="modal-body">
           <p>{{ message() }}</p>
         </div>
       }
 
-      @if (isProgressMode) {
+      @if (isProgressMode()) {
         <div class="modal-body progress-body">
           <!-- Robot + Speech + Thought Bubble Layout -->
           <div class="robot-scene">
@@ -46,7 +46,7 @@
               <div class="thought-bubble-content">
                 <!-- Tabular Data: Solo se muestra durante el análisis -->
                 <!-- Copilot-style Accordion for Thought -->
-                @if (streamingPhase === 'thinking') {
+                @if (streamingPhase() === 'thinking') {
                   <div class="thought-accordion-container">
                     <div
                       class="thought-accordion-header"
@@ -59,7 +59,7 @@
                       <span class="thought-accordion-title"> Pensamiento de la IA </span>
                       <svg
                         class="thought-accordion-icon"
-                        [class.expanded]="isThoughtExpanded"
+                        [class.expanded]="isThoughtExpanded()"
                         xmlns="http://www.w3.org/2000/svg"
                         viewBox="0 0 20 20"
                         fill="currentColor"
@@ -73,16 +73,16 @@
                     </div>
 
                     <!-- Accordion Body (Parent Level) -->
-                    @if (isThoughtExpanded) {
+                    @if (isThoughtExpanded()) {
                       <div class="thought-accordion-body">
-                        @for (phase of thoughtHierarchy; track trackByPhase($index, phase)) {
+                        @for (phase of thoughtHierarchy(); track phase.id) {
                           <div class="thought-phase-item">
                             <!-- Phase Header (Child Level) -->
                             <div
                               class="phase-header"
                               (click)="togglePhase(phase.id, $event)"
-                              (keydown.enter)="togglePhase(phase.id, $any($event))"
-                              (keydown.space)="$event.preventDefault(); togglePhase(phase.id, $any($event))"
+                              (keydown.enter)="togglePhase(phase.id, $event)"
+                              (keydown.space)="$event.preventDefault(); togglePhase(phase.id, $event)"
                               tabindex="0"
                               role="button"
                             >
@@ -104,7 +104,7 @@
                               @if (phase.thoughts.length > 0) {
                                 <svg
                                   class="phase-chevron"
-                                  [class.expanded]="expandedPhases[phase.id]"
+                                  [class.expanded]="!collapsedPhases().includes(phase.id)"
                                   xmlns="http://www.w3.org/2000/svg"
                                   viewBox="0 0 20 20"
                                   fill="currentColor"
@@ -119,9 +119,9 @@
                             </div>
 
                             <!-- Phase Thoughts (Grandchild Level) -->
-                            @if (expandedPhases[phase.id] && phase.thoughts.length > 0) {
+                            @if (!collapsedPhases().includes(phase.id) && phase.thoughts.length > 0) {
                               <ul class="phase-thoughts-list">
-                                @for (thought of phase.thoughts; track trackByThought($index, thought)) {
+                                @for (thought of phase.thoughts; track $index) {
                                   <li class="phase-thought-item">{{ thought }}</li>
                                 }
                               </ul>
@@ -134,30 +134,30 @@
                 }
 
                 <!-- During generating: show detected case titles -->
-                @if (streamingPhase === 'generating' || streamingCaseTitles.length > 0) {
+                @if (streamingPhase() === 'generating') {
                   <div class="thought-cases">
                     @if (!isAcceptancePhase()) {
                       <div class="thought-cases-header">
                         <span
-                          >{{ streamingCaseTitles.length }} caso{{
-                            streamingCaseTitles.length !== 1 ? 's' : ''
+                          >{{ streamingCaseTitles().length }} caso{{
+                            streamingCaseTitles().length !== 1 ? 's' : ''
                           }}
-                          identificado{{ streamingCaseTitles.length !== 1 ? 's' : '' }}…</span
+                          identificado{{ streamingCaseTitles().length !== 1 ? 's' : '' }}…</span
                         >
                       </div>
                     }
                     @if (isAcceptancePhase()) {
                       <div class="thought-cases-header">
                         <span
-                          >{{ acceptedScenarioIndices().length }}/{{ streamingCaseTitles.length }} escenario{{
-                            streamingCaseTitles.length !== 1 ? 's' : ''
+                          >{{ acceptedScenarioIndices().length }}/{{ streamingCaseTitles().length }} escenario{{
+                            streamingCaseTitles().length !== 1 ? 's' : ''
                           }}
                           aceptado{{ acceptedScenarioIndices().length !== 1 ? 's' : '' }}</span
                         >
                       </div>
                     }
                     <ul class="thought-cases-list">
-                      @for (title of streamingCaseTitles; track title; let i = $index) {
+                      @for (title of streamingCaseTitles(); track $index; let i = $index) {
                         <li class="thought-case-item" [class.accepted]="acceptedScenarioIndices().includes(i)">
                           @if (!acceptedScenarioIndices().includes(i)) {
                             <span class="tc-num">{{ i + 1 }}</span>
@@ -183,7 +183,7 @@
                 }
 
                 <!-- Idle state placeholder -->
-                @if (streamingPhase === 'idle' && reasoningInsights.length === 0 && streamingCaseTitles.length === 0) {
+                @if (streamingPhase() === 'idle') {
                   <p class="thought-placeholder">Preparando análisis…</p>
                 }
               </div>
@@ -192,8 +192,8 @@
             <!-- Spinner limpio + etiqueta de etapa -->
             <div class="gen-loader">
               <span class="gen-spinner" aria-hidden="true"></span>
-              @if (streamingPhaseLabel) {
-                <span class="gen-loader-label">{{ streamingPhaseLabel }}</span>
+              @if (streamingPhaseLabel()) {
+                <span class="gen-loader-label">{{ streamingPhaseLabel() }}</span>
               }
             </div>
           </div>
@@ -205,24 +205,24 @@
               role="progressbar"
               aria-valuemin="0"
               aria-valuemax="100"
-              [attr.aria-valuenow]="isAcceptancePhase() ? acceptancePercent : streamProgressPercent"
+              [attr.aria-valuenow]="progressPercent()"
               aria-label="Progreso en curso"
             >
               <span
                 class="progress-indeterminate"
                 [class.acceptance-bar]="isAcceptancePhase()"
-                [style.width.%]="isAcceptancePhase() ? acceptancePercent : streamProgress"
+                [style.width.%]="progress()"
               ></span>
-              @if (streamingPhase !== 'idle' || isAcceptancePhase()) {
+              @if (streamingPhase() !== 'idle' || isAcceptancePhase()) {
                 <span class="progress-percent"
-                  >{{ isAcceptancePhase() ? acceptancePercent : streamProgressPercent }}%</span
+                  >{{ progressPercent() }}%</span
                 >
               }
             </div>
           }
 
           <!-- Hint estático mientras no hay tokens aún -->
-          @if (streamingPhase === 'idle' && progressHint() && progressHint().trim()) {
+          @if (streamingPhase() === 'idle' && progressHint() && progressHint().trim()) {
             <p class="progress-hint">{{ progressHint() }}</p>
           }
 
@@ -237,7 +237,7 @@
         </div>
       }
 
-      @if (!isProgressMode) {
+      @if (!isProgressMode()) {
         <div class="modal-footer">
           <button data-testid="confirm-btn-cancel" class="btn-cancel" (click)="onCancel()">{{ cancelText() }}</button>
           <button data-testid="confirm-btn-confirm" class="btn-confirm btn-primary" (click)="onConfirm()">

@@ -1,24 +1,17 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ToastService, Toast } from '../../services/toast.service';
-import { Observable } from 'rxjs';
 
 @Component({
   selector: 'app-toast',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule],
   templateUrl: './toast.component.html',
   styleUrls: ['./toast.component.scss'],
 })
-export class ToastComponent implements OnInit {
-  private toastService = inject(ToastService);
+export class ToastComponent {
+  private readonly toastService = inject(ToastService);
 
-  toasts$!: Observable<Toast[]>;
-
-  ngOnInit(): void {
-    this.toasts$ = this.toastService.toasts$;
-  }
+  protected readonly toasts = toSignal(this.toastService.toasts$);
 
   dismiss(id: string): void {
     this.toastService.dismiss(id);

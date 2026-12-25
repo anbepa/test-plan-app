@@ -12,7 +12,8 @@
       class="form-control"
       type="text"
       name="riskAppCode"
-      [(ngModel)]="vm.riskMatrix.appCode"
+      [ngModel]="risk.riskMatrix().appCode"
+      (ngModelChange)="risk.updateRiskMatrix({ appCode: $event })"
       placeholder="Ej: NU0139001"
     />
   </div>
@@ -24,7 +25,8 @@
       class="form-control"
       type="text"
       name="riskResponsible"
-      [(ngModel)]="vm.riskMatrix.responsible"
+      [ngModel]="risk.riskMatrix().responsible"
+      (ngModelChange)="risk.updateRiskMatrix({ responsible: $event })"
       placeholder="Nombre del responsable"
     />
   </div>
@@ -36,7 +38,8 @@
       class="form-control"
       type="text"
       name="riskRepoName"
-      [(ngModel)]="vm.riskMatrix.repositoryName"
+      [ngModel]="risk.riskMatrix().repositoryName"
+      (ngModelChange)="risk.updateRiskMatrix({ repositoryName: $event })"
       placeholder="Vacío = código de aplicación"
     />
   </div>
@@ -48,19 +51,26 @@
       class="form-control"
       type="text"
       name="riskRepoTable"
-      [(ngModel)]="vm.riskMatrix.repositoryTable"
+      [ngModel]="risk.riskMatrix().repositoryTable"
+      (ngModelChange)="risk.updateRiskMatrix({ repositoryTable: $event })"
       placeholder="Ej: NU0139001_SAF_ms_income"
     />
   </div>
 </div>
 <div class="actions-row">
-  <button data-testid="settings-btn-save-risk-matrix" class="btn-primary" type="button" (click)="vm.saveRiskMatrix()" [disabled]="vm.savingRisk">
-    {{ vm.savingRisk ? 'Guardando...' : 'Guardar' }}
+  <button
+    data-testid="settings-btn-save-risk-matrix"
+    class="btn-primary"
+    type="button"
+    (click)="risk.saveRiskMatrix()"
+    [disabled]="risk.savingRisk()"
+  >
+    {{ risk.savingRisk() ? 'Guardando...' : 'Guardar' }}
   </button>
 </div>
-@if (vm.riskInfoMessage) {
-  <p class="message success" role="status" aria-live="polite">{{ vm.riskInfoMessage }}</p>
+@if (risk.riskInfoMessage()) {
+  <p class="message success" role="status" aria-live="polite">{{ risk.riskInfoMessage() }}</p>
 }
-@if (vm.riskErrorMessage) {
-  <p data-testid="settings-risk-error" class="message error" role="alert">{{ vm.riskErrorMessage }}</p>
+@if (risk.riskErrorMessage()) {
+  <p data-testid="settings-risk-error" class="message error" role="alert">{{ risk.riskErrorMessage() }}</p>
 }

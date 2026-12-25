@@ -19,15 +19,16 @@ Cobertura de líneas: 59,7 % en total; ejecución 70 %, generador 85 %, visor de
 
 | Archivo | Antes (ts / html / css) | Ahora |
 |---|---|---|
-| `plan-execution.component` | 2.556 / 1.704 / 2.699 | menos de 550 cada uno |
-| `test-case-generator.component` | 2.400 / 1.332 / 1.919 | menos de 300 cada uno |
-| `test-plan-viewer.component.ts` | 1.835 | 363 |
+| `plan-execution.component` | 2.556 / 1.704 / 2.699 | 102 el ts; menos de 550 cada parte |
+| `test-case-generator.component` | 2.400 / 1.332 / 1.919 | 181 el ts; menos de 300 cada parte |
+| `test-plan-viewer.component.ts` | 1.835 | 108 |
 | `configuracion.component` | 1.276 / 1.047 / 1.182 | menos de 140 cada uno |
-| `manual-execution.component.ts` | 947 | 204 |
-| `hu-scenarios-view.component.ts` | 864 | 224 |
-| `test-plan-generator.component.ts` | 976 | menos de 340 (el resto no lo usaba ninguna pantalla) |
+| `manual-execution.component.ts` | 947 | 165 |
+| `hu-scenarios-view.component.ts` | 864 | 129 |
+| `test-plan-generator.component.ts` | 976 | 88 (gran parte no la usaba ninguna pantalla) |
 
-- Cada pantalla guarda su lógica en `state/*.state.ts` y sus partes visuales en componentes hijos que reciben la pantalla como `vm`.
+- Cada pantalla guarda su lógica en `state/*.store.ts`: clases `@Injectable()` que la pantalla lista en `providers`. La pantalla y sus componentes hijos las piden con `inject()`; ya no se hereda entre clases ni se pasa la pantalla como `vm`.
+- Los datos que ve la plantilla son `signal` o `computed`. Lo que se edita se cambia creando una copia, no por dentro.
 - Los estilos de `manual-execution`, `test-plan-viewer`, `hu-scenarios-view`, `test-case-editor`, `test-runs` y `app` están en `styles/*.css`. El orden de `styleUrls` importa: es el del archivo original. Cada archivo debe incluir los `@keyframes` que usa, salvo los globales.
 - Los specs de la fase A.1 pasaron sin cambios. El aspecto se comparó antes y después en tres anchos (1400, 900 y 420).
 - `app-image-editor` y `app-data-editor` siguen en la plantilla de `plan-execution` porque el spec los reemplaza ahí.
@@ -53,4 +54,4 @@ Recargar la página después de crear una ejecución abría otra vacía y dejaba
 ## Fase E
 
 - **Accesibilidad:** de 106 avisos a 0. Los modales y menús usan `appBackdrop`, `appClickBoundary` y `appFocusOnOpen` (`shared/directives`).
-- **OnPush:** no se aplicó. Revisar una pantalla completa toma menos de 1,5 ms (menos de 1 ms en la mediana), así que no habría mejora visible y sí riesgo de pantallas que no se actualicen.
+- **OnPush:** en todos los componentes. Como el estado son signals, la pantalla se actualiza sola y no se usa `ChangeDetectorRef`. ESLint marca error si un componente no lo tiene, si aparece `any` o si una clase de `modules/` hereda de otra.

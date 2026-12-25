@@ -6,6 +6,7 @@ import { SerenityExportService } from '@infrastructure/helpers/export/serenity-e
 import { SerenityReportService, SerenityReportState } from '@infrastructure/helpers/export/serenity-report.service';
 import { ToastService } from '@core/services/toast.service';
 import { PlanExecution } from '@domain/models/hu-data.model';
+import { runPageNumbers, shortTimeAgo } from '../runs/run.utils';
 import { ManualExecutionComponent } from './manual-execution.component';
 import { FakePorts, createFakePorts, provideFakePorts } from '../../../../testing/fake-ports';
 import { buildExecution, buildTestCase, summariesOf } from '../../../../testing/fixtures/execution.fixture';
@@ -22,7 +23,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
   let db: jasmine.SpyObj<DatabaseService>;
   let storage: jasmine.SpyObj<ExecutionStorageService>;
   let toast: jasmine.SpyObj<ToastService>;
-  let report: { state: SerenityReportState; generateReport: jasmine.Spy; stopPolling: jasmine.Spy };
+  let report: { state: SerenityReportState; generateReport: jasmine.Spy };
   let navigate: jasmine.Spy;
 
   const text = (): string => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
@@ -72,7 +73,6 @@ describe('ManualExecutionComponent (caracterización)', () => {
     report = {
       state: { phase: 'building', statusMessage: 'Armando reporte' } as SerenityReportState,
       generateReport: jasmine.createSpy('generateReport').and.resolveTo(),
-      stopPolling: jasmine.createSpy('stopPolling'),
     };
     await TestBed.configureTestingModule({
       imports: [ManualExecutionComponent],
@@ -106,7 +106,8 @@ describe('ManualExecutionComponent (caracterización)', () => {
     expect(text()).toContain('No se pudieron cargar todas las ejecuciones.');
     expect(text()).not.toContain('No hay ejecuciones');
     ports.testRuns.listByUser.and.resolveTo([]);
-    await component.loadTestRuns();
+    await component.runs.load();
+    fixture.detectChanges();
     expect(text()).toContain('No hay ejecuciones');
   });
 
@@ -117,7 +118,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
         testCases: [buildTestCase('a', 'A', ['failed'], { status: 'failed' }), buildTestCase('b', 'B')],
       }),
     ]);
-    expect(component.testRuns[0].status).toBe('Failed');
+    expect(component.runs.runs()[0].status).toBe('Failed');
     expect(text()).toContain('Fallido');
   });
 
@@ -131,7 +132,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
         testCases: [buildTestCase('a', 'A', ['completed'], { status: 'completed' })],
       }),
     ]);
-    const [linked, legacy] = component.testRuns;
+    const [linked, legacy] = component.runs.runs();
     expect([linked.status, linked.completedTestCases, linked.totalTestCases]).toEqual(['Failed', 1, 4]);
     expect([legacy.id, legacy.name, legacy.status]).toEqual(['exec_vieja', 'Ejecución', 'Completed']);
   });
@@ -143,9 +144,8 @@ describe('ManualExecutionComponent (caracterización)', () => {
     ]);
     await open();
     const search = (q: string) => {
-      component.searchQuery = q;
-      component.onSearchChange();
-      return component.paginatedRuns.map((r) => r.id);
+      component.runs.search(q);
+      return component.runs.visibleRuns().map((r) => r.id);
     };
     expect(search('humo')).toEqual(['a']);
     expect(search('PAGOS')).toEqual(['a']);
@@ -155,9 +155,8 @@ describe('ManualExecutionComponent (caracterización)', () => {
     fixture.detectChanges();
     expect(text()).toContain('No se encontraron ejecuciones');
     search('');
-    component.statusFilter = 'Blocked';
-    component.onStatusFilterChange();
-    expect(component.paginatedRuns.map((r) => r.id)).toEqual(['b']);
+    component.runs.filterByStatus('Blocked');
+    expect(component.runs.visibleRuns().map((r) => r.id)).toEqual(['b']);
   });
 
   it('ordena por fecha y pagina de 6 en 6', async () => {
@@ -167,17 +166,14 @@ describe('ManualExecutionComponent (caracterización)', () => {
       ),
     );
     await open();
-    expect(component.paginatedRuns[0].id).toBe('r6');
+    expect(component.runs.visibleRuns()[0].id).toBe('r6');
     button('Siguiente').click();
-    expect(component.paginatedRuns.map((r) => r.id)).toEqual(['r0']);
-    component.sortOrder = 'oldest';
-    component.onSortChange();
-    expect(component.paginatedRuns.map((r) => r.id)).toEqual(['r6']);
-    component.previousPage();
-    expect(component.paginatedRuns[0].id).toBe('r0');
-    component.totalPages = 9;
-    component.goToPage(9);
-    expect(component.getPageNumbers()).toEqual([1, -1, 8, 9]);
+    expect(component.runs.visibleRuns().map((r) => r.id)).toEqual(['r0']);
+    component.runs.sortOrder.set('oldest');
+    expect(component.runs.visibleRuns().map((r) => r.id)).toEqual(['r6']);
+    component.runs.goToPage(1);
+    expect(component.runs.visibleRuns()[0].id).toBe('r0');
+    expect(runPageNumbers(9, 9)).toEqual([1, -1, 8, 9]);
   });
 
   it('el modal carga los planes por páginas y acumula al pedir más', async () => {
@@ -185,13 +181,13 @@ describe('ManualExecutionComponent (caracterización)', () => {
     await open();
     await openModal();
     expect(db.getPlansForPicker).toHaveBeenCalledOnceWith('', 1, 25);
-    expect(component.planTree[0].label).toBe('HU HU-2 · Sprint 10');
+    expect(component.picker.plans()[0].label).toBe('HU HU-2 · Sprint 10');
     expect(text()).toContain('Cargar más (1 de 2)');
-    component.loadMorePlans();
+    component.picker.loadMore();
     await settle();
     expect(db.getPlansForPicker).toHaveBeenCalledWith('', 2, 25);
-    expect(component.planTree.length).toBe(2);
-    expect(component.hasMorePlans).toBeFalse();
+    expect(component.picker.plans().length).toBe(2);
+    expect(component.picker.hasMore()).toBeFalse();
   });
 
   it('si cargar los planes falla avisa', async () => {
@@ -206,77 +202,75 @@ describe('ManualExecutionComponent (caracterización)', () => {
     storage.getExecutionSummaries.and.resolveTo([]);
     fixture = TestBed.createComponent(ManualExecutionComponent);
     component = fixture.componentInstance;
-    component.planSearch = 'pag';
-    component.onPlanSearchChange();
+    component.picker.onSearchChange('pag');
     tick(200);
-    component.planSearch = 'pagar';
-    component.onPlanSearchChange();
+    component.picker.onSearchChange('pagar');
     tick(299);
     expect(db.getPlansForPicker).not.toHaveBeenCalled();
     tick(1);
     flushMicrotasks();
     expect(db.getPlansForPicker).toHaveBeenCalledOnceWith('pagar', 1, 25);
-    expect(component.planTree[0].expanded).toBeTrue();
+    expect(component.picker.plans()[0].expanded).toBeTrue();
   }));
 
   it('elegir una HU marca todos sus casos, propone el nombre y permite desmarcar', async () => {
     await open();
     await openModal();
-    const [withCases, empty] = component.planTree[0].hus;
-    await component.selectHuNode(empty);
-    expect(component.selectAllState).toBe('none');
-    component.newRunName = '';
-    await component.selectHuNode(withCases);
-    expect(component.newRunName).toBe('Ejecución HU HU-1');
-    expect(component.newRunSelectedTestCaseIds).toEqual(['tc-1']);
-    expect(component.selectAllState).toBe('all');
-    component.toggleSelectAllTestCases();
-    expect(component.newRunSelectedTestCaseIds).toEqual([]);
-    component.toggleTestCaseSelection(component.selectedHuTestCases[0]);
-    expect(component.isTestCaseSelected(component.selectedHuTestCases[0])).toBeTrue();
+    const [withCases, empty] = component.picker.plans()[0].hus;
+    await component.picker.selectHu(empty);
+    expect(component.form.selectAllState()).toBe('none');
+    component.form.name.set('');
+    await component.picker.selectHu(withCases);
+    expect(component.form.name()).toBe('Ejecución HU HU-1');
+    expect(component.form.selectedCaseIds()).toEqual(['tc-1']);
+    expect(component.form.selectAllState()).toBe('all');
+    component.form.toggleVisibleCases();
+    expect(component.form.selectedCaseIds()).toEqual([]);
+    component.form.toggleCase(component.form.cases()[0]);
+    expect(component.form.isCaseSelected(component.form.cases()[0])).toBeTrue();
   });
 
   it('si la HU viene sin casos los trae de la base de datos', async () => {
     await open();
     await openModal();
-    const node = component.planTree[0].hus[0];
+    const node = component.picker.plans()[0].hus[0];
     node.hu.detailedTestCases = [];
     node.hu.testCasesCount = 1;
-    await component.selectHuNode(node);
+    await component.picker.selectHu(node);
     expect(db.getUserStoryWithTestCases).toHaveBeenCalledOnceWith('us-uuid-1');
-    expect(component.selectedHuTestCases[0].title).toBe('Pago exitoso');
+    expect(component.form.cases()[0].title).toBe('Pago exitoso');
 
     node.hu.detailedTestCases = [];
     db.getUserStoryWithTestCases.and.rejectWith(new Error('x'));
-    await component.selectHuNode(node);
+    await component.picker.selectHu(node);
     expect(toast.error).toHaveBeenCalledWith('Error al cargar los casos de prueba de la HU');
-    expect(component.isLoadingTestCases).toBeFalse();
+    expect(component.picker.isLoadingCases()).toBeFalse();
   });
 
   it('etiquetas: predefinidas, propias sin repetir y tope de 10', async () => {
     await open();
-    component.togglePredefinedTag('Smoke');
-    component.togglePredefinedTag('UAT');
-    component.togglePredefinedTag('Smoke');
+    component.form.toggleTag('Smoke');
+    component.form.toggleTag('UAT');
+    component.form.toggleTag('Smoke');
     component.toggleTagInput();
-    component.tagInput = ' propia ';
-    component.onTagKeydown(new KeyboardEvent('keydown', { key: 'Enter' }));
-    expect(component.newRunTags).toEqual(['UAT', 'propia']);
-    expect(component.showTagInput).toBeFalse();
-    component.predefinedTags.forEach((t) => component.newRunTags.includes(t) || component.togglePredefinedTag(t));
-    component.tagInput = 'once';
-    component.addTag();
-    expect(component.newRunTags.length).toBe(10);
+    component.form.tagInput.set(' propia ');
+    component.confirmTag(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(component.form.tags()).toEqual(['UAT', 'propia']);
+    expect(component.showTagInput()).toBeFalse();
+    ['c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].forEach((tag) => component.form.toggleTag(tag));
+    component.form.tagInput.set('once');
+    component.form.addTag();
+    expect(component.form.tags().length).toBe(10);
   });
 
   it('crear guarda la corrida con la HU, el plan y los casos marcados', async () => {
     await open();
-    await component.createTestRun();
+    await component.createRun();
     expect(toast.warning).toHaveBeenCalledWith('Selecciona un plan/HU y asigna un nombre');
     await openModal();
-    await component.selectHuNode(component.planTree[0].hus[0]);
-    component.newRunName = ' Humo ';
-    await component.createTestRun();
+    await component.picker.selectHu(component.picker.plans()[0].hus[0]);
+    component.form.name.set(' Humo ');
+    await component.createRun();
     expect(ports.testRuns.create).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({
         user_id: FAKE_USER_ID,
@@ -291,7 +285,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
       }),
     );
     expect(toast.success).toHaveBeenCalledWith('Ejecución creada exitosamente');
-    expect(component.showCreateModal).toBeFalse();
+    expect(component.form.isOpen()).toBeFalse();
   });
 
   it('ejecutar abre la pantalla con la HU de la corrida y solo sus casos', async () => {
@@ -299,7 +293,7 @@ describe('ManualExecutionComponent (caracterización)', () => {
       buildTestRunRecord({ hu_id: 'us-uuid-1', include_all_test_cases: false, selected_test_case_ids: ['otro'] }),
     ]);
     await open();
-    await component.executeRun(component.testRuns[0]);
+    await component.executeRun(component.runs.runs()[0]);
     const [commands, extras] = navigate.calls.mostRecent().args;
     expect(commands).toEqual(['/viewer/execute-plan']);
     expect(extras.state.hu.id).toBe('HU-1');
@@ -307,37 +301,48 @@ describe('ManualExecutionComponent (caracterización)', () => {
     expect(extras.state).toEqual(
       jasmine.objectContaining({ testRunId: 'tr-1', origin: 'manual-execution', forceNewExecution: true }),
     );
-    expect(component.navigatingRunId).toBeNull();
+    expect(component.openingRunId()).toBeNull();
+  });
+
+  it('con ejecución guardada la abre de una vez, sin leer antes la HU', async () => {
+    ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord({ execution_id: 'exec_1' })]);
+    await open();
+    await component.executeRun(component.runs.runs()[0]);
+    const { state } = navigate.calls.mostRecent().args[1];
+    expect(state).toEqual(
+      jasmine.objectContaining({ testRunId: 'tr-1', executionId: 'exec_1', forceNewExecution: false }),
+    );
+    expect(db.getUserStoryWithTestCases).not.toHaveBeenCalled();
   });
 
   it('si la HU ya no existe ejecuta con una HU mínima', async () => {
     db.getUserStoryWithTestCases.and.resolveTo(null);
-    ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord({ execution_id: 'exec_1' })]);
+    ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord()]);
     await open();
-    await component.executeRun(component.testRuns[0]);
+    await component.executeRun(component.runs.runs()[0]);
     const { state } = navigate.calls.mostRecent().args[1];
     expect(state.hu).toEqual(
       jasmine.objectContaining({ id: 'HU-100', title: 'Consulta de saldo', detailedTestCases: [] }),
     );
-    expect(state.forceNewExecution).toBeFalse();
+    expect(state.forceNewExecution).toBeTrue();
   });
 
   it('elimina las corridas seleccionadas y su ejecución', async () => {
     ports.testRuns.listByUser.and.resolveTo([buildTestRunRecord({ execution_id: 'exec_1' })]);
     await open();
-    component.onRunSelectionChange(component.testRuns[0], true);
+    component.selection.select([component.runs.runs()[0]], true);
     fixture.detectChanges();
     button('Eliminar seleccionadas').click();
-    await component.deleteRun();
+    await component.selection.confirmDelete();
     expect(storage.deleteExecution).toHaveBeenCalledOnceWith('exec_1');
     expect(ports.testRuns.delete).toHaveBeenCalledOnceWith('tr-1', FAKE_USER_ID);
     expect(toast.success).toHaveBeenCalledWith('1 ejecución eliminada');
-    expect(component.showDeleteModal).toBeFalse();
+    expect(component.selection.showDeleteModal()).toBeFalse();
   });
 
   it('formatea tiempos en español y vuelve a la lista de planes', async () => {
     await open();
-    const ago = (ms: number) => component.formatTimeAgo(Date.now() - ms);
+    const ago = (ms: number) => shortTimeAgo(Date.now() - ms);
     expect([ago(0), ago(300_000), ago(7_200_000), ago(172_800_000)]).toEqual([
       'justo ahora',
       'hace 5 min',

@@ -12,10 +12,10 @@
     data-testid="export-btn-word"
     class="btn-primary word-exporter-btn"
     (click)="exportToWord()"
-    [disabled]="isExporting"
+    [disabled]="isExporting()"
     title="Descargar Plan de Pruebas en formato Word con normas APA"
   >
-    <i class="fas fa-file-word" [class.spinning]="isExporting"></i>
-    <span>{{ isExporting ? 'Generando...' : 'Descargar DOCX' }}</span>
+    <i class="fas fa-file-word" [class.spinning]="isExporting()"></i>
+    <span>{{ isExporting() ? 'Generando...' : 'Descargar DOCX' }}</span>
   </button>
 </div>

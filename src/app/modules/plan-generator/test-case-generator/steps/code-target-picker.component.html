@@ -1,19 +1,19 @@
 <div class="code-target-grid">
   <div class="form-group">
-    <label for="tcCodeProject">{{ vm.codeProjectLabel }}:<span class="required-indicator">*</span></label>
+    <label for="tcCodeProject">Organización:<span class="required-indicator">*</span></label>
     <select
       data-testid="generator-select-project"
       id="tcCodeProject"
       name="codeProject"
       class="form-control"
-      [ngModel]="vm.codeProject"
-      (ngModelChange)="vm.keepStepOpen('code'); vm.onCodeProjectChange($event)"
-      [disabled]="vm.codeLoadingTarget || vm.codeExploring"
+      [ngModel]="picker.project()"
+      (ngModelChange)="panels.keepOpen('code'); picker.chooseProject($event)"
+      [disabled]="picker.isLoading() || explorer.isExploring()"
     >
       <option value="">
-        {{ vm.codeLoadingTarget && !vm.codeProjects.length ? 'Cargando...' : 'Seleccione la organización' }}
+        {{ picker.isLoading() && !picker.projects().length ? 'Cargando...' : 'Seleccione la organización' }}
       </option>
-      @for (project of vm.codeProjects; track project) {
+      @for (project of picker.projects(); track project.name) {
         <option [value]="project.name">{{ project.name }}</option>
       }
     </select>
@@ -25,18 +25,18 @@
       id="tcCodeRepository"
       name="codeRepositoryId"
       class="form-control"
-      [ngModel]="vm.codeRepositoryId"
-      (ngModelChange)="vm.keepStepOpen('code'); vm.onCodeRepositoryChange($event)"
-      [disabled]="!vm.codeProject || vm.codeLoadingTarget || vm.codeExploring"
+      [ngModel]="picker.repositoryId()"
+      (ngModelChange)="panels.keepOpen('code'); picker.chooseRepository($event)"
+      [disabled]="!picker.project() || picker.isLoading() || explorer.isExploring()"
     >
       <option value="">
         {{
-          vm.codeLoadingTarget && vm.codeProject && !vm.codeRepositories.length
+          picker.isLoading() && picker.project() && !picker.repositories().length
             ? 'Cargando...'
             : 'Seleccione un repositorio'
         }}
       </option>
-      @for (repo of vm.codeRepositories; track repo) {
+      @for (repo of picker.repositories(); track repo.id) {
         <option [value]="repo.id">{{ repo.name }}</option>
       }
     </select>
@@ -48,22 +48,22 @@
       id="tcCodeBranch"
       name="codeBranch"
       class="form-control"
-      [ngModel]="vm.codeBranch"
-      (ngModelChange)="vm.keepStepOpen('code'); vm.onCodeBranchChange($event)"
-      [disabled]="!vm.codeRepositoryId || vm.codeLoadingTarget || vm.codeExploring"
+      [ngModel]="picker.branch()"
+      (ngModelChange)="panels.keepOpen('code'); picker.chooseBranch($event)"
+      [disabled]="!picker.repositoryId() || picker.isLoading() || explorer.isExploring()"
     >
       <option value="">
         {{
-          vm.codeLoadingTarget && vm.codeRepositoryId && !vm.codeBranches.length ? 'Cargando...' : 'Seleccione una rama'
+          picker.isLoading() && picker.repositoryId() && !picker.branches().length ? 'Cargando...' : 'Seleccione una rama'
         }}
       </option>
-      @for (branch of vm.codeBranches; track branch) {
+      @for (branch of picker.branches(); track branch.name) {
         <option [value]="branch.name">{{ branch.name }}</option>
       }
     </select>
   </div>
 </div>
-@if (vm.isManualCodeTargetReady && vm.extraBaseBranch) {
+@if (picker.isComplete() && extras.base()) {
   <div class="form-group code-base-branch">
     <label for="tcCodeBaseBranch">Comparar contra:</label>
     <select
@@ -71,20 +71,20 @@
       id="tcCodeBaseBranch"
       name="codeBaseBranch"
       class="form-control"
-      [ngModel]="vm.extraBaseBranch"
-      (ngModelChange)="vm.codeBaseBranchChoice = $event"
-      [disabled]="vm.codeExploring"
+      [ngModel]="extras.base()"
+      (ngModelChange)="extras.chosenBase.set($event)"
+      [disabled]="explorer.isExploring()"
     >
-      @for (branch of vm.codeBranches; track branch) {
-        @if (branch.name !== vm.codeBranch) {
+      @for (branch of picker.branches(); track branch.name) {
+        @if (branch.name !== picker.branch()) {
           <option [value]="branch.name">{{ branch.name }}</option>
         }
       }
     </select>
     <p class="code-source-hint">
       Se analizan los cambios de la rama desde que salió de esta.
-      @if (vm.extraBaseBranchIsSuggested) {
-        Sugerida por {{ vm.codeHuChangeGroups.length ? 'la HU o el repositorio' : 'el repositorio' }}.
+      @if (extras.isBaseSuggested()) {
+        Sugerida por {{ changes.groups().length ? 'la HU o el repositorio' : 'el repositorio' }}.
       }
     </p>
   </div>

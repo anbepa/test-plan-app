@@ -26,6 +26,37 @@ export interface DetailedTestCase {
 export type GenerationMode = 'text';
 
 // --- Interfaces para Ejecución del Plan ---
+/** Estilo de una celda tal como está en el Excel. */
+export interface TableCellStyle {
+  /** Colores en hexadecimal: "#1F4E78". */
+  fill?: string;
+  color?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  /** Tamaño de letra en puntos. */
+  size?: number;
+  align?: 'left' | 'center' | 'right';
+}
+
+export interface TableMerge {
+  row: number;
+  column: number;
+  rows: number;
+  columns: number;
+}
+
+/** Formato de una tabla cargada desde Excel; va aparte de los datos (`tabularData`). */
+export interface TableFormat {
+  /** Ancho de cada columna en píxeles. */
+  columnWidths: number[];
+  /** Estilos distintos que usa la tabla; el primero es "sin estilo". */
+  styles: TableCellStyle[];
+  /** Por fila y columna, la posición de su estilo en `styles`. */
+  cells: number[][];
+  merges: TableMerge[];
+}
+
 export interface AssetEvidence {
   id: string;
   stepId: string;
@@ -42,6 +73,7 @@ export interface AssetEvidence {
   // Para CSV/Datos
   tabularData?: unknown[][];
   rowColors?: string[];
+  tableFormat?: TableFormat;
   csvConfig?: {
     hasHeader: boolean;
     delimiter: string;

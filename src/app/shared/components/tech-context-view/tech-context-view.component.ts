@@ -1,19 +1,15 @@
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
   ElementRef,
-  Input,
-  OnDestroy,
-  QueryList,
-  ViewChildren,
-  inject,
+  computed,
+  effect,
+  input,
+  linkedSignal,
+  viewChildren,
 } from '@angular/core';
-import { Subscription } from 'rxjs';
-
 import { MarkdownLitePipe, sourceCell } from '../../pipes/markdown-lite.pipe';
-import { TechContextModel, parseTechContext } from '../../utils/tech-context-parser';
+import { parseTechContext } from '../../utils/tech-context-parser';
 
 /**
  * Vista visual del contexto técnico del agente: resumen, flujo de ejecución
@@ -22,104 +18,58 @@ import { TechContextModel, parseTechContext } from '../../utils/tech-context-par
  */
 @Component({
   selector: 'app-tech-context-view',
-  standalone: true,
   imports: [MarkdownLitePipe],
   templateUrl: './tech-context-view.component.html',
   styleUrls: ['./tech-context-view.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: {
-    'window:resize': 'onResize()',
-  },
+  host: { '(window:resize)': 'measure()' },
 })
-export class TechContextViewComponent implements AfterViewInit, OnDestroy {
-  private cdr = inject(ChangeDetectorRef);
+export class TechContextViewComponent {
+  readonly context = input('');
 
-  model: TechContextModel = parseTechContext('');
-  raw = '';
-  /** Bloques recortados que el usuario abrió ("Ver más"). */
-  private opened = new Set<string>();
+  protected readonly model = computed(() => parseTechContext(this.context()));
+  protected readonly ruleCount = computed(() => this.rules().length);
+  protected readonly changedRules = computed(() => this.rules().filter((rule) => rule.change === 'CAMBIO HU').length);
+  protected readonly unverifiedRecipe = computed(
+    () => this.model().recipe.filter((item) => item.unverified > 0).length,
+  );
+  protected readonly unconfirmed = computed(() => this.model().equivalences.filter((item) => !item.confirmed).length);
+  private readonly rules = computed(() => this.model().ruleGroups.flatMap((group) => group.rules));
+
+  private readonly clampEls = viewChildren<ElementRef<HTMLElement>>('clampEl');
+  /** Bloques recortados que el usuario abrió ("Ver más"); un contexto nuevo empieza con todos recortados. */
+  private readonly opened = linkedSignal<string, string[]>({ source: this.context, computation: () => [] });
   /** Bloques cuyo texto no cabe en las líneas visibles: solo esos muestran "Ver más". */
-  overflowing = new Set<string>();
-  private clampSub?: Subscription;
+  protected readonly overflowing = linkedSignal<string, string[]>({ source: this.context, computation: () => [] });
 
-  @ViewChildren('clampEl') clampEls!: QueryList<ElementRef<HTMLElement>>;
-
-  @Input() set context(value: string | null | undefined) {
-    this.raw = value || '';
-    this.model = parseTechContext(this.raw);
-    this.opened.clear();
-    this.overflowing = new Set<string>();
-    setTimeout(() => this.measure());
-  }
-
-  ngAfterViewInit(): void {
-    this.measure();
-    this.clampSub = this.clampEls.changes.subscribe(() => this.measure());
-  }
-
-  ngOnDestroy(): void {
-    this.clampSub?.unsubscribe();
-  }
-
-  onResize(): void {
-    this.measure();
-  }
-
-  /** Mide en pantalla qué bloques recortados tienen más texto del que se ve. */
-  private measure(): void {
-    requestAnimationFrame(() => {
-      if (!this.clampEls) return;
-      const next = new Set<string>();
-      this.clampEls.forEach(({ nativeElement: el }) => {
-        const key = el.dataset['key'] || '';
-        if (this.opened.has(key)) {
-          if (this.overflowing.has(key)) next.add(key);
-        } else if (el.scrollHeight > el.clientHeight + 2) {
-          next.add(key);
-        }
-      });
-      const changed = next.size !== this.overflowing.size || Array.from(next).some((key) => !this.overflowing.has(key));
-      if (changed) {
-        this.overflowing = next;
-        this.cdr.markForCheck();
-      }
+  constructor() {
+    effect(() => {
+      this.context();
+      this.clampEls();
+      requestAnimationFrame(() => this.measure());
     });
   }
 
+  /** Mide en pantalla qué bloques recortados tienen más texto del que se ve. */
+  protected measure(): void {
+    const measured = this.clampEls().map(({ nativeElement: el }) => {
+      const key = el.dataset['key'] ?? '';
+      const isOverflowing = this.isOpen(key) ? this.overflowing().includes(key) : el.scrollHeight > el.clientHeight + 2;
+      return { key, isOverflowing };
+    });
+    this.overflowing.set(measured.filter(({ isOverflowing }) => isOverflowing).map(({ key }) => key));
+  }
+
   /** Texto con formato en línea y rutas largas abreviadas (carpeta/…/archivo, ruta completa en el title). */
-  html(text: string): string {
+  protected html(text: string): string {
     return sourceCell(text);
   }
 
-  source(text: string): string {
-    return sourceCell(text);
+  protected isOpen(key: string): boolean {
+    return this.opened().includes(key);
   }
 
-  isOpen(key: string): boolean {
-    return this.opened.has(key);
-  }
-
-  toggle(key: string): void {
-    if (this.opened.has(key)) this.opened.delete(key);
-    else this.opened.add(key);
-  }
-
-  get ruleCount(): number {
-    return this.model.ruleGroups.reduce((sum, group) => sum + group.rules.length, 0);
-  }
-
-  get changedRules(): number {
-    return this.model.ruleGroups.reduce(
-      (sum, group) => sum + group.rules.filter((rule) => rule.change === 'CAMBIO HU').length,
-      0,
-    );
-  }
-
-  get unverifiedRecipe(): number {
-    return this.model.recipe.filter((item) => item.unverified > 0).length;
-  }
-
-  get unconfirmed(): number {
-    return this.model.equivalences.filter((item) => !item.confirmed).length;
+  protected toggle(key: string): void {
+    this.opened.update((opened) => (opened.includes(key) ? opened.filter((k) => k !== key) : [...opened, key]));
   }
 }

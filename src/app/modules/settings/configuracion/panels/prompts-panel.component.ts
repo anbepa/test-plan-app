@@ -1,17 +1,17 @@
-import { Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PromptListState } from '../state/prompt-list.state';
+import { PromptList } from '../state/prompt-list';
 
 /** Panel de los prompts de un agente. El estado vive en la pantalla (`list`). */
 @Component({
   selector: 'app-prompts-panel',
-  standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './prompts-panel.component.html',
   styleUrls: ['./config-panel.scss', './prompts-panel.component.scss'],
 })
 export class PromptsPanelComponent {
-  @Input({ required: true }) list!: PromptListState;
+  readonly list = input.required<PromptList>();
   /** Pantalla donde está el chat. */
-  @Input({ required: true }) place!: string;
+  readonly place = input.required<string>();
 }

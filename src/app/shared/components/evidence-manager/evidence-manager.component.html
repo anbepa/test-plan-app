@@ -3,15 +3,15 @@
   <button
     data-testid="evidence-btn-open"
     class="btn-evidence-manager"
-    (click)="openModal()"
-    [disabled]="isProcessing"
-    [attr.aria-busy]="isProcessing"
+    (click)="open()"
+    [disabled]="!!upload.busyText()"
+    [attr.aria-busy]="!!upload.busyText()"
     aria-haspopup="dialog"
-    [attr.aria-expanded]="showModal"
-    [title]="isProcessing ? processingMessage : 'Descargar evidencias o cargarlas a Azure DevOps'"
+    [attr.aria-expanded]="isOpen()"
+    [title]="upload.busyText() || 'Descargar evidencias o cargarlas a Azure DevOps'"
     type="button"
   >
-    @if (!isProcessing) {
+    @if (!upload.busyText()) {
       <svg
         width="13"
         height="13"
@@ -28,21 +28,21 @@
       </svg>
       Gestionar evidencias
     }
-    @if (isProcessing) {
+    @if (upload.busyText(); as text) {
       <span class="btn-spinner" aria-hidden="true"></span>
-      {{ processingMessage }}
+      {{ text }}
     }
   </button>
 
   <!-- Modal unificado -->
-  @if (showModal) {
-    <div class="evidence-modal-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="closeModal()">
+  @if (isOpen()) {
+    <div class="evidence-modal-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="close()">
       <div
         class="evidence-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="evidence-modal-title"
-        [attr.aria-busy]="isBusy"
+        [attr.aria-busy]="isBusy()"
       >
         <!-- Header -->
         <div class="evidence-modal-header">
@@ -56,11 +56,11 @@
             <button
               data-testid="evidence-btn-close"
               class="close-btn"
-              (click)="closeModal()"
+              (click)="close()"
               type="button"
               aria-label="Cerrar"
-              [disabled]="isBusy"
-              [title]="isBusy ? 'Espera a que finalice el proceso en curso' : 'Cerrar (Esc)'"
+              [disabled]="isBusy()"
+              [title]="isBusy() ? 'Espera a que finalice el proceso en curso' : 'Cerrar (Esc)'"
             >
               <svg
                 width="15"
@@ -82,7 +82,7 @@
         <!-- Body -->
         <div class="evidence-modal-body">
           <!-- Plan destino recordado (solo cuando ya se validó uno) -->
-          @if (up?.planValidated) {
+          @if (upload.plan(); as plan) {
             <div class="plan-chip">
               <svg
                 width="13"
@@ -96,53 +96,49 @@
                 <polyline points="20 6 9 17 4 12" />
               </svg>
               <span class="plan-chip-text"
-                >Plan destino <strong>{{ up.validatedPlan?.planId }}</strong> · {{ up.validatedPlan?.planTitle }}</span
+                >Plan destino <strong>{{ plan.planId }}</strong> · {{ plan.planTitle }}</span
               >
-              <button data-testid="evidence-btn-change-plan" type="button" class="plan-chip-change" (click)="changePlan()" [disabled]="isBusy">Cambiar</button>
+              <button data-testid="evidence-btn-change-plan" type="button" class="plan-chip-change" (click)="upload.forgetPlan()" [disabled]="isBusy()">Cambiar</button>
             </div>
           }
 
           <!-- Un formato por fila: Descargar + ⋮ (Cargar a Azure…) -->
           <ul class="ev-list" aria-label="Formatos de evidencia">
-            <!-- Word -->
+            @for (format of officeFormats; track format.id) {
             <li class="ev-row">
-              <span class="format-icon word" aria-hidden="true"
-                ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="8" y1="13" x2="16" y2="13" />
-                  <line x1="8" y1="17" x2="16" y2="17" /></svg
-              ></span>
+              <span class="format-icon" [ngClass]="format.id" aria-hidden="true"
+                ><ng-container [ngTemplateOutlet]="formatIcon" [ngTemplateOutletContext]="{ $implicit: format.id }"
+              /></span>
               <div class="ev-row-text">
-                <span class="format-name">Word</span>
-                <span class="ev-row-meta">.docx · Documento de evidencias</span>
+                <span class="format-name">{{ format.name }}</span>
+                <span class="ev-row-meta">{{ format.ext }} · {{ format.content }}</span>
               </div>
               <div class="ev-row-actions">
                 <button
-                  data-testid="evidence-btn-download-word"
+                  [attr.data-testid]="'evidence-btn-download-' + format.id"
                   type="button"
                   class="opt-btn"
-                  (click)="downloadWord()"
-                  [disabled]="isBusy || !execution()"
-                  aria-label="Descargar Word (.docx)"
-                  [class.is-loading]="downloadingFormat === 'word'"
-                  [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar Word (.docx)'"
+                  (click)="download(format.id)"
+                  [disabled]="isBusy() || !execution()"
+                  [attr.aria-label]="'Descargar ' + format.name + ' (' + format.ext + ')'"
+                  [class.is-loading]="documents.generating() === format.id"
+                  [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar ' + format.name + ' (' + format.ext + ')'"
                 >
-                  @if (downloadingFormat === 'word') {
+                  @if (documents.generating() === format.id) {
                     <span class="opt-spinner" aria-hidden="true"></span>
                   }
                   Descargar
                 </button>
                 <div class="row-menu-wrap">
                   <button
-                    data-testid="evidence-btn-menu-word"
+                    [attr.data-testid]="'evidence-btn-menu-' + format.id"
                     type="button"
                     class="row-menu-btn"
-                    (click)="toggleMenu('word')"
-                    [disabled]="isBusy"
-                    [attr.aria-expanded]="activeMenu === 'word'"
+                    (click)="toggleMenu(format.id)"
+                    [disabled]="isBusy()"
+                    [attr.aria-expanded]="openMenu() === format.id"
                     aria-haspopup="menu"
-                    aria-label="Más acciones para Word"
+                    [attr.aria-label]="'Más acciones para ' + format.name"
                     title="Más acciones"
                   >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -151,9 +147,9 @@
                       <circle cx="12" cy="19" r="1.8" />
                     </svg>
                   </button>
-                  @if (activeMenu === 'word') {
+                  @if (openMenu() === format.id) {
                     <div class="row-menu" role="menu">
-                      <button data-testid="evidence-btn-upload-word" type="button" role="menuitem" (click)="openUploadModal('word')" [disabled]="!execution()">
+                      <button [attr.data-testid]="'evidence-btn-upload-' + format.id" type="button" role="menuitem" (click)="openUpload(format.id)" [disabled]="!execution()">
                         <svg
                           width="14"
                           height="14"
@@ -174,215 +170,65 @@
                 </div>
               </div>
             </li>
-            <!-- PDF -->
-            <li class="ev-row">
-              <span class="format-icon pdf" aria-hidden="true"
-                ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="8" y1="13" x2="16" y2="13" />
-                  <line x1="8" y1="17" x2="13" y2="17" /></svg
-              ></span>
-              <div class="ev-row-text">
-                <span class="format-name">PDF</span>
-                <span class="ev-row-meta">.pdf · Documento de evidencias</span>
-              </div>
-              <div class="ev-row-actions">
-                <button
-                  data-testid="evidence-btn-download-pdf"
-                  type="button"
-                  class="opt-btn"
-                  (click)="downloadPDF()"
-                  [disabled]="isBusy || !execution()"
-                  aria-label="Descargar PDF (.pdf)"
-                  [class.is-loading]="downloadingFormat === 'pdf'"
-                  [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar PDF (.pdf)'"
-                >
-                  @if (downloadingFormat === 'pdf') {
-                    <span class="opt-spinner" aria-hidden="true"></span>
-                  }
-                  Descargar
-                </button>
-                <div class="row-menu-wrap">
-                  <button
-                    data-testid="evidence-btn-menu-pdf"
-                    type="button"
-                    class="row-menu-btn"
-                    (click)="toggleMenu('pdf')"
-                    [disabled]="isBusy"
-                    [attr.aria-expanded]="activeMenu === 'pdf'"
-                    aria-haspopup="menu"
-                    aria-label="Más acciones para PDF"
-                    title="Más acciones"
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <circle cx="12" cy="5" r="1.8" />
-                      <circle cx="12" cy="12" r="1.8" />
-                      <circle cx="12" cy="19" r="1.8" />
-                    </svg>
-                  </button>
-                  @if (activeMenu === 'pdf') {
-                    <div class="row-menu" role="menu">
-                      <button data-testid="evidence-btn-upload-pdf" type="button" role="menuitem" (click)="openUploadModal('pdf')" [disabled]="!execution()">
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          aria-hidden="true"
-                        >
-                          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-                          <polyline points="17 8 12 3 7 8" />
-                          <line x1="12" y1="3" x2="12" y2="15" />
-                        </svg>
-                        Cargar a Azure…
-                      </button>
-                    </div>
-                  }
-                </div>
-              </div>
-            </li>
-            <!-- Excel -->
-            <li class="ev-row">
-              <span class="format-icon excel" aria-hidden="true"
-                ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="8" y1="13" x2="16" y2="19" />
-                  <line x1="16" y1="13" x2="8" y2="19" /></svg
-              ></span>
-              <div class="ev-row-text">
-                <span class="format-name">Excel</span>
-                <span class="ev-row-meta">.xlsx · Matriz de casos y resultados</span>
-              </div>
-              <div class="ev-row-actions">
-                <button
-                  data-testid="evidence-btn-download-excel"
-                  type="button"
-                  class="opt-btn"
-                  (click)="downloadExcel()"
-                  [disabled]="isBusy || !execution()"
-                  aria-label="Descargar Excel (.xlsx)"
-                  [class.is-loading]="downloadingFormat === 'excel'"
-                  [title]="!execution() ? 'No hay una ejecución cargada' : 'Descargar Excel (.xlsx)'"
-                >
-                  @if (downloadingFormat === 'excel') {
-                    <span class="opt-spinner" aria-hidden="true"></span>
-                  }
-                  Descargar
-                </button>
-                <div class="row-menu-wrap">
-                  <button
-                    data-testid="evidence-btn-menu-excel"
-                    type="button"
-                    class="row-menu-btn"
-                    (click)="toggleMenu('excel')"
-                    [disabled]="isBusy"
-                    [attr.aria-expanded]="activeMenu === 'excel'"
-                    aria-haspopup="menu"
-                    aria-label="Más acciones para Excel"
-                    title="Más acciones"
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <circle cx="12" cy="5" r="1.8" />
-                      <circle cx="12" cy="12" r="1.8" />
-                      <circle cx="12" cy="19" r="1.8" />
-                    </svg>
-                  </button>
-                  @if (activeMenu === 'excel') {
-                    <div class="row-menu" role="menu">
-                      <button
-                        data-testid="evidence-btn-upload-excel"
-                        type="button"
-                        role="menuitem"
-                        (click)="openUploadModal('excel')"
-                        [disabled]="!execution()"
-                      >
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          aria-hidden="true"
-                        >
-                          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-                          <polyline points="17 8 12 3 7 8" />
-                          <line x1="12" y1="3" x2="12" y2="15" />
-                        </svg>
-                        Cargar a Azure…
-                      </button>
-                    </div>
-                  }
-                </div>
-              </div>
-            </li>
+            }
 
             <!-- Reporte Serenity (asíncrono: se genera en Azure DevOps) -->
             <li class="ev-row">
               <span class="format-icon serenity" aria-hidden="true"
-                ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M3 3v18h18" />
-                  <path d="M7 14l3-3 3 3 4-5" /></svg
-              ></span>
+                ><ng-container [ngTemplateOutlet]="formatIcon" [ngTemplateOutletContext]="{ $implicit: 'serenity' }" /></span>
               <div class="ev-row-text">
                 <span class="format-name">Reporte Serenity</span>
-                @if (isLoadingSerenityReport) {
+                @if (serenity.isLoading()) {
                   <span class="ev-row-meta">Consultando estado…</span>
-                }
-                @if (!isLoadingSerenityReport && !serenityReport) {
+                } @else if (!serenity.report()) {
                   <span class="ev-row-meta">Aún no se ha generado</span>
-                }
-                @if (!isLoadingSerenityReport && serenityReport) {
+                } @else if (serenity.report(); as report) {
                   <span class="ev-row-meta">
                     <span
                       class="sr-status"
-                      [class.sr-status-pending]="serenityReport.status === 'pending'"
-                      [class.sr-status-done]="serenityReport.status === 'completed'"
-                      [class.sr-status-error]="serenityReport.status === 'error'"
-                      >{{ serenityStatusLabel(serenityReport.status) }}</span
+                      [class.sr-status-pending]="report.status === 'pending'"
+                      [class.sr-status-done]="report.status === 'completed'"
+                      [class.sr-status-error]="report.status === 'error'"
+                      >{{ statusLabel[report.status] || report.status }}</span
                     >
                     {{
-                      formatSerenityRelative(serenityReport.generatedAt) ||
-                        formatSerenityDate(serenityReport.generatedAt)
+                      timeAgo(report.generatedAt) ||
+                        formatDateTime(report.generatedAt)
                     }}
                   </span>
                 }
               </div>
               <div class="ev-row-actions">
                 <!-- Acción principal según el estado: Generar si no hay reporte listo, Descargar si lo hay -->
-                @if (serenityReady) {
+                @if (serenity.isReady()) {
                   <button
                     data-testid="evidence-btn-download-serenity"
                     type="button"
                     class="opt-btn"
-                    (click)="downloadSerenityZipEmit()"
-                    [disabled]="isBusy"
+                    (click)="openMenu.set(null); downloadSerenityZip.emit()"
+                    [disabled]="isBusy()"
                     aria-label="Descargar reporte Serenity (.zip)"
                     title="Descargar reporte Serenity (.zip)"
                   >
                     Descargar
                   </button>
                 }
-                @if (!serenityReady) {
+                @if (!serenity.isReady()) {
                   <button
                     data-testid="evidence-btn-generate-serenity"
                     type="button"
                     class="opt-btn"
                     (click)="generateSerenity()"
-                    [disabled]="isBusy || serenityPending || isLoadingSerenityReport"
-                    [class.is-loading]="downloadingFormat === 'serenity' || serenityPending"
+                    [disabled]="isBusy() || serenity.isPending() || serenity.isLoading()"
+                    [class.is-loading]="documents.generating() === 'serenity' || serenity.isPending()"
                     [title]="
-                      serenityPending ? 'El reporte se está generando en Azure DevOps' : 'Generar reporte Serenity'
+                      serenity.isPending() ? 'El reporte se está generando en Azure DevOps' : 'Generar reporte Serenity'
                     "
                   >
-                    @if (downloadingFormat === 'serenity' || serenityPending) {
+                    @if (documents.generating() === 'serenity' || serenity.isPending()) {
                       <span class="opt-spinner" aria-hidden="true"></span>
                     }
-                    {{ serenityPending ? 'Generando…' : 'Generar' }}
+                    {{ serenity.isPending() ? 'Generando…' : 'Generar' }}
                   </button>
                 }
                 <div class="row-menu-wrap up">
@@ -391,8 +237,8 @@
                     type="button"
                     class="row-menu-btn"
                     (click)="toggleMenu('serenity')"
-                    [disabled]="isBusy"
-                    [attr.aria-expanded]="activeMenu === 'serenity'"
+                    [disabled]="isBusy()"
+                    [attr.aria-expanded]="openMenu() === 'serenity'"
                     aria-haspopup="menu"
                     aria-label="Más acciones para Reporte Serenity"
                     title="Más acciones"
@@ -403,9 +249,9 @@
                       <circle cx="12" cy="19" r="1.8" />
                     </svg>
                   </button>
-                  @if (activeMenu === 'serenity') {
+                  @if (openMenu() === 'serenity') {
                     <div class="row-menu" role="menu">
-                      <button data-testid="evidence-btn-upload-serenity" type="button" role="menuitem" (click)="openUploadModal('serenity')">
+                      <button data-testid="evidence-btn-upload-serenity" type="button" role="menuitem" (click)="openUpload('serenity')">
                         <svg
                           width="14"
                           height="14"
@@ -421,7 +267,7 @@
                         </svg>
                         Cargar a Azure…
                       </button>
-                      @if (serenityReady) {
+                      @if (serenity.isReady()) {
                         <button data-testid="evidence-btn-regenerate-serenity" type="button" role="menuitem" (click)="generateSerenity()">
                           <svg
                             width="14"
@@ -451,8 +297,8 @@
               data-testid="evidence-btn-upload-bundle"
               type="button"
               class="link-btn"
-              (click)="openUploadModal('bundle')"
-              [disabled]="isBusy || !execution()"
+              (click)="openUpload('bundle')"
+              [disabled]="isBusy() || !execution()"
             >
               <svg
                 width="14"
@@ -473,108 +319,33 @@
         </div>
 
         <!-- Aviso persistente mientras hay un proceso en curso -->
-        @if (isBusy) {
+        @if (isBusy()) {
           <div class="evidence-modal-processing" role="status" aria-live="polite">
             <span class="btn-spinner dark" aria-hidden="true"></span>
-            <span>{{ processingMessage || 'Procesando...' }} No cierres esta ventana.</span>
+            <span>{{ upload.busyText() || 'Procesando...' }} No cierres esta ventana.</span>
           </div>
         }
-
-        <!-- Subcomponentes embebidos (ocultos): reutilizan la lógica sin duplicarla -->
-        <div class="evidence-hidden-logic" aria-hidden="true">
-          <app-evidence-download-modal
-            #down
-            [embedded]="true"
-            [isOpen]="true"
-            [execution]="execution()"
-            [testRun]="testRun()"
-            [huData]="huData()"
-            (closeRequested)="closeModal()"
-            (openSerenityHistoryRequested)="handleOpenSerenityHistory()"
-          >
-          </app-evidence-download-modal>
-
-          <app-evidence-upload-modal
-            #up
-            [embedded]="true"
-            [execution]="execution()"
-            [testRun]="testRun()"
-            [huData]="huData()"
-            [prefillPlanId]="prefillPlanId()"
-            (closed)="closeModal()"
-            (processing)="setProcessing($event)"
-            (openSerenityHistoryRequested)="handleOpenSerenityHistory()"
-            (planValidatedEvent)="handlePlanValidated($event)"
-          >
-          </app-evidence-upload-modal>
-        </div>
       </div>
     </div>
   }
 
   <!-- Sub-modal "Cargar a Azure": un formulario por formato (o paquete), cada uno con su propio nombre -->
-  @if (showUploadModal) {
-    <div class="upload-modal-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="closeUploadModal()">
+  @if (form(); as form) {
+    <div class="upload-modal-backdrop" appBackdrop [closeOnEscape]="false" (dismiss)="closeUpload()">
       <div class="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
         <div class="upload-modal-header">
-          <span class="format-icon" [ngClass]="uploadMode === 'bundle' ? 'bundle' : uploadMode" aria-hidden="true">
-            @switch (uploadMode) {
-              @case ('word') {
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="8" y1="13" x2="16" y2="13" />
-                  <line x1="8" y1="17" x2="16" y2="17" />
-                </svg>
-              }
-              @case ('pdf') {
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="8" y1="13" x2="16" y2="13" />
-                  <line x1="8" y1="17" x2="13" y2="17" />
-                </svg>
-              }
-              @case ('excel') {
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="8" y1="13" x2="16" y2="19" />
-                  <line x1="16" y1="13" x2="8" y2="19" />
-                </svg>
-              }
-              @case ('serenity') {
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M3 3v18h18" />
-                  <path d="M7 14l3-3 3 3 4-5" />
-                </svg>
-              }
-              @default {
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  aria-hidden="true"
-                >
-                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-                  <polyline points="17 8 12 3 7 8" />
-                  <line x1="12" y1="3" x2="12" y2="15" />
-                </svg>
-              }
-            }
+          <span class="format-icon" [ngClass]="form.target" aria-hidden="true">
+            <ng-container [ngTemplateOutlet]="formatIcon" [ngTemplateOutletContext]="{ $implicit: form.target }" />
           </span>
-          <h4 id="upload-modal-title">{{ uploadTitle }}</h4>
+          <h4 id="upload-modal-title">{{ form.title }}</h4>
           <button
             data-testid="evidence-btn-close-upload"
             class="close-btn"
-            (click)="closeUploadModal()"
+            (click)="closeUpload()"
             type="button"
             aria-label="Cerrar"
-            [disabled]="isBusy"
-            [title]="isBusy ? 'Espera a que finalice el proceso' : 'Cerrar'"
+            [disabled]="isBusy()"
+            [title]="isBusy() ? 'Espera a que finalice el proceso' : 'Cerrar'"
           >
             <svg
               width="15"
@@ -594,43 +365,43 @@
 
         <form class="upload-modal-body" id="upload-form" (ngSubmit)="confirmUpload()">
           <!-- Serenity: estado del último reporte -->
-          @if (uploadMode === 'serenity') {
-            @if (isLoadingSerenityReport) {
+          @if (form.target === 'serenity') {
+            @if (serenity.isLoading()) {
               <div class="sr-loading">
                 <span class="btn-spinner" aria-hidden="true"></span> Consultando el último reporte...
               </div>
             }
 
-            @if (!isLoadingSerenityReport) {
-              @if (serenityReport) {
-                <div class="serenity-report-card" [class.is-pending]="serenityReport.status === 'pending'">
+            @if (!serenity.isLoading()) {
+              @if (serenity.report(); as report) {
+                <div class="serenity-report-card" [class.is-pending]="report.status === 'pending'">
                   <div class="sr-row">
                     <div class="sr-field">
                       <span class="sr-label">Generado</span>
                       <span class="sr-value">
-                        {{ formatSerenityDate(serenityReport.generatedAt) }}
-                        @if (formatSerenityRelative(serenityReport.generatedAt)) {
-                          <em>{{ formatSerenityRelative(serenityReport.generatedAt) }}</em>
+                        {{ formatDateTime(report.generatedAt) }}
+                        @if (timeAgo(report.generatedAt); as ago) {
+                          <em>{{ ago }}</em>
                         }
                       </span>
                     </div>
                     <div class="sr-field">
                       <span class="sr-label">Backend</span>
-                      <span class="sr-backend">{{ serenityReport.backend }}</span>
+                      <span class="sr-backend">{{ report.backend }}</span>
                     </div>
                     <div class="sr-field">
                       <span class="sr-label">Estado</span>
                       <span
                         class="sr-status"
-                        [class.sr-status-pending]="serenityReport.status === 'pending'"
-                        [class.sr-status-done]="serenityReport.status === 'completed'"
-                        [class.sr-status-error]="serenityReport.status === 'error'"
+                        [class.sr-status-pending]="report.status === 'pending'"
+                        [class.sr-status-done]="report.status === 'completed'"
+                        [class.sr-status-error]="report.status === 'error'"
                       >
-                        {{ serenityStatusLabel(serenityReport.status) }}
+                        {{ statusLabel[report.status] || report.status }}
                       </span>
                     </div>
                   </div>
-                  @if (serenityReport.status === 'pending') {
+                  @if (report.status === 'pending') {
                     <p class="sr-pending-note">
                       El pipeline de Azure DevOps está generando el reporte. El estado se actualiza automáticamente cada
                       5 segundos; espera a que finalice para cargarlo.
@@ -639,7 +410,7 @@
                 </div>
               }
 
-              @if (!serenityReport) {
+              @if (!serenity.report()) {
                 <div data-testid="evidence-serenity-empty" class="serenity-report-empty">
                   Aún no hay un reporte Serenity generado. Usa <strong>Generar</strong> en la fila de Reporte Serenity.
                 </div>
@@ -648,43 +419,26 @@
           }
 
           <!-- Paquete: formatos incluidos -->
-          @if (uploadMode === 'bundle') {
+          @if (form.target === 'bundle') {
             <fieldset class="bundle-formats">
               <legend class="plan-id-label">Formatos incluidos</legend>
-              <label class="format-check">
-                <input data-testid="evidence-check-docx" type="checkbox" name="bundle-docx" [(ngModel)]="bundleFormats.docx" [disabled]="isBusy" />
-                <span class="format-icon word" aria-hidden="true"
-                  ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                    <line x1="8" y1="13" x2="16" y2="13" />
-                    <line x1="8" y1="17" x2="16" y2="17" /></svg
-                ></span>
-                <span class="format-name">Word</span>
-              </label>
-              <label class="format-check">
-                <input data-testid="evidence-check-pdf" type="checkbox" name="bundle-pdf" [(ngModel)]="bundleFormats.pdf" [disabled]="isBusy" />
-                <span class="format-icon pdf" aria-hidden="true"
-                  ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                    <line x1="8" y1="13" x2="16" y2="13" />
-                    <line x1="8" y1="17" x2="13" y2="17" /></svg
-                ></span>
-                <span class="format-name">PDF</span>
-              </label>
-              <label class="format-check">
-                <input data-testid="evidence-check-excel" type="checkbox" name="bundle-excel" [(ngModel)]="bundleFormats.excel" [disabled]="isBusy" />
-                <span class="format-icon excel" aria-hidden="true"
-                  ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                    <line x1="8" y1="13" x2="16" y2="19" />
-                    <line x1="16" y1="13" x2="8" y2="19" /></svg
-                ></span>
-                <span class="format-name">Excel</span>
-              </label>
-              @if (!hasBundleFormat) {
+              @for (format of officeFormats; track format.id) {
+                <label class="format-check">
+                  <input
+                    [attr.data-testid]="'evidence-check-' + (format.id === 'word' ? 'docx' : format.id)"
+                    type="checkbox"
+                    [name]="'bundle-' + format.id"
+                    [ngModel]="bundle().includes(format.id)"
+                    (ngModelChange)="toggleBundleFormat(format.id, $event)"
+                    [disabled]="isBusy()"
+                  />
+                  <span class="format-icon" [ngClass]="format.id" aria-hidden="true"
+                    ><ng-container [ngTemplateOutlet]="formatIcon" [ngTemplateOutletContext]="{ $implicit: format.id }"
+                  /></span>
+                  <span class="format-name">{{ format.name }}</span>
+                </label>
+              }
+              @if (!bundle().length) {
                 <p data-testid="evidence-upload-empty" class="upload-modal-empty">Marca al menos un formato.</p>
               }
             </fieldset>
@@ -702,16 +456,15 @@
                 type="text"
                 inputmode="numeric"
                 placeholder="Ej: 7695070"
-                [(ngModel)]="up.inputPlanId"
-                (ngModelChange)="onPlanIdChange()"
-                [disabled]="up.isValidating || up.planValidated || isBusy"
+                [(ngModel)]="upload.planId"
+                [disabled]="!!upload.plan() || isBusy()"
                 autocomplete="off"
               />
-              @if (up.planValidated) {
-                <button data-testid="evidence-btn-change-upload-plan" type="button" class="plan-id-change" (click)="changePlan()" [disabled]="isBusy">Cambiar</button>
+              @if (upload.plan()) {
+                <button data-testid="evidence-btn-change-upload-plan" type="button" class="plan-id-change" (click)="upload.forgetPlan()" [disabled]="isBusy()">Cambiar</button>
               }
             </div>
-            @if (up.planValidated) {
+            @if (upload.plan(); as plan) {
               <p class="plan-id-hint">
                 <svg
                   width="12"
@@ -724,45 +477,43 @@
                 >
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
-                Plan validado: <strong>{{ up.validatedPlan?.planTitle }}</strong>
+                Plan validado: <strong>{{ plan.planTitle }}</strong>
               </p>
             }
-            @if (!up.planValidated) {
+            @if (!upload.plan()) {
               <p class="plan-id-hint muted">Se valida al pulsar <strong>Cargar</strong>.</p>
             }
           </div>
 
           <!-- Nombre del adjunto de este formato -->
-          @if (uploadMode) {
-            <div class="form-field">
-              <label for="evidence-zip-name" class="plan-id-label">{{ fileNameLabel }}</label>
-              <input
-                data-testid="evidence-input-file-name"
-                id="evidence-zip-name"
-                name="zip-name"
-                class="plan-id-input"
-                type="text"
-                [placeholder]="fileNamePlaceholder"
-                [(ngModel)]="fileNames[uploadMode]"
-                (ngModelChange)="onFileNameChange(uploadMode)"
-                [disabled]="isBusy"
-                autocomplete="off"
-              />
-              <p class="plan-id-hint muted">{{ fileNameHint }}</p>
-            </div>
-          }
+          <div class="form-field">
+            <label for="evidence-zip-name" class="plan-id-label">{{ form.nameLabel }}</label>
+            <input
+              data-testid="evidence-input-file-name"
+              id="evidence-zip-name"
+              name="zip-name"
+              class="plan-id-input"
+              type="text"
+              [placeholder]="form.placeholder"
+              [ngModel]="fileName()"
+              (ngModelChange)="rename($event)"
+              [disabled]="isBusy()"
+              autocomplete="off"
+            />
+            <p class="plan-id-hint muted">{{ form.nameHint }}</p>
+          </div>
         </form>
 
         <div class="upload-modal-footer">
-          <button data-testid="evidence-btn-cancel-upload" type="button" class="opt-btn" (click)="closeUploadModal()" [disabled]="isBusy">Cancelar</button>
+          <button data-testid="evidence-btn-cancel-upload" type="button" class="opt-btn" (click)="closeUpload()" [disabled]="isBusy()">Cancelar</button>
           <button
             data-testid="evidence-btn-submit-upload"
             type="submit"
             form="upload-form"
             class="opt-btn primary"
-            [disabled]="!canConfirmUpload"
+            [disabled]="!canUpload()"
             [title]="
-              uploadMode === 'serenity' && !serenityReady
+              form.target === 'serenity' && !serenity.isReady()
                 ? 'Aún no hay un reporte Serenity listo para cargar'
                 : 'Cargar a Azure DevOps'
             "
@@ -787,3 +538,54 @@
     </div>
   }
 </div>
+
+<!-- Icono de cada formato -->
+<ng-template #formatIcon let-format>
+  @switch (format) {
+    @case ('word') {
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="8" y1="13" x2="16" y2="13" />
+        <line x1="8" y1="17" x2="16" y2="17" />
+      </svg>
+    }
+    @case ('pdf') {
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="8" y1="13" x2="16" y2="13" />
+        <line x1="8" y1="17" x2="13" y2="17" />
+      </svg>
+    }
+    @case ('excel') {
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="8" y1="13" x2="16" y2="19" />
+        <line x1="16" y1="13" x2="8" y2="19" />
+      </svg>
+    }
+    @case ('serenity') {
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M3 3v18h18" />
+        <path d="M7 14l3-3 3 3 4-5" />
+      </svg>
+    }
+    @default {
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+        <polyline points="17 8 12 3 7 8" />
+        <line x1="12" y1="3" x2="12" y2="15" />
+      </svg>
+    }
+  }
+</ng-template>

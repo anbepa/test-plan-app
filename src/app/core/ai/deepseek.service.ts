@@ -6,6 +6,7 @@ import { PROMPTS } from '../config/prompts.config';
 import { DetailedTestCase, HUData } from '@domain/models/hu-data.model';
 import { DeepSeekClientService, DeepSeekRequest, DeepSeekResponse, StreamEvent } from './deepseek-client.service';
 import { AiJsonObject, GeminiParserService } from './gemini-parser.service';
+import { logWarning } from '@shared/utils/log-error';
 
 @Injectable({
   providedIn: 'root',
@@ -63,7 +64,7 @@ export class DeepSeekService {
 
     // Si el JSON fue truncado por límite de tokens, intentar repararlo
     if (finishReason === 'length') {
-      console.warn('[DeepSeek RiskStrategy] Respuesta truncada (finish_reason=length), intentando reparar JSON...');
+      logWarning('[DeepSeek RiskStrategy] Respuesta truncada (finish_reason=length), intentando reparar JSON...');
     }
 
     return this.parserService.cleanAndParseJSON(textContent);
@@ -78,7 +79,7 @@ export class DeepSeekService {
       );
     }
 
-    console.warn(
+    logWarning(
       `[DeepSeek RiskStrategy] Reintentando generación de JSON (${attempt}/${this.RISK_STRATEGY_MAX_RETRIES})`,
     );
 
@@ -135,7 +136,7 @@ export class DeepSeekService {
         try {
           return of(this.parseRiskStrategyResponse(response));
         } catch (error) {
-          console.warn('[DeepSeek RiskStrategy] Primera respuesta inválida, intentando una segunda vez...', error);
+          logWarning('[DeepSeek RiskStrategy] Primera respuesta inválida, intentando una segunda vez...', error);
           return this.retryRiskStrategy(promptText, 1);
         }
       }),

@@ -182,6 +182,33 @@ describe('ExecutionStorageService', () => {
       expect(evidence.download).not.toHaveBeenCalled();
     });
 
+    it('busca solo en la carpeta de la ejecución abierta', async () => {
+      files.set('u1/exec_1/ev-1.png', new Blob(['x'], { type: 'image/png' }));
+      files.set('u1/exec_1/ev-2.png', new Blob(['y'], { type: 'image/png' }));
+      files.set('u1/exec_2/ev-3.png', new Blob(['z'], { type: 'image/png' }));
+      service.setActiveExecutionId('exec_1');
+      await service.hydrateStepEvidence([buildEvidence('ev-1'), buildEvidence('ev-2')]);
+      expect(evidence.list.calls.allArgs().map(([folder]) => folder)).toEqual(['u1/exec_1']);
+
+      expect((await service.getImage('ev-3'))?.base64Data).toMatch(/^data:image/);
+      expect(evidence.list.calls.allArgs().map(([folder]) => folder)).toEqual([
+        'u1/exec_1',
+        'u1',
+        'u1/exec_1',
+        'u1/exec_2',
+      ]);
+    });
+
+    it('si falla el listado vuelve a intentarlo la próxima vez', async () => {
+      const down = { data: null, error: { message: 'sin red' } as never };
+      service.setActiveExecutionId('exec_1');
+      evidence.list.and.resolveTo(down);
+      expect(await service.getImage('ev-1')).toBeNull();
+      evidence.list.and.resolveTo({ data: [{ name: 'ev-1.png', id: 'x' }], error: null });
+      files.set('u1/exec_1/ev-1.png', new Blob(['x'], { type: 'image/png' }));
+      expect((await service.getImage('ev-1'))?.base64Data).toMatch(/^data:image/);
+    });
+
     it('lista las carpetas una sola vez aunque falten varias imágenes', async () => {
       files.set('u1/exec_1/ev-1.png', new Blob(['x']));
       expect(await service.getImage('no-1')).toBeNull();

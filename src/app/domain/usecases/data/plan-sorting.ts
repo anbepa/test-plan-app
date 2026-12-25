@@ -8,7 +8,7 @@ interface StepRow {
 }
 
 interface CaseRow extends PositionedRow {
-  test_case_steps?: StepRow[];
+  test_case_steps?: StepRow[] | null;
 }
 
 interface StoryRow extends PositionedRow {
