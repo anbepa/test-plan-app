@@ -694,6 +694,26 @@ describe('HuAgentRunner · respuestas largas que se cortan', () => {
     expect(events.some((e) => e.type === 'progress' && /continuando/.test(e.message))).toBeTrue();
   });
 
+  it('un corte al comienzo también se continúa; si no se puede completar, lo dice', async () => {
+    let n = 0;
+    const llm: Llm = async () => {
+      if (++n > 1) throw new Error('sin red');
+      return { message: { role: 'assistant', content: 'Empiezo a respon' }, truncated: true };
+    };
+    const result = await new HuAgentRunner({ llm, openCode: null }).ask(
+      'Resume',
+      HU,
+      MEMORY,
+      () => undefined,
+      undefined,
+      {
+        deep: false,
+      },
+    );
+    expect(n).toBe(2);
+    expect(result!.answer).toMatch(/^Empiezo a respon[^]*quedó cortada/);
+  });
+
   it('también continúa cuando el corte llega dentro de la herramienta answer', async () => {
     let n = 0;
     const llm: Llm = async () => {

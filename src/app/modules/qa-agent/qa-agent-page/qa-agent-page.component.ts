@@ -26,6 +26,7 @@ import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
   ],
   providers: [QaAgentStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:beforeunload)': 'warnBeforeLeaving($event)' },
   templateUrl: './qa-agent-page.component.html',
   styleUrls: ['./qa-agent-page.component.scss'],
 })
@@ -50,6 +51,11 @@ export class QaAgentPageComponent implements OnInit {
   ngOnInit(): void {
     void this.store.loadConversations();
     void this.promptsService.load();
+  }
+
+  /** Al recargar o cerrar se pierde la respuesta en curso o la tarjeta de aprobación: el navegador pregunta antes. */
+  protected warnBeforeLeaving(event: BeforeUnloadEvent): void {
+    if (this.store.isRunning() || this.store.awaitingApproval()) event.preventDefault();
   }
 
   protected openConversation(id: string): void {

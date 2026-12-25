@@ -212,7 +212,10 @@ export function toApiError(failure: Failure): ApiError {
   if (status === 401 || failure.errorType === 'authentication') {
     return new ApiError(401, 'Token de GitHub inválido o expirado para inferencia.');
   }
-  if (status === 402 || status === 429 || /quota|rate_limit/.test(failure.errorType ?? '')) {
+  if (status === 402 || /quota/.test(failure.errorType ?? '')) {
+    return new ApiError(429, 'Se acabaron los créditos de Copilot de este mes. Se renuevan el día 1 del próximo.');
+  }
+  if (status === 429 || /rate_limit/.test(failure.errorType ?? '')) {
     return new ApiError(429, 'Se alcanzó el límite de uso de GitHub Models. Intenta más tarde.');
   }
   if (status === 404) {

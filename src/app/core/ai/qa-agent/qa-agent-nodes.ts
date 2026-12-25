@@ -2,7 +2,15 @@
 import { type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
-import { addUsage, isTruncated, parseArgs, partialAnswer, rawCalls, replyText } from '../agent-kit/create-agent-graph';
+import {
+  CUT_NOTICE,
+  addUsage,
+  isTruncated,
+  parseArgs,
+  partialAnswer,
+  rawCalls,
+  replyText,
+} from '../agent-kit/create-agent-graph';
 import { parseToolArgs, toModelTool } from '../agent-kit/tool-definition';
 import { PROVIDER_TOOL_CALLS } from '../gateway-chat-model';
 import { clip, joinContinuation, looksLikeIntent } from '../hu-agent-runner';
@@ -228,6 +236,7 @@ export async function continueAnswer(state: QaAgentGraphState, config: LangGraph
   const emit = emitter(config);
   let full = partialAnswer(state.reply!);
   let stats = state.stats;
+  let complete = false;
   for (let round = 0; round < 2 && !ctx.isCancelled(); round++) {
     emit({ type: 'progress', message: 'La respuesta es larga: continuando donde quedó…' });
     const base = full;
@@ -254,8 +263,9 @@ export async function continueAnswer(state: QaAgentGraphState, config: LangGraph
     const piece = answerCall ? partialJsonString(answerCall.function.arguments || '', 'answer') : replyText(reply);
     if (!piece.trim()) break;
     full = joinContinuation(full, piece);
-    if (!isTruncated(reply)) break;
+    complete = !isTruncated(reply);
+    if (complete) break;
   }
   if (ctx.isCancelled()) return { cancelled: true, stats };
-  return { reply: null, stats, final: { answer: full.trim(), sources: [] } };
+  return { reply: null, stats, final: { answer: full.trim() + (complete ? '' : CUT_NOTICE), sources: [] } };
 }

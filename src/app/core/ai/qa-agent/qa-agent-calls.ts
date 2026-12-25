@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
-import { parseArgs } from '../agent-kit/create-agent-graph';
+import { hasBrokenArgs, parseArgs } from '../agent-kit/create-agent-graph';
 import {
   executeTool,
   parseToolArgs,
@@ -34,6 +34,9 @@ interface CallScope {
 
 export async function runCall(call: ToolCall, scope: CallScope): Promise<CallOutcome> {
   const name = call.function.name;
+  if (hasBrokenArgs(call.function.arguments)) {
+    return { result: `Error: los argumentos de ${name} llegaron incompletos. Repite la llamada con el JSON completo.` };
+  }
   const raw = parseArgs(call.function.arguments);
   const common = runCommonTool(name, raw, scope);
   if (common) return common;

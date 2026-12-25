@@ -3,7 +3,14 @@ import { type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage } from '@langchain/core/messages';
 import { HU_AGENT_BUDGET, HU_AGENT_PROMPTS } from '../config/hu-agent-prompts.config';
 import { partialJsonString } from './chat-stream';
-import { addUsage, isTruncated, partialAnswer, rawCalls, replyText as text } from './agent-kit/create-agent-graph';
+import {
+  CUT_NOTICE,
+  addUsage,
+  isTruncated,
+  partialAnswer,
+  rawCalls,
+  replyText as text,
+} from './agent-kit/create-agent-graph';
 import { asksMatrixEdit, claimsMissingProposal, joinContinuation, looksLikeIntent } from './hu-agent-runner';
 import {
   emitter,
@@ -118,6 +125,7 @@ export async function continueAnswerNode(state: HuAgentGraphState, config: LangG
   const emit = emitter(config);
   let full = partialAnswer(state.reply!);
   let stats = state.stats;
+  let complete = false;
   for (let round = 0; round < 2 && !ctx.isCancelled(); round++) {
     emit({ type: 'progress', message: 'La respuesta es larga: continuando donde quedó…' });
     const sent = [
@@ -141,8 +149,9 @@ export async function continueAnswerNode(state: HuAgentGraphState, config: LangG
     const piece = answerCall ? partialJsonString(answerCall.function.arguments || '', 'answer') : text(reply);
     if (!piece.trim()) break;
     full = joinContinuation(full, piece);
-    if (!isTruncated(reply)) break;
+    complete = !isTruncated(reply);
+    if (complete) break;
   }
   if (ctx.isCancelled()) return { cancelled: true, stats };
-  return { reply: null, stats, final: { answer: full.trim(), sources: [] } };
+  return { reply: null, stats, final: { answer: full.trim() + (complete ? '' : CUT_NOTICE), sources: [] } };
 }
