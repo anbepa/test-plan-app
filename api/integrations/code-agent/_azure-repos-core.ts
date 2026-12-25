@@ -22,6 +22,7 @@ import {
   fetchFileContent,
   getTree,
   listBranches,
+  listCommits,
   listProjects,
   listRepositories,
   repoBase,
@@ -334,6 +335,15 @@ async function handleCodeAgentRoute({ route, method, query, body, organization, 
           pat,
           requireString(q.project, 'project'),
           requireString(q.repositoryId, 'repositoryId'),
+        );
+      case 'commits':
+        return listCommits(
+          organization,
+          pat,
+          requireString(q.project, 'project'),
+          requireString(q.repositoryId, 'repositoryId'),
+          q.branch ? normalizeBranch(q.branch) : '',
+          q.top,
         );
       case 'work-item-links':
         return getWorkItemLinkedBranches(organization, pat, q.workItemId);

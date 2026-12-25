@@ -44,7 +44,7 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
   {
     domain: EXECUTION_DOMAIN,
     pattern:
-      /(\btest ?runs?\b|\bejecuci[oó]n(es)? manual(es)?|\bresultados? de (la )?(ejecuci[oó]n|prueba)|\bevidencias?\b|\bserenity\b|\bmarca(r)? (el |los )?(cp|escenario|resultado))/i,
+      /(\btest ?runs?\b|\bejecuciones\b(?! del? (los |el )?(pipelines?|releases?))|\bejecuci[oó]n(es)? manual(es)?|\bresultados? de (la )?(ejecuci[oó]n|prueba)|\bevidencias?\b|\bserenity\b|\bmarca(r)? (el |los )?(cp|escenario|resultado))/i,
   },
   {
     domain: PIPELINES_DOMAIN,
@@ -69,7 +69,7 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
 
 /** Preguntas que piden una conclusión (qué falta probar, riesgo de salir): ninguna fuente sola la responde. */
 const BROAD_QUESTION =
-  /(\bfaltan? (por |de )?(probar|validar|cubrir|ejecutar)|\bqu[eé] (me |nos |le )?falta\b|\briesgos? (de|al|para|que|tiene|hay)\b(?!.*\bmatriz)|\bsalir a (producci[oó]n|prod|pdn)\b|\blist[ao]s? para (producci[oó]n|salir|liberar|pasar|cerrar)\b|\bsin (probar|cubrir)\b)/i;
+  /(\bfaltan? (por |de )?(pro[bv]ar|validar|cubrir|ejecutar)|\bqu[eé] (me |nos |le )?falta\b|\briesgos? (de|al|para|que|tiene|hay)\b(?!.*\bmatriz)|\bsalir a (producci[oó]n|prod|pdn)\b|\blist[ao]s? para (producci[oó]n|salir|liberar|pasar|cerrar)\b|\bsin (pro[bv]ar|cubrir|ejecutar)\b)/i;
 const RISK_DOCUMENT = /\b(matriz|estrategia) de riesgos?\b/i;
 
 export function isBroadQuestion(question: string): boolean {
@@ -87,7 +87,7 @@ export function routeByKeywords(question: string): string[] | null {
   if (isBroadQuestion(question)) return BROAD_DOMAINS;
   const found = KEYWORD_RULES.filter((rule) => rule.pattern.test(question)).map((rule) => rule.domain);
   // "plan" a secas suele ser el de la app; si además nombra Azure/Test Plan, ambos dominios.
-  return found.length ? found.slice(0, QA_AGENT_BUDGET.maxDomains) : null;
+  return found.length ? found.slice(0, QA_AGENT_BUDGET.maxDomains + 1) : null;
 }
 
 /** Normaliza una lista de dominios pedida por el modelo (sin repetidos, solo conocidos). */
@@ -95,8 +95,23 @@ export function cleanDomains(domains: readonly unknown[], max: number = QA_AGENT
   return Array.from(new Set(domains.map(String).filter((d) => QA_DOMAINS.includes(d)))).slice(0, max);
 }
 
-/** Id de work item mencionado en el pedido (5 a 10 dígitos), para abrir el código de esa HU. */
+/** Palabras justo antes de un número que dicen que NO es una HU (pipeline 42727, NIT 800…, factura 9001…). */
+const NOT_WORK_ITEM =
+  /(pipelines?|builds?|releases?(-\d+)?|definici[oó]n|definition_?id|build_?id|release_?id|corrida|log|nit|facturas?|radicados?|cuentas?|c[eé]dula|documento|cliente|monto|valor|saldo|puerto)\s*(n[uú]mero|n[°ºo]\.?|id|#)?\s*[:=#«"']*\s*$/i;
+const WORK_ITEM =
+  /(?:^|[^a-záéíóúñ])(?:hu|us|user story|historia|work ?item|bug|tarea|task|feature|[eé]pica)s?[\s#:_-]*(?:de usuario\s*)?(\d{5,10})(?!\d)/i;
+
+/**
+ * Id del work item mencionado en el pedido (5 a 10 dígitos): la HU activa de la conversación. Un número
+ * nombrado como HU gana; de los demás se descartan los de pipelines, facturas, fechas, etc.
+ */
 export function mentionedWorkItemId(text: string): number | undefined {
-  const match = /\b(\d{5,10})\b/.exec(text);
-  return match ? Number(match[1]) : undefined;
+  const named = WORK_ITEM.exec(text);
+  if (named) return Number(named[1]);
+  for (const match of text.matchAll(/(^|[^\w./-])(\d{5,10})(?![\w/-]|\.\d)/g)) {
+    const [, before, number] = match;
+    const isDate = /^20\d{2}(0[1-9]|1[0-2])([0-2]\d|3[01])$/.test(number);
+    if (!isDate && !NOT_WORK_ITEM.test(text.slice(0, match.index) + before)) return Number(number);
+  }
+  return undefined;
 }

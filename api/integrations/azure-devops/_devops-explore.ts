@@ -13,6 +13,7 @@ import {
   DevopsError,
   azure,
   findInProjects,
+  inEveryProject,
   orgUrl,
   parseId,
   resolveProject,
@@ -50,8 +51,15 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
       const environmentId = req.query['environmentId'] ? parseId(req.query['environmentId']) : undefined;
       return findInProjects(env, project, (p) => diagnoseRelease(env, p, id, environmentId));
     }
-    // Sin pipeline la lista es "la del proyecto": hay que decir cuál.
-    if (!req.query['definitionId']) return recentReleases(env, await resolveProject(env, project), req.query);
+    if (!req.query['definitionId']) {
+      const { names, found } = await inEveryProject(env, project, (p) => recentReleases(env, p, req.query));
+      const releases = newest(
+        found.flatMap((r) => r.releases.map((release) => ({ ...release, project: r.project }))),
+        (r) => r.created,
+        req.query['top'],
+      );
+      return { project: names.join(', '), releases };
+    }
     return findInProjects(
       env,
       project,
@@ -65,7 +73,15 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
       const id = parseId(rawId);
       return findInProjects(env, project, (p) => diagnoseBuild(env, p, id));
     }
-    if (!req.query['definitionId']) return recentBuilds(env, await resolveProject(env, project), req.query);
+    if (!req.query['definitionId']) {
+      const { names, found } = await inEveryProject(env, project, (p) => recentBuilds(env, p, req.query));
+      const builds = newest(
+        found.flatMap((r) => r.builds.map((build) => ({ ...build, project: r.project }))),
+        (b) => b.started ?? b.finished,
+        req.query['top'],
+      );
+      return { project: names.join(', '), builds };
+    }
     return findInProjects(
       env,
       project,
@@ -74,6 +90,12 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
     );
   }
   return NOT_HANDLED;
+}
+
+/** Lo más reciente primero; lo que aún no empieza (sin fecha) es lo último que se pidió. */
+function newest<T>(items: readonly T[], date: (item: T) => string | undefined, top: string | undefined): T[] {
+  const at = (item: T) => Date.parse(date(item) ?? '') || Number.MAX_SAFE_INTEGER;
+  return [...items].sort((a, b) => at(b) - at(a)).slice(0, Math.min(Math.max(Number(top) || 5, 1), 20));
 }
 
 async function apiGet(env: DevopsEnv, raw: string | undefined): Promise<unknown> {

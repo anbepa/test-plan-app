@@ -52,11 +52,25 @@ describe('QaPlanDeskService', () => {
 
   it('updateRisk combina con lo guardado', async () => {
     const { desk, database } = setup();
-    const result = await desk.updateRisk('p-1', { probabilidad: 2 });
+    const result = await desk.updateRisk('p-1', { impacto: 4, probabilidad: 75 });
     const saved = database.upsertRiskStrategy.calls.mostRecent().args[1];
-    expect(saved).toEqual(jasmine.objectContaining({ probabilidadDe: 'falla', impacto: '3', probabilidad: '2' }));
-    expect(result.summary).toContain('Impacto 3 · Probabilidad 2');
+    expect(saved).toEqual(
+      jasmine.objectContaining({
+        probabilidadDe: 'falla',
+        impacto: '4 - Alto',
+        probabilidad: '75% - Gran posibilidad de ocurrir',
+      }),
+    );
+    expect(result.summary).toContain('Impacto 4 - Alto · Probabilidad 75%');
     expect(result.missing.length).toBeGreaterThan(0);
+  });
+
+  it('readSections trae cada sección, también las vacías, y la estrategia de riesgos', async () => {
+    const { desk } = setup();
+    const sections = new Map((await desk.readSections('p-1')).map((s) => [s.label, s.text]));
+    expect(sections.get('Estrategia')).toBe('Manual');
+    expect(sections.get('Supuestos')).toBe('');
+    expect(sections.get('Estrategia de riesgos')).toContain('probabilidad de falla');
   });
 
   it('exportScenarios usa el exportador del formato', async () => {

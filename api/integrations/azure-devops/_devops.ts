@@ -154,6 +154,17 @@ export async function findInProjects<T extends { project: string }>(
   return { ...answers.found[0], project: answers.names.join(', ') };
 }
 
+/** Lo mismo en el proyecto indicado o en todos (listas sin un pipeline concreto). Falla solo si ninguno responde. */
+export async function inEveryProject<T>(
+  env: DevopsEnv,
+  raw: string | undefined,
+  read: (project: string) => Promise<T>,
+): Promise<{ names: string[]; found: T[] }> {
+  const { names, found, error } = await readProjects(env, raw, read);
+  if (!found.length && error) throw error;
+  return { names, found };
+}
+
 /** Lee lo mismo en el proyecto indicado o en todos a la vez; `error` es el fallo que vale la pena contar. */
 async function readProjects<T>(env: DevopsEnv, raw: string | undefined, read: (project: string) => Promise<T>) {
   const names = await projectCandidates(env, raw);
@@ -223,18 +234,49 @@ export function toSummary(w: AzureWorkItem) {
 async function getWorkItem(env: DevopsEnv, id: number) {
   const w = (await azure(env, `${orgUrl(env)}/_apis/wit/workitems/${id}?$expand=relations`)) as AzureWorkItem;
   const f = w.fields ?? {};
+  const relations = (w.relations ?? []).slice(0, 50);
+  const linked = await linkedWorkItems(env, relations);
+  const text = (field: string) => String(f[field] ?? '') || undefined;
   return {
     ...toSummary(w),
-    areaPath: String(f['System.AreaPath'] ?? '') || undefined,
+    areaPath: text('System.AreaPath'),
+    createdBy: identityName(f['System.CreatedBy']),
+    createdAt: text('System.CreatedDate'),
+    changedAt: text('System.ChangedDate'),
+    stateChangedAt: text('Microsoft.VSTS.Common.StateChangeDate'),
+    closedAt: text('Microsoft.VSTS.Common.ClosedDate'),
     description: htmlToText(f['System.Description']),
     acceptanceCriteria: htmlToText(f['Microsoft.VSTS.Common.AcceptanceCriteria']),
-    relations: (w.relations ?? []).slice(0, 50).map((r) => ({
-      rel: relationLabel(r.rel ?? ''),
-      url: r.url ?? '',
-      ...(r.attributes?.name || r.attributes?.comment ? { name: r.attributes?.name || r.attributes?.comment } : {}),
-    })),
+    relations: relations.map((r) => {
+      const item = linked.get(linkedId(r));
+      return {
+        rel: relationLabel(r.rel ?? ''),
+        url: r.url ?? '',
+        ...(r.attributes?.name || r.attributes?.comment ? { name: r.attributes?.name || r.attributes?.comment } : {}),
+        ...(item ? { item } : {}),
+      };
+    }),
     url: w._links?.html?.href,
   };
+}
+
+type AzureRelation = NonNullable<AzureWorkItem['relations']>[number];
+
+/** Id del work item al que apunta la relación (0 si es un link, un adjunto o un PR). */
+function linkedId(relation: AzureRelation): number {
+  return Number(/\/_apis\/wit\/workItems\/(\d{1,10})$/i.exec(relation.url ?? '')?.[1] ?? 0);
+}
+
+/** Tipo, título y estado de los work items relacionados: sin eso no se sabe cuál es un bug. */
+async function linkedWorkItems(env: DevopsEnv, relations: readonly AzureRelation[]) {
+  const ids = [...new Set(relations.map(linkedId).filter(Boolean))];
+  if (!ids.length) return new Map<number, ReturnType<typeof toSummary>>();
+  const fields = 'System.Title,System.WorkItemType,System.State,System.AssignedTo';
+  const url = `${orgUrl(env)}/_apis/wit/workitems?ids=${ids.join(',')}&fields=${fields}&errorPolicy=omit`;
+  // Son un complemento: si no se pueden leer, el work item se muestra igual.
+  const data = (await azure(env, url).catch(() => ({}))) as { value?: (AzureWorkItem | null)[] };
+  const items = (data.value ?? []).filter((w): w is AzureWorkItem => !!w);
+  return new Map(items.map((w) => [w.id, toSummary(w)]));
 }
 
 function relationLabel(rel: string): string {

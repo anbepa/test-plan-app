@@ -2,6 +2,8 @@
 import { http } from './_code-http';
 import {
   CodeAgentError,
+  commitCount,
+  type CommitSummary,
   type ErrorLike,
   isReadableFile,
   LIMITS,
@@ -175,6 +177,38 @@ async function listBranches(organization: string, pat: string, project: string, 
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Últimos commits de una rama (la principal si no se indica): quién cambió qué y cuándo. */
+async function listCommits(
+  organization: string,
+  pat: string,
+  project: string,
+  repositoryId: string,
+  branch: unknown,
+  top: unknown,
+): Promise<CommitSummary[]> {
+  const params = [
+    `searchCriteria.$top=${commitCount(top)}`,
+    ...(branch ? [`searchCriteria.itemVersion.version=${encodeURIComponent(String(branch))}`] : []),
+    `api-version=${API_VERSION}`,
+  ];
+  const data = await azureRepoGet<AzureList<AzureCommit>>(
+    `${repoBase(organization, project, repositoryId)}/commits?${params.join('&')}`,
+    pat,
+  );
+  return (data.value || []).map((c) => ({
+    id: String(c.commitId || '').slice(0, 8),
+    author: c.author?.name || '',
+    date: c.author?.date || '',
+    message: String(c.comment || '').split('\n')[0],
+  }));
+}
+
+interface AzureCommit {
+  commitId?: string;
+  comment?: string;
+  author?: { name?: string; date?: string };
+}
+
 /**
  * Árbol de archivos legibles de la rama (un solo llamado a Azure).
  * Devuelve solo rutas de código/texto, sin carpetas excluidas ni secretos.
@@ -228,6 +262,7 @@ export {
   fetchFileContent,
   getTree,
   listBranches,
+  listCommits,
   listProjects,
   listRepositories,
   repoBase,

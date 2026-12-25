@@ -105,7 +105,11 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
           const message = data as AssistantMessage;
           const calls = (message.toolRequests ?? []).map(toChatToolCall);
           // Los modelos que no envían las herramientas por partes las entregan aquí completas.
-          const missing = calls.filter((call) => !indexes.has(call.id ?? ''));
+          // Van después de las ya enviadas: con su posición en el mensaje podrían repetir el número de otra y el
+          // navegador las uniría en una sola llamada (pasa con las que no llevan argumentos).
+          const missing = calls
+            .filter((call) => !indexes.has(call.id ?? ''))
+            .map((call, position) => ({ ...call, index: indexes.size + position }));
           if (missing.length) options.onDelta?.({ tool_calls: missing });
           finish(() =>
             resolve({

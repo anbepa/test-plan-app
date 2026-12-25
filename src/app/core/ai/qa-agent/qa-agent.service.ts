@@ -16,7 +16,7 @@ import { QaPlanReaderService } from '@domain/usecases/plan/qa-plan-reader.servic
 import type { AzureRepository, CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.model';
 import { AzureReposService } from '@infrastructure/driven-adapters/integrations/azure-repos.service';
 import { firstValueFrom } from 'rxjs';
-import { cleanRepoName, pickRepo } from './code-repo';
+import { cleanRepoName, describeCommits, pickRepo } from './code-repo';
 import { errorMessage } from '@shared/utils/error-message';
 import { hashArgs } from '../agent-kit/approval';
 import type { QaRunOutcome } from './qa-agent-graph';
@@ -246,11 +246,18 @@ export class QaAgentService {
       userRequest: '',
     };
     let input: CodeExplorationInput;
+    let commits: HuCodeAccess['commits'];
     if (typeof scope === 'number') {
       input = { ...base, target: null, workItemId: scope };
     } else {
       const repo = await this.findRepo(scope);
       this.codeRepos.warmAppIndex([repo.name]);
+      commits = async (branch) =>
+        describeCommits(
+          repo.name,
+          branch || repo.defaultBranch || 'main',
+          await firstValueFrom(this.codeRepos.listCommits(repo.projectId || '', repo.id, branch)),
+        );
       input = {
         ...base,
         target: {
@@ -275,6 +282,7 @@ export class QaAgentService {
     return {
       label: session.repoLabel,
       runTool: (name, args) => runner.runTool(session, name, args, filesReviewed, codeEmit),
+      ...(commits ? { commits } : {}),
       ...(session.workspaces.length
         ? {
             changes: (filter?: ChangesFilter) =>
@@ -295,8 +303,13 @@ export class QaAgentService {
     let pick = pickRepo(wanted, searched);
     if (!pick.repo) {
       const listed = await firstValueFrom(this.codeRepos.listRepositories('')).catch(() => [] as AzureRepository[]);
-      const listedPick = pickRepo(wanted, listed);
-      pick = listedPick.repo || !pick.candidates.length ? listedPick : pick;
+      const own = pickRepo(wanted, listed);
+      // Los del aplicativo primero: el buscador de GitHub trae repos de otros con un nombre parecido.
+      const candidates = [
+        ...own.candidates,
+        ...pick.candidates.filter((r) => !own.candidates.some((o) => o.id === r.id)),
+      ];
+      pick = own.repo ? own : { repo: null, candidates };
     }
     if (pick.repo) return pick.repo;
     const names = pick.candidates.slice(0, 40).map((repo) => repo.name);

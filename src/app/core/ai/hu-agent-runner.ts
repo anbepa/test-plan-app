@@ -57,6 +57,8 @@ export interface HuCodeAccess {
   runTool(name: string, args: unknown): Promise<string>;
   /** Qué cambió la HU (PRs, ramas y archivos). Falta si se abrió un repo por su nombre. */
   changes?(filter?: ChangesFilter): string;
+  /** Últimos commits del repo. Falta si se abrió el código de una HU. */
+  commits?(branch?: string): Promise<string>;
 }
 
 export interface HuAgentGateway {

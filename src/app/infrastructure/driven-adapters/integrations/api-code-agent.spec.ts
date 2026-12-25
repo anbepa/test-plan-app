@@ -18,7 +18,14 @@ const AZURE = 'https://dev.azure.com/mi%20org';
 const azureRoute = (params: Record<string, unknown>): Promise<any> =>
   azure.handleCodeAgentRoute({ organization: 'mi org', pat: 'pat-falso', query: {}, body: {}, ...params } as never);
 const githubRoute = (params: Record<string, unknown>): Promise<any> =>
-  github.handleGithubRoute({ owner: 'mi-org', repoFilter: '', token: 'token-falso', query: {}, body: {}, ...params } as never);
+  github.handleGithubRoute({
+    owner: 'mi-org',
+    repoFilter: '',
+    token: 'token-falso',
+    query: {},
+    body: {},
+    ...params,
+  } as never);
 
 describe('api/integrations/code-agent · Azure Repos', () => {
   useNodeGlobals();
@@ -140,6 +147,17 @@ describe('api/integrations/code-agent · Azure Repos', () => {
     );
   });
 
+  it('historial: últimos commits de la rama, con la primera línea del mensaje', async () => {
+    const calls = network(() => ({
+      body: { value: [{ commitId: 'abcdef1234', comment: 'fix: x\n\ndetalle', author: { name: 'Ana', date: 'D' } }] },
+    }));
+    const query = { project: 'P', repositoryId: 'r', branch: 'refs/heads/dev', top: '500' };
+    expect(await azureRoute({ route: 'commits', method: 'GET', query })).toEqual([
+      { id: 'abcdef12', author: 'Ana', date: 'D', message: 'fix: x' },
+    ]);
+    expect(calls[0].url).toContain('/commits?searchCriteria.$top=50&searchCriteria.itemVersion.version=dev&');
+  });
+
   it('ruta desconocida: 404 sin consultar Azure', async () => {
     const calls = network(() => ({ body: {} }));
     await expectAsync(azureRoute({ route: 'borrar', method: 'POST' })).toBeRejectedWith(
@@ -245,6 +263,15 @@ describe('api/integrations/code-agent · GitHub', () => {
     await expectAsync(githubRoute({ route: 'repositories', method: 'GET', query: { search: 'p' } })).toBeRejectedWith(
       jasmine.objectContaining({ status: 400 }),
     );
+  });
+
+  it('historial: últimos commits; sin rama, los de la principal', async () => {
+    const calls = network(() => ({
+      body: [{ sha: 'abcdef1234', commit: { message: 'fix: x\ny', author: { name: 'Ana', date: 'D' } } }],
+    }));
+    const commits = await githubRoute({ route: 'commits', method: 'GET', query: { repositoryId: 'app' } });
+    expect(commits).toEqual([{ id: 'abcdef12', author: 'Ana', date: 'D', message: 'fix: x' }]);
+    expect(calls[0].url).toMatch(/repos\/mi-org\/app\/commits\?per_page=20$/);
   });
 
   it('lee archivos crudos de GitHub con número de línea', async () => {

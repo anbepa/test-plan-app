@@ -29,6 +29,7 @@ import {
   githubRequest,
   githubSource,
   listBranches,
+  listCommits,
   listRepositories,
   NO_SNAPSHOTS,
   searchRepositories,
@@ -95,6 +96,14 @@ async function handleGithubRoute({
           : listRepositories(token, projectOf(q.project), repoFilter);
       case 'branches':
         return listBranches(token, projectOf(q.project), requireString(q.repositoryId, 'repositoryId'));
+      case 'commits':
+        return listCommits(
+          token,
+          projectOf(q.project),
+          requireString(q.repositoryId, 'repositoryId'),
+          q.branch ? normalizeBranch(q.branch) : '',
+          q.top,
+        );
       case 'work-item-links':
         return getWorkItemLinkedBranches(token, owner, repoFilter, q.workItemId);
       case 'work-item-changes':

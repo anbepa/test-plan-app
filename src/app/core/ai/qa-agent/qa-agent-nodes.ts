@@ -7,8 +7,9 @@ import { parseToolArgs, toModelTool } from '../agent-kit/tool-definition';
 import { PROVIDER_TOOL_CALLS } from '../gateway-chat-model';
 import { clip, joinContinuation, looksLikeIntent } from '../hu-agent-runner';
 import { cleanDomains, mentionedWorkItemId, routeByKeywords } from './qa-agent-tools';
-import { CODE_DOMAIN, CODE_MODEL_TOOLS, HU_CHANGES_TOOL, OPEN_REPO_TOOL } from './tools/code.tools';
+import { CODE_DOMAIN, CODE_MODEL_TOOLS, HU_CHANGES_TOOL, OPEN_REPO_TOOL, REPO_COMMITS_TOOL } from './tools/code.tools';
 import { mentionedRepo } from './code-repo';
+import { todayLabel } from './local-date';
 import { selectDomainsTool } from './tools/common.tools';
 import { partialJsonString } from '../chat-stream';
 import { answerObjection, freshStatusTool, pendingActionsFor, runCall } from './qa-agent-calls';
@@ -27,7 +28,7 @@ import {
 export function toolsFor(ctx: QaAgentRunContext, domains: readonly string[]): unknown[] {
   const tools: unknown[] = ctx.registry.modelTools(domains);
   return domains.includes(CODE_DOMAIN) && ctx.openCode
-    ? [...tools, HU_CHANGES_TOOL, OPEN_REPO_TOOL, ...CODE_MODEL_TOOLS]
+    ? [...tools, HU_CHANGES_TOOL, OPEN_REPO_TOOL, REPO_COMMITS_TOOL, ...CODE_MODEL_TOOLS]
     : tools;
 }
 
@@ -36,7 +37,8 @@ export function stepsFor(domains: readonly string[]): number {
 }
 
 export function systemFor(ctx: QaAgentRunContext, domains: readonly string[]): SystemMessage {
-  return new SystemMessage(QA_AGENT_PROMPTS.SYSTEM(domains, stepsFor(domains), !!ctx.openCode));
+  const today = todayLabel(new Date(ctx.startedAt));
+  return new SystemMessage(QA_AGENT_PROMPTS.SYSTEM(domains, stepsFor(domains), !!ctx.openCode, today));
 }
 
 // ─── Nodos ────────────────────────────────────────────────────────────────────

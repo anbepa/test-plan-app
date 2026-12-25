@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import type { QaTestRunSummary, QaToolContext } from '../qa-agent.models';
+import { localDate, localDateTime } from '../local-date';
 
 /**
  * Dominio `ejecucion`: Test Runs de la ejecución manual (crear, ver, marcar resultados), preparar la
@@ -19,13 +20,22 @@ const STATUS_LABEL: Record<string, string> = {
   failed: 'Falló',
 };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i;
+
+/** Número de la HU; si solo queda su identificador interno, es que ya no está en ningún plan. */
+const huLabel = (r: QaTestRunSummary) =>
+  `${UUID.test(r.huId) ? '(HU que ya no está en un plan)' : r.huId} ${r.huTitle}`;
+
 function runRow(r: QaTestRunSummary): string {
-  return `| ${r.id} | ${r.name} | ${r.status} | ${r.completed}/${r.total} | ${r.huId} ${r.huTitle} | ${r.planTitle} |`;
+  return `| ${r.id} | ${r.name} | ${localDate(r.createdAt)} | ${localDate(r.updatedAt)} | ${r.status} | ${r.completed}/${r.total} | ${r.failed || 0} | ${huLabel(r)} | ${r.planTitle} |`;
 }
+
+const MAX_RUNS = 60;
 
 export const listTestRuns = defineTool({
   name: 'list_test_runs',
-  description: 'Lista los Test Runs (ejecuciones manuales) del usuario, opcionalmente de una HU.',
+  description:
+    'Lista los Test Runs (ejecuciones manuales) del usuario, los más nuevos primero, opcionalmente de una HU: fechas, estado, cuántos escenarios pasaron y cuántos fallaron. Basta para saber cuáles tienen fallos o cuál es la más reciente, sin leerlas una por una.',
   kind: 'read',
   domain: EXECUTION_DOMAIN,
   schema: z.object({ hu_id: z.string().trim().max(64).optional().describe('Id de la HU para filtrar') }),
@@ -35,9 +45,11 @@ export const listTestRuns = defineTool({
     return {
       ok: true,
       data: [
-        '| Id | Nombre | Estado | Hechos | HU | Plan |',
-        '|---|---|---|---|---|---|',
-        ...runs.slice(0, 30).map(runRow),
+        `TOTAL: ${runs.length}${runs.length > MAX_RUNS ? ` (se muestran las ${MAX_RUNS} más nuevas)` : ''}. El plan es el nombre que tenía al crear la ejecución.`,
+        '',
+        '| Id | Nombre | Creada | Actualizada | Estado | Pasaron | Fallaron | HU | Plan |',
+        '|---|---|---|---|---|---|---|---|---|',
+        ...runs.slice(0, MAX_RUNS).map(runRow),
       ].join('\n'),
     };
   },
@@ -45,22 +57,27 @@ export const listTestRuns = defineTool({
 
 export const readTestRun = defineTool({
   name: 'read_test_run',
-  description: 'Lee un Test Run: estado y resultado de cada escenario (CPn) con sus notas.',
+  description:
+    'Lee un Test Run: fechas, estado y, por escenario (CPn), su resultado, sus notas y cuántas evidencias tiene cargadas en la app.',
   kind: 'read',
   domain: EXECUTION_DOMAIN,
   schema: z.object({ run_id: runId }),
   run: async (args, ctx: QaToolContext) => {
     const run = await ctx.execution.getRun(args.run_id);
     const cases = run.cases.map(
-      (c) => `| CP${c.n} | ${c.title} | ${STATUS_LABEL[c.status] || c.status} | ${c.notes || ''} |`,
+      (c) =>
+        `| CP${c.n} | ${c.title} | ${STATUS_LABEL[c.status] || c.status} | ${c.evidences ?? 0} | ${c.notes || ''} |`,
     );
+    const evidences = run.cases.reduce((count, c) => count + (c.evidences ?? 0), 0);
     return {
       ok: true,
       data: [
-        `Test Run ${run.id} «${run.name}» · ${run.status} · ${run.completed}/${run.total} · HU ${run.huId} ${run.huTitle} · plan «${run.planTitle}» (${run.planId})`,
+        `Test Run ${run.id} «${run.name}» · ${run.status} · ${run.completed}/${run.total} · HU ${huLabel(run)} · plan «${run.planTitle}» (${run.planId})`,
+        `Creada: ${localDateTime(run.createdAt) || '?'} · Actualizada: ${localDateTime(run.updatedAt) || '?'} · Evidencias en la app: ${evidences}`,
+        run.orphan ? 'Su plan o su HU ya no existen en la app: solo quedan estos resultados.' : '',
         run.executionId ? '' : 'Todavía no tiene resultados guardados.',
-        '| CP | Escenario | Resultado | Notas |',
-        '|---|---|---|---|',
+        '| CP | Escenario | Resultado | Evidencias | Notas |',
+        '|---|---|---|---|---|',
         ...cases,
       ]
         .filter(Boolean)

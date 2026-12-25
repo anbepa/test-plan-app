@@ -91,7 +91,7 @@ export function describeStabilization(r: QaStabilizationResult): string {
     lines.push(
       `\n## Frente a la corrida anterior (${r.previous?.releaseName || r.previous?.releaseId})`,
       cmp.newFailures.length
-        ? `⚠ Fallos NUEVOS (revisar: la automatización nueva o un impacto):\n- ${cmp.newFailures.join('\n- ')}`
+        ? `⚠ Fallos NUEVOS: no fallaban en la anterior (pasaban o ni se ejecutaban en ella). Revisar si es la automatización nueva o un impacto:\n- ${cmp.newFailures.join('\n- ')}`
         : '✅ Sin fallos nuevos: no se impactó lo que ya funcionaba.',
       cmp.alreadyFailing.length
         ? `Ya fallaban antes (no son de este cambio):\n- ${cmp.alreadyFailing.join('\n- ')}`

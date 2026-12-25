@@ -13,23 +13,24 @@ export function createEmptyRisk(): RiskStrategyData {
   };
 }
 
+/** Opciones de la pantalla de riesgos: se guarda el texto completo, no solo el número. */
+export const RISK_IMPACT: Record<number, string> = {
+  1: '1 - Ninguno',
+  2: '2 - Bajo',
+  3: '3 - Moderado',
+  4: '4 - Alto',
+  5: '5 - Crítico',
+};
+export const RISK_PROBABILITY: Record<number, string> = {
+  25: '25% - Poca posibilidad de ocurrir',
+  50: '50% - Puede ocurrir',
+  75: '75% - Gran posibilidad de ocurrir',
+  100: '100% - Ocurrido (Issue)',
+};
+
 /** Convierte la respuesta de la IA en el formulario del riesgo, sin repetir escenarios. */
 export function riskFromAiResponse(response: unknown, scenarioOptions: string[]): RiskStrategyData {
   const r = response as Record<string, unknown> | null | undefined;
-  const impactMap: Record<number, string> = {
-    1: '1 - Ninguno',
-    2: '2 - Bajo',
-    3: '3 - Moderado',
-    4: '4 - Alto',
-    5: '5 - Crítico',
-  };
-  const probMap: Record<number, string> = {
-    25: '25% - Poca posibilidad de ocurrir',
-    50: '50% - Puede ocurrir',
-    75: '75% - Gran posibilidad de ocurrir',
-    100: '100% - Ocurrido (Issue)',
-  };
-
   // Los escenarios ya usados (en cualquiera de las dos listas) no se repiten.
   const used = new Set<string>();
   const normScenarios = (raw: unknown, min: number) => {
@@ -59,8 +60,8 @@ export function riskFromAiResponse(response: unknown, scenarioOptions: string[])
     probabilidadDe: pickAiField(r, ['probabilidadDe', 'evento', 'riesgo']),
     puedeOcurrir: pickAiField(r, ['puedeOcurrir', 'causa']),
     loQuePodriaOcasionar: pickAiField(r, ['loQuePodriaOcasionar', 'consecuencia', 'impacto']),
-    impacto: impactMap[Number(pickAiField(r, ['impactLevel', 'impacto_nivel']))] || '',
-    probabilidad: probMap[Number(pickAiField(r, ['probabilityLevel', 'probabilidad']))] || '',
+    impacto: RISK_IMPACT[Number(pickAiField(r, ['impactLevel', 'impacto_nivel']))] || '',
+    probabilidad: RISK_PROBABILITY[Number(pickAiField(r, ['probabilityLevel', 'probabilidad']))] || '',
     positiveScenarios: normScenarios(r?.['positiveScenarios'] ?? r?.['escenariosPositivos'], 2),
     alternateScenarios: normScenarios(r?.['alternateScenarios'] ?? r?.['escenariosAlternos'], 1),
   };

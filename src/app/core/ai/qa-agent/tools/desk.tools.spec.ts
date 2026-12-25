@@ -11,7 +11,7 @@ import {
   readTestRun,
   updateTestResults,
 } from './execution.tools';
-import { exportScenarios, updatePlanSections, updateRiskStrategy } from './plan-desk.tools';
+import { exportScenarios, readPlanSections, updatePlanSections, updateRiskStrategy } from './plan-desk.tools';
 
 function context(files = [{ name: 'evidencia.png', size: 2048, type: 'image/png', base64: 'AAAA' }]) {
   const desk = deskFakes(files);
@@ -90,6 +90,24 @@ describe('Agente de QA · herramientas del plan (secciones, riesgos, exportar)',
     expect(result.ok).toBeFalse();
   });
 
+  it('update_risk_strategy solo acepta las probabilidades de la pantalla', async () => {
+    const { ctx, planDesk } = context();
+    planDesk.updateRisk.and.resolveTo({ summary: '', missing: [] });
+    const wrong = await executeTool(updateRiskStrategy, { plan_id: 'p-1', probabilidad: 3 }, ctx);
+    expect(!wrong.ok && wrong.error).toContain('25, 50, 75 o 100');
+    expect((await executeTool(updateRiskStrategy, { plan_id: 'p-1', probabilidad: 75 }, ctx)).ok).toBeTrue();
+  });
+
+  it('read_plan_sections dice cuáles están vacías', async () => {
+    const { ctx, planDesk } = context();
+    planDesk.readSections.and.resolveTo([
+      { label: 'Estrategia', text: 'Manual' },
+      { label: 'Supuestos', text: '' },
+    ]);
+    const result = await executeTool(readPlanSections, { plan_id: 'p-1' }, ctx);
+    expect(result.ok && result.data).toBe('## Estrategia\nManual\n\n## Supuestos\n(vacío)');
+  });
+
   it('export_scenarios descarga en el formato pedido', async () => {
     const { ctx, planDesk } = context();
     planDesk.exportScenarios.and.resolveTo('Se descargó');
@@ -101,12 +119,19 @@ describe('Agente de QA · herramientas del plan (secciones, riesgos, exportar)',
 describe('Agente de QA · herramientas de ejecución', () => {
   it('list_test_runs y read_test_run devuelven tablas', async () => {
     const { ctx, execution } = context();
-    execution.listRuns.and.resolveTo([RUN]);
-    execution.getRun.and.resolveTo({ ...RUN, cases: [{ n: 1, title: 'Login', status: 'failed', notes: 'error 500' }] });
+    const lost = { ...RUN, id: 'tr-old', huId: 'f7be72e8-d9ca-4d0f-8528-373a6fb6876a' };
+    execution.listRuns.and.resolveTo([{ ...RUN, createdAt: '2026-12-10T15:00:00Z', failed: 1 }, lost]);
+    execution.getRun.and.resolveTo({
+      ...RUN,
+      cases: [{ n: 1, title: 'Login', status: 'failed', notes: 'error 500', evidences: 2 }],
+    });
     const list = await executeTool(listTestRuns, {}, ctx);
-    expect(String(list.ok && list.data)).toContain('| tr-abc | Regresión |');
+    const table = String(list.ok && list.data);
+    expect(table).toContain('TOTAL: 2');
+    expect(table).toContain('| tr-abc | Regresión | 2026-12-10 |  | In Progress | 1/2 | 1 | 8104789 Saldo |');
+    expect(table).toContain('(HU que ya no está en un plan) Saldo');
     const read = await executeTool(readTestRun, { run_id: 'tr-abc' }, ctx);
-    expect(String(read.ok && read.data)).toContain('| CP1 | Login | Falló | error 500 |');
+    expect(String(read.ok && read.data)).toContain('| CP1 | Login | Falló | 2 | error 500 |');
   });
 
   it('create_test_run pasa los escenarios elegidos', async () => {

@@ -183,6 +183,30 @@ describe('Copilot con el SDK: respuesta', () => {
     ]);
   });
 
+  it('una herramienta sin argumentos no se une con la que llegó por partes', async () => {
+    const deltas: ChatDelta[] = [];
+    const session = sessionWith(
+      ['assistant.tool_call_delta', { toolCallId: 'b', toolName: 'ejecuciones', inputDelta: '{"top":5}' }],
+      [
+        'assistant.message',
+        {
+          content: '',
+          // El proveedor no avisa la que no lleva argumentos, y puede ir de primera.
+          toolRequests: [
+            { toolCallId: 'a', name: 'planes', arguments: {} },
+            { toolCallId: 'b', name: 'ejecuciones', arguments: { top: 5 } },
+          ],
+        },
+      ],
+    );
+    await readReply(session, { timeoutMs: 1000, onDelta: (d) => deltas.push(d) });
+    const calls = deltas.flatMap((d) => d.tool_calls ?? []).map((c) => [c.index, c.function.name]);
+    expect(calls).toEqual([
+      [0, 'ejecuciones'],
+      [1, 'planes'],
+    ]);
+  });
+
   it('avisa si la respuesta se cortó por largo', async () => {
     const session = sessionWith(
       ['assistant.usage', { finishReason: 'max_tokens' }],

@@ -180,6 +180,22 @@ export interface RouteQuery {
   repositoryId?: unknown;
   workItemId?: unknown;
   search?: unknown;
+  branch?: unknown;
+  top?: unknown;
+}
+
+/** Commit de un repo, igual para Azure Repos y GitHub. */
+export interface CommitSummary {
+  id: string;
+  author: string;
+  date: string;
+  /** Primera línea del mensaje. */
+  message: string;
+}
+
+/** Cuántos commits se listan: 20, hasta 50. */
+function commitCount(top: unknown): number {
+  return Math.min(Math.max(Math.trunc(Number(top)) || 20, 1), 50);
 }
 
 /** Cuerpo de la petición, sin validar: cada ruta valida los campos que usa. */
@@ -299,6 +315,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 
 export {
   CodeAgentError,
+  commitCount,
   isReadableFile,
   LIMITS,
   mapLimit,

@@ -14,7 +14,7 @@ import { normalizeNote, type HuCodeAccess } from '../hu-agent-runner';
 import type { QaAgentGraphState, QaAgentRunContext } from './qa-agent-graph';
 import type { QaActionOutcome, QaAgentEvent, QaPendingAction, QaToolContext } from './qa-agent.models';
 import { QA_DOMAINS, cleanDomains, isBroadQuestion } from './qa-agent-tools';
-import { CODE_DOMAIN, HU_CHANGES, OPEN_REPO, codeSources, isCodeTool } from './tools/code.tools';
+import { CODE_DOMAIN, HU_CHANGES, OPEN_REPO, REPO_COMMITS, codeSources, isCodeTool } from './tools/code.tools';
 import { describeDraft, draftAfterValidation } from './qa-agent-draft';
 
 /** Ejecución de cada llamada del modelo dentro del nodo `tools` del Agente de QA. */
@@ -316,6 +316,7 @@ async function runCodeTool(name: string, args: Record<string, unknown>, call: Ca
   try {
     if (name === HU_CHANGES) return await listHuChanges(args, call);
     if (name === OPEN_REPO) return await openRepo(String(args['repo'] ?? '').trim(), call);
+    if (name === REPO_COMMITS) return await listRepoCommits(args, call);
     return await readCode(name, args, call);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'error';
@@ -364,6 +365,14 @@ async function openRepo(repo: string, call: CallScope): Promise<CallOutcome> {
     update: { codeRepo: repo },
     sources: [label],
   };
+}
+
+async function listRepoCommits(args: Record<string, unknown>, call: CallScope): Promise<CallOutcome> {
+  const repo = String(args['repo'] ?? call.state.codeRepo ?? '').trim();
+  if (!repo) return { result: 'Falta el nombre del repo: pídelo o pásalo en repo.' };
+  const access = await codeAccess(repo, call);
+  const result = (await access.commits?.(args['branch'] ? String(args['branch']) : undefined)) ?? 'Sin historial.';
+  return { result, update: { codeRepo: repo }, sources: [access.label] };
 }
 
 async function readCode(name: string, args: Record<string, unknown>, call: CallScope): Promise<CallOutcome> {

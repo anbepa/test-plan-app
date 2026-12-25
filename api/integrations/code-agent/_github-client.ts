@@ -2,6 +2,8 @@
 import { http } from './_code-http';
 import {
   CodeAgentError,
+  commitCount,
+  type CommitSummary,
   type ErrorLike,
   isReadableFile,
   LIMITS,
@@ -313,6 +315,30 @@ async function listBranches(
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Últimos commits de una rama (la principal si no se indica): quién cambió qué y cuándo. */
+async function listCommits(
+  token: string,
+  owner: string,
+  repo: string,
+  branch: unknown,
+  top: unknown,
+): Promise<CommitSummary[]> {
+  const params = [`per_page=${commitCount(top)}`, ...(branch ? [`sha=${enc(String(branch))}`] : [])];
+  const commits = await githubRequest<GithubCommit[]>(token, `${repoPath(owner, repo)}/commits?${params.join('&')}`);
+  return (commits || []).map((c) => ({
+    id: String(c.sha || '').slice(0, 8),
+    author: c.commit?.author?.name || c.author?.login || '',
+    date: c.commit?.author?.date || '',
+    message: String(c.commit?.message || '').split('\n')[0],
+  }));
+}
+
+interface GithubCommit {
+  sha?: string;
+  author?: { login?: string } | null;
+  commit?: { message?: string; author?: { name?: string; date?: string } | null };
+}
+
 async function getTree(
   token: string,
   owner: string,
@@ -402,6 +428,7 @@ export {
   githubRequest,
   githubSource,
   listBranches,
+  listCommits,
   listRepositories,
   matchesFilter,
   NO_SNAPSHOTS,

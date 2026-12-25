@@ -66,6 +66,14 @@ export interface AzureRepoBranch {
   commitId: string;
 }
 
+/** Commit de un repo: quién, cuándo y la primera línea del mensaje. */
+export interface RepoCommit {
+  id: string;
+  author: string;
+  date: string;
+  message: string;
+}
+
 export interface AzureLinkedBranch {
   projectId: string;
   repositoryId: string;

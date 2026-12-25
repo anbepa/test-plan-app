@@ -16,6 +16,7 @@ import {
   AzureRepoSearchResult,
   AzureRepoTree,
   AzureRepository,
+  RepoCommit,
   CodeIndexPlan,
   CodeIndexRefreshResult,
   CodeProvider,
@@ -129,6 +130,16 @@ export class AzureReposService {
 
   listBranches(project: string, repositoryId: string): Observable<AzureRepoBranch[]> {
     return this.authorizedGet<AzureRepoBranch[]>(`${this.baseUrl}/branches`, { project, repositoryId });
+  }
+
+  /** Últimos commits de una rama; sin rama, la principal. */
+  listCommits(project: string, repositoryId: string, branch = '', top = 20): Observable<RepoCommit[]> {
+    return this.authorizedGet<RepoCommit[]>(`${this.baseUrl}/commits`, {
+      project,
+      repositoryId,
+      branch,
+      top: String(top),
+    });
   }
 
   getLinkedBranches(workItemId: number): Observable<AzureLinkedBranch[]> {

@@ -6,6 +6,7 @@ import { ScenarioExportGateway } from '@domain/models/scenario-export/gateway/sc
 import type { RiskStrategyData } from '@domain/models/general-sections.model';
 import type { DbTestPlan } from '@domain/models/database.model';
 import { normalizeRiskStrategy, riskStrategyMissing } from './risk-matrix';
+import { RISK_IMPACT, RISK_PROBABILITY } from './risk-ai-response';
 
 /** Secciones que el agente puede cambiar → columna de `test_plans` y nombre visible. */
 export const PLAN_SECTION_COLUMNS: Record<keyof QaPlanSections, { column: keyof DbTestPlan; label: string }> = {
@@ -24,6 +25,18 @@ const short = (text: string, max = 160) => {
   return clean.length > max ? `${clean.slice(0, max)}…` : clean;
 };
 
+/** Estrategia de riesgos en texto, como la ve el usuario en la tarjeta de aprobación. */
+function riskSummary(raw: unknown): string {
+  const risk = normalizeRiskStrategy(raw);
+  const list = (items: string[]) => items.filter((x) => x.trim()).join(' | ') || '(vacío)';
+  return [
+    `Riesgo: probabilidad de ${short(risk.probabilidadDe, 120)}, puede ocurrir ${short(risk.puedeOcurrir, 120)}, lo que podría ocasionar ${short(risk.loQuePodriaOcasionar, 120)}`,
+    `Impacto ${risk.impacto || '?'} · Probabilidad ${risk.probabilidad || '?'}`,
+    `Escenarios positivos: ${list(risk.positiveScenarios)}`,
+    `Escenarios alternos: ${list(risk.alternateScenarios)}`,
+  ].join('\n');
+}
+
 /**
  * Cambios al plan de la app para el Agente de QA: secciones generales, estrategia de riesgos y
  * exportación de escenarios. Usa los mismos servicios que las pantallas del plan.
@@ -33,6 +46,16 @@ export class QaPlanDeskService implements QaPlanDesk {
   private readonly database = inject(DatabaseService);
   private readonly mapper = inject(TestPlanMapperService);
   private readonly exporter = inject(ScenarioExportGateway);
+
+  async readSections(planId: string): Promise<{ label: string; text: string }[]> {
+    const plan = await this.loadPlan(planId);
+    const saved = await this.database.getRiskStrategyByTestPlanId(planId);
+    const sections = Object.values(PLAN_SECTION_COLUMNS).map(({ column, label }) => ({
+      label,
+      text: String(plan[column] ?? '').trim(),
+    }));
+    return [...sections, { label: 'Estrategia de riesgos', text: saved ? riskSummary(saved.risk_data) : '' }];
+  }
 
   async updateSections(planId: string, changes: QaPlanSections, dryRun = false): Promise<string[]> {
     const plan = await this.loadPlan(planId);
@@ -64,8 +87,8 @@ export class QaPlanDeskService implements QaPlanDesk {
       probabilidadDe: risk.probabilidad_de ?? current.probabilidadDe,
       puedeOcurrir: risk.puede_ocurrir ?? current.puedeOcurrir,
       loQuePodriaOcasionar: risk.lo_que_podria_ocasionar ?? current.loQuePodriaOcasionar,
-      impacto: risk.impacto !== undefined ? String(risk.impacto) : current.impacto,
-      probabilidad: risk.probabilidad !== undefined ? String(risk.probabilidad) : current.probabilidad,
+      impacto: risk.impacto !== undefined ? RISK_IMPACT[risk.impacto] : current.impacto,
+      probabilidad: risk.probabilidad !== undefined ? RISK_PROBABILITY[risk.probabilidad] : current.probabilidad,
       positiveScenarios: risk.escenarios_positivos ?? current.positiveScenarios,
       alternateScenarios: risk.escenarios_alternos ?? current.alternateScenarios,
     };
@@ -75,14 +98,7 @@ export class QaPlanDeskService implements QaPlanDesk {
       const ok = await this.database.upsertRiskStrategy(planId, normalized);
       if (!ok) throw new Error('No se pudo guardar la estrategia de riesgos.');
     }
-    const list = (items: string[]) => items.filter((x) => x.trim()).join(' | ') || '(vacío)';
-    const summary = [
-      `Riesgo: probabilidad de ${short(normalized.probabilidadDe, 120)}, puede ocurrir ${short(normalized.puedeOcurrir, 120)}, lo que podría ocasionar ${short(normalized.loQuePodriaOcasionar, 120)}`,
-      `Impacto ${normalized.impacto || '?'} · Probabilidad ${normalized.probabilidad || '?'}`,
-      `Escenarios positivos: ${list(normalized.positiveScenarios)}`,
-      `Escenarios alternos: ${list(normalized.alternateScenarios)}`,
-    ].join('\n');
-    return { summary, missing };
+    return { summary: riskSummary(normalized), missing };
   }
 
   async exportScenarios(planId: string, huId: string, format: 'docx' | 'pdf' | 'csv'): Promise<string> {

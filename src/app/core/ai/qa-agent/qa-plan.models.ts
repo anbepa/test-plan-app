@@ -101,12 +101,15 @@ export interface QaRiskInput {
   puede_ocurrir?: string;
   lo_que_podria_ocasionar?: string;
   impacto?: number;
+  /** 25, 50, 75 o 100. */
   probabilidad?: number;
   escenarios_positivos?: string[];
   escenarios_alternos?: string[];
 }
 
 export interface QaPlanDesk {
+  /** Texto de las secciones del plan (nombre visible → contenido), con la estrategia de riesgos. */
+  readSections(planId: string): Promise<{ label: string; text: string }[]>;
   /** Cambios (antes → después) de las secciones; con dryRun no guarda. */
   updateSections(planId: string, changes: QaPlanSections, dryRun?: boolean): Promise<string[]>;
   /** Estrategia de riesgos resultante y lo que le falta; con dryRun no guarda. */
@@ -129,12 +132,17 @@ export interface QaTestRunSummary {
   planTitle: string;
   total: number;
   completed: number;
+  /** Escenarios fallidos; sin dato si la corrida no tiene resultados. */
+  failed?: number;
   executionId?: string;
+  createdAt?: string;
   updatedAt?: string;
 }
 
 export interface QaTestRunDetail extends QaTestRunSummary {
-  cases: { n: number; title: string; status: QaCaseResult; notes?: string }[];
+  cases: { n: number; title: string; status: QaCaseResult; notes?: string; evidences?: number }[];
+  /** El plan o la HU ya no existen: solo quedan los resultados guardados. */
+  orphan?: boolean;
 }
 
 /** Pedido a la página para abrir una pantalla de la app ya preparada (p. ej. la carga de evidencias). */

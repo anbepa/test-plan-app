@@ -17,7 +17,7 @@ import {
 } from '@domain/models/test-run/gateway/test-run.gateway';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
 import { SerenityReportGateway } from '@domain/models/serenity-report/gateway/serenity-report.gateway';
-import type { HUData, PlanExecution } from '@domain/models/hu-data.model';
+import type { HUData, PlanExecution, TestCaseExecution } from '@domain/models/hu-data.model';
 
 const RESULT_LABEL: Record<QaCaseResult, string> = {
   pending: 'Pendiente',
@@ -38,9 +38,26 @@ function summaryOf(r: TestRunRecord, huNumber?: string): QaTestRunSummary {
     total: r.total_test_cases || 0,
     completed: r.completed_test_cases || 0,
     executionId: r.execution_id || undefined,
+    createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
 }
+
+/** Estado y avance según los escenarios de la ejecución: es lo que muestra la pantalla. */
+function withStatuses(run: QaTestRunSummary, statuses: readonly string[] | undefined): QaTestRunSummary {
+  if (!statuses?.length) return run;
+  const { status, completed, total } = testRunProgressOf(statuses);
+  return {
+    ...run,
+    status: run.status === 'Blocked' && status === 'Pending' ? run.status : status,
+    completed,
+    total,
+    failed: statuses.filter((s) => s === 'failed').length,
+  };
+}
+
+const evidencesOf = (tc: TestCaseExecution) =>
+  (tc.steps ?? []).reduce((count, step) => count + (step.evidences?.length ?? 0), 0);
 
 /** Escenarios que incluye un Test Run (todos, o los elegidos por dbId o título). */
 export function runCases(record: TestRunRecord, hu: HUData) {
@@ -66,28 +83,47 @@ export class QaExecutionDeskService implements QaExecutionDesk {
 
   /** Test Runs del usuario; el filtro acepta el número de la HU en Azure o su uuid en la app. */
   async listRuns(huId?: string): Promise<QaTestRunSummary[]> {
-    const records = await this.runs.listByUser(await this.userId());
+    const [records, executions] = await Promise.all([
+      this.userId().then((userId) => this.runs.listByUser(userId)),
+      // Sin este detalle la lista sale igual, con el avance guardado en la corrida.
+      this.storage.getExecutionSummaries().catch(() => []),
+    ]);
     const numbers = await this.database.getUserStoryCustomIds(records.map((r) => r.hu_id));
+    const statuses = new Map(executions.map((e) => [e.id, e.statuses]));
     const key = huId?.trim();
     return records
       .filter((r) => !key || r.hu_id === key || numbers[r.hu_id] === key)
-      .map((r) => summaryOf(r, numbers[r.hu_id]));
+      .map((r) => withStatuses(summaryOf(r, numbers[r.hu_id]), statuses.get(r.execution_id || '')));
   }
 
   async getRun(runId: string): Promise<QaTestRunDetail> {
     const record = await this.record(runId);
     const execution = record.execution_id ? await this.storage.getExecution(record.execution_id) : null;
-    const hu = await this.hu(record);
+    // Los resultados están en la ejecución: se leen aunque el plan o la HU ya no existan.
+    const hu = await this.hu(record).catch((error: unknown) => {
+      if (execution?.testCases.length) return null;
+      throw error;
+    });
     // Una ejecución guardada sin escenarios es un error de datos: se dice, no se disimula.
     if (execution && !execution.testCases.length) {
       throw new Error(
-        `La ejecución ${execution.id} del Test Run quedó sin escenarios (la HU tiene ${runCases(record, hu).length}). Hay que recrearla desde "Ejecución manual" o crear otro Test Run.`,
+        `La ejecución ${execution.id} del Test Run quedó sin escenarios (la HU tiene ${hu ? runCases(record, hu).length : 0}). Hay que recrearla desde "Ejecución manual" o crear otro Test Run.`,
       );
     }
     const cases = execution
-      ? execution.testCases.map((tc, i) => ({ n: i + 1, title: tc.title, status: tc.status, notes: tc.notes }))
-      : runCases(record, hu).map((tc, i) => ({ n: i + 1, title: tc.title, status: 'pending' as const }));
-    return { ...summaryOf(record, hu.id), cases };
+      ? execution.testCases.map((tc, i) => ({
+          n: i + 1,
+          title: tc.title,
+          status: tc.status,
+          notes: tc.notes,
+          evidences: evidencesOf(tc),
+        }))
+      : runCases(record, hu!).map((tc, i) => ({ n: i + 1, title: tc.title, status: 'pending' as const }));
+    const run = withStatuses(
+      summaryOf(record, hu?.id),
+      execution?.testCases.map((tc) => tc.status),
+    );
+    return { ...run, cases, ...(hu ? {} : { orphan: true }) };
   }
 
   async createRun(input: {
