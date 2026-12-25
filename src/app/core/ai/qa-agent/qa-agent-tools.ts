@@ -70,7 +70,7 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
 /** Preguntas que piden una conclusión (qué falta probar, riesgo de salir): ninguna fuente sola la responde. */
 const BROAD_QUESTION =
   /(\bfaltan? (por |de )?(pro[bv]ar|validar|cubrir|ejecutar)|\bqu[eé] (me |nos |le )?falta\b|\briesgos? (de|al|para|que|tiene|hay)\b(?!.*\bmatriz)|\bsalir a (producci[oó]n|prod|pdn)\b|\blist[ao]s? para (producci[oó]n|salir|liberar|pasar|cerrar)\b|\bsin (pro[bv]ar|cubrir|ejecutar)\b)/i;
-const RISK_DOCUMENT = /\b(matriz|estrategia) de riesgos?\b/i;
+const RISK_DOCUMENT = /\b(matriz|estrategia) de riesgos?\b|\briesgos? (del?|en|tiene) (el |ese |este |mi )?plan\b/i;
 
 export function isBroadQuestion(question: string): boolean {
   return BROAD_QUESTION.test(question) && !RISK_DOCUMENT.test(question);

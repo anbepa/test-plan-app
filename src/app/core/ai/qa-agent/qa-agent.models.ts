@@ -56,6 +56,7 @@ export {
   type QaAutomationBuild,
   type QaStabilizationRun,
   type QaStabilizationResult,
+  type QaStabilizationTests,
   type QaAutomationDesk,
 } from './qa-automation.models';
 
