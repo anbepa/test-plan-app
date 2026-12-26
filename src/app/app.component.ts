@@ -9,7 +9,10 @@ import { ToastComponent } from '@core/layout/toast/toast.component';
 import { GitHubModelsIntegrationService } from '@infrastructure/driven-adapters/integrations/github-models-integration.service';
 import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { logError } from '@shared/utils/log-error';
-import { distinctUntilChanged, filter, map } from 'rxjs';
+import { distinctUntilChanged, filter, map, of, startWith, switchMap, timer } from 'rxjs';
+
+/** Desde cuándo se avisa que la sesión tarda. */
+const SLOW_LOADING_MS = 6000;
 
 const isMobileWidth = (): boolean => window.innerWidth < 768;
 
@@ -44,6 +47,18 @@ export class AppComponent {
   ];
 
   protected readonly isLoading = toSignal(this.auth.loading$);
+  protected readonly loadingIsSlow = toSignal(
+    this.auth.loading$.pipe(
+      switchMap((loading) =>
+        loading
+          ? timer(SLOW_LOADING_MS).pipe(
+              map(() => true),
+              startWith(false),
+            )
+          : of(false),
+      ),
+    ),
+  );
   protected readonly user = toSignal(this.auth.user$);
   protected readonly displayName = computed(() => this.auth.getDisplayName(this.user() ?? null));
   protected readonly avatarUrl = computed(() => this.auth.getAvatarUrl(this.user() ?? null));
@@ -112,6 +127,10 @@ export class AppComponent {
         /* sin conexión: se mantiene el proveedor actual */
       },
     });
+  }
+
+  protected reload(): void {
+    window.location.reload();
   }
 
   protected isMenuItemActive(route: string): boolean {

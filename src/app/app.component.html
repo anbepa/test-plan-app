@@ -1,5 +1,13 @@
 @if (isLoading()) {
-  <div class="auth-loading">Cargando sesión...</div>
+  <div class="auth-loading" role="status">
+    Cargando sesión...
+    @if (loadingIsSlow()) {
+      <p class="auth-loading-hint">
+        Está tardando más de lo normal. Revisa tu conexión y cierra otras pestañas de la app.
+      </p>
+      <button data-testid="session-btn-retry" type="button" class="btn-primary" (click)="reload()">Reintentar</button>
+    }
+  </div>
 } @else {
   @if (user(); as user) {
     <div class="app-container">

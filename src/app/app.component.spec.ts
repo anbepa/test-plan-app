@@ -93,6 +93,19 @@ describe('AppComponent', () => {
     expect(find('.user-avatar-fallback').textContent?.trim()).toBe('A');
   });
 
+  it('si la sesión tarda, lo explica y deja reintentar', fakeAsync(() => {
+    loading$.next(true);
+    fixture.detectChanges();
+    expect(find('[data-testid="session-btn-retry"]')).toBeNull();
+    tick(6000);
+    fixture.detectChanges();
+    expect(host().textContent).toContain('cierra otras pestañas');
+    expect(find('[data-testid="session-btn-retry"]')).not.toBeNull();
+    loading$.next(false);
+    fixture.detectChanges();
+    expect(find('.auth-loading')).toBeNull();
+  }));
+
   it('marca en el menú la pantalla abierta; ejecutar un plan pertenece a "Ejecución manual"', fakeAsync(() => {
     user$.next(user('ana'));
     const go = (url: string): string | undefined => {
