@@ -90,6 +90,18 @@
   color: #475467;
   background: #f4f5f8;
 }
+.auth-loading:has(.auth-loading-hint) {
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+.auth-loading-hint {
+  margin: 0;
+  max-width: 340px;
+  font-size: 14px;
+  line-height: 1.5;
+}
 
 .sidebar-user {
   border-top: 1px solid #e5e5e7;
