@@ -2,6 +2,8 @@ import { routeDevops, type DevopsEnv, type FetchResponse } from '../../../../../
 import {
   apiUrl,
   matchPaths,
+  prefixSearch,
+  textOperators,
   pathOperators,
   huTitleKey,
   planScopeFor,
@@ -170,6 +172,41 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     );
   });
 
+  it('los textos se buscan con el índice de palabras (CONTAINS recorre todo y no alcanza a responder)', () => {
+    expect(textOperators("[System.Title] CONTAINS 'a' OR [System.Tags] CONTAINS 'b'")).toBe(
+      "[System.Title] CONTAINS WORDS 'a' OR [System.Tags] CONTAINS 'b'",
+    );
+    expect(textOperators("[System.Title] NOT CONTAINS WORDS 'a'")).toBe("[System.Title] NOT CONTAINS WORDS 'a'");
+    expect(prefixSearch("[System.Title] CONTAINS WORDS 'd''oro masiv' AND [System.State] = 'New'")).toBe(
+      "[System.Title] CONTAINS WORDS 'd''oro masiv*' AND [System.State] = 'New'",
+    );
+    expect(prefixSearch("[System.Title] NOT CONTAINS WORDS 'a'")).toBe("[System.Title] NOT CONTAINS WORDS 'a'");
+  });
+
+  it('WIQL: si no hay palabras completas prueba por el comienzo; si tampoco, explica cómo busca Azure', async () => {
+    const queries: string[] = [];
+    const search = (hit: string) => {
+      const { env: e2 } = env((url) =>
+        url.includes('/wiql') ? { body: { workItems: [] } } : { body: { value: [{ id: 7, fields: {} }] } },
+      );
+      const fetch = e2.fetch;
+      e2.fetch = async (url, init) => {
+        const query = url.includes('/wiql') ? (JSON.parse(init.body!).query as string) : '';
+        if (query) queries.push(query);
+        const found = query.includes(hit);
+        return found
+          ? ({ ok: true, status: 200, json: async () => ({ workItems: [{ id: 7 }] }) } as FetchResponse)
+          : fetch(url, init);
+      };
+      return routeDevops(wiqlPost("SELECT [System.Id] FROM WorkItems WHERE [System.Title] CONTAINS 'mante'"), e2);
+    };
+    expect(((await search("'mante*'")) as Counted).total).toBe(1);
+    expect(queries.map((q) => q.split('CONTAINS WORDS ')[1])).toEqual(["'mante'", "'mante*'"]);
+    const none = (await search('nada')) as Counted;
+    expect(none.total).toBe(0);
+    expect(none.note).toContain('distingue las tildes');
+  });
+
   it('comentarios: agrega el proyecto del work item y repite en versión preliminar', async () => {
     const { calls, env: e2 } = env((url) => {
       if (url.includes('fields=System.TeamProject'))
@@ -253,6 +290,37 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     );
     expect(result.failedSteps[0].logTail.split('\n').length).toBe(150);
     expect(result.failedSteps[0].logTail.endsWith('linea 200')).toBeTrue();
+  });
+
+  it('un build que no arrancó por un pipeline inválido dice la causa aunque no tenga pasos (204)', async () => {
+    const { env: x } = env((url) =>
+      url.includes('/timeline') || url.includes('/logs')
+        ? { status: 204, body: undefined }
+        : {
+            body: {
+              id: 5,
+              status: 'completed',
+              result: 'failed',
+              validationResults: [{ result: 'error', message: 'The pipeline is not valid. Job E2E: falta un paso.' }],
+            },
+          },
+    );
+    const run = (await routeDevops(get(['builds', '5']), x)) as { validationErrors: string[]; failedSteps: unknown[] };
+    expect(run.validationErrors).toEqual(['The pipeline is not valid. Job E2E: falta un paso.']);
+    expect(run.failedSteps).toEqual([]);
+  });
+
+  it('un PAT vencido (203 con la página de inicio de sesión) se marca como rechazado, y lo que no es JSON se explica', async () => {
+    const expired = env(() => ({ status: 203, body: '<html>' })).env;
+    await expectAsync(routeDevops(get(['work-items', '5']), expired)).toBeRejectedWith(
+      jasmine.objectContaining({ status: 424 }),
+    );
+    const html = env(() => ({ body: {} })).env;
+    const page = { ok: true, status: 200, json: () => Promise.reject(new SyntaxError('<')), text: async () => '<' };
+    html.fetch = async () => page as unknown as FetchResponse;
+    await expectAsync(routeDevops(get(['work-items', '5']), html)).toBeRejectedWith(
+      jasmine.objectContaining({ status: 502 }),
+    );
   });
 
   it('GET builds?definitionId lista las últimas ejecuciones', async () => {

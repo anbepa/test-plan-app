@@ -18,6 +18,18 @@ import type {
   QaToolContext,
 } from './qa-agent.models';
 
+/** Fallos de herramientas en una pregunta: cuántos van y el error de cada llamada (nombre + argumentos). */
+export interface ToolFailures {
+  count: number;
+  calls: Map<string, ToolFailure>;
+}
+
+export interface ToolFailure {
+  error: string;
+  /** Veces que se pidió la misma llamada y no dio resultado. */
+  times: number;
+}
+
 export interface QaAgentRunContext {
   model: GatewayChatModel;
   registry: ToolRegistry<QaToolContext>;
@@ -29,6 +41,12 @@ export interface QaAgentRunContext {
   openCode: QaAgentGateway['openCode'];
   /** Código abierto por HU: se abre una vez por pregunta. */
   code: Map<number | string, Promise<HuCodeAccess>>;
+  /** Consultas que fallaron en esta pregunta: las mismas no se repiten. */
+  failures: ToolFailures;
+  /** Escrituras que no llegaron a la tarjeta (id de la llamada → por qué no se pueden hacer). */
+  invalidWrites: Map<string, string>;
+  /** Planes y ejecuciones usados en los turnos anteriores (ver qa-agent-refs). */
+  refs: readonly string[];
   isCancelled: () => boolean;
   isFinalError: (error: unknown) => boolean;
   signal?: AbortSignal;

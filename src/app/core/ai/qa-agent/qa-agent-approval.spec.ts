@@ -342,7 +342,9 @@ describe('Agente de QA · aprobaciones (Fase 3)', () => {
       ),
     );
     expect(pause.actions.map((a) => a.tool)).toEqual(['update_work_item_fields']);
-    expect(f.azure.getWorkItem).not.toHaveBeenCalled();
+    // Solo la lee la tarjeta, para mostrar el nombre del work item.
+    expect(f.azure.getWorkItem).toHaveBeenCalledTimes(1);
+    expect(pause.actions[0].details.find((d) => d.label === 'En Azure')?.value).toContain('«Carga»');
 
     f.azureWrite.updateWorkItemFields.and.resolveTo({ workItemId: 8104789, updated: ['System.History'] });
     await resumeQaAgentGraph(
@@ -351,7 +353,7 @@ describe('Agente de QA · aprobaciones (Fase 3)', () => {
       hooks(),
     );
 
-    expect(f.azure.getWorkItem).toHaveBeenCalledTimes(1);
+    expect(f.azure.getWorkItem).toHaveBeenCalledTimes(2);
     expect(f.azureWrite.updateWorkItemFields).toHaveBeenCalledWith({
       workItemId: 8104789,
       fields: { 'System.History': 'Plan listo' },

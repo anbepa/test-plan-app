@@ -47,7 +47,7 @@ describe('Backend devops/[...path] · lecturas de Azure DevOps', () => {
     const result = (await routeDevops(get(['work-items'], { text: "O'Brien", top: '5' }), e)) as { items: unknown[] };
     expect(calls[0].url).toBe('https://dev.azure.com/mi%20org/_apis/wit/wiql?api-version=7.1');
     expect(calls[0].method).toBe('POST');
-    expect(JSON.parse(calls[0].body!).query).toContain("[System.Title] CONTAINS 'O''Brien'");
+    expect(JSON.parse(calls[0].body!).query).toContain("[System.Title] CONTAINS WORDS 'O''Brien'");
     expect(calls[1].url).toContain('/_apis/wit/workitems?ids=11,12&fields=');
     expect(calls.every((c) => c.auth === 'Basic X')).toBeTrue();
     expect(result.items).toEqual([jasmine.objectContaining({ id: 11, title: 'A', assignedTo: 'Ana' })]);
@@ -82,6 +82,7 @@ describe('Backend devops/[...path] · lecturas de Azure DevOps', () => {
         "[System.IterationPath] IN ('Uno\\2026\\Sprint 260', 'Dos\\Sprint d''60') AND [System.Id] > 1",
       );
       expect(note).toContain('Uno\\2026\\Sprint 260 (2026-12-16 a 2026-12-29)');
+      expect(note).toContain('Siguientes: Uno\\2027\\Sprint 261 (2026-12-30 a 2027-01-12).');
       expect(resolve('[System.IterationPath] <> @currentIteration').query).toContain("NOT IN ('Uno");
       expect(resolve("[System.IterationPath] = @CurrentIteration('[Uno]\\\\Equipo')").query).toBe(
         "[System.IterationPath] IN ('Uno\\2026\\Sprint 260', 'Dos\\Sprint d''60')",

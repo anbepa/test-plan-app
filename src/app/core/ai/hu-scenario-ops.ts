@@ -146,9 +146,14 @@ export function applyScenarioOps(cases: DetailedTestCase[], ops: ScenarioOp[]): 
         const wc = getCase();
         if (!wc) return;
         const fields: [CaseTextField, string, unknown][] = [
-          ['title', 'título', op.title],
-          ['preconditions', 'precondiciones', op.preconditions],
-          ['expectedResults', 'resultado esperado', op.expected_results],
+          // Algunos modelos mandan `field` + `text`, como en append_text.
+          ['title', 'título', op.title ?? (op.field === 'title' ? op.text : undefined)],
+          ['preconditions', 'precondiciones', op.preconditions ?? (op.field === 'preconditions' ? op.text : undefined)],
+          [
+            'expectedResults',
+            'resultado esperado',
+            op.expected_results ?? (op.field === 'expected_results' ? op.text : undefined),
+          ],
         ];
         const touched = fields.filter(([, , value]) => value !== undefined && value !== null && text(value) !== '');
         if (!touched.length) {

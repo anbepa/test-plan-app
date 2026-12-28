@@ -43,6 +43,9 @@ export interface QaWorkItemRelation {
 
 export interface QaWorkItemDetail extends QaWorkItemSummary {
   areaPath?: string;
+  /** Etiquetas separadas por «;». */
+  tags?: string;
+  priority?: string;
   createdBy?: string;
   createdAt?: string;
   changedAt?: string;
@@ -119,6 +122,8 @@ export interface QaPipelineDiagnosis {
   project: string;
   build: QaPipelineRun;
   yamlFile?: string;
+  /** Por qué la ejecución falló sin arrancar (p. ej. YAML no válido). */
+  validationErrors?: string[];
   stages: { name?: string; state?: string; result?: string | null }[];
   failedSteps: {
     name?: string;

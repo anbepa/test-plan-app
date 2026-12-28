@@ -22,7 +22,15 @@ export interface WiqlResult {
 
 /** Ejecuta una consulta WIQL y devuelve los primeros `top` con el total real. */
 export async function runWiql(env: DevopsEnv, wiql: string, top: number): Promise<WiqlResult> {
-  const { ids, note, complete } = await wiqlIds(env, wiql, top);
+  const search = textOperators(wiql);
+  let { ids, note, complete } = await wiqlIds(env, search, top);
+  const byPrefix = prefixSearch(search);
+  if (!ids.length && byPrefix !== search) {
+    // Con las palabras completas no hay nada: se prueba una vez por el comienzo de cada una.
+    const found = await wiqlIds(env, byPrefix, top).catch(() => null);
+    if (found?.ids.length) ({ ids, note, complete } = found);
+    else note = [note, WORDS_NOTE].filter(Boolean).join(' ');
+  }
   if (!ids.length) return { items: [], total: 0, ...(note ? { note } : {}) };
   const counted = complete && ids.length > top && ids.length <= MAX_COUNTED ? ids.slice(top) : [];
   const [listed, rest] = await Promise.all([
@@ -91,6 +99,25 @@ function countStates(items: AzureWorkItem[]): Record<string, number> {
 // ─── Áreas y sprints por su nombre corto ────────────────────────────────────
 
 const PATH_FILTER = /(\[System\.(AreaPath|IterationPath)\]\s*(?:=|<>|(?:NOT\s+)?UNDER)\s*)'((?:[^']|'')+)'/gi;
+
+const WORDS_NOTE =
+  'Azure busca en los textos por palabras completas y distingue las tildes: prueba con una sola palabra clave o escrita con su tilde.';
+
+/**
+ * CONTAINS revisa el texto de todos los work items y en una organización grande no alcanza a responder;
+ * CONTAINS WORDS usa el índice y tarda uno o dos segundos.
+ */
+export function textOperators(wiql: string): string {
+  return wiql.replace(
+    /(\[System\.(?:Title|Description|History)\]\s+(?:NOT\s+)?)CONTAINS(?!\s+WORDS)(?=\s*')/gi,
+    '$1CONTAINS WORDS',
+  );
+}
+
+/** La misma consulta aceptando palabras que empiecen por el texto buscado (`'mantenim'` → `'mantenim*'`). */
+export function prefixSearch(wiql: string): string {
+  return wiql.replace(/(?<!NOT\s+)(CONTAINS\s+WORDS\s+'(?:[^']|'')*[\p{L}\p{N}])(?='(?!'))/giu, '$1*');
+}
 
 /** Azure no acepta CONTAINS en área ni iteración: equivale a UNDER con el nombre completo. */
 export function pathOperators(wiql: string): string {
@@ -196,7 +223,16 @@ export function currentIterationQuery(
         `${/<>|not/i.test(operator) ? 'NOT IN' : 'IN'} (${paths(sign, amount)})`,
     )
     .replace(new RegExp(CURRENT, 'gi'), (_whole, sign?: string, amount?: string) => paths(sign, amount));
-  return { query, note: `Sprint usado: ${[...used].join('; ')}.` };
+  const next = nextSprints(sprints, today);
+  return { query, note: `Sprint usado: ${[...used].join('; ')}.${next ? ` Siguientes: ${next}.` : ''}` };
+}
+
+/** Los próximos sprints con sus fechas: con el actual a la mano, suelen preguntar por los que vienen. */
+function nextSprints(sprints: readonly Sprint[], today: string): string {
+  return [1, 2, 3]
+    .flatMap((offset) => sprintsAt(sprints, today, offset))
+    .map((s) => `${s.path} (${s.start} a ${s.finish})`)
+    .join('; ');
 }
 
 /** Los sprints de cada proyecto que incluyen hoy, o los que están `offset` lugares después (o antes). */

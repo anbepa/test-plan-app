@@ -60,7 +60,7 @@ export const QA_AGENT_PROMPTS = {
       'Las herramientas que crean o cambian algo piden la aprobación del usuario en el chat antes de ejecutarse: llámalas directamente con los datos exactos (no preguntes antes "¿quieres que lo haga?").',
       'Antes de escribir, confirma con una herramienta de lectura que el plan, la HU o el work item existe y es el correcto.',
       'Pide en el MISMO paso todas las acciones que el usuario aprobaría juntas (por ejemplo, crear el plan y agregar el link) para mostrarle una sola tarjeta.',
-      'Si una acción fue rechazada, no la repitas: explica qué no se hizo y ofrece alternativas. Si quedó bloqueada o falló, dilo tal cual.',
+      'Si una acción fue rechazada, no la repitas: dilo en una o dos frases (qué no se hizo y que todo sigue igual), sin lista de alternativas ni resumen de lo que consultaste. Si quedó bloqueada o falló, dilo tal cual.',
       'Cuando una acción depende del resultado de otra (por ejemplo, el link necesita el id del plan recién creado), pide primero la primera y la siguiente después.',
       'Si no hay herramienta para lo que pide, dilo primero y no lo cambies por otra acción parecida sin explicarlo. No puedes borrar un plan completo (se borra en la pantalla «Ver planes de prueba»), ni una ejecución, ni un work item, ni hacer merge.',
       'Nunca afirmes que algo se hizo si una herramienta no devolvió éxito. Si una herramienta falla, dilo y sugiere cómo seguir.',
@@ -84,6 +84,10 @@ export const QA_AGENT_PROMPTS = {
     `Elige los dominios de herramientas que necesita este pedido (máximo 2) y llama a select_domains.\n\nPedido:\n${question}`,
   CONTEXT: (facts: readonly string[]) =>
     facts.length ? `Hechos recordados en esta conversación:\n- ${facts.join('\n- ')}` : '',
+  REFS: (refs: readonly string[]) =>
+    refs.length
+      ? `Ids ya usados en esta conversación (úsalos tal cual si la pregunta sigue sobre lo mismo; no hace falta volver a buscarlos):\n- ${refs.join('\n- ')}`
+      : '',
   AUTOMATION_WRITE_NOW:
     'Ya leíste suficiente del repositorio. En ESTE paso escribe los archivos nuevos de la automatización con lo que ya sabes (imita la feature, el step definition y las tasks que leíste; reutiliza los pasos existentes tal cual) y llama validate_automation con todos ellos. No inventes lo que no sabes con certeza (un endpoint, una columna) ni dejes TODO: valida lo verificable y pregúntale al usuario lo que falte. No leas más archivos salvo que la validación lo pida.',
   FORCE_ANSWER:
@@ -94,6 +98,8 @@ export const QA_AGENT_PROMPTS = {
     `Antes de concluir falta consultar: ${missing.join('; ')}. Consúltalas ahora (varias en el mismo paso) y completa la respuesta. Si alguna no se puede, no la des por revisada: ponla en una línea «No revisé: …».`,
   FRESH_STATUS:
     'No respondas estados de memoria: en este turno no consultaste nada. Llama ahora a la herramienta que da el estado real (stabilization_status, automation_build_status, inspect_pipeline…) y responde solo con lo que devuelva.',
+  STOP_INSISTING: (failures: number) =>
+    `Van ${failures} consultas fallidas en esta pregunta: no insistas por ese camino. Responde con lo que ya verificaste y di en una línea qué no se pudo consultar y por qué.`,
   CONTINUE: 'Sigue: usa las herramientas que necesites y termina con answer.',
   CONTINUE_CUT: (tail: string) => `Tu respuesta se cortó. Continúa exactamente donde quedó (sin repetir): «${tail}»`,
   FALLBACK:

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import type { QaToolContext } from '../qa-agent.models';
 import { listHeader, numericId, withNote } from './azure.tools';
+import { workItemRow } from './card-rows';
 
 /**
  * Dominio `azure`, herramientas generales: leer cualquier API de Azure DevOps de la organización,
@@ -14,6 +15,7 @@ const MAX_JSON_CHARS = 14_000;
 
 /** JSON compacto y recortado para el modelo (sin `_links` ni avatares, que solo ocupan espacio). */
 export function compactJson(data: unknown, max = MAX_JSON_CHARS): string {
+  if (data && typeof data === 'object' && !Object.keys(data).length) return 'Azure respondió sin datos.';
   const text = JSON.stringify(data, (key, value) =>
     key === '_links' || key === 'imageUrl' || key === 'avatar' || key === 'descriptor' ? undefined : value,
   );
@@ -82,7 +84,7 @@ const MIN_ROWS = 20;
 export const queryWorkItems = defineTool({
   name: 'query_work_items',
   description:
-    "Busca work items con una consulta WIQL libre (solo SELECT): cualquier combinación de campos, fechas, relaciones, tags, áreas, etc. Devuelve el TOTAL real, cuántos hay en cada estado y una tabla (id, tipo, estado, título, asignado, iteración) con los primeros. En [System.AreaPath] e [System.IterationPath] usa UNDER o = con la ruta completa o solo el nombre ('EQU0903 - BRAINSTORM', 'Sprint 260'): se completa sola; @CurrentIteration es el sprint actual y @CurrentIteration - 1 el anterior. Con @CurrentIteration la respuesta trae las fechas del sprint actual: para saber cuándo empieza o termina basta top 1. No admite subconsultas (IN (SELECT…)) ni el tipo de link: lo enlazado a un work item se lee con get_work_item. @Me es el usuario: para lo que tiene a cargo no filtres por estado, salvo que lo pida. Ej.: SELECT [System.Id] FROM WorkItems WHERE [System.WorkItemType] = 'Bug' AND [System.State] <> 'Closed' AND [System.ChangedDate] >= @Today - 7",
+    "Busca work items con una consulta WIQL libre (solo SELECT): cualquier combinación de campos, fechas, relaciones, tags, áreas, etc. Devuelve el TOTAL real, cuántos hay en cada estado y una tabla (id, tipo, estado, título, asignado, iteración) con los primeros. En [System.AreaPath] e [System.IterationPath] usa UNDER o = con la ruta completa o solo el nombre ('EQU0903 - BRAINSTORM', 'Sprint 260'): se completa sola; @CurrentIteration es el sprint actual y @CurrentIteration - 1 el anterior. Con @CurrentIteration la respuesta trae las fechas del sprint actual y de los tres siguientes: para saberlas basta una consulta con top 1. No admite subconsultas (IN (SELECT…)) ni el tipo de link: lo enlazado a un work item se lee con get_work_item. @Me es el usuario: para lo que tiene a cargo no filtres por estado, salvo que lo pida. Ej.: SELECT [System.Id] FROM WorkItems WHERE [System.WorkItemType] = 'Bug' AND [System.State] <> 'Closed' AND [System.ChangedDate] >= @Today - 7",
   kind: 'read',
   domain: 'azure',
   schema: z.object({
@@ -125,6 +127,7 @@ export const addComment = defineTool({
   }),
   argLabels: { work_item_id: 'Work item', text: 'Comentario' },
   title: (args) => `Comentar en el work item ${args.work_item_id}`,
+  preview: async (args, ctx: QaToolContext) => [(await workItemRow(ctx, args.work_item_id)).row],
   run: async (args, ctx: QaToolContext) => {
     const result = await ctx.azureWrite.updateWorkItemFields({
       workItemId: args.work_item_id,
@@ -153,7 +156,10 @@ export const attachFileToWorkItem = defineTool({
   title: (args) => `Adjuntar «${args.file_name}» al work item ${args.work_item_id}`,
   preview: async (args, ctx: QaToolContext) => {
     const file = chatFile(ctx, args.file_name);
-    return [{ label: 'Tamaño', value: `${kb(file.size)} · ${file.type || 'sin tipo'}` }];
+    return [
+      { label: 'Tamaño', value: `${kb(file.size)} · ${file.type || 'sin tipo'}` },
+      (await workItemRow(ctx, args.work_item_id)).row,
+    ];
   },
   run: async (args, ctx: QaToolContext) => {
     const file = chatFile(ctx, args.file_name);

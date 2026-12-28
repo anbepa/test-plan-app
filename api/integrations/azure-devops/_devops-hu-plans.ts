@@ -124,7 +124,7 @@ export async function huTestPlans(env: DevopsEnv, huId: number, rawProject?: str
   const [byId, byTitle] = await Promise.all([
     wiqlIds(
       env,
-      `SELECT [System.Id] FROM WorkItems WHERE ${scope}[System.WorkItemType] IN (${types}) AND ([System.Title] CONTAINS '${huId}' OR [System.Description] CONTAINS WORDS '${huId}') ORDER BY [System.ChangedDate] DESC`,
+      `SELECT [System.Id] FROM WorkItems WHERE ${scope}[System.WorkItemType] IN (${types}) AND ([System.Title] CONTAINS WORDS '${huId}' OR [System.Description] CONTAINS WORDS '${huId}') ORDER BY [System.ChangedDate] DESC`,
     ),
     key.length >= 12
       ? wiqlIds(

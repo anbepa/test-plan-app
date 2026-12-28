@@ -16,7 +16,6 @@ import {
   inEveryProject,
   orgUrl,
   parseId,
-  resolveProject,
   type DevopsEnv,
   type DevopsRequest,
 } from './_devops';
@@ -28,7 +27,7 @@ import { MAX_WIQL_ITEMS, runWiql } from './_devops-wiql';
 
 export { apiUrl, vsrmUrl } from './_devops-urls';
 export { logLines, logHighlights, logDigest, releaseLogText } from './_devops-logs';
-export { matchPaths, pathOperators } from './_devops-wiql';
+export { matchPaths, pathOperators, prefixSearch, textOperators } from './_devops-wiql';
 export { huTitleKey, planScopeFor } from './_devops-hu-plans';
 
 export const NOT_HANDLED = Symbol('not-handled');
@@ -41,8 +40,8 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
     return huTestPlans(env, parseId(rawId), req.query['project']);
   }
   if (resource === 'releases' && req.method === 'GET' && rawId && rest.length === 1 && rest[0] === 'log') {
-    const project = await resolveProject(env, req.query['project']);
-    return releaseTaskLog(env, project, parseId(rawId), req.query);
+    const id = parseId(rawId);
+    return findInProjects(env, req.query['project'], (p) => releaseTaskLog(env, p, id, req.query));
   }
   if (resource === 'releases' && req.method === 'GET' && !rest.length) {
     const project = req.query['project'];

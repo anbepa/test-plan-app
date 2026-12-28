@@ -165,6 +165,7 @@ export function toConversation(row: ConversationRow): QaConversation {
       facts: Array.isArray(context.facts) ? context.facts.map(String) : [],
       domains: Array.isArray(context.domains) ? context.domains.map(String) : [],
       ...(typeof context.workItemId === 'number' ? { workItemId: context.workItemId } : {}),
+      ...(Array.isArray(context.refs) ? { refs: context.refs.map(String).slice(-10) } : {}),
       ...(draftOf(context.automationDraft) ? { automationDraft: draftOf(context.automationDraft) } : {}),
     },
   };

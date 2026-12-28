@@ -12,6 +12,7 @@ import { WriteRateLimiter, checkApproval, pendingAction, requiresApproval } from
 import type { ToolCall } from '../code-agent-runner';
 import { normalizeNote, type HuCodeAccess } from '../hu-agent-runner';
 import type { QaAgentGraphState, QaAgentRunContext } from './qa-agent-graph';
+import type { ToolFailure } from './qa-agent-state';
 import type { QaActionOutcome, QaAgentEvent, QaPendingAction, QaToolContext } from './qa-agent.models';
 import { QA_DOMAINS, cleanDomains, isBroadQuestion } from './qa-agent-tools';
 import { CODE_DOMAIN, HU_CHANGES, OPEN_REPO, REPO_COMMITS, codeSources, isCodeTool } from './tools/code.tools';
@@ -45,20 +46,79 @@ export async function runCall(call: ToolCall, scope: CallScope): Promise<CallOut
   const { state, ctx, emit } = scope;
   const def = ctx.registry.get(name);
   if (!def || !state.domains.includes(def.domain)) {
-    return { result: `Herramienta no disponible: ${name}. Si la necesitas, llama antes a switch_domains.` };
+    return failed(
+      call,
+      ctx,
+      def
+        ? `Herramienta no disponible: ${name} es del dominio ${def.domain}. Llama antes a switch_domains con ["${def.domain}"].`
+        : `Herramienta no disponible: ${name} no existe. Usa solo las herramientas de tu lista.`,
+    );
   }
   if (requiresApproval(def.kind)) return runWriteCall(def, call, scope);
+  const before = ctx.failures.calls.get(callKey(call));
+  if (before && !canRetry(before)) {
+    return failed(call, ctx, `No se repitió ${name}: con esos mismos datos ya falló (${before.error}).`);
+  }
   emit({ type: 'tool', message: def.description.split('.')[0] });
   state.stats.toolCalls++;
   const startedAt = Date.now();
   const result = await executeTool(def, raw, withProgress(ctx.toolCtx, emit));
   if (def.longRunning) ctx.unmeteredMs += Date.now() - startedAt;
-  const text = result.ok ? String(result.data) : `Error: ${result.error}`;
-  if (name === 'validate_automation' && result.ok) {
+  if (!result.ok) return failed(call, ctx, `Error: ${result.error}`);
+  const text = String(result.data);
+  if (name === 'validate_automation') {
     const automationDraft = draftAfterValidation(raw, text);
     if (automationDraft) return { result: text, update: { automationDraft } };
   }
   return { result: text };
+}
+
+// ─── Fallos ─────────────────────────────────────────────────────────────────
+
+/** Fallos en una pregunta desde los que se le pide al modelo dejar de insistir. */
+const MANY_FAILURES = 3;
+
+const callKey = (call: ToolCall) => `${call.function.name} ${JSON.stringify(parseArgs(call.function.arguments))}`;
+
+/** Un servicio lento puede responder al segundo intento; un dato equivocado, no. */
+const SLOW_SERVICE = /no respondió a tiempo|tardó demasiado|sin conexión/i;
+const canRetry = ({ error, times }: ToolFailure) => times < 2 && SLOW_SERVICE.test(error);
+
+/** Anota el fallo y le dice al modelo qué hacer: sin esto tiende a repetir la misma llamada. */
+function failed(call: ToolCall, { failures }: QaAgentRunContext, error: string): CallOutcome {
+  failures.count++;
+  const key = callKey(call);
+  const before = failures.calls.get(key);
+  const failure = {
+    error: before?.error ?? error.replace(/^Error: /, '').slice(0, 300),
+    times: (before?.times ?? 0) + 1,
+  };
+  failures.calls.set(key, failure);
+  const advice =
+    failures.count >= MANY_FAILURES
+      ? QA_AGENT_PROMPTS.STOP_INSISTING(failures.count)
+      : canRetry(failure)
+        ? 'Puedes repetirla una sola vez.'
+        : 'No la repitas igual: corrige los datos o cambia de camino.';
+  return { result: `${error.replace(/\.$/, '')}. ${advice}` };
+}
+
+// ─── Lecturas en paralelo ───────────────────────────────────────────────────
+
+/**
+ * Consultas seguidas del mismo paso que se pueden hacer a la vez: solo leen y no cambian el estado del
+ * que dependen las demás. Devuelve cuántas van juntas desde `from` (al menos una).
+ */
+export function parallelReads(calls: readonly ToolCall[], from: number, ctx: QaAgentRunContext): number {
+  const canShare = (call: ToolCall) => {
+    const name = call.function.name;
+    const def = ctx.registry.get(name);
+    // Las locales y validate_automation cambian el estado del grafo: van en su turno.
+    return def?.kind === 'read' && !def.longRunning && !LOCAL_TOOLS.has(name) && name !== 'validate_automation';
+  };
+  let end = from;
+  while (end < calls.length && canShare(calls[end])) end++;
+  return Math.max(end - from, 1);
 }
 
 // ─── Escrituras con aprobación ──────────────────────────────────────────────
@@ -75,6 +135,9 @@ async function runWriteCall(
   call: ToolCall,
   { state, ctx, emit }: CallScope,
 ): Promise<CallOutcome> {
+  // No llegó a la tarjeta: al preparar la vista previa se vio que no se podía hacer.
+  const invalid = ctx.invalidWrites.get(call.id);
+  if (invalid) return failed(call, ctx, `Error: ${invalid} (no se le mostró al usuario)`);
   const action = state.pendingActions.find((a) => a.id === call.id);
   const decision = state.decisions.find((d) => d.id === call.id);
   const check = action
@@ -111,12 +174,14 @@ export function writeCallsIn(
   });
 }
 
-/** Acciones que verá el usuario en la tarjeta. Las de argumentos inválidos no se muestran (fallan solas). */
+/**
+ * Acciones que verá el usuario en la tarjeta. Las que no se pueden hacer (argumentos inválidos o vista
+ * previa con error) no se muestran: su error queda en `invalidWrites` y vuelve al modelo.
+ */
 export async function pendingActionsFor(
-  registry: ToolRegistry<QaToolContext>,
+  { registry, toolCtx, invalidWrites }: Pick<QaAgentRunContext, 'registry' | 'toolCtx' | 'invalidWrites'>,
   calls: readonly ToolCall[],
   domains: readonly string[],
-  toolCtx?: QaToolContext,
 ): Promise<QaPendingAction[]> {
   const actions: QaPendingAction[] = [];
   for (const call of writeCallsIn(registry, calls, domains)) {
@@ -136,24 +201,21 @@ export async function pendingActionsFor(
           block: text.length > 160 || text.includes('\n'),
         };
       });
-    if (def.preview && toolCtx) {
+    if (def.preview) {
       try {
         const extra = await def.preview(args, toolCtx);
         extra.forEach((row, index) => details.push({ key: `_preview${index}`, ...row, editable: false, block: true }));
       } catch (error: unknown) {
-        details.push({
-          key: '_preview',
-          label: 'Vista previa',
-          value: `No disponible: ${toolErrorText(error)}`,
-          editable: false,
-        });
+        // Nada de pedirle al usuario que apruebe algo que va a fallar: vuelve al modelo para que lo corrija.
+        invalidWrites.set(call.id, toolErrorText(error));
+        continue;
       }
     }
     actions.push({
       ...pendingAction({
         id: call.id,
         tool: def.name,
-        kind: def.kind,
+        kind: def.isDanger?.(parsed.args) ? 'danger' : def.kind,
         args,
         title: def.title?.(args) ?? def.description.split('.')[0],
       }),

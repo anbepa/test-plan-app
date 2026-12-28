@@ -18,6 +18,8 @@ export interface ToolDefinition<S extends z.ZodType = z.ZodType, C = unknown> {
   /** Descripción en español para el modelo. */
   description: string;
   kind: ToolKind;
+  /** Con estos argumentos la escritura es peligrosa (p. ej. borra algo) y pide la segunda confirmación. */
+  isDanger?: (args: z.infer<S>) => boolean;
   /** Dominio al que pertenece (azure, pipelines, plan…); `common` está siempre disponible. */
   domain: string;
   schema: S;

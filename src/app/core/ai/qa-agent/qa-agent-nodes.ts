@@ -20,7 +20,7 @@ import { mentionedRepo } from './code-repo';
 import { todayLabel } from './local-date';
 import { selectDomainsTool } from './tools/common.tools';
 import { partialJsonString } from '../chat-stream';
-import { answerObjection, freshStatusTool, pendingActionsFor, runCall } from './qa-agent-calls';
+import { answerObjection, freshStatusTool, parallelReads, pendingActionsFor, runCall } from './qa-agent-calls';
 import { withDraftCalls } from './qa-agent-draft';
 import { AUTOMATION_DOMAIN } from './tools/automation.tools';
 import {
@@ -147,7 +147,7 @@ export async function agentNode(state: QaAgentGraphState, config: LangGraphRunna
   // validate/commit sin archivos (o con from_draft) usan el borrador guardado: se resuelve antes de aprobar.
   const reply = withDraftCalls(modelReply, state.automationDraft);
   // Escrituras del paso (con argumentos válidos): el grafo se detendrá a pedir aprobación.
-  const pendingActions = await pendingActionsFor(ctx.registry, rawCalls(reply), state.domains, ctx.toolCtx);
+  const pendingActions = await pendingActionsFor(ctx, rawCalls(reply), state.domains);
   return {
     step,
     overBudget,
@@ -179,7 +179,7 @@ export function textNode(state: QaAgentGraphState, config: LangGraphRunnableConf
   return { reply: null, messages: [new HumanMessage(QA_AGENT_PROMPTS.FORCE_ANSWER)] };
 }
 
-/** Ejecuta las herramientas pedidas en orden. Ninguna escribe en esta fase. */
+/** Ejecuta las herramientas pedidas, en orden; las consultas seguidas van a la vez. */
 export async function toolsNode(state: QaAgentGraphState, config: LangGraphRunnableConfig): Promise<Update> {
   const ctx = runContext(config);
   const emit = emitter(config);
@@ -208,14 +208,19 @@ export async function toolsNode(state: QaAgentGraphState, config: LangGraphRunna
   const sources = new Set(state.sources);
   let toolOutputChars = state.toolOutputChars;
 
-  for (const call of calls) {
-    const outcome = await runCall(call, { state: { ...state, ...next } as QaAgentGraphState, ctx, emit });
-    Object.assign(next, outcome.update);
-    outcome.sources?.forEach((s) => s && sources.add(s));
-    if (outcome.final) return { ...next, ...cleared, messages, sources: Array.from(sources), final: outcome.final };
-    const clipped = clip(outcome.result, budgetFor(state.domains).resultChars);
-    toolOutputChars += clipped.length;
-    messages.push(new ToolMessage({ content: clipped, tool_call_id: call.id }));
+  for (let from = 0; from < calls.length;) {
+    const group = calls.slice(from, from + parallelReads(calls, from, ctx));
+    from += group.length;
+    const current = { ...state, ...next } as QaAgentGraphState;
+    const outcomes = await Promise.all(group.map((call) => runCall(call, { state: current, ctx, emit })));
+    for (const [index, outcome] of outcomes.entries()) {
+      Object.assign(next, outcome.update);
+      outcome.sources?.forEach((s) => s && sources.add(s));
+      if (outcome.final) return { ...next, ...cleared, messages, sources: Array.from(sources), final: outcome.final };
+      const clipped = clip(outcome.result, budgetFor(state.domains).resultChars);
+      toolOutputChars += clipped.length;
+      messages.push(new ToolMessage({ content: clipped, tool_call_id: group[index].id }));
+    }
   }
   return { ...next, ...cleared, messages, toolOutputChars, sources: Array.from(sources) };
 }

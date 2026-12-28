@@ -17,6 +17,7 @@ interface AzureBuild {
   definition?: { id?: number; name?: string; path?: string };
   repository?: { id?: string; name?: string; type?: string };
   requestedFor?: { displayName?: string };
+  validationResults?: { result?: string; message?: string }[];
   _links?: { web?: { href?: string } };
 }
 
@@ -113,6 +114,11 @@ export async function diagnoseBuild(env: DevopsEnv, project: string, id: number)
     project,
     build: buildSummary(build),
     yamlFile: await yamlFileOf(env, project, build),
+    // Si el YAML no es válido la ejecución falla sin arrancar: no hay etapas ni logs, solo esto.
+    validationErrors: (build.validationResults ?? [])
+      .filter((v) => v.result === 'error' && v.message)
+      .map((v) => v.message!.slice(0, 600))
+      .slice(0, 5),
     stages,
     failedSteps,
     warnings,

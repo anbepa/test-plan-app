@@ -91,6 +91,11 @@ export function describeDiagnosis(d: QaPipelineDiagnosis): string {
     `Inicio: ${localDateTime(b.started) || '?'} · Fin: ${localDateTime(b.finished) || '?'}${b.url ? ` · ${b.url}` : ''}`,
     `Repositorio: ${b.repository?.name || '?'}${d.yamlFile ? ` · YAML: ${d.yamlFile}` : ''}`,
   ];
+  if (d.validationErrors?.length) {
+    lines.push(
+      `\n## Causa: la ejecución no arrancó porque el pipeline no es válido (no hay pasos ni logs)\n- ${d.validationErrors.join('\n- ')}`,
+    );
+  }
   if (d.stages.length)
     lines.push(`\n## Etapas\n${d.stages.map((s) => `- ${s.name}: ${s.result || s.state || '?'}`).join('\n')}`);
   if (d.failedSteps.length) {
@@ -101,7 +106,7 @@ export function describeDiagnosis(d: QaPipelineDiagnosis): string {
       );
       lines.push(...stepLogBlocks(step));
     }
-  } else if (b.result && b.result !== 'succeeded') {
+  } else if (b.result && b.result !== 'succeeded' && !d.validationErrors?.length) {
     lines.push('\nNo hay pasos con error en la línea de tiempo (puede haberse cancelado o no haber arrancado).');
   }
   if (d.warnings.length) lines.push(`\n## Advertencias\n- ${d.warnings.join('\n- ')}`);

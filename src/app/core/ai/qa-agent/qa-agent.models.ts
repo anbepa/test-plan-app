@@ -171,6 +171,8 @@ export interface QaConversationContext {
   codeRepo?: string;
   /** Última automatización validada en la conversación (para corregirla sin reescribirla). */
   automationDraft?: QaAutomationDraft;
+  /** Planes y ejecuciones que el agente ya usó, con su id («plan de la app <uuid> «título»»). */
+  refs?: string[];
 }
 
 export interface QaAutomationDraft {

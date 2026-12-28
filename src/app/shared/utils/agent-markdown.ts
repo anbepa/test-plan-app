@@ -143,7 +143,10 @@ function splitRow(line: string): string[] {
 }
 
 function inline(text: string): string {
-  return text.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  return text
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[\s(«:])\*([^*\s](?:[^*<]*[^*\s<])?)\*(?=$|[\s).,;:»])/g, '$1<em>$2</em>');
 }
 
 function escapeHtml(text: string): string {

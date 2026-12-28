@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import type { QaTestRunSummary, QaToolContext } from '../qa-agent.models';
 import { localDate, localDateTime } from '../local-date';
+import { planRow } from './card-rows';
 
 /**
  * Dominio `ejecucion`: Test Runs de la ejecución manual (crear, ver, marcar resultados), preparar la
@@ -104,7 +105,22 @@ export const createTestRun = defineTool({
       .describe('Números de escenario (CPn); vacío = todos'),
   }),
   argLabels: { plan_id: 'Plan', hu_id: 'HU', name: 'Nombre', notes: 'Notas', cases: 'Escenarios' },
+  hiddenArgs: ['plan_id', 'cases'],
   title: (args) => `Crear el Test Run «${args.name}»`,
+  preview: async (args, ctx: QaToolContext) => {
+    const plan = await planRow(ctx, args.plan_id);
+    const { cases } = await ctx.scenarios.planScenarios(args.plan_id, args.hu_id);
+    const wanted = args.cases?.length ? args.cases : cases.map((_, i) => i + 1);
+    const missing = wanted.filter((n) => !cases[n - 1]);
+    if (missing.length) throw new Error(`La HU tiene ${cases.length} escenarios: no existe CP${missing.join(', CP')}`);
+    return [
+      plan,
+      {
+        label: `Escenarios (${wanted.length} de ${cases.length})`,
+        value: wanted.map((n) => `CP${n}. ${cases[n - 1].title}`).join('\n'),
+      },
+    ];
+  },
   run: async (args, ctx: QaToolContext) => {
     const run = await ctx.execution.createRun({
       planId: args.plan_id,
@@ -185,6 +201,13 @@ export const generateSerenityReport = defineTool({
   schema: z.object({ run_id: runId }),
   argLabels: { run_id: 'Test Run' },
   title: (args) => `Lanzar el reporte Serenity de ${args.run_id}`,
+  preview: async (args, ctx: QaToolContext) => {
+    const run = await ctx.execution.getRun(args.run_id);
+    return [
+      { label: 'Ejecución', value: `${run.name} · plan «${run.planTitle}»` },
+      { label: 'Resultados', value: `${run.completed} de ${run.total} pasaron · ${run.failed || 0} fallaron` },
+    ];
+  },
   run: async (args, ctx: QaToolContext) => ({ ok: true, data: await ctx.execution.generateSerenity(args.run_id) }),
 });
 

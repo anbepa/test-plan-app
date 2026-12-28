@@ -22,7 +22,13 @@ function scope(access: Partial<HuCodeAccess> | Error, over: Partial<QaAgentGraph
     openCode,
     scope: {
       state: state as unknown as QaAgentGraphState,
-      ctx: { openCode, code: new Map(), question: '' } as unknown as QaAgentRunContext,
+      ctx: {
+        openCode,
+        code: new Map(),
+        question: '',
+        failures: { count: 0, calls: new Map() },
+        invalidWrites: new Map(),
+      } as unknown as QaAgentRunContext,
       emit: () => undefined,
     },
   };

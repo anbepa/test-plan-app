@@ -34,6 +34,7 @@ import type {
 } from './qa-agent.models';
 import { createQaToolRegistry } from './qa-agent-tools';
 import { draftContext } from './qa-agent-draft';
+import { usedRefs } from './qa-agent-refs';
 import { agentNode, approvalNode, continueAnswer, routeNode, textNode, toolsNode } from './qa-agent-nodes';
 import { type QaAgentGraphState, type QaAgentRunContext, QaAgentState } from './qa-agent-state';
 
@@ -117,7 +118,11 @@ export async function startQaAgentGraph(
   hooks: RunHooks,
 ): Promise<QaRunOutcome | null> {
   const { context } = conversation;
-  const contextText = [QA_AGENT_PROMPTS.CONTEXT(context.facts), draftContext(context.automationDraft)]
+  const contextText = [
+    QA_AGENT_PROMPTS.CONTEXT(context.facts),
+    QA_AGENT_PROMPTS.REFS(context.refs ?? []),
+    draftContext(context.automationDraft),
+  ]
     .filter(Boolean)
     .join('\n\n');
   const initial: BaseMessage[] = [
@@ -136,6 +141,9 @@ export async function startQaAgentGraph(
     openCode: gateway.openCode,
     isFinalError: gateway.isFinalError ?? isQuotaError,
     code: new Map(),
+    failures: { count: 0, calls: new Map() },
+    invalidWrites: new Map(),
+    refs: context.refs ?? [],
     isCancelled: hooks.isCancelled,
     threadId,
     rateKey: conversation.id || threadId,
@@ -204,7 +212,7 @@ async function execute(
   await forget(ctx.threadId);
   const last = result.last;
   if (!last || last.cancelled || hooks.isCancelled()) return null;
-  return { kind: 'answer', answer: toAnswer(last, ctx.startedAt) };
+  return { kind: 'answer', answer: toAnswer(last, ctx) };
 }
 
 function forget(threadId: string): Promise<void> {
@@ -246,7 +254,8 @@ async function streamGraph(
   return result;
 }
 
-function toAnswer(last: QaAgentGraphState, startedAt: number): QaAgentAnswer {
+function toAnswer(last: QaAgentGraphState, { startedAt, refs: previous }: QaAgentRunContext): QaAgentAnswer {
+  const refs = usedRefs(previous, last.messages);
   const final = last.final ?? { answer: QA_AGENT_PROMPTS.FALLBACK, sources: [] };
   return {
     answer: final.answer.trim(),
@@ -259,6 +268,7 @@ function toAnswer(last: QaAgentGraphState, startedAt: number): QaAgentAnswer {
       ...(last.workItemId ? { workItemId: last.workItemId } : {}),
       ...(last.codeRepo ? { codeRepo: last.codeRepo } : {}),
       ...(last.automationDraft ? { automationDraft: last.automationDraft } : {}),
+      ...(refs.length ? { refs } : {}),
     },
     actions: last.actions,
   };

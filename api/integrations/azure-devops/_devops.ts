@@ -191,7 +191,8 @@ export function buildWiql(query: DevopsRequest['query']): string {
   const iteration = safeText(query['iteration']);
   const area = safeText(query['area']);
   const assignedTo = safeText(query['assignedTo'], 120);
-  if (text) filters.push(/^\d{1,10}$/.test(text) ? `[System.Id] = ${text}` : `[System.Title] CONTAINS ${quote(text)}`);
+  if (text)
+    filters.push(/^\d{1,10}$/.test(text) ? `[System.Id] = ${text}` : `[System.Title] CONTAINS WORDS ${quote(text)}`);
   if (type) filters.push(`[System.WorkItemType] = ${quote(type)}`);
   if (state) filters.push(`[System.State] = ${quote(state)}`);
   // Las macros de WIQL van sin comillas; lo demás es texto.
@@ -240,6 +241,8 @@ async function getWorkItem(env: DevopsEnv, id: number) {
   return {
     ...toSummary(w),
     areaPath: text('System.AreaPath'),
+    tags: text('System.Tags'),
+    priority: text('Microsoft.VSTS.Common.Priority'),
     createdBy: identityName(f['System.CreatedBy']),
     createdAt: text('System.CreatedDate'),
     changedAt: text('System.ChangedDate'),
@@ -368,6 +371,7 @@ export const WRITABLE_FIELDS = new Set([
   'System.AssignedTo',
   'System.IterationPath',
   'System.History',
+  'Microsoft.VSTS.Common.Priority',
 ]);
 
 async function routeWrite(req: DevopsRequest, env: DevopsEnv): Promise<unknown> {
@@ -544,7 +548,7 @@ export async function azure(
   const isRead = method === 'GET' || /\/_apis\/wit\/wiql(\?|$)/.test(url);
   const send = (full: string) => request(env, full, { method, body, contentType, isRead });
   let response = await send(ownVersion ? url : withVersion(API_VERSION));
-  if (response.ok) return response.json();
+  if (response.ok) return bodyOf(response);
   if (response.status === 401 || response.status === 403) {
     throw new DevopsError(424, 'Azure DevOps rechazó el PAT.', response.status);
   }
@@ -554,11 +558,23 @@ export async function azure(
     // Algunas API (p. ej. comentarios) solo existen en versión preliminar.
     if (isRead && !ownVersion && /-preview/.test(detail)) {
       response = await send(withVersion(`${API_VERSION}-preview`));
-      if (response.ok) return response.json();
+      if (response.ok) return bodyOf(response);
     }
     throw new DevopsError(400, `Azure DevOps rechazó el pedido${detail ? `: ${detail}` : ' (revisa los datos).'}`);
   }
   throw new DevopsError(502, 'No fue posible consultar Azure DevOps en este momento.');
+}
+
+/** Cuerpo de una respuesta correcta. Sin contenido (204: p. ej. los pasos de una ejecución que no arrancó) es {}. */
+async function bodyOf(response: FetchResponse): Promise<unknown> {
+  if (response.status === 204) return {};
+  // Con un PAT vencido Azure responde 203 con la página de inicio de sesión.
+  if (response.status === 203) throw new DevopsError(424, 'Azure DevOps rechazó el PAT.', response.status);
+  try {
+    return await response.json();
+  } catch {
+    throw new DevopsError(502, 'Azure DevOps respondió algo que no son datos (JSON) en esa ruta.');
+  }
 }
 
 interface AzureCall {

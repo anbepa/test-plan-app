@@ -2,7 +2,8 @@ import { executeTool } from '../../agent-kit/tool-definition';
 import type { QaAzureWriter, QaHandoff, QaToolContext } from '../qa-agent.models';
 import { deskFakes } from '../qa-agent.testing';
 import { createQaToolRegistry, routeByKeywords } from '../qa-agent-tools';
-import { attachFileToWorkItem } from './azure-explore.tools';
+import { addComment, attachFileToWorkItem } from './azure-explore.tools';
+import { updateWorkItemFields, uploadRiskMatrix } from './azure-write.tools';
 import {
   createTestRun,
   generateSerenityReport,
@@ -15,12 +16,24 @@ import { exportScenarios, readPlanSections, updatePlanSections, updateRiskStrate
 
 function context(files = [{ name: 'evidencia.png', size: 2048, type: 'image/png', base64: 'AAAA' }]) {
   const desk = deskFakes(files);
-  const azureWrite = jasmine.createSpyObj<QaAzureWriter>('azureWrite', ['attachFile']);
+  const azureWrite = jasmine.createSpyObj<QaAzureWriter>('azureWrite', ['attachFile', 'updateWorkItemFields']);
   const handoffs: QaHandoff[] = [];
   const ctx = {
-    azure: {},
-    plans: {},
-    scenarios: {},
+    azure: {
+      getWorkItem: async (id: number) => ({
+        id,
+        type: 'Plan Evidencia Pruebas',
+        title: 'Plan de ejemplo',
+        state: 'Active',
+        tags: 'QA; Regresión',
+        priority: '3',
+        relations: [],
+      }),
+    },
+    plans: { getPlan: async (id: string) => ({ id, title: 'Plan de la app' }) },
+    scenarios: {
+      planScenarios: async () => ({ huTitle: 'Saldo', cases: [{ title: 'Login' }, { title: 'Consulta' }] }),
+    },
     azureWrite,
     ...desk,
     handoff: (h: QaHandoff) => handoffs.push(h),
@@ -69,7 +82,7 @@ describe('Agente de QA · herramientas del plan (secciones, riesgos, exportar)',
     planDesk.updateSections.and.resolveTo(['Estrategia: «a» → «b»']);
     const preview = await updatePlanSections.preview!({ plan_id: 'p-1', strategy: 'b' }, ctx);
     expect(planDesk.updateSections).toHaveBeenCalledWith('p-1', { strategy: 'b' }, true);
-    expect(preview[0].value).toContain('«a» → «b»');
+    expect(preview.map((p) => p.value)).toEqual(['Plan de la app', 'Estrategia: «a» → «b»']);
     const result = await executeTool(updatePlanSections, { plan_id: 'p-1', strategy: 'b' }, ctx);
     expect(planDesk.updateSections.calls.mostRecent().args).toEqual(['p-1', { strategy: 'b' }]);
     expect(result.ok).toBeTrue();
@@ -79,7 +92,7 @@ describe('Agente de QA · herramientas del plan (secciones, riesgos, exportar)',
     const { ctx, planDesk } = context();
     planDesk.updateRisk.and.resolveTo({ summary: 'Impacto 4', missing: ['Escenarios alternos'] });
     const preview = await updateRiskStrategy.preview!({ plan_id: 'p-1', impacto: 4 }, ctx);
-    expect(preview.map((p) => p.label)).toEqual(['Resultado', 'Falta']);
+    expect(preview.map((p) => p.label)).toEqual(['Plan', 'Resultado', 'Falta']);
     const result = await executeTool(updateRiskStrategy, { plan_id: 'p-1', impacto: 4 }, ctx);
     expect(String(result.ok && result.data)).toContain('Aún falta: Escenarios alternos');
   });
@@ -141,6 +154,16 @@ describe('Agente de QA · herramientas de ejecución', () => {
     expect(execution.createRun).toHaveBeenCalledWith(jasmine.objectContaining({ planId: 'p-1', cases: [2] }));
   });
 
+  it('la tarjeta de create_test_run nombra el plan y los escenarios elegidos', async () => {
+    const { ctx } = context();
+    const args = { plan_id: 'p-1', hu_id: '8104789', name: 'R1', cases: [2] };
+    expect(await createTestRun.preview!(args, ctx)).toEqual([
+      { label: 'Plan', value: 'Plan de la app' },
+      { label: 'Escenarios (1 de 2)', value: 'CP2. Consulta' },
+    ]);
+    await expectAsync(createTestRun.preview!({ ...args, cases: [9] }, ctx)).toBeRejectedWithError(/no existe CP9/);
+  });
+
   it('update_test_results calcula los cambios sin guardar en la tarjeta', async () => {
     const { ctx, execution } = context();
     execution.updateResults.and.resolveTo({
@@ -183,6 +206,7 @@ describe('Agente de QA · adjuntar un archivo del chat', () => {
     azureWrite.attachFile.and.resolveTo({ workItemId: 5, url: 'u' });
     const preview = await attachFileToWorkItem.preview!({ work_item_id: 5, file_name: 'evidencia.png' }, ctx);
     expect(preview[0].value).toContain('2 KB');
+    expect(preview[1].value).toBe('Plan Evidencia Pruebas 5 «Plan de ejemplo» · Active');
     const result = await executeTool(attachFileToWorkItem, { work_item_id: 5, file_name: 'EVIDENCIA.png' }, ctx);
     expect(azureWrite.attachFile).toHaveBeenCalledWith(
       jasmine.objectContaining({ workItemId: 5, fileName: 'evidencia.png', base64: 'AAAA' }),
@@ -196,6 +220,46 @@ describe('Agente de QA · adjuntar un archivo del chat', () => {
     expect(result.ok).toBeFalse();
     expect(!result.ok && result.error).toContain('📎');
     expect(azureWrite.attachFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('Agente de QA · tarjetas de escritura en Azure', () => {
+  it('update_work_item_fields muestra el valor actual y el nuevo', async () => {
+    const { ctx } = context();
+    const rows = await updateWorkItemFields.preview!({ work_item_id: 5, tags: 'QA', priority: '2' }, ctx);
+    expect(rows[1].value).toBe('Etiquetas: QA; Regresión → QA\nPrioridad: 3 → 2');
+  });
+
+  it('acepta la prioridad como número y rechaza una fuera de 1-4', async () => {
+    const { ctx, azureWrite } = context();
+    azureWrite.updateWorkItemFields.and.resolveTo({ workItemId: 5, updated: ['Microsoft.VSTS.Common.Priority'] });
+    const ok = await executeTool(updateWorkItemFields, { work_item_id: 5, priority: 2 }, ctx);
+    expect(ok.ok).toBeTrue();
+    expect(azureWrite.updateWorkItemFields).toHaveBeenCalledWith({
+      workItemId: 5,
+      fields: { 'Microsoft.VSTS.Common.Priority': '2' },
+    });
+    expect((await executeTool(updateWorkItemFields, { work_item_id: 5, priority: 9 }, ctx)).ok).toBeFalse();
+  });
+
+  it('si Azure no contesta, la tarjeta lo dice; si el work item no existe, no se muestra', async () => {
+    const { ctx } = context();
+    const read = (message: string) => ({
+      ...ctx,
+      azure: { getWorkItem: () => Promise.reject(new Error(message)) } as unknown as QaToolContext['azure'],
+    });
+    const slow = await addComment.preview!({ work_item_id: 5, text: 'Listo' }, read('Azure DevOps no respondió'));
+    expect(slow[0].value).toContain('No se pudo leer el work item ahora');
+    await expectAsync(addComment.preview!({ work_item_id: 5, text: 'Listo' }, read('No existe'))).toBeRejectedWithError(
+      /no existe en Azure DevOps/,
+    );
+  });
+
+  it('upload_risk_matrix no llega a la tarjeta si el plan no tiene estrategia de riesgos', async () => {
+    const { ctx, planDesk } = context();
+    planDesk.readSections.and.resolveTo([{ label: 'Estrategia de riesgos', text: '' }]);
+    const args = { app_plan_id: 'p-1', azure_plan_id: 5 };
+    await expectAsync(uploadRiskMatrix.preview!(args, ctx)).toBeRejectedWithError(/update_risk_strategy/);
   });
 });
 
@@ -230,7 +294,7 @@ describe('Agente de QA · tarjeta de aprobación', () => {
     const scenarios = { draft: () => ({ huId: '81', cases: [{ title: 'Login', steps: [] }] }) };
     const ctx = { ...context().ctx, scenarios } as unknown as QaToolContext;
     const [action] = await pendingActionsFor(
-      registry,
+      { registry, toolCtx: ctx, invalidWrites: new Map() },
       [
         {
           id: 'c1',
@@ -239,7 +303,6 @@ describe('Agente de QA · tarjeta de aprobación', () => {
         },
       ],
       ['plan'],
-      ctx,
     );
     expect(action.details.map((d) => d.label)).toEqual(['Nombre del plan', 'HU 81 · 1 escenarios']);
     expect(action.details[1].block).toBeTrue();
