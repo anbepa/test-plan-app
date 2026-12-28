@@ -37,12 +37,19 @@ describe('Copilot con el SDK: conversación', () => {
     { role: 'tool', tool_call_id: 'b', content: 'detalle' },
   ];
 
+  it('con muchas herramientas, el modelo las ve todas: ninguna queda tras el buscador del SDK', () => {
+    const tools = Array.from({ length: 40 }, (_, i) => tool(`herramienta_${i}`));
+    const turn = toSdkTurn({ model: 'm', messages: question, tools });
+    expect(turn.tools.length).toBe(40);
+    expect(turn.tools.every((t) => t.defer === 'never')).toBeTrue();
+  });
+
   it('separa las instrucciones de la conversación', () => {
     const turn = toSdkTurn({ model: 'm', messages: question, tools: [tool('buscar')] });
     expect(turn.system).toBe('Eres QA.');
     expect(turn.history).toEqual([{ type: 'user.message', data: { content: '¿Qué planes hay?' } }]);
     expect(turn.tools).toEqual([
-      { name: 'buscar', description: 'd', parameters: { type: 'object' }, skipPermission: true },
+      { name: 'buscar', description: 'd', parameters: { type: 'object' }, skipPermission: true, defer: 'never' },
     ]);
   });
 
