@@ -118,9 +118,6 @@ async function supportedEffort(client: CopilotClient, model: string, wanted?: st
   return effortsByModel.get(model)?.includes(wanted) ? wanted : undefined;
 }
 
-export const readQuota = (token: string) =>
-  withClient(token, (client) => client.rpc.account.getQuota({ gitHubToken: token }));
-
 /** Modelos de chat de la cuenta, con los niveles de esfuerzo que admite cada uno. «Automático» no admite ninguno. */
 export function listSdkModels(token: string): Promise<GithubModelsListing> {
   return withClient(token, async (client) => {
