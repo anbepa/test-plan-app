@@ -53,6 +53,37 @@ function azure(existing: string[] = ['trunk']) {
   });
 }
 
+describe('Backend devops · repositorio deshabilitado en Azure', () => {
+  const repos = [
+    { id: '1', name: 'activo' },
+    { id: '2', name: 'movido', isDisabled: true },
+  ];
+  const { env: e } = env((url) =>
+    url.endsWith('repositories?api-version=7.1')
+      ? { body: { value: repos } }
+      : url.includes('/_apis/git/')
+        ? { status: 404, body: {} }
+        : { body: { name: 'Proyecto' } },
+  );
+  const read = (repo: string) =>
+    routeDevops(
+      { method: 'GET', segments: ['api'], query: { route: `Proyecto/_apis/git/repositories/${repo}/refs` } },
+      e,
+    );
+
+  it('al leer o escribir dice que está deshabilitado, no que no existe', async () => {
+    await expectAsync(read('movido')).toBeRejectedWithError(/deshabilitado en Azure Repos/);
+    await expectAsync(routeDevops(post('movido', 'branches', { name: 'feature/1_x' }), e)).toBeRejectedWithError(
+      /deshabilitado en Azure Repos/,
+    );
+  });
+
+  it('si el repo está activo o no aparece, conserva el error original', async () => {
+    await expectAsync(read('activo')).toBeRejectedWithError(/No existe en Azure DevOps/);
+    await expectAsync(read('otro')).toBeRejectedWithError(/No existe en Azure DevOps/);
+  });
+});
+
 describe('Backend devops · Git (fase 7)', () => {
   it('validFeatureBranch solo acepta feature/*', () => {
     expect(validFeatureBranch('refs/heads/feature/123_fix')).toBe('feature/123_fix');

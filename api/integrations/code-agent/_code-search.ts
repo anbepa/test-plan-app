@@ -44,4 +44,21 @@ function rankMatches<T extends RankedMatch>(matches: T[]): T[] {
     .slice(0, LIMITS.maxAppSearchMatches);
 }
 
-export { cleanSearchTerms, matchingLines, rankMatches };
+/** Primero las líneas con el término como palabra completa («tbl_a» antes que «tbl_a_detalle»). */
+function exactFirst<T extends { text: string }>(rows: T[], term: string): T[] {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const exact = new RegExp(`(^|[^A-Za-z0-9_])${escaped}([^A-Za-z0-9_]|$)`, 'i');
+  return [...rows.filter((row) => exact.test(row.text)), ...rows.filter((row) => !exact.test(row.text))];
+}
+
+/** Cuántas líneas distintas hay en cada repo, de más a menos: la muestra es corta y no lo deja ver. */
+function linesByRepo(rows: { repo: string; path: string; line: number }[]): { repositoryName: string; lines: number }[] {
+  const lines = new Map<string, Set<string>>();
+  rows.forEach((row) => {
+    const seen = lines.get(row.repo) ?? new Set<string>();
+    lines.set(row.repo, seen.add(`${row.path}|${row.line}`));
+  });
+  return Array.from(lines, ([repositoryName, seen]) => ({ repositoryName, lines: seen.size })).sort((a, b) => b.lines - a.lines);
+}
+
+export { cleanSearchTerms, exactFirst, linesByRepo, matchingLines, rankMatches };

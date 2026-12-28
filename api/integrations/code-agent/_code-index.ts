@@ -16,6 +16,7 @@ import * as zlib from 'zlib';
 import type { CodeIndexGateway, CodeIndexLine } from '../../_core/ports';
 import { CodeAgentError, type ErrorLike, isReadableFile, redactSecrets } from './_code-common';
 import { http } from './_code-http';
+import { exactFirst, linesByRepo } from './_code-search';
 
 export type LineKind = 'def' | 'write' | 'read' | 'endpoint' | 'const';
 
@@ -31,6 +32,7 @@ const MAX_TEXT = 220;
 const INSERT_BATCH = 1500;
 const SEARCH_LIMIT = 15; // líneas por búsqueda (todas las palabras)
 const PER_FILE = 3; // líneas por archivo en una búsqueda
+const READ_LIMIT = 200; // líneas que se piden por término (tope de code_index_search)
 
 // ---------------------------------------------------------------------------
 // Tar mínimo (formato ustar + cabeceras pax que usa GitHub)
@@ -359,7 +361,7 @@ async function indexPlan(db: CodeIndexGateway, token: string, owner: string, pre
 /**
  * Líneas para los términos, solo de repos visibles para el usuario. null si el índice no tiene
  * repos de esos prefijos (se usa la búsqueda de GitHub). Máx. SEARCH_LIMIT líneas y PER_FILE por archivo,
- * repartidas entre los términos.
+ * repartidas entre los términos; el total y las líneas por repo cuentan todo lo encontrado.
  */
 async function searchIndex(
   db: CodeIndexGateway,
@@ -371,13 +373,14 @@ async function searchIndex(
   const status = await db.status(owner, prefixes);
   if (!status.length) return null;
   const allowed = status.map((row) => row.repo).filter((repo) => !visibleRepos || visibleRepos.has(repo));
-  if (!allowed.length) return [];
-  const perTerm = await Promise.all(terms.map((term) => db.search(owner, allowed, term, 60)));
+  if (!allowed.length) return { matches: [], totalCount: 0, byRepo: [], capped: false };
+  const found = await Promise.all(terms.map((term) => db.search(owner, allowed, term, READ_LIMIT)));
+  const perTerm = found.map((rows, index) => exactFirst(rows, terms[index]));
   const picked: { repositoryName: string; branch: string; path: string; line: number; text: string }[] = [];
   const seen = new Set<string>();
   const perFile = new Map<string, number>();
   // Reparto por turnos entre términos para que ninguno acapare el cupo.
-  for (let round = 0; picked.length < SEARCH_LIMIT && round < 60; round++) {
+  for (let round = 0; picked.length < SEARCH_LIMIT && round < READ_LIMIT; round++) {
     let added = false;
     for (const rows of perTerm) {
       const row = rows[round];
@@ -399,7 +402,14 @@ async function searchIndex(
     }
     if (!added) break;
   }
-  return picked;
+  const byRepo = linesByRepo(found.flat());
+  return {
+    matches: picked,
+    totalCount: byRepo.reduce((sum, repo) => sum + repo.lines, 0),
+    byRepo,
+    /** Algún término llegó al tope: hay más líneas que las contadas. */
+    capped: found.some((rows) => rows.length >= READ_LIMIT),
+  };
 }
 
 export { tarEntries, indexRepo, indexPlan, searchIndex };

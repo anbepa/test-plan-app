@@ -140,7 +140,7 @@ describe('Agente de QA · herramientas de ejecución', () => {
     });
     const list = await executeTool(listTestRuns, {}, ctx);
     const table = String(list.ok && list.data);
-    expect(table).toContain('TOTAL: 2');
+    expect(table).toContain('TOTAL: 2 (In Progress: 2).');
     expect(table).toContain('| tr-abc | Regresión | 2026-12-10 |  | In Progress | 1/2 | 1 | 8104789 Saldo |');
     expect(table).toContain('(HU que ya no está en un plan) Saldo');
     const read = await executeTool(readTestRun, { run_id: 'tr-abc' }, ctx);
@@ -274,14 +274,25 @@ describe('Agente de QA · azure_api_get con listas grandes', () => {
         { name: 'NU2_SAF_LFS', isDisabled: true, project: { name: 'P' } },
       ],
     };
-    expect(shapeList(data, ['name', 'isDisabled', 'project.name'], 'saf')).toEqual({
+    expect(shapeList(data, ['name', 'isDisabled', 'project.name'], 'saf') as object).toEqual({
       count: 2,
       total: 3,
       value: [
         { name: 'NU1_SAF_front', isDisabled: false, 'project.name': 'P' },
-        { name: 'NU2_SAF_LFS', isDisabled: true, 'project.name': 'P' },
+        {
+          name: 'NU2_SAF_LFS',
+          isDisabled: true,
+          'project.name': 'P',
+          estado: jasmine.stringContaining('DESHABILITADO'),
+        },
       ],
     });
+    // Un repo deshabilitado lo dice aunque no se pida ese campo.
+    expect(shapeList([{ name: 'a', isDisabled: true }, { name: 'b' }], ['name'])).toEqual(
+      jasmine.objectContaining({
+        value: [{ name: 'a', estado: jasmine.stringContaining('DESHABILITADO') }, { name: 'b' }],
+      }),
+    );
     expect(shapeList(data)).toBe(data);
     expect(shapeList({ id: 1 }, ['id'])).toEqual({ id: 1 });
   });

@@ -15,7 +15,16 @@ import type { QaAgentGraphState, QaAgentRunContext } from './qa-agent-graph';
 import type { ToolFailure } from './qa-agent-state';
 import type { QaActionOutcome, QaAgentEvent, QaPendingAction, QaToolContext } from './qa-agent.models';
 import { QA_DOMAINS, cleanDomains, isBroadQuestion } from './qa-agent-tools';
-import { CODE_DOMAIN, HU_CHANGES, OPEN_REPO, REPO_COMMITS, codeSources, isCodeTool } from './tools/code.tools';
+import {
+  ALL_REPOS,
+  CODE_DOMAIN,
+  HU_CHANGES,
+  OPEN_REPO,
+  REPO_COMMITS,
+  codeSources,
+  isCodeTool,
+} from './tools/code.tools';
+import { localDate } from './local-date';
 import { describeDraft, draftAfterValidation } from './qa-agent-draft';
 
 /** Ejecución de cada llamada del modelo dentro del nodo `tools` del Agente de QA. */
@@ -45,26 +54,23 @@ export async function runCall(call: ToolCall, scope: CallScope): Promise<CallOut
 
   const { state, ctx, emit } = scope;
   const def = ctx.registry.get(name);
-  if (!def || !state.domains.includes(def.domain)) {
-    return failed(
-      call,
-      ctx,
-      def
-        ? `Herramienta no disponible: ${name} es del dominio ${def.domain}. Llama antes a switch_domains con ["${def.domain}"].`
-        : `Herramienta no disponible: ${name} no existe. Usa solo las herramientas de tu lista.`,
-    );
+  if (!def) return { result: `Herramienta no disponible: ${name} no existe. Usa solo las herramientas de tu lista.` };
+  if (requiresApproval(def.kind)) {
+    if (state.domains.includes(def.domain)) return runWriteCall(def, call, scope);
+    return {
+      result: `Herramienta no disponible: ${name} es del dominio ${def.domain}. Llama antes a switch_domains con ["${def.domain}"].`,
+    };
   }
-  if (requiresApproval(def.kind)) return runWriteCall(def, call, scope);
   const before = ctx.failures.calls.get(callKey(call));
   if (before && !canRetry(before)) {
-    return failed(call, ctx, `No se repitió ${name}: con esos mismos datos ya falló (${before.error}).`);
+    return failed(call, scope, `No se repitió ${name}: con esos mismos datos ya falló (${before.error}).`);
   }
   emit({ type: 'tool', message: def.description.split('.')[0] });
   state.stats.toolCalls++;
   const startedAt = Date.now();
   const result = await executeTool(def, raw, withProgress(ctx.toolCtx, emit));
   if (def.longRunning) ctx.unmeteredMs += Date.now() - startedAt;
-  if (!result.ok) return failed(call, ctx, `Error: ${result.error}`);
+  if (!result.ok) return failed(call, scope, `Error: ${result.error}`);
   const text = String(result.data);
   if (name === 'validate_automation') {
     const automationDraft = draftAfterValidation(raw, text);
@@ -75,7 +81,10 @@ export async function runCall(call: ToolCall, scope: CallScope): Promise<CallOut
 
 // ─── Fallos ─────────────────────────────────────────────────────────────────
 
-/** Fallos en una pregunta desde los que se le pide al modelo dejar de insistir. */
+/** Dominios activos a la vez: más herramientas confunden al modelo y encarecen cada paso. */
+const MAX_ACTIVE = 3;
+
+/** Pasos con fallos en una pregunta desde los que se le pide al modelo dejar de insistir. */
 const MANY_FAILURES = 3;
 
 const callKey = (call: ToolCall) => `${call.function.name} ${JSON.stringify(parseArgs(call.function.arguments))}`;
@@ -85,8 +94,10 @@ const SLOW_SERVICE = /no respondió a tiempo|tardó demasiado|sin conexión/i;
 const canRetry = ({ error, times }: ToolFailure) => times < 2 && SLOW_SERVICE.test(error);
 
 /** Anota el fallo y le dice al modelo qué hacer: sin esto tiende a repetir la misma llamada. */
-function failed(call: ToolCall, { failures }: QaAgentRunContext, error: string): CallOutcome {
-  failures.count++;
+function failed(call: ToolCall, { state, ctx: { failures } }: CallScope, error: string): CallOutcome {
+  // Varias consultas a la vez que fallan son un solo intento, no varios.
+  if (failures.step !== state.step) failures.count++;
+  failures.step = state.step;
   const key = callKey(call);
   const before = failures.calls.get(key);
   const failure = {
@@ -103,7 +114,25 @@ function failed(call: ToolCall, { failures }: QaAgentRunContext, error: string):
   return { result: `${error.replace(/\.$/, '')}. ${advice}` };
 }
 
-// ─── Lecturas en paralelo ───────────────────────────────────────────────────
+// ─── Dominios y lecturas en paralelo ───────────────────────────────────────────────────
+
+/**
+ * Dominios activos después de estas llamadas: leer no tiene riesgo, así que una consulta de un dominio
+ * apagado lo activa en vez de gastar un paso en switch_domains. Las escrituras sí deben pedirlo.
+ */
+export function domainsAfter(
+  calls: readonly ToolCall[],
+  { registry, openCode }: Pick<QaAgentRunContext, 'registry' | 'openCode'>,
+  active: string[],
+): string[] {
+  const wanted = calls.flatMap(({ function: { name } }) => {
+    if (isCodeTool(name)) return openCode ? [CODE_DOMAIN] : [];
+    const def = registry.get(name);
+    return def?.kind === 'read' ? [def.domain] : [];
+  });
+  if (wanted.every((domain) => active.includes(domain))) return active;
+  return cleanDomains([...active, ...wanted], Math.max(MAX_ACTIVE, active.length));
+}
 
 /**
  * Consultas seguidas del mismo paso que se pueden hacer a la vez: solo leen y no cambian el estado del
@@ -133,11 +162,12 @@ const writeLimiter = new WriteRateLimiter();
 async function runWriteCall(
   def: ToolDefinition<z.ZodType, QaToolContext>,
   call: ToolCall,
-  { state, ctx, emit }: CallScope,
+  scope: CallScope,
 ): Promise<CallOutcome> {
+  const { state, ctx, emit } = scope;
   // No llegó a la tarjeta: al preparar la vista previa se vio que no se podía hacer.
   const invalid = ctx.invalidWrites.get(call.id);
-  if (invalid) return failed(call, ctx, `Error: ${invalid} (no se le mostró al usuario)`);
+  if (invalid) return failed(call, scope, `Error: ${invalid} (no se le mostró al usuario)`);
   const action = state.pendingActions.find((a) => a.id === call.id);
   const decision = state.decisions.find((d) => d.id === call.id);
   const check = action
@@ -269,7 +299,7 @@ function runCommonTool(
       // todos, no se reordenan: cambiar las instrucciones obliga a pagar de nuevo toda la conversación.
       const domains = requested.every((d) => state.domains.includes(d))
         ? state.domains
-        : cleanDomains([...requested, ...state.domains], Math.max(3, state.domains.length));
+        : cleanDomains([...requested, ...state.domains], Math.max(MAX_ACTIVE, state.domains.length));
       emit({ type: 'domains', domains });
       const workItemId = Number(raw['work_item_id']) || state.workItemId;
       const hint = domains.includes(CODE_DOMAIN) && workItemId ? ` Empieza por hu_changes (HU ${workItemId}).` : '';
@@ -296,6 +326,8 @@ export function answerObjection(
   ctx: Pick<QaAgentRunContext, 'question' | 'openCode'>,
 ): string | null {
   if (needsFreshStatus(ctx.question, answer, state.messages)) return QA_AGENT_PROMPTS.FRESH_STATUS;
+  const unsupported = unsupportedFacts(answer, state.messages);
+  if (unsupported.length) return QA_AGENT_PROMPTS.UNSUPPORTED_FACTS(unsupported);
   // Sin una HU en la conversación, preguntar de cuál se trata es la respuesta correcta.
   if (state.workItemId && isBroadQuestion(ctx.question)) {
     const missing = uncheckedSources(state.messages, !!ctx.openCode);
@@ -346,6 +378,27 @@ export function needsFreshStatus(question: string, answer: string, messages: rea
   });
 }
 
+/** Datos que un modelo no puede saber sin haberlos leído: fechas, correos e ids largos. */
+const CHECKABLE_FACT = /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{4}\b|[\w.+-]+@[\w-]+\.[\w.]+\w|\b\d{6,}\b/g;
+const EXAMPLE_BEFORE = /(ejemplo|p\. ?ej\.?|como)[^.\n]{0,25}$/i;
+
+/**
+ * En una pregunta de seguimiento algunos modelos responden sin consultar e inventan quién, cuándo o qué id.
+ * Devuelve los datos de la respuesta que no aparecen en la conversación; vacío si ya consultó o ya se le avisó.
+ */
+export function unsupportedFacts(answer: string, messages: readonly BaseLike[]): string[] {
+  const texts = messages.map((m) => String(m.content ?? ''));
+  if (texts.some((text) => text.startsWith(QA_AGENT_PROMPTS.UNSUPPORTED_FACTS_MARK))) return [];
+  if (messages.some((m) => (m.tool_calls ?? []).some((c) => !LOCAL_TOOLS.has(c.name ?? '')))) return [];
+  // La fecha de hoy sí la conoce: viene en sus instrucciones.
+  const known = `${localDate(new Date())}\n${texts.join('\n')}`.toLowerCase();
+  const facts = Array.from(answer.matchAll(CHECKABLE_FACT))
+    .filter((match) => !EXAMPLE_BEFORE.test(answer.slice(0, match.index)))
+    .map(([fact]) => fact)
+    .filter((fact) => !known.includes(fact.toLowerCase()));
+  return Array.from(new Set(facts)).slice(0, 5);
+}
+
 /**
  * Tras el aviso de FRESH_STATUS el modelo a veces repite el estado inventado (lo arrastra el historial):
  * el siguiente paso se obliga a llamar a la herramienta de estado que corresponde a la pregunta.
@@ -376,7 +429,7 @@ function noChanges(huId: number | undefined): string {
  */
 async function runCodeTool(name: string, args: Record<string, unknown>, call: CallScope): Promise<CallOutcome> {
   const { state, ctx } = call;
-  if (!ctx.openCode || !state.domains.includes(CODE_DOMAIN)) return { result: QA_AGENT_PROMPTS.NO_CODE };
+  if (!ctx.openCode) return { result: QA_AGENT_PROMPTS.NO_CODE };
   if (state.overBudget) return { result: 'Presupuesto agotado. Llama a answer ahora.' };
   try {
     if (name === HU_CHANGES) return await listHuChanges(args, call);
@@ -398,7 +451,12 @@ function codeAccess(scope: number | string, { state, ctx, emit }: CallScope): Pr
   if (open) return open;
   emit({
     type: 'progress',
-    message: typeof scope === 'number' ? `Abriendo el código de la HU ${scope}…` : `Abriendo el repo ${scope}…`,
+    message:
+      typeof scope === 'number'
+        ? `Abriendo el código de la HU ${scope}…`
+        : scope === ALL_REPOS
+          ? 'Buscando en los repos del aplicativo…'
+          : `Abriendo el repo ${scope}…`,
   });
   const access = ctx.openCode!(scope);
   ctx.code.set(scope, access);
@@ -440,8 +498,23 @@ async function listRepoCommits(args: Record<string, unknown>, call: CallScope): 
   return { result, update: { codeRepo: repo }, sources: [access.label] };
 }
 
+/**
+ * Dónde leer: el repo abierto o la HU activa. Buscar en todo el aplicativo no necesita ninguno de los dos, y lo
+ * que esa búsqueda muestra (REPO:/ruta) se puede leer sin abrir ese repo.
+ */
+function codeScope(
+  name: string,
+  args: Record<string, unknown>,
+  { state: { codeRepo, workItemId }, ctx: { code } }: CallScope,
+): number | string | undefined {
+  if (codeRepo) return codeRepo;
+  if (name === 'search_app' && !(workItemId && code.has(workItemId))) return ALL_REPOS;
+  const namesRepo = !!args['repo'] || /"[\w.-]{3,}:\//.test(JSON.stringify(args));
+  return workItemId || (namesRepo && code.has(ALL_REPOS) ? ALL_REPOS : undefined);
+}
+
 async function readCode(name: string, args: Record<string, unknown>, call: CallScope): Promise<CallOutcome> {
-  const scope = call.state.codeRepo || call.state.workItemId;
+  const scope = codeScope(name, args, call);
   if (!scope) return { result: QA_AGENT_PROMPTS.NO_CODE };
   const firstUse = !call.ctx.code.has(scope);
   const access = await codeAccess(scope, call);

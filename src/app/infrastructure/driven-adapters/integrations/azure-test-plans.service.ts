@@ -115,8 +115,11 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAu
     return this.send('POST', 'automation/validate', { files, huId });
   }
 
-  automationBuilds(branch: string): Promise<{ branch: string; builds: QaAutomationBuild[] }> {
-    return this.get('automation/builds', toParams({ branch }));
+  automationBuilds(target: {
+    branch?: string;
+    huId?: number;
+  }): Promise<{ branch: string; otherBranches?: string[]; builds: QaAutomationBuild[] }> {
+    return this.get('automation/builds', toParams(target));
   }
 
   stabilizationResult(releaseId?: number): Promise<QaStabilizationResult> {

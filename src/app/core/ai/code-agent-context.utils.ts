@@ -1,4 +1,5 @@
 /** Texto del contexto técnico: etiquetas, equivalencias, secciones y veredictos del juez (funciones puras). */
+import type { AzureAppSearchResult } from '@domain/models/code-agent.model';
 
 /**
  * Corrige de forma determinista la etiqueta (CAMBIO HU) de los comportamientos
@@ -306,4 +307,15 @@ export function limitedNotice(limitedTerms: string[]): string {
     'NO concluyas que no existen ni los marques "no verificable en el repositorio": anótalos como "pendiente de verificar (búsqueda limitada)" ' +
     'o búscalos con otros términos más adelante.'
   );
+}
+
+/** Cuando no se muestran todas las líneas, dice cuántas hay en cada repo: la muestra puede dejar repos por fuera. */
+export function linesPerRepo({
+  totalCount,
+  matches,
+  byRepo,
+}: Pick<AzureAppSearchResult, 'totalCount' | 'matches' | 'byRepo'>): string {
+  if (!byRepo?.length || totalCount <= matches.length) return '';
+  const repos = byRepo.map((repo) => `${repo.repositoryName} ${repo.lines}`).join(' · ');
+  return `\nLíneas por repo: ${repos}. Para ver las que faltan, busca un término más específico.`;
 }

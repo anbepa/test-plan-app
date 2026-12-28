@@ -33,6 +33,7 @@ import type {
   QaConversationSummary,
   QaPendingAction,
 } from './qa-agent.models';
+import { ALL_REPOS } from './tools/code.tools';
 import { logWarning } from '@shared/utils/log-error';
 
 /**
@@ -245,11 +246,11 @@ export class QaAgentService {
       acceptanceCriteria: '',
       userRequest: '',
     };
-    let input: CodeExplorationInput;
+    let input: CodeExplorationInput = { ...base, target: null };
     let commits: HuCodeAccess['commits'];
     if (typeof scope === 'number') {
       input = { ...base, target: null, workItemId: scope };
-    } else {
+    } else if (scope !== ALL_REPOS) {
       const repo = await this.findRepo(scope);
       this.codeRepos.warmAppIndex([repo.name]);
       commits = async (branch) =>
@@ -277,7 +278,10 @@ export class QaAgentService {
     };
     const runner = new CodeAgentRunner(this.codeAgent.createGateway(input, codeEmit, providerId));
     runner.searchOptions = { thorough: true, maxFiles: 900, fallbackToApp: true, maxAppSearches: 8 };
-    const session: CodeSession = await runner.openSession(input, codeEmit, { preloadDiffs: false });
+    const session: CodeSession =
+      scope === ALL_REPOS
+        ? await this.openAppSession(runner)
+        : await runner.openSession(input, codeEmit, { preloadDiffs: false });
     const filesReviewed = new Set<string>();
     return {
       label: session.repoLabel,
@@ -290,6 +294,15 @@ export class QaAgentService {
           }
         : {}),
     };
+  }
+
+  /** Todos los repos del aplicativo (los del filtro de la conexión), sin descargar ninguno. */
+  private async openAppSession(runner: CodeAgentRunner): Promise<CodeSession> {
+    const repos = await firstValueFrom(this.codeRepos.listRepositories(''));
+    return runner.openAppSession(
+      repos[0]?.projectId ?? '',
+      repos.map((repo) => repo.name),
+    );
   }
 
   /**
@@ -316,7 +329,7 @@ export class QaAgentService {
     throw new Error(
       names.length
         ? `No hay un repo único para "${wanted}". Repos del aplicativo: ${names.join(', ')}. Llama open_repo con el nombre exacto.`
-        : `No encontré el repo "${wanted}" en la conexión de GitHub (Configuración → Código). Revisa el nombre o la conexión.`,
+        : `No encontré el repo "${wanted}" en la conexión de GitHub (Configuración → Código). Si es de Azure Repos, léelo con read_repo_file (dominio pipelines); si no, revisa el nombre o la conexión.`,
     );
   }
 

@@ -75,6 +75,10 @@ export function logDigest(text: string): { logTail: string; logHighlights?: stri
 
 const MAX_LOG_BYTES = 6_000_000;
 
+/** Lo que se muestra en lugar de un log que Azure no entregó. */
+export const UNREADABLE_LOG = '(no se pudo leer el log)';
+const LOG_TIMEOUT_MS = 20_000;
+
 /** Log completo en texto plano de una tarea de Release (hasta ~6 MB). */
 export async function releaseLogText(env: DevopsEnv, url: string): Promise<string> {
   try {
@@ -82,11 +86,12 @@ export async function releaseLogText(env: DevopsEnv, url: string): Promise<strin
     const response = await env.fetch(full, {
       method: 'GET',
       headers: { Authorization: env.authorization, Accept: 'text/plain' },
+      signal: AbortSignal.timeout(LOG_TIMEOUT_MS),
     });
-    if (!response.ok || !response.text) return '(no se pudo leer el log)';
+    if (!response.ok || !response.text) return UNREADABLE_LOG;
     const text = await response.text();
     return text.length > MAX_LOG_BYTES ? text.slice(-MAX_LOG_BYTES) : text;
   } catch {
-    return '(no se pudo leer el log)';
+    return UNREADABLE_LOG;
   }
 }

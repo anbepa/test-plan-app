@@ -34,6 +34,14 @@ function pick(item: unknown, path: string): unknown {
   return rest.length ? pick(record[head], rest.join('.')) : record[head];
 }
 
+const DISABLED_REPO = 'DESHABILITADO en Azure Repos: no se puede leer ni escribir aquí (suele estar en GitHub)';
+
+/** Los campos pedidos. Un repo deshabilitado siempre lo dice: si no, el modelo lo toma por uno activo. */
+function pickFields(item: unknown, fields: readonly string[]): Record<string, unknown> {
+  const picked = Object.fromEntries(fields.map((f) => [f, pick(item, f)]));
+  return pick(item, 'isDisabled') === true ? { ...picked, estado: DISABLED_REPO } : picked;
+}
+
 /**
  * Reduce una lista de la API (`value: [...]` o un arreglo): solo los elementos que contienen el
  * texto de `filter` y solo los campos pedidos. Así una lista grande (repos, ramas, builds) cabe.
@@ -48,7 +56,7 @@ export function shapeList(data: unknown, fields?: readonly string[], filter?: st
   const needle = filter?.toLowerCase();
   const items = list
     .filter((item) => !needle || JSON.stringify(item).toLowerCase().includes(needle))
-    .map((item) => (fields?.length ? Object.fromEntries(fields.map((f) => [f, pick(item, f)])) : item));
+    .map((item) => (fields?.length ? pickFields(item, fields) : item));
   return { count: items.length, total: list.length, value: items };
 }
 

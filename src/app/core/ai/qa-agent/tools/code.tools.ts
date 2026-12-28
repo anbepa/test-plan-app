@@ -10,6 +10,9 @@ export const CODE_DOMAIN = 'codigo';
 
 export const CODE_MODEL_TOOLS = HU_AGENT_CODE_TOOLS as unknown as ModelTool[];
 
+/** Alcance de search_app cuando no hay repo ni HU abiertos: todos los repos del aplicativo. */
+export const ALL_REPOS = '*';
+
 /** Abre un repo por su nombre (sin HU): luego search_code, read_files, list_files y search_app leen ese repo. */
 export const OPEN_REPO = 'open_repo';
 

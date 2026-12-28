@@ -419,7 +419,7 @@ export const getReleaseLog = defineTool({
 export const readRepoFile = defineTool({
   name: 'read_repo_file',
   description:
-    'Lee un archivo de un repositorio Git de Azure DevOps (p. ej. el YAML del pipeline, un pom.xml o un test) en una rama o commit. Útil para proponer mejoras al pipeline.',
+    'Lee un archivo de un repositorio de Azure Repos (p. ej. el README, el YAML del pipeline, un pom.xml o un test) en una rama o commit. Los repos de GitHub se leen con open_repo.',
   kind: 'read',
   domain: PIPELINES_DOMAIN,
   schema: z.object({

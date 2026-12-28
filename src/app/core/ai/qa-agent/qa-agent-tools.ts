@@ -49,7 +49,7 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
   {
     domain: PIPELINES_DOMAIN,
     pattern:
-      /(_build|\bfeature\/|\bramas?\b|\bcommits?\b|\bpipelines?\b|\bbuilds?\b|\bejecuci[oó]n(es)? del pipeline|\bstages?\b|\byaml\b|\bdefinitionId\b|\bbuildId\b)/i,
+      /(_build|\brepos?(itorios?)?\b[^.\n]{0,90}\bazure\b|\bazure repos\b|\bfeature\/|\bramas?\b|\bcommits?\b|\bpipelines?\b|\bbuilds?\b|\bejecuci[oó]n(es)? del pipeline|\bstages?\b|\byaml\b|\bdefinitionId\b|\bbuildId\b)/i,
   },
   {
     domain: CODE_DOMAIN,

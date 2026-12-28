@@ -8,7 +8,13 @@ function context() {
     'pushChanges',
     'createPullRequest',
   ]);
-  return { ctx: { azureWrite } as unknown as QaToolContext, azureWrite };
+  const refs: Record<string, string> = { trunk: 'abcdef1234', 'feature/1': '1234567890' };
+  const apiGet = jasmine.createSpy('apiGet').and.callFake(async (route: string) => {
+    const branch = decodeURIComponent(route).split('filter=heads/')[1];
+    if (!branch) return { name: 'repo-front', defaultBranch: 'refs/heads/trunk' };
+    return { value: refs[branch] ? [{ name: `refs/heads/${branch}`, objectId: refs[branch] }] : [] };
+  });
+  return { ctx: { azureWrite, azure: { apiGet } } as unknown as QaToolContext, azureWrite, apiGet };
 }
 
 const base = { project: 'Proyecto', repository: 'repo-front' };
@@ -29,6 +35,19 @@ describe('Agente de QA · Git (fase 7)', () => {
     const ok = await executeTool(createBranch, { ...base, name: 'refs/heads/feature/123_fix', from: 'trunk' }, ctx);
     expect(azureWrite.createBranch).toHaveBeenCalledWith(jasmine.objectContaining({ name: 'feature/123_fix' }));
     expect(ok.ok && ok.data).toContain('abcdef12');
+  });
+
+  it('la tarjeta solo sale si el repo se puede usar: rama base real y rama nueva libre', async () => {
+    const { ctx, apiGet } = context();
+    const branch = (name: string, from?: string) => createBranch.preview!({ ...base, name, from } as never, ctx);
+    expect(await branch('feature/2_x')).toEqual([{ label: 'Sale de', value: 'trunk · último commit abcdef12' }]);
+    await expectAsync(branch('feature/1')).toBeRejectedWithError(/ya existe/);
+    await expectAsync(branch('feature/2_x', 'otra')).toBeRejectedWithError(/No existe la rama base otra/);
+    const pr = (source: string) => createPullRequest.preview!({ ...base, source, title: 'Fix' } as never, ctx);
+    expect(await pr('feature/1')).toEqual([{ label: 'Último commit de la rama', value: '12345678' }]);
+    await expectAsync(pr('feature/9')).toBeRejectedWithError(/No existe la rama feature\/9/);
+    apiGet.and.rejectWith(new Error('El repositorio está deshabilitado en Azure Repos'));
+    await expectAsync(branch('feature/2_x')).toBeRejectedWithError(/deshabilitado/);
   });
 
   it('commit_changes no escribe en main y muestra la lista de archivos', async () => {

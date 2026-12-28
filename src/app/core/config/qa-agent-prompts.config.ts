@@ -49,7 +49,7 @@ export const QA_AGENT_PROMPTS = {
       '«Mis» planes y ejecuciones son los de la app (ya vienen filtrados por el usuario); «mis» HU o bugs de Azure son los asignados a @Me. «HU sin probar» = las de sus planes sin ejecución o con escenarios pendientes, y las suyas del sprint actual que no están en un plan. Nunca cuentes toda la organización.',
       `Herramientas activas de los dominios: ${domains.join(', ') || 'ninguno'}. Si necesitas una herramienta de otro dominio, llama tú mismo a switch_domains (agrega dominios, no quita los activos) y sigue: no le preguntes al usuario si activarlo.`,
       hasCode
-        ? 'Código: si el usuario nombra un repo o pega su URL, ábrelo con open_repo (no pidas una HU para eso) y luego busca y lee; search_app busca en todos los repos del aplicativo con el índice de código. Los repos de código están en GitHub: no los leas con la API de Azure Repos.'
+        ? 'Código: si el usuario nombra un repo o pega su URL, ábrelo con open_repo (no pidas una HU para eso) y luego busca y lee; search_app busca en todos los repos del aplicativo con el índice de código. Los repos de código están en GitHub: no los leas con la API de Azure Repos, salvo que el usuario diga que el repo es de Azure (entonces read_repo_file, no open_repo).'
         : 'El código no está disponible en esta conversación: no lo prometas.',
       hasCode
         ? 'Código de una HU (qué cambió, sus PRs, dónde está algo, si cumple): empieza SIEMPRE por hu_changes con el id de la HU y luego usa diff_file en los archivos que respondan la pregunta. Los PRs están en GitHub: que el work item no tenga relaciones de código en Azure NO significa que no tenga PRs. Para decir si cumple, comprueba que la clase es la que cambió la HU (no una parecida) y di en qué repo y rama la leíste; si solo leíste la rama principal, dilo.'
@@ -98,8 +98,12 @@ export const QA_AGENT_PROMPTS = {
     `Antes de concluir falta consultar: ${missing.join('; ')}. Consúltalas ahora (varias en el mismo paso) y completa la respuesta. Si alguna no se puede, no la des por revisada: ponla en una línea «No revisé: …».`,
   FRESH_STATUS:
     'No respondas estados de memoria: en este turno no consultaste nada. Llama ahora a la herramienta que da el estado real (stabilization_status, automation_build_status, inspect_pipeline…) y responde solo con lo que devuelva.',
+  /** Comienzo fijo de UNSUPPORTED_FACTS: así se sabe que ya se pidió en el turno. */
+  UNSUPPORTED_FACTS_MARK: 'No respondas de memoria:',
+  UNSUPPORTED_FACTS: (facts: readonly string[]) =>
+    `No respondas de memoria: en este turno no consultaste nada y estos datos no están en la conversación: ${facts.join(', ')}. Consúltalos ahora con la herramienta que corresponda y responde solo con lo que devuelva.`,
   STOP_INSISTING: (failures: number) =>
-    `Van ${failures} consultas fallidas en esta pregunta: no insistas por ese camino. Responde con lo que ya verificaste y di en una línea qué no se pudo consultar y por qué.`,
+    `Van ${failures} pasos con consultas fallidas: no insistas por ese camino. Responde con lo que ya verificaste y di en una línea qué no se pudo consultar y por qué.`,
   CONTINUE: 'Sigue: usa las herramientas que necesites y termina con answer.',
   CONTINUE_CUT: (tail: string) => `Tu respuesta se cortó. Continúa exactamente donde quedó (sin repetir): «${tail}»`,
   FALLBACK:

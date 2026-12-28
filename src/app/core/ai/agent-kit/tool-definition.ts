@@ -58,6 +58,20 @@ export function toModelTool(def: ToolDefinition): ModelTool {
   return { type: 'function', function: { name: def.name, description: def.description, parameters } };
 }
 
+/** Algunos modelos mandan una lista o un objeto como texto JSON ('["name"]'): se convierte en vez de rechazarlo. */
+function unwrapJsonText(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const unwrap = (value: unknown): unknown => {
+    if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  };
+  return Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, unwrap(value)]));
+}
+
 /** Valida los argumentos del modelo con zod. */
 export function parseToolArgs<S extends z.ZodType>(
   def: Pick<ToolDefinition<S>, 'name' | 'schema'>,
@@ -65,6 +79,8 @@ export function parseToolArgs<S extends z.ZodType>(
 ): { ok: true; args: z.infer<S> } | { ok: false; error: string } {
   const parsed = def.schema.safeParse(raw);
   if (parsed.success) return { ok: true, args: parsed.data };
+  const unwrapped = def.schema.safeParse(unwrapJsonText(raw));
+  if (unwrapped.success) return { ok: true, args: unwrapped.data };
   const issues = parsed.error.issues.map((issue) => `${issue.path.join('.') || '(raíz)'}: ${issue.message}`);
   return { ok: false, error: `Argumentos inválidos para ${def.name}: ${issues.join('; ')}` };
 }

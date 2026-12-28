@@ -199,6 +199,10 @@ export function changeGroupKey(group: Pick<WorkItemChangeGroup, 'repositoryId' |
 export interface AzureAppSearchResult {
   totalCount: number;
   matches: { repositoryName: string; branch?: string; path: string; line: number; text: string }[];
+  /** Líneas encontradas en cada repo (contando las que no se muestran). */
+  byRepo?: { repositoryName: string; lines: number }[];
+  /** Hay más líneas que las contadas en totalCount. */
+  capped?: boolean;
   /** Términos que no se pudieron buscar (límite de búsquedas de GitHub): no significa que no existan. */
   limitedTerms?: string[];
 }

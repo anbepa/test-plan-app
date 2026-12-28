@@ -95,7 +95,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
           break;
         case 'assistant.usage': {
           const event = data as UsageEvent;
-          usage = { ...toUsage(event), credits: event.copilotUsage?.totalNanoAiu ?? 0 } as ChatUsage;
+          usage = toUsage(event);
           model = event.model;
           effort = event.reasoningEffort;
           truncated = /length|max_tokens/.test(event.finishReason ?? '');
@@ -129,7 +129,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
           const failure = data as Failure;
           const status = failure.statusCode ?? 0;
           const outOfRetries = !status && (failure.retryAttempt ?? 0) >= MAX_NETWORK_RETRIES;
-          if (outOfRetries || status >= 500 || [401, 402, 429].includes(status)) fail(failure);
+          if (outOfRetries || status >= 500 || [401, 402, 403, 429].includes(status)) fail(failure);
           break;
         }
         case 'session.error':
@@ -149,7 +149,6 @@ interface ToolCallDelta {
 }
 
 interface UsageEvent {
-  copilotUsage?: { totalNanoAiu: number };
   model?: string;
   inputTokens?: number;
   outputTokens?: number;
@@ -216,6 +215,13 @@ export function toApiError(failure: Failure): ApiError {
   }
   if (status === 429 || /rate_limit/.test(failure.errorType ?? '')) {
     return new ApiError(429, 'Se alcanzó el límite de uso de GitHub Models. Intenta más tarde.');
+  }
+  // Algunos modelos rechazan una pregunta con un error de autorización aunque la conexión sirva: repetirla no ayuda.
+  if (status === 403 || /authorization error/i.test(detail)) {
+    return new ApiError(
+      403,
+      'Copilot no autorizó esta pregunta con este modelo. Cámbiala o elige otro modelo; si pasa con todas, vuelve a conectar GitHub Copilot en Configuración.',
+    );
   }
   if (status === 404) {
     return new ApiError(404, 'El modelo o el endpoint de GitHub Models no está disponible para tu cuenta.');

@@ -18,9 +18,10 @@ import type {
   QaToolContext,
 } from './qa-agent.models';
 
-/** Fallos de herramientas en una pregunta: cuántos van y el error de cada llamada (nombre + argumentos). */
+/** Fallos de herramientas en una pregunta: en cuántos pasos (y el último) y el error de cada llamada (nombre + argumentos). */
 export interface ToolFailures {
   count: number;
+  step?: number;
   calls: Map<string, ToolFailure>;
 }
 

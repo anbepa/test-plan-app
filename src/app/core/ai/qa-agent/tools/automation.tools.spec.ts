@@ -86,6 +86,17 @@ describe('automatización · herramientas', () => {
     expect(automation.automationBuilds).not.toHaveBeenCalled();
   });
 
+  it('el build se consulta con solo la HU y dice de qué rama es', async () => {
+    const { automation, ctx } = context();
+    const branch = 'feature/7952558_ValidacionCargaMasiva';
+    automation.automationBuilds.and.resolveTo({ branch, otherBranches: ['feature/7952558_Otra'], builds: [] });
+    const r = await executeTool(automationBuildStatus, { hu_id: '7952558' }, ctx);
+    expect(automation.automationBuilds).toHaveBeenCalledWith({ huId: 7952558 });
+    expect(r.ok && String(r.data)).toContain(`Aún no hay builds de ${branch}`);
+    expect(r.ok && String(r.data)).toContain('Otras ramas de la HU: feature/7952558_Otra');
+    expect((await executeTool(automationBuildStatus, {}, ctx)).ok).toBeFalse();
+  });
+
   it('la vista previa del commit valida y muestra los archivos', async () => {
     const { automation, ctx } = context();
     automation.validateAutomation.and.resolveTo({ ...VALID, ok: false, errors: ['Paso sin step definition'] });
@@ -167,12 +178,17 @@ describe('automatización · empujón para escribir', () => {
   const ai = (name: string) => new AIMessage({ content: '', tool_calls: [{ id: '1', name, args: {} }] });
   it('pasado un tercio del presupuesto sin validar, pide escribir; una sola vez y solo al automatizar', () => {
     const third = Math.ceil(QA_AGENT_BUDGET.automationSteps / 3);
-    const reading = { domains: ['automatizacion'], messages: [ai('read_automation_file')] };
+    const read = ai('read_automation_file');
+    const reading = { domains: ['automatizacion'], messages: [read, read, read] };
     expect(needsWriteNudge(reading, third - 1)).toBeFalse();
     expect(needsWriteNudge(reading, third)).toBeTrue();
     expect(needsWriteNudge({ domains: ['azure'], messages: [] }, 20)).toBeFalse();
-    expect(needsWriteNudge({ domains: ['automatizacion'], messages: [ai('validate_automation')] }, third)).toBeFalse();
-    const nudged = [new HumanMessage(QA_AGENT_PROMPTS.AUTOMATION_WRITE_NOW)];
+    const validated = [...reading.messages, ai('validate_automation')];
+    expect(needsWriteNudge({ domains: ['automatizacion'], messages: validated }, third)).toBeFalse();
+    // Preguntar por un build o abrir un PR no es escribir una automatización.
+    const status = [ai('automation_build_status'), ai('inspect_pipeline'), ai('get_build_log')];
+    expect(needsWriteNudge({ domains: ['automatizacion'], messages: status }, third)).toBeFalse();
+    const nudged = [...reading.messages, new HumanMessage(QA_AGENT_PROMPTS.AUTOMATION_WRITE_NOW)];
     expect(needsWriteNudge({ domains: ['automatizacion'], messages: nudged }, third + 2)).toBeFalse();
   });
 });

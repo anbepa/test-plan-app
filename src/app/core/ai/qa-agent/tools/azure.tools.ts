@@ -37,12 +37,17 @@ export function withNote(text: string, note?: string): string {
   return note ? `${text} ${note}` : text;
 }
 
-/** Encabezado de una lista: total real, cuántos por estado y cuántos se muestran. */
-export function listHeader({ items, total, byState, note }: QaWorkItemList): string {
-  const states = Object.entries(byState ?? {})
+/** «Closed: 100, Resolved: 43»: el conteo lo hace la app, porque los modelos cuentan mal las filas de una tabla. */
+export function stateCounts(byState: Record<string, number> = {}): string {
+  return Object.entries(byState)
     .sort((a, b) => b[1] - a[1])
     .map(([state, count]) => `${state}: ${count}`)
     .join(', ');
+}
+
+/** Encabezado de una lista: total real, cuántos por estado y cuántos se muestran. */
+export function listHeader({ items, total, byState, note }: QaWorkItemList): string {
+  const states = stateCounts(byState);
   const shown =
     total === undefined
       ? `Se muestran ${items.length}; puede haber más (Azure no dio el total).`

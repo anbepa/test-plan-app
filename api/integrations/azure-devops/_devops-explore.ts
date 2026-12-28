@@ -9,6 +9,7 @@
  * - Se bloquean las APIs que exponen credenciales o permisos (service endpoints, secure files,
  *   tokens, seguridad).
  */
+import { explainMissingRepo } from './_devops-git';
 import {
   DevopsError,
   azure,
@@ -100,7 +101,12 @@ function newest<T>(items: readonly T[], date: (item: T) => string | undefined, t
 }
 
 async function apiGet(env: DevopsEnv, raw: string | undefined): Promise<unknown> {
-  return { data: await azure(env, apiUrl(env, await withCommentsProject(env, raw))) };
+  const url = apiUrl(env, await withCommentsProject(env, raw));
+  try {
+    return { data: await azure(env, url) };
+  } catch (error: unknown) {
+    throw await explainMissingRepo(env, url, error);
+  }
 }
 
 /** Los comentarios solo se leen con el proyecto delante: si la ruta no lo trae, se toma del work item. */

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import type { QaTestRunSummary, QaToolContext } from '../qa-agent.models';
 import { localDate, localDateTime } from '../local-date';
+import { stateCounts } from './azure.tools';
 import { planRow } from './card-rows';
 
 /**
@@ -43,10 +44,12 @@ export const listTestRuns = defineTool({
   run: async (args, ctx: QaToolContext) => {
     const runs = await ctx.execution.listRuns(args.hu_id);
     if (!runs.length) return { ok: true, data: 'No hay Test Runs.' };
+    const byState: Record<string, number> = {};
+    for (const { status } of runs) byState[status] = (byState[status] ?? 0) + 1;
     return {
       ok: true,
       data: [
-        `TOTAL: ${runs.length}${runs.length > MAX_RUNS ? ` (se muestran las ${MAX_RUNS} más nuevas)` : ''}. El plan es el nombre que tenía al crear la ejecución.`,
+        `TOTAL: ${runs.length} (${stateCounts(byState)})${runs.length > MAX_RUNS ? ` (se muestran las ${MAX_RUNS} más nuevas)` : ''}. El plan es el nombre que tenía al crear la ejecución.`,
         '',
         '| Id | Nombre | Creada | Actualizada | Estado | Pasaron | Fallaron | HU | Plan |',
         '|---|---|---|---|---|---|---|---|---|',
@@ -174,12 +177,17 @@ export const updateTestResults = defineTool({
 export const openEvidenceUpload = defineTool({
   name: 'open_evidence_upload',
   description:
-    'Prepara la carga de evidencias de un Test Run a Azure: deja un botón en el chat que abre la ejecución con la ventana "Cargar evidencias" abierta y el Test Plan de Azure lleno. El usuario elige los archivos y confirma allí (los archivos no pasan por el agente). Necesita el id del Test Plan de Azure.',
+    'Prepara la carga de evidencias de un Test Run a Azure: deja un botón en el chat que abre la ejecución con la ventana "Cargar evidencias" abierta y el Test Plan de Azure lleno. El usuario elige los archivos y confirma allí (los archivos no pasan por el agente). Necesita el id del plan de Azure: el que da find_hu_test_plans («Plan Evidencia Pruebas»); no lo busques en el módulo Test Plans.',
   kind: 'read',
   domain: EXECUTION_DOMAIN,
   schema: z.object({
     run_id: runId,
-    azure_test_plan_id: z.coerce.number().int().positive().max(9_999_999_999).describe('Id del Test Plan de Azure'),
+    azure_test_plan_id: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(9_999_999_999)
+      .describe('Id del plan de Azure (find_hu_test_plans)'),
   }),
   run: async (args, ctx: QaToolContext) => {
     const handoff = await ctx.execution.evidenceHandoff(args.run_id, args.azure_test_plan_id);

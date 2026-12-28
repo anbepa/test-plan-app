@@ -128,7 +128,8 @@ export const updateRiskStrategy = defineTool({
 
 export const exportScenarios = defineTool({
   name: 'export_scenarios',
-  description: 'Descarga en el navegador del usuario los escenarios de una HU del plan en Word (docx), PDF o CSV.',
+  description:
+    'Descarga en el navegador del usuario los escenarios de una HU del plan en Word (docx), PDF o CSV. Si pide Excel, descarga el CSV sin preguntar (se abre en Excel) y dilo.',
   kind: 'read',
   domain: 'plan',
   schema: z.object({

@@ -163,6 +163,29 @@ export class CodeAgentRunner {
     };
   }
 
+  /** Sesión sin repo ni HU: solo search_app en los repos del aplicativo y leer los archivos que esta muestre. */
+  openAppSession(project: string, repoNames: string[]): CodeSession {
+    const primaryRef: RepoRef = { project, repositoryId: '', branch: '' };
+    const appScope = resolveAppScope(primaryRef, repoNames);
+    this.appScope = appScope;
+    this.tools.resetAppSearches();
+    return {
+      primaryRef,
+      workspaces: [],
+      branchDiff: null,
+      treeFiles: [],
+      treeTruncated: false,
+      repoTrees: [],
+      rankedFiles: [],
+      changesBlock: '',
+      repoLabel: 'repos del aplicativo',
+      source: 'full',
+      versionKey: '',
+      appScope,
+      changeNotes: [],
+    };
+  }
+
   /** Ejecuta una herramienta de código (diff_file, read_files, search_code, search_app, list_files) sobre la sesión. */
   runTool(
     session: CodeSession,

@@ -1,6 +1,15 @@
 /** Pipelines de release: últimas corridas, causa de una falla y log de una tarea. */
-import { azure, currentUserId, parseId, safeText, sinceDays, type DevopsEnv, type DevopsRequest } from './_devops';
-import { logDigest, logHighlights, logLines, MAX_FAILED_STEPS, releaseLogText } from './_devops-logs';
+import {
+  DevopsError,
+  azure,
+  currentUserId,
+  parseId,
+  safeText,
+  sinceDays,
+  type DevopsEnv,
+  type DevopsRequest,
+} from './_devops';
+import { logDigest, logHighlights, logLines, MAX_FAILED_STEPS, releaseLogText, UNREADABLE_LOG } from './_devops-logs';
 import { vsrmUrl } from './_devops-urls';
 
 // ─── Releases (pipelines clásicos) ──────────────────────────────────────────
@@ -180,7 +189,12 @@ export async function releaseTaskLog(env: DevopsEnv, project: string, id: number
   const phaseId = parseId(query['phaseId']);
   const taskId = parseId(query['taskId']);
   const url = `${vsrmUrl(env)}/${encodeURIComponent(project)}/_apis/release/releases/${id}/environments/${environmentId}/deployPhases/${phaseId}/tasks/${taskId}/logs`;
-  const lines = logLines(await releaseLogText(env, url));
+  const raw = await releaseLogText(env, url);
+  // Buscar en un log que no llegó diría «Sin coincidencias», que es falso.
+  if (raw === UNREADABLE_LOG) {
+    throw new DevopsError(404, 'Azure no entregó el log de esa tarea: revisa los ids (salen de inspect_pipeline).');
+  }
+  const lines = logLines(raw);
   const grep = safeText(query['grep'], 200);
   const start = Math.max(Number(query['start']) || 0, 0);
   const end = Math.max(Number(query['end']) || 0, 0);

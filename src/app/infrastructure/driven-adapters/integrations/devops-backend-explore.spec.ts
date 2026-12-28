@@ -506,6 +506,20 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
       expect(releases.map((r) => r.id)).toEqual([3, 1, 2]);
     });
 
+    it('el log de un release se busca en todos los proyectos; si no llega de ninguno, es un error', async () => {
+      const query = { environmentId: '1', phaseId: '2', taskId: '3', grep: 'warning' };
+      const { env: e2 } = twoProjects((url) =>
+        url.includes('/Dos/') ? { body: 'ok\nwarning: algo' } : { status: 404, body: '' },
+      );
+      const log = (await routeDevops(get(['releases', '9', 'log'], query), e2)) as { project: string; text: string };
+      expect(log.project).toBe('Dos');
+      expect(log.text).toContain('warning: algo');
+      const none = twoProjects(() => ({ status: 404, body: '' })).env;
+      await expectAsync(routeDevops(get(['releases', '9', 'log'], query), none)).toBeRejectedWithError(
+        /no entregó el log/,
+      );
+    });
+
     it('si un proyecto no responde, la lista dice cuál falta', async () => {
       const { env: e2 } = twoProjects((url) =>
         url.includes('/Uno/') ? { status: 503, body: {} } : { body: { value: [{ id: 3 }] } },

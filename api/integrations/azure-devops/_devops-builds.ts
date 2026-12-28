@@ -10,7 +10,7 @@ import {
   type DevopsEnv,
   type DevopsRequest,
 } from './_devops';
-import { logDigest, MAX_FAILED_STEPS } from './_devops-logs';
+import { logDigest, MAX_FAILED_STEPS, UNREADABLE_LOG } from './_devops-logs';
 
 // ─── Pipelines ──────────────────────────────────────────────────────────────
 
@@ -168,6 +168,6 @@ async function buildLogDigest(
     const data = (await azure(env, `${base}/logs/${logId}`)) as { value?: string[] };
     return logDigest((data.value ?? []).join('\n'));
   } catch {
-    return { logTail: '(no se pudo leer el log)' };
+    return { logTail: UNREADABLE_LOG };
   }
 }

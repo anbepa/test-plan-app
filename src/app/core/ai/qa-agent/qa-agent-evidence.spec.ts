@@ -51,6 +51,20 @@ describe('Agente QA · cambios de código de la HU', () => {
     expect((await runCall(call('read_files'), s)).result).toBe('contenido');
   });
 
+  it('buscar en todo el aplicativo no necesita un repo ni abre el código de la HU', async () => {
+    const { scope: s, openCode } = scope({}, { workItemId: undefined });
+    const read = () => runCall(call('read_files', { files: [{ path: 'repo_a:/src/x.ts' }] }), s);
+    expect((await read()).result).toContain('No hay código abierto');
+    expect((await runCall(call('search_app', { terms: ['tbl_x'] }), s)).result).toBe('contenido');
+    // Lo que mostró la búsqueda se lee sin abrir ese repo; lo demás sí pide uno.
+    expect((await read()).result).toBe('contenido');
+    expect((await runCall(call('search_code', { query: 'x' }), s)).result).toContain('No hay código abierto');
+    expect(openCode).toHaveBeenCalledOnceWith('*');
+    const withHu = scope({ changes });
+    await runCall(call('search_app', { terms: ['tbl_x'] }), withHu.scope);
+    expect(withHu.openCode).toHaveBeenCalledOnceWith('*');
+  });
+
   it('una HU sin código vinculado lo dice; otro error no se confunde con eso', async () => {
     const none = scope(new Error('La HU no tiene PRs/commits vinculados. Selecciona repositorio.'));
     expect((await runCall(call('hu_changes'), none.scope)).result).toContain('no tiene PRs, commits ni ramas');
@@ -94,5 +108,17 @@ describe('Agente QA · conclusiones con todas las fuentes', () => {
     expect(uncheckedSources(all.slice(0, 1), true).length).toBe(2);
     const ctx = { question, openCode: null } as unknown as QaAgentRunContext;
     expect(answerObjection('¿Cuál HU?', { messages: [], workItemId: undefined }, ctx)).toBeNull();
+  });
+});
+
+describe('Agente de QA · repositorios de Azure', () => {
+  it('un repo que el usuario dice que es de Azure lleva las herramientas de Azure Repos', () => {
+    expect(routeByKeywords('Lee el README del repositorio AB1234_FRONT de Azure')).toEqual([
+      'pipelines',
+      'codigo',
+      'azure',
+    ]);
+    expect(routeByKeywords('En el repositorio de Azure AB1234_FRONT mira el pom')).toContain('pipelines');
+    expect(routeByKeywords('Abre el repositorio AB1234_FRONT')).toEqual(['codigo']);
   });
 });

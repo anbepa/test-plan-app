@@ -20,7 +20,14 @@ import { mentionedRepo } from './code-repo';
 import { todayLabel } from './local-date';
 import { selectDomainsTool } from './tools/common.tools';
 import { partialJsonString } from '../chat-stream';
-import { answerObjection, freshStatusTool, parallelReads, pendingActionsFor, runCall } from './qa-agent-calls';
+import {
+  answerObjection,
+  domainsAfter,
+  freshStatusTool,
+  parallelReads,
+  pendingActionsFor,
+  runCall,
+} from './qa-agent-calls';
 import { withDraftCalls } from './qa-agent-draft';
 import { AUTOMATION_DOMAIN } from './tools/automation.tools';
 import {
@@ -88,6 +95,9 @@ export async function routeNode(state: QaAgentGraphState, config: LangGraphRunna
   return { domains: chosen, workItemId, codeRepo, stats };
 }
 
+/** Archivos del repo de automatización que ya leyó quien está escribiendo una automatización. */
+const READS_BEFORE_WRITING = 3;
+
 /**
  * Al automatizar, el modelo tiende a seguir leyendo el repo hasta agotar los pasos: pasado un tercio
  * del presupuesto sin haber validado nada, se le pide (una vez) que escriba y valide con lo que tiene.
@@ -95,12 +105,11 @@ export async function routeNode(state: QaAgentGraphState, config: LangGraphRunna
 export function needsWriteNudge(state: Pick<QaAgentGraphState, 'domains' | 'messages'>, step: number): boolean {
   if (!state.domains.includes('automatizacion')) return false;
   if (step < Math.ceil(stepsFor(state.domains) / 3)) return false;
-  return !state.messages.some((m) => {
-    const content = typeof m.content === 'string' ? m.content : '';
-    if (content === QA_AGENT_PROMPTS.AUTOMATION_WRITE_NOW) return true;
-    const calls = (m as { tool_calls?: { name?: string }[] }).tool_calls ?? [];
-    return calls.some((c) => c.name === 'validate_automation' || c.name === 'commit_automation');
-  });
+  if (state.messages.some((m) => m.content === QA_AGENT_PROMPTS.AUTOMATION_WRITE_NOW)) return false;
+  const calls = state.messages.flatMap((m) => (m as { tool_calls?: { name?: string }[] }).tool_calls ?? []);
+  if (calls.some((c) => c.name === 'validate_automation' || c.name === 'commit_automation')) return false;
+  // Revisar un build o abrir un PR también usa este dominio: solo se empuja a quien está leyendo el repo.
+  return calls.filter((c) => c.name === 'read_automation_file').length >= READS_BEFORE_WRITING;
 }
 
 /** Justo después del aviso FRESH_STATUS, la herramienta de estado que el modelo debe llamar. */
@@ -211,6 +220,12 @@ export async function toolsNode(state: QaAgentGraphState, config: LangGraphRunna
   for (let from = 0; from < calls.length;) {
     const group = calls.slice(from, from + parallelReads(calls, from, ctx));
     from += group.length;
+    const active = next.domains ?? state.domains;
+    const domains = domainsAfter(group, ctx, active);
+    if (domains !== active) {
+      next.domains = domains;
+      emit({ type: 'domains', domains });
+    }
     const current = { ...state, ...next } as QaAgentGraphState;
     const outcomes = await Promise.all(group.map((call) => runCall(call, { state: current, ctx, emit })));
     for (const [index, outcome] of outcomes.entries()) {
