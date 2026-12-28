@@ -5,6 +5,7 @@ import {
   linesByRepo,
   matchingLines,
   rankMatches,
+  searchEveryRepo,
 } from '../../../../../api/integrations/code-agent/_code-search';
 import * as rules from '../../../../../api/integrations/code-agent/_hu-change-rules';
 
@@ -42,6 +43,26 @@ describe('api/code-agent: reglas comunes de búsqueda', () => {
       { repositoryName: 'sql', lines: 2 },
       { repositoryName: 'back', lines: 1 },
     ]);
+  });
+
+  it('un repo con muchas líneas no tapa a los demás', async () => {
+    const lines: Record<string, number> = { sql: 9, pruebas: 1, back: 2 };
+    const asked: string[][] = [];
+    const search = async (repos: string[]) => {
+      asked.push(repos);
+      return repos.flatMap((repo) => Array.from({ length: lines[repo] }, () => ({ repo }))).slice(0, 4);
+    };
+    const all = await searchEveryRepo(['sql', 'pruebas', 'back'], 4, search);
+    expect(asked).toEqual([
+      ['sql', 'pruebas', 'back'],
+      ['pruebas', 'back'],
+    ]);
+    expect(all.rows.map((r) => r.repo)).toEqual(['sql', 'sql', 'sql', 'sql', 'pruebas', 'back', 'back']);
+    expect(all.capped).toBeTrue();
+    // Sin llegar al tope basta una consulta.
+    asked.length = 0;
+    expect((await searchEveryRepo(['back'], 4, search)).capped).toBeFalse();
+    expect(asked.length).toBe(1);
   });
 
   it('pone primero el código productivo y al final las pruebas', () => {

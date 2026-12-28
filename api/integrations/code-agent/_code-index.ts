@@ -16,7 +16,7 @@ import * as zlib from 'zlib';
 import type { CodeIndexGateway, CodeIndexLine } from '../../_core/ports';
 import { CodeAgentError, type ErrorLike, isReadableFile, redactSecrets } from './_code-common';
 import { http } from './_code-http';
-import { exactFirst, linesByRepo } from './_code-search';
+import { exactFirst, linesByRepo, searchEveryRepo } from './_code-search';
 
 export type LineKind = 'def' | 'write' | 'read' | 'endpoint' | 'const';
 
@@ -374,8 +374,10 @@ async function searchIndex(
   if (!status.length) return null;
   const allowed = status.map((row) => row.repo).filter((repo) => !visibleRepos || visibleRepos.has(repo));
   if (!allowed.length) return { matches: [], totalCount: 0, byRepo: [], capped: false };
-  const found = await Promise.all(terms.map((term) => db.search(owner, allowed, term, READ_LIMIT)));
-  const perTerm = found.map((rows, index) => exactFirst(rows, terms[index]));
+  const found = await Promise.all(
+    terms.map((term) => searchEveryRepo(allowed, READ_LIMIT, (repos) => db.search(owner, repos, term, READ_LIMIT))),
+  );
+  const perTerm = found.map(({ rows }, index) => exactFirst(rows, terms[index]));
   const picked: { repositoryName: string; branch: string; path: string; line: number; text: string }[] = [];
   const seen = new Set<string>();
   const perFile = new Map<string, number>();
@@ -402,13 +404,13 @@ async function searchIndex(
     }
     if (!added) break;
   }
-  const byRepo = linesByRepo(found.flat());
+  const byRepo = linesByRepo(found.flatMap(({ rows }) => rows));
   return {
     matches: picked,
     totalCount: byRepo.reduce((sum, repo) => sum + repo.lines, 0),
     byRepo,
     /** Algún término llegó al tope: hay más líneas que las contadas. */
-    capped: found.some((rows) => rows.length >= READ_LIMIT),
+    capped: found.some(({ capped }) => capped),
   };
 }
 

@@ -61,4 +61,29 @@ function linesByRepo(rows: { repo: string; path: string; line: number }[]): { re
   return Array.from(lines, ([repositoryName, seen]) => ({ repositoryName, lines: seen.size })).sort((a, b) => b.lines - a.lines);
 }
 
-export { cleanSearchTerms, exactFirst, linesByRepo, matchingLines, rankMatches };
+const MAX_READS = 3; // consultas por término cuando la primera llega al tope
+
+/**
+ * Todas las líneas de un término, sin dejar repos por fuera: si la consulta llega al tope, se repite solo con los
+ * repos que aún no salieron (un repo con muchas coincidencias tapaba a los demás).
+ */
+async function searchEveryRepo<T extends { repo: string }>(
+  repos: string[],
+  limit: number,
+  search: (repos: string[]) => Promise<T[]>,
+): Promise<{ rows: T[]; capped: boolean }> {
+  const rows: T[] = [];
+  let pending = repos;
+  let capped = false;
+  for (let read = 0; read < MAX_READS && pending.length; read++) {
+    const page = await search(pending);
+    rows.push(...page);
+    if (page.length < limit) break;
+    capped = true;
+    const seen = new Set(page.map((row) => row.repo));
+    pending = pending.filter((repo) => !seen.has(repo));
+  }
+  return { rows, capped };
+}
+
+export { cleanSearchTerms, exactFirst, linesByRepo, searchEveryRepo, matchingLines, rankMatches };
