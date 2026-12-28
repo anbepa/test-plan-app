@@ -220,7 +220,7 @@ export function describeWorkItem(w: QaWorkItemDetail): string {
     `# ${w.type} ${w.id}: ${w.title}`,
     `Estado: ${w.state}${w.assignedTo ? ` · Asignado: ${w.assignedTo}` : ''}${w.iteration ? ` · Iteración: ${w.iteration}` : ''}`,
     w.areaPath ? `Área: ${w.areaPath}` : '',
-    [w.tags ? `Etiquetas: ${w.tags}` : '', w.priority ? `Prioridad: ${w.priority}` : ''].filter(Boolean).join(' · '),
+    `Etiquetas: ${w.tags || 'ninguna'} · Prioridad: ${w.priority || 'sin valor'}`,
     dates.join(' · '),
     w.description ? `\n## Descripción\n${w.description}` : '',
     w.acceptanceCriteria ? `\n## Criterios de aceptación\n${w.acceptanceCriteria}` : '',

@@ -1,4 +1,9 @@
-import { routeDevops, type DevopsEnv, type FetchResponse } from '../../../../../api/integrations/azure-devops/_devops';
+import {
+  readTwice,
+  routeDevops,
+  type DevopsEnv,
+  type FetchResponse,
+} from '../../../../../api/integrations/azure-devops/_devops';
 import {
   apiUrl,
   matchPaths,
@@ -222,6 +227,19 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     );
   });
 
+  it('una lectura colgada se pide otra vez sin esperar a que venza, y gana la primera que responda', async () => {
+    const ok = (id: number) => ({ ok: true, status: 200, json: async () => ({ id }) }) as FetchResponse;
+    const replies = [new Promise<FetchResponse>(() => undefined), Promise.resolve(ok(2))];
+    const once = jasmine.createSpy('once').and.callFake(() => replies[once.calls.count() - 1]);
+    expect(await (await readTwice(once, 5)).json()).toEqual({ id: 2 });
+    expect(once).toHaveBeenCalledTimes(2);
+
+    const fast = jasmine.createSpy('fast').and.resolveTo(ok(1));
+    await readTwice(fast, 5);
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(fast).toHaveBeenCalledTimes(1);
+  });
+
   it('una lectura que falla se repite una vez; una escritura no se repite', async () => {
     let failures = 1;
     const { calls, env: e2 } = env(() => (failures-- > 0 ? { status: 503, body: {} } : { body: { count: 1 } }));
@@ -320,6 +338,21 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     html.fetch = async () => page as unknown as FetchResponse;
     await expectAsync(routeDevops(get(['work-items', '5']), html)).toBeRejectedWith(
       jasmine.objectContaining({ status: 502 }),
+    );
+  });
+
+  it('GET builds filtra por resultado, días y «los míos» como lo acepta Azure', async () => {
+    const id = '11111111-2222-4333-8444-555555555555';
+    const { calls, env: x } = env((url) =>
+      url.includes('connectionData') ? { body: { authenticatedUser: { id } } } : { body: { value: [] } },
+    );
+    await routeDevops(get(['builds'], { project: 'Uno', result: 'failed', days: '7', mine: 'true' }), x);
+    const url = decodeURIComponent(calls.find((c) => c.url.includes('/build/builds'))!.url);
+    expect(url).toContain('queryOrder=finishTimeDescending&statusFilter=completed&resultFilter=failed');
+    expect(url).toContain(`requestedFor=${id}`);
+    expect(url).toMatch(/minTime=\d{4}-\d\d-\d\dT/);
+    await expectAsync(routeDevops(get(['builds'], { project: 'Uno', result: 'x&y' }), x)).toBeRejectedWith(
+      jasmine.objectContaining({ status: 400 }),
     );
   });
 
@@ -471,6 +504,13 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
       ]);
       const { releases } = (await routeDevops(get(['releases']), e2)) as Runs;
       expect(releases.map((r) => r.id)).toEqual([3, 1, 2]);
+    });
+
+    it('si un proyecto no responde, la lista dice cuál falta', async () => {
+      const { env: e2 } = twoProjects((url) =>
+        url.includes('/Uno/') ? { status: 503, body: {} } : { body: { value: [{ id: 3 }] } },
+      );
+      expect(await routeDevops(get(['builds']), e2)).toEqual(jasmine.objectContaining({ unavailable: ['Uno'] }));
     });
   });
 

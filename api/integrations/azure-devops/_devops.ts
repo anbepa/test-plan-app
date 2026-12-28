@@ -135,6 +135,22 @@ export async function resolveProject(env: DevopsEnv, raw: string | undefined): P
   throw projectRequired(names);
 }
 
+/** Id del dueño del PAT, para pedir «lo mío» en las API que no aceptan @Me. */
+export async function currentUserId(env: DevopsEnv): Promise<string> {
+  const data = (await azure(env, `${orgUrl(env)}/_apis/connectionData?api-version=7.1-preview.1`)) as {
+    authenticatedUser?: { id?: string };
+  };
+  const id = data.authenticatedUser?.id ?? '';
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new DevopsError(502, 'Azure DevOps no dijo de quién es el PAT.');
+  return id;
+}
+
+/** Fecha desde la que se listan ejecuciones (`days` días atrás), o nada si no la piden. */
+export function sinceDays(raw: string | undefined): string | undefined {
+  const days = Math.min(Math.floor(Number(raw) || 0), 365);
+  return days > 0 ? new Date(Date.now() - days * 86_400_000).toISOString() : undefined;
+}
+
 const MAX_PROJECT_SCAN = 8;
 
 /**
@@ -159,10 +175,10 @@ export async function inEveryProject<T>(
   env: DevopsEnv,
   raw: string | undefined,
   read: (project: string) => Promise<T>,
-): Promise<{ names: string[]; found: T[] }> {
-  const { names, found, error } = await readProjects(env, raw, read);
+): Promise<{ names: string[]; found: T[]; unavailable: string[] }> {
+  const { names, found, error, unavailable } = await readProjects(env, raw, read);
   if (!found.length && error) throw error;
-  return { names, found };
+  return { names, found, unavailable };
 }
 
 /** Lee lo mismo en el proyecto indicado o en todos a la vez; `error` es el fallo que vale la pena contar. */
@@ -176,6 +192,11 @@ async function readProjects<T>(env: DevopsEnv, raw: string | undefined, read: (p
     found: results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])),
     // Un 404 solo dice que no está en ese proyecto; cualquier otro fallo sí hay que contarlo.
     error: errors.find((e) => e.status !== 404) ?? errors[0],
+    // Los que no contestaron: sin decirlo, una lista a medias parece completa.
+    unavailable: names.filter((_, i) => {
+      const result = results[i];
+      return result.status === 'rejected' && (result.reason as { status?: number }).status !== 404;
+    }),
   };
 }
 
@@ -534,6 +555,8 @@ function projectUrl(env: DevopsEnv, project: string): string {
 
 /** Espera máxima de una lectura; si Azure no contesta o falla, se repite una vez. */
 const READ_TIMEOUT_MS = 20_000;
+/** Una lectura simple sin respuesta en este tiempo suele estar colgada: se pide otra vez sin esperar más. */
+const BACKUP_READ_MS = 5_000;
 
 export async function azure(
   env: DevopsEnv,
@@ -598,16 +621,44 @@ async function request(env: DevopsEnv, url: string, call: AzureCall): Promise<Fe
     });
   if (!call.isRead) return once();
   try {
-    const response = await once();
-    if (response.status < 500) return response;
-  } catch {
-    // Sin respuesta o fuera de tiempo: se repite abajo.
-  }
-  try {
-    return await once();
+    // Una consulta WIQL puede tardar de verdad: duplicarla solo cargaría más a Azure.
+    return await readTwice(once, call.method === 'GET' ? BACKUP_READ_MS : undefined);
   } catch {
     throw new DevopsError(504, 'Azure DevOps no respondió a tiempo. Intenta de nuevo en un momento.');
   }
+}
+
+/** Hasta dos intentos de la misma lectura: el segundo sale si el primero falla o si tarda más de `waitMs`. */
+export function readTwice(once: () => Promise<FetchResponse>, waitMs?: number): Promise<FetchResponse> {
+  return new Promise((resolve, reject) => {
+    let sent = 0;
+    let open = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const send = () => {
+      if (sent === 2) return;
+      sent++;
+      open++;
+      once().then(
+        (response) => done(response, undefined),
+        (error: unknown) => done(undefined, error),
+      );
+    };
+    const done = (response: FetchResponse | undefined, error: unknown) => {
+      open--;
+      if (response && response.status < 500) {
+        clearTimeout(timer);
+        resolve(response);
+      } else if (sent < 2) {
+        send();
+      } else if (!open) {
+        clearTimeout(timer);
+        if (response) resolve(response);
+        else reject(error);
+      }
+    };
+    send();
+    if (waitMs) timer = setTimeout(send, waitMs);
+  });
 }
 
 /** Mensaje de error de Azure (recortado), si viene. */

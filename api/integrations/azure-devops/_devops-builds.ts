@@ -1,5 +1,15 @@
 /** Pipelines de compilación: últimas corridas y causa de una falla. */
-import { azure, orgUrl, parseId, safeText, type DevopsEnv, type DevopsRequest } from './_devops';
+import {
+  DevopsError,
+  azure,
+  currentUserId,
+  orgUrl,
+  parseId,
+  safeText,
+  sinceDays,
+  type DevopsEnv,
+  type DevopsRequest,
+} from './_devops';
 import { logDigest, MAX_FAILED_STEPS } from './_devops-logs';
 
 // ─── Pipelines ──────────────────────────────────────────────────────────────
@@ -53,13 +63,23 @@ function buildSummary(b: AzureBuild) {
   };
 }
 
+const BUILD_RESULTS = new Set(['failed', 'succeeded', 'canceled', 'partiallySucceeded']);
+
 export async function recentBuilds(env: DevopsEnv, project: string, query: DevopsRequest['query']) {
   const definitionId = query['definitionId'] ? parseId(query['definitionId']) : undefined;
   const branch = safeText(query['branch'], 200);
   const top = Math.min(Math.max(Number(query['top']) || 5, 1), 20);
+  const result = safeText(query['result'], 30);
+  if (result && !BUILD_RESULTS.has(result)) throw new DevopsError(400, 'Resultado de ejecución no válido.');
+  const since = sinceDays(query['days']);
   const params = [
     `$top=${top}`,
-    'queryOrder=queueTimeDescending',
+    // Azure no deja combinar el filtro por resultado con el orden por fecha de cola.
+    ...(result
+      ? ['queryOrder=finishTimeDescending', 'statusFilter=completed', `resultFilter=${result}`]
+      : ['queryOrder=queueTimeDescending']),
+    ...(since ? [`minTime=${since}`] : []),
+    ...(query['mine'] === 'true' ? [`requestedFor=${await currentUserId(env)}`] : []),
     ...(definitionId ? [`definitions=${definitionId}`] : []),
     ...(branch
       ? [`branchName=${encodeURIComponent(branch.startsWith('refs/') ? branch : `refs/heads/${branch}`)}`]

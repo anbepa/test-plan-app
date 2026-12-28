@@ -1,7 +1,14 @@
 import { executeTool } from '../../agent-kit/tool-definition';
 import type { QaAzureReader, QaPipelineDiagnosis, QaToolContext } from '../qa-agent.models';
 import { azureApiGet, compactJson, addComment, queryWorkItems } from './azure-explore.tools';
-import { getBuildLog, getReleaseLog, inspectPipeline, parsePipelineUrl, readRepoFile } from './pipeline.tools';
+import {
+  getBuildLog,
+  getReleaseLog,
+  inspectPipeline,
+  parsePipelineUrl,
+  pipelineRuns,
+  readRepoFile,
+} from './pipeline.tools';
 
 const DIAGNOSIS: QaPipelineDiagnosis = {
   project: 'Proyecto',
@@ -124,6 +131,18 @@ describe('pipelines · herramientas', () => {
     expect(azure.pipelineRuns).toHaveBeenCalledWith({ definitionId: 42, top: 8, project: 'P' });
     expect(azure.pipelineRun).toHaveBeenCalledWith(77, 'P');
     expect(result.ok && String(result.data)).toContain('Ejecuciones recientes');
+  });
+
+  it('list_pipeline_runs filtra lo del usuario y avisa si un proyecto no respondió', async () => {
+    const { azure, c } = ctx();
+    azure.pipelineRuns.and.resolveTo({ project: 'A, B', unavailable: ['B'], builds: [{ id: 7, result: 'failed' }] });
+    const result = await executeTool(pipelineRuns, { result: 'failed', days: 7, mine: true }, c);
+    expect(azure.pipelineRuns).toHaveBeenCalledWith(
+      jasmine.objectContaining({ result: 'failed', days: 7, mine: true, top: 10 }),
+    );
+    const text = result.ok ? String(result.data) : '';
+    expect(text).toContain('solo las que lanzó el usuario');
+    expect(text).toContain('no respondió B');
   });
 
   it('inspect_pipeline con URL de Release revisa el último release y muestra la tarea fallida', async () => {

@@ -51,13 +51,15 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
       return findInProjects(env, project, (p) => diagnoseRelease(env, p, id, environmentId));
     }
     if (!req.query['definitionId']) {
-      const { names, found } = await inEveryProject(env, project, (p) => recentReleases(env, p, req.query));
+      const { names, found, unavailable } = await inEveryProject(env, project, (p) =>
+        recentReleases(env, p, req.query),
+      );
       const releases = newest(
         found.flatMap((r) => r.releases.map((release) => ({ ...release, project: r.project }))),
         (r) => r.created,
         req.query['top'],
       );
-      return { project: names.join(', '), releases };
+      return { project: names.join(', '), releases, unavailable };
     }
     return findInProjects(
       env,
@@ -73,13 +75,13 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
       return findInProjects(env, project, (p) => diagnoseBuild(env, p, id));
     }
     if (!req.query['definitionId']) {
-      const { names, found } = await inEveryProject(env, project, (p) => recentBuilds(env, p, req.query));
+      const { names, found, unavailable } = await inEveryProject(env, project, (p) => recentBuilds(env, p, req.query));
       const builds = newest(
         found.flatMap((r) => r.builds.map((build) => ({ ...build, project: r.project }))),
         (b) => b.started ?? b.finished,
         req.query['top'],
       );
-      return { project: names.join(', '), builds };
+      return { project: names.join(', '), builds, unavailable };
     }
     return findInProjects(
       env,

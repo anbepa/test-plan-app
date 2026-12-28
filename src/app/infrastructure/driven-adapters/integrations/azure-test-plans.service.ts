@@ -23,6 +23,8 @@ import type {
   QaHuTestPlans,
   QaReleaseLogQuery,
   QaReleaseRun,
+  QaRunFilter,
+  QaRunList,
   QaTestPlanDetail,
   QaTestPlanSummary,
   QaWorkItemDetail,
@@ -58,13 +60,8 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAu
     return this.get<QaPipelineDiagnosis>(`builds/${encodeURIComponent(String(buildId))}`, toParams({ project }));
   }
 
-  pipelineRuns(filter: {
-    definitionId?: number;
-    branch?: string;
-    top?: number;
-    project?: string;
-  }): Promise<{ project: string; builds: QaPipelineRun[] }> {
-    return this.get('builds', toParams(filter));
+  pipelineRuns(filter: QaRunFilter): Promise<QaRunList & { builds: QaPipelineRun[] }> {
+    return this.get('builds', toParams({ ...filter }));
   }
 
   releaseRun(releaseId: number, project?: string, environmentId?: number): Promise<QaReleaseDiagnosis> {
@@ -78,12 +75,8 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAu
     return this.get<QaReleaseLog>(`releases/${encodeURIComponent(String(releaseId))}/log`, toParams({ ...query }));
   }
 
-  releaseRuns(filter: {
-    definitionId?: number;
-    top?: number;
-    project?: string;
-  }): Promise<{ project: string; releases: QaReleaseRun[] }> {
-    return this.get('releases', toParams(filter));
+  releaseRuns(filter: QaRunFilter): Promise<QaRunList & { releases: QaReleaseRun[] }> {
+    return this.get('releases', toParams({ ...filter }));
   }
 
   searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemList> {

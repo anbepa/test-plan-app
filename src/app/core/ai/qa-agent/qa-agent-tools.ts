@@ -59,7 +59,7 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
   {
     domain: 'azure',
     pattern:
-      /\b(azure|devops|work ?items?|test ?plans?|suites?|bugs?|tareas?|iteraci[oó]n|sprint|matriz de riesgos)\b/i,
+      /\b(azure|devops|work ?items?|test ?plans?|suites?|bugs?|tareas?|iteraci[oó]n(es)?|sprints?|matriz de riesgos)\b/i,
   },
   {
     domain: 'plan',

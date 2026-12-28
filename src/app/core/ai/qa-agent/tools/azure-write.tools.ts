@@ -190,7 +190,7 @@ export const updateWorkItemFields = defineTool({
 export const uploadRiskMatrix = defineTool({
   name: 'upload_risk_matrix',
   description:
-    'Sube a la Matriz de Riesgos de un plan de Azure (work item del plan) el riesgo guardado en la estrategia de riesgos de un plan de la app. No duplica si ya existe (requiere aprobación).',
+    'Sube a la Matriz de Riesgos de un plan de Azure (work item del plan) el riesgo guardado en la estrategia de riesgos de un plan de la app. No duplica si ya existe (requiere aprobación). Mira antes esa sección con read_plan_sections: si está (vacío) no hay nada que subir, así que dilo y ofrece llenarla sin buscar el plan de Azure.',
   kind: 'write',
   domain: 'azure',
   argLabels: { azure_plan_id: 'Plan en Azure (work item)', app_plan_id: 'Plan de la app' },

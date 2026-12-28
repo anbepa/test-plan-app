@@ -1,5 +1,5 @@
 /** Pipelines de release: últimas corridas, causa de una falla y log de una tarea. */
-import { azure, parseId, safeText, type DevopsEnv, type DevopsRequest } from './_devops';
+import { azure, currentUserId, parseId, safeText, sinceDays, type DevopsEnv, type DevopsRequest } from './_devops';
 import { logDigest, logHighlights, logLines, MAX_FAILED_STEPS, releaseLogText } from './_devops-logs';
 import { vsrmUrl } from './_devops-urls';
 
@@ -64,12 +64,30 @@ function releaseSummary(r: AzureRelease) {
 export async function recentReleases(env: DevopsEnv, project: string, query: DevopsRequest['query']) {
   const definitionId = query['definitionId'] ? parseId(query['definitionId']) : undefined;
   const top = Math.min(Math.max(Number(query['top']) || 5, 1), 20);
-  const params = [`$top=${top}`, '$expand=environments', ...(definitionId ? [`definitionId=${definitionId}`] : [])];
+  const result = query['result'];
+  const since = sinceDays(query['days']);
+  const params = [
+    // El resultado es de cada ambiente y Azure no lo filtra: se piden más y se eligen aquí.
+    `$top=${result ? 50 : top}`,
+    '$expand=environments',
+    ...(definitionId ? [`definitionId=${definitionId}`] : []),
+    ...(since ? [`minCreatedTime=${since}`] : []),
+    ...(query['mine'] === 'true' ? [`createdBy=${await currentUserId(env)}`] : []),
+  ];
   const data = (await azure(
     env,
     `${vsrmUrl(env)}/${encodeURIComponent(project)}/_apis/release/releases?${params.join('&')}`,
   )) as { value?: AzureRelease[] };
-  return { project, releases: (data.value ?? []).map(releaseSummary) };
+  const releases = (data.value ?? []).filter((r) => !result || releaseHas(r, result)).slice(0, top);
+  return { project, releases: releases.map(releaseSummary) };
+}
+
+/** ¿El release terminó con ese resultado? Falló si falló algún ambiente; salió bien si ninguno falló. */
+function releaseHas(release: AzureRelease, result: string): boolean {
+  const states = (release.environments ?? []).map((e) => e.status ?? '');
+  if (result === 'failed') return states.some((s) => s === 'rejected' || s === 'failed');
+  if (result === 'succeeded') return states.includes('succeeded') && !states.some((s) => FAILED_RELEASE.has(s));
+  return states.includes(result);
 }
 
 const FAILED_RELEASE = new Set(['failed', 'rejected', 'canceled', 'partiallySucceeded', 'skipped']);

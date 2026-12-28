@@ -22,6 +22,8 @@ export {
   type QaPipelineRun,
   type QaPipelineDiagnosis,
   type QaReleaseRun,
+  type QaRunFilter,
+  type QaRunList,
   type QaReleaseDiagnosis,
   type QaReleaseLogQuery,
   type QaReleaseLog,

@@ -29,7 +29,8 @@ export async function runWiql(env: DevopsEnv, wiql: string, top: number): Promis
     // Con las palabras completas no hay nada: se prueba una vez por el comienzo de cada una.
     const found = await wiqlIds(env, byPrefix, top).catch(() => null);
     if (found?.ids.length) ({ ids, note, complete } = found);
-    else note = [note, WORDS_NOTE].filter(Boolean).join(' ');
+    // Para un número suelto (un id) no hay otra forma de escribirlo.
+    else if (/WORDS\s+'[^']*\p{L}{3}/iu.test(search)) note = [note, WORDS_NOTE].filter(Boolean).join(' ');
   }
   if (!ids.length) return { items: [], total: 0, ...(note ? { note } : {}) };
   const counted = complete && ids.length > top && ids.length <= MAX_COUNTED ? ids.slice(top) : [];
