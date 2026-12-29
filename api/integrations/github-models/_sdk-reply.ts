@@ -95,7 +95,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
           break;
         case 'assistant.usage': {
           const event = data as UsageEvent;
-          usage = { ...toUsage(event), credits: event.copilotUsage?.totalNanoAiu ?? 0 } as ChatUsage;
+          usage = toUsage(event);
           model = event.model;
           effort = event.reasoningEffort;
           truncated = /length|max_tokens/.test(event.finishReason ?? '');
@@ -149,7 +149,6 @@ interface ToolCallDelta {
 }
 
 interface UsageEvent {
-  copilotUsage?: { totalNanoAiu: number };
   model?: string;
   inputTokens?: number;
   outputTokens?: number;
