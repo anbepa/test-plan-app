@@ -1,5 +1,5 @@
 /** Cambios de código de una HU en GitHub: PR, ramas y commits que la mencionan. */
-import { CodeAgentError, type ErrorLike, mapLimit, truthy } from './_code-common';
+import { CodeAgentError, type ErrorLike, mapLimit, releaseText, truthy } from './_code-common';
 import {
   branchTip,
   compare,
@@ -91,21 +91,23 @@ async function findHuPullRequests(
 ): Promise<PrRef[]> {
   const queries = [`${id} org:${owner} is:pr`, `AB#${id} org:${owner} is:pr`];
   const found = new Map<string, PrRef>();
-  for (const query of queries) {
-    const data = await githubRequest<IssueSearch>(token, `/search/issues?per_page=50&q=${enc(query)}`).catch(
-      (error: unknown): IssueSearch => {
-        onError(error);
-        return { items: [] };
-      },
-    );
-    for (const item of data.items || []) {
-      const repo = String(item.repository_url || '')
-        .split('/')
-        .pop();
-      if (!repo || !matchesFilter(repo, prefixes)) continue;
-      if (!mentionsId(`${item.title} ${item.body || ''}`, id) && !item.pull_request) continue;
-      found.set(`${repo}#${item.number}`, { repo, number: item.number });
-    }
+  const replies = await Promise.all(
+    queries.map((query) =>
+      githubRequest<IssueSearch>(token, `/search/issues?per_page=50&q=${enc(query)}`).catch(
+        (error: unknown): IssueSearch => {
+          onError(error);
+          return { items: [] };
+        },
+      ),
+    ),
+  );
+  for (const item of replies.flatMap((reply) => reply.items || [])) {
+    const repo = String(item.repository_url || '')
+      .split('/')
+      .pop();
+    if (!repo || !matchesFilter(repo, prefixes)) continue;
+    if (!mentionsId(`${item.title} ${item.body || ''}`, id) && !item.pull_request) continue;
+    found.set(`${repo}#${item.number}`, { repo, number: item.number });
   }
   return Array.from(found.values()).slice(0, MAX_HU_PRS);
 }
@@ -115,7 +117,8 @@ async function getWorkItemChanges(
   owner: string,
   repoFilter: unknown,
   workItemId: unknown,
-  azureLinks: AzureLinks | null = null,
+  /** Puede llegar aún en camino: solo se necesita al final y mientras tanto se avanza con GitHub. */
+  azureLinks: AzureLinks | null | Promise<AzureLinks | null> = null,
   snapshots: Snapshots = NO_SNAPSHOTS,
 ): Promise<WorkItemChanges> {
   const id = Number(workItemId);
@@ -135,9 +138,16 @@ async function getWorkItemChanges(
   };
 
   // 1) PRs que mencionan la HU (búsqueda) y ramas con el ID de la HU en los repos del aplicativo.
-  const prRefs = new Map(
-    (await findHuPullRequests(token, owner, id, prefixes, noteLimit)).map((ref) => [`${ref.repo}#${ref.number}`, ref]),
-  );
+  const [mentioned, appRepos] = await Promise.all([
+    findHuPullRequests(token, owner, id, prefixes, noteLimit),
+    prefixes.length
+      ? listRepositories(token, owner, repoFilter).catch((error: unknown) => {
+          noteLimit(error);
+          return [];
+        })
+      : [],
+  ]);
+  const prRefs = new Map(mentioned.map((ref) => [`${ref.repo}#${ref.number}`, ref]));
   const pulls = new Map<string, Promise<GithubPull | null>>();
   const loadPull = async (ref: PrRef): Promise<GithubPull | null> => {
     const key = `${ref.repo}#${ref.number}`;
@@ -155,14 +165,7 @@ async function getWorkItemChanges(
   await mapLimit(Array.from(prRefs.values()), 6, loadPull);
 
   const repos = new Set(Array.from(prRefs.values()).map((ref) => ref.repo));
-  if (prefixes.length) {
-    (
-      await listRepositories(token, owner, repoFilter).catch((error: unknown) => {
-        noteLimit(error);
-        return [];
-      })
-    ).forEach((repo) => repos.add(repo.name));
-  }
+  appRepos.forEach((repo) => repos.add(repo.name));
   const branches: HuBranch[] = [];
   await mapLimit(Array.from(repos).slice(0, MAX_HU_REPOS), 6, async (repo) => {
     const list = await listBranches(token, owner, repo).catch((error: unknown) => {
@@ -254,7 +257,7 @@ async function getWorkItemChanges(
   // 3b) Commits enlazados a la HU en Azure Boards (el código se migró a GitHub y conserva los SHA):
   //     se leen en el repo de GitHub con el mismo nombre. Es la evidencia más precisa cuando el PR
   //     se hizo en Azure Repos y no existe en GitHub.
-  const linkedCommits = ((azureLinks && azureLinks.commits) || [])
+  const linkedCommits = ((await azureLinks)?.commits || [])
     .filter((c) => matchesFilter(c.repositoryName, prefixes) || !prefixes.length)
     .filter((c) => !segments.some((sg) => sg.targetCommit === c.sha));
   await mapLimit(linkedCommits.slice(0, MAX_HU_PRS * 2), 6, async (ref) => {
@@ -359,12 +362,9 @@ async function markDefaultBranch(token: string, owner: string, groups: ChangeGro
 
 /** Error para la pantalla cuando GitHub limitó las consultas: hasta cuándo, en hora de Colombia. */
 function limitError(resetAt: number | null): CodeAgentError {
-  const when = resetAt
-    ? `hacia las ${new Date(resetAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Bogota' })} (hora de Colombia)`
-    : 'en unos minutos';
   const error = new CodeAgentError(
     429,
-    `GitHub alcanzó el límite de consultas de tu token: no se pudo buscar el código de la HU. Se libera ${when}; vuelve a importar la HU entonces.`,
+    `GitHub alcanzó el límite de consultas de tu token: no se pudo buscar el código de la HU. Se libera ${releaseText(resetAt)}; vuelve a importar la HU entonces.`,
   );
   error.resetAt = resetAt;
   return error;

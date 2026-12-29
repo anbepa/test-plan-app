@@ -22,6 +22,11 @@ export interface SdkTool {
   parameters: Record<string, unknown>;
   /** El navegador ejecuta las herramientas y pide sus propias aprobaciones: el SDK no debe pedir otra. */
   skipPermission: true;
+  /**
+   * Con muchas herramientas, el SDK las esconde tras un buscador propio (`tool_search_tool`) que solo él sabe
+   * responder. Aquí las ejecuta el navegador: el modelo debe verlas todas desde el principio.
+   */
+  defer: 'never';
 }
 
 export interface SdkTurn {
@@ -133,6 +138,7 @@ function toSdkTools(tools: unknown[] | undefined): SdkTool[] {
         description: fn.description ?? '',
         parameters: fn.parameters ?? { type: 'object', properties: {} },
         skipPermission: true as const,
+        defer: 'never' as const,
       },
     ];
   });

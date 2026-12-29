@@ -10,6 +10,9 @@ export const CODE_DOMAIN = 'codigo';
 
 export const CODE_MODEL_TOOLS = HU_AGENT_CODE_TOOLS as unknown as ModelTool[];
 
+/** Alcance de search_app cuando no hay repo ni HU abiertos: todos los repos del aplicativo. */
+export const ALL_REPOS = '*';
+
 /** Abre un repo por su nombre (sin HU): luego search_code, read_files, list_files y search_app leen ese repo. */
 export const OPEN_REPO = 'open_repo';
 
@@ -80,8 +83,11 @@ export function isCodeTool(name: string): boolean {
 export function codeSources(name: string, args: Record<string, unknown>): string[] {
   const repo = typeof args['repo'] === 'string' && args['repo'] ? `${args['repo']}:` : '';
   if (name === 'read_files' && Array.isArray(args['files'])) {
-    return (args['files'] as { path?: unknown }[])
-      .map((file) => (typeof file?.path === 'string' && file.path ? `${repo}${file.path}` : ''))
+    return (args['files'] as { repo?: unknown; path?: unknown }[])
+      .map((file) => {
+        const own = typeof file?.repo === 'string' && file.repo ? `${file.repo}:` : repo;
+        return typeof file?.path === 'string' && file.path ? `${own}${file.path}` : '';
+      })
       .filter(Boolean);
   }
   if (name === 'diff_file' && typeof args['path'] === 'string') return [`${repo}${args['path']} (diff)`];

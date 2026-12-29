@@ -15,7 +15,8 @@ import { renderAgentMarkdown } from '@shared/utils/agent-markdown';
 import { errorMessage } from '@shared/utils/error-message';
 import { ToastService } from '@core/services/toast.service';
 import { QA_AGENT_TEXTS } from '../qa-agent.texts';
-import { logError } from '@shared/utils/log-error';
+import { readBase64 } from '@shared/utils/files';
+import { logError, logWarning } from '@shared/utils/log-error';
 
 /** Turno del chat con las acciones de escritura que se decidieron en él. */
 export interface QaChatTurn extends AgentChatTurn {
@@ -57,13 +58,15 @@ export class QaAgentStore {
   readonly handoff = signal<QaHandoff | null>(null);
   /** Archivos adjuntados en el chat (📎). */
   readonly attachments = this.agent.attachments;
-  /** Lee un archivo del equipo en base64 (no se envía al modelo; solo se usa al adjuntarlo en Azure). */
-  async attachFile(file: File): Promise<void> {
+  /** Lee un archivo del equipo y lo adjunta; `false` si no se pudo (abierto en otro programa, movido o cambiado). */
+  async attachFile(file: File): Promise<boolean> {
     try {
       const base64 = await readBase64(file);
       this.agent.attach({ name: file.name, size: file.size, type: file.type, base64 });
+      return true;
     } catch (error: unknown) {
-      this.toast.error(errorMessage(error) || QA_AGENT_TEXTS.files.error);
+      logWarning('[QA_AGENT] No se pudo adjuntar el archivo', error);
+      return false;
     }
   }
 
@@ -314,13 +317,4 @@ export class QaAgentStore {
   private logError(error: unknown): void {
     if (isDevMode()) logError('[QA_AGENT]', error);
   }
-}
-
-function readBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
-    reader.onerror = () => reject(reader.error ?? new Error(QA_AGENT_TEXTS.files.error));
-    reader.readAsDataURL(file);
-  });
 }

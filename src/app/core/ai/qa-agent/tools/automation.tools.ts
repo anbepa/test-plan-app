@@ -231,28 +231,33 @@ export const validateAutomationTool = defineTool({
 export const automationBuildStatus = defineTool({
   name: 'automation_build_status',
   description:
-    'Builds (compilación) de la rama de automatización en el pipeline de build: se disparan solos con cada commit. Sirve para saber si compiló antes de lanzar la estabilización.',
+    'Builds (compilación) de la rama de automatización en el pipeline de build: se disparan solos con cada commit. Sirve para saber si compiló antes de lanzar la estabilización. Con hu_id encuentra la rama de la HU si no sabes su nombre.',
   kind: 'read',
   domain: AUTOMATION_DOMAIN,
-  schema: z.object({ branch }),
+  schema: z.object({
+    branch: branch.optional(),
+    hu_id: numericId().optional().describe('HU de la rama, cuando no conoces el nombre completo'),
+  }),
   run: async (args, ctx: QaToolContext) => {
-    const r = await ctx.automation.automationBuilds(args.branch);
+    if (!args.branch && !args.hu_id) return { ok: false, error: 'Indica branch o hu_id.' };
+    const r = await ctx.automation.automationBuilds(args.branch ? { branch: args.branch } : { huId: args.hu_id });
+    const others = r.otherBranches?.length ? `\nOtras ramas de la HU: ${r.otherBranches.join(', ')}.` : '';
     if (!r.builds.length)
       return {
         ok: true,
-        data: `Aún no hay builds de ${args.branch} (puede tardar 1-2 minutos en aparecer después del commit).`,
+        data: `Aún no hay builds de ${r.branch} (puede tardar 1-2 minutos en aparecer después del commit).${others}`,
       };
     return {
       ok: true,
       data: [
-        `Builds de ${args.branch}`,
+        `Builds de ${r.branch}`,
         '| Id | Número | Estado | Resultado | Commit | Fin |',
         '|---|---|---|---|---|---|',
         ...r.builds.map(
           (b) =>
             `| ${b.id} | ${b.number || ''} | ${b.status || ''} | ${b.result || ''} | ${(b.commit || '').slice(0, 8)} | ${b.finished || ''} |`,
         ),
-        '\nSi el resultado es failed, revisa el error con inspect_pipeline (build_id) antes de corregir.',
+        '\nSi el resultado es failed, revisa el error con inspect_pipeline (build_id) antes de corregir.' + others,
       ].join('\n'),
     };
   },
@@ -378,7 +383,7 @@ export const createAutomationPullRequest = defineTool({
 export const runStabilizationTool = defineTool({
   name: 'run_stabilization',
   description:
-    'Lanza el release de estabilización con el build de la rama: fija ese build en «Download Build Artifacts», crea el release, RESTAURA enseguida la definición y despliega el ambiente. Sin only_tag corre la suite completa (regresión, lenta). Con only_tag (la etiqueta de la HU, p. ej. @HU7952558) corre SOLO esos escenarios (corrida rápida para probar y corregir una automatización nueva); úsala mientras se corrige y deja la suite completa para el final. Solo si el build de la rama terminó bien. Acción peligrosa: pide doble confirmación.',
+    'Lanza el release de estabilización con el build de la rama: fija ese build en «Download Build Artifacts», crea el release, RESTAURA enseguida la definición y despliega el ambiente. Sin only_tag corre la suite completa (regresión, lenta). Con only_tag (la etiqueta de la HU, p. ej. @HU7952558) corre SOLO esos escenarios (corrida rápida para probar y corregir una automatización nueva); úsala mientras se corrige y deja la suite completa para el final. Solo si el build de la rama terminó bien; si quedó parcial (partiallySucceeded), avísalo y lánzala solo si el usuario lo acepta o ya lo sabe. Acción peligrosa: pide doble confirmación.',
   kind: 'danger',
   domain: AUTOMATION_DOMAIN,
   schema: z.object({
@@ -398,7 +403,7 @@ export const runStabilizationTool = defineTool({
       : `Lanzar la estabilización con el build de ${args.branch}`,
   preview: async (args, ctx: QaToolContext) => {
     try {
-      const { builds } = await ctx.automation.automationBuilds(args.branch);
+      const { builds } = await ctx.automation.automationBuilds({ branch: args.branch });
       const b = args.build_id ? builds.find((x) => x.id === args.build_id) : builds[0];
       return [
         {

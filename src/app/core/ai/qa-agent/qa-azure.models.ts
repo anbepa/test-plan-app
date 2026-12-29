@@ -43,6 +43,9 @@ export interface QaWorkItemRelation {
 
 export interface QaWorkItemDetail extends QaWorkItemSummary {
   areaPath?: string;
+  /** Etiquetas separadas por «;». */
+  tags?: string;
+  priority?: string;
   createdBy?: string;
   createdAt?: string;
   changedAt?: string;
@@ -119,6 +122,8 @@ export interface QaPipelineDiagnosis {
   project: string;
   build: QaPipelineRun;
   yamlFile?: string;
+  /** Por qué la ejecución falló sin arrancar (p. ej. YAML no válido). */
+  validationErrors?: string[];
   stages: { name?: string; state?: string; result?: string | null }[];
   failedSteps: {
     name?: string;
@@ -132,6 +137,26 @@ export interface QaPipelineDiagnosis {
     logLines?: number;
   }[];
   warnings: string[];
+}
+
+/** Qué ejecuciones listar (de build o de Release). */
+export interface QaRunFilter {
+  definitionId?: number;
+  branch?: string;
+  top?: number;
+  project?: string;
+  result?: string;
+  /** Solo las de los últimos días. */
+  days?: number;
+  /** Solo las que lanzó el usuario. */
+  mine?: boolean;
+}
+
+export interface QaRunList {
+  /** Proyectos consultados. */
+  project: string;
+  /** Proyectos que no respondieron: la lista está incompleta. */
+  unavailable?: string[];
 }
 
 export interface QaReleaseRun {
@@ -204,20 +229,12 @@ export interface QaAzureReader {
   /** Consulta WIQL libre (solo SELECT). */
   queryWorkItems(query: string, top?: number): Promise<QaWorkItemList>;
   pipelineRun(buildId: number, project?: string): Promise<QaPipelineDiagnosis>;
-  pipelineRuns(filter: {
-    definitionId?: number;
-    branch?: string;
-    top?: number;
-    project?: string;
-  }): Promise<{ project: string; builds: QaPipelineRun[] }>;
+  pipelineRuns(filter: QaRunFilter): Promise<QaRunList & { builds: QaPipelineRun[] }>;
   /** Pipelines clásicos (Release). */
   releaseRun(releaseId: number, project?: string, environmentId?: number): Promise<QaReleaseDiagnosis>;
   /** Log de una tarea de Release: grep, rango de líneas o errores + final. */
   releaseLog(releaseId: number, query: QaReleaseLogQuery): Promise<QaReleaseLog>;
-  releaseRuns(filter: { definitionId?: number; top?: number; project?: string }): Promise<{
-    project: string;
-    releases: QaReleaseRun[];
-  }>;
+  releaseRuns(filter: QaRunFilter): Promise<QaRunList & { releases: QaReleaseRun[] }>;
   searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemList>;
   getWorkItem(id: number): Promise<QaWorkItemDetail>;
   searchTestPlans(filter: { name?: string; top?: number; project?: string }): Promise<QaTestPlanSummary[]>;

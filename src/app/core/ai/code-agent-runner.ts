@@ -1,10 +1,8 @@
-import { isQuotaError } from './ai-quota';
 import { CODE_AGENT_PROMPTS, type CodeEvidenceSource } from '../config/code-agent-prompts.config';
 import type { AzureBranchDiff, CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.model';
 import {
   buildCriteriaContext,
-  judgeFacts,
-  mergeJudgeVotes,
+  citedChangedPaths,
   reconcileChangeLabels,
   replaceSection,
   validateEquivalences,
@@ -17,8 +15,11 @@ import {
   resolveAppScope,
 } from './code-agent-files.utils';
 import { CodeEvidenceLoader } from './code-agent-evidence';
+import { judgeCriteria } from './code-agent-judge';
+import { locateQuotedTexts } from './code-agent-located';
 import { buildDataRecipe } from './code-agent-recipe';
 import { CodeAgentTools, type CodeSearchOptions, type ToolContext } from './code-agent-tools';
+import { criteriaIds } from './criteria-normalizer';
 import {
   CODE_AGENT_BUDGET,
   type AppScope,
@@ -163,6 +164,29 @@ export class CodeAgentRunner {
     };
   }
 
+  /** Sesión sin repo ni HU: solo search_app en los repos del aplicativo y leer los archivos que esta muestre. */
+  openAppSession(project: string, repoNames: string[]): CodeSession {
+    const primaryRef: RepoRef = { project, repositoryId: '', branch: '' };
+    const appScope = resolveAppScope(primaryRef, repoNames);
+    this.appScope = appScope;
+    this.tools.resetAppSearches();
+    return {
+      primaryRef,
+      workspaces: [],
+      branchDiff: null,
+      treeFiles: [],
+      treeTruncated: false,
+      repoTrees: [],
+      rankedFiles: [],
+      changesBlock: '',
+      repoLabel: 'repos del aplicativo',
+      source: 'full',
+      versionKey: '',
+      appScope,
+      changeNotes: [],
+    };
+  }
+
   /** Ejecuta una herramienta de código (diff_file, read_files, search_code, search_app, list_files) sobre la sesión. */
   runTool(
     session: CodeSession,
@@ -175,13 +199,15 @@ export class CodeAgentRunner {
   }
 
   async run(
-    input: CodeExplorationInput,
+    request: CodeExplorationInput,
     emit: (event: CodeAgentEvent) => void,
     isCancelled: () => boolean = () => false,
   ): Promise<CodeAgentResult | null> {
     const startedAt = Date.now();
     this.tools.reset();
-    const session = await this.openSession(input, emit);
+    const session = await this.openSession(request, emit);
+    if (isCancelled()) return null;
+    const input = { ...request, acceptanceCriteria: (await request.numberedCriteria) ?? request.acceptanceCriteria };
     if (isCancelled()) return null;
     const {
       primaryRef,
@@ -193,10 +219,11 @@ export class CodeAgentRunner {
       changesBlock,
       repoLabel,
       source,
-      versionKey,
       appScope,
     } = session;
     const tree = { files: treeFiles, truncated: session.treeTruncated };
+    const locatedFiles = new Set<string>();
+    const located = await this.locateTexts(input, session, locatedFiles, emit);
 
     const messages: ChatMessage[] = [
       { role: 'system', content: CODE_AGENT_PROMPTS.SYSTEM(input.mode, CODE_AGENT_BUDGET.maxSteps, source) },
@@ -207,7 +234,7 @@ export class CodeAgentRunner {
           input.acceptanceCriteria,
           input.userRequest,
           repoLabel,
-          changesBlock,
+          [changesBlock, located].filter(Boolean).join('\n\n'),
           buildTreeSummary(rankedFiles, tree.truncated, source === 'changeset'),
         ),
       },
@@ -216,15 +243,17 @@ export class CodeAgentRunner {
     const filesReviewed = new Set<string>(
       workspaces
         .flatMap((ws) => ws.files.map((file) => file.path))
-        .filter((path) => changesBlock.includes(`=== ${path}`)),
+        .filter((path) => changesBlock.includes(`=== ${path}`))
+        .concat(...locatedFiles),
     );
-    // Los diffs precargados ya van en el prompt: no consumen el cupo de archivos que el agente lee con herramientas.
+    // Lo precargado ya va en el prompt: no consume el cupo de archivos que el agente lee con herramientas.
     const preloadedCount = filesReviewed.size;
 
     const { runCodeContextGraph } = await import('./code-context-graph');
     const explored = await runCodeContextGraph(messages, {
       llm: (sent, options) => this.gateway.llm(sent, options),
-      startedAt,
+      // El tiempo del agente cuenta desde aquí: descargar una HU grande no le quita pasos.
+      startedAt: Date.now(),
       filesReviewed,
       preloadedCount,
       runTool: (name, args) =>
@@ -239,16 +268,19 @@ export class CodeAgentRunner {
           emit,
           appScope,
         }),
+      progressCheck: () => {
+        const ids = criteriaIds(input.acceptanceCriteria);
+        if (!ids.length) return null;
+        const screens = this.pendingScreenLabels(filesReviewed);
+        this.frontReminderSent ||= screens.length > 0;
+        return CODE_AGENT_PROMPTS.CRITERIA_CHECK(ids, screens);
+      },
       frontReminder: () => {
-        const pendingScreens = this.pendingFrontScreens(filesReviewed);
-        if (!pendingScreens.length || this.frontReminderSent) return null;
+        const screens = this.pendingScreenLabels(filesReviewed);
+        if (!screens.length || this.frontReminderSent) return null;
         // Una sola vez: la HU cambió la pantalla y el agente no la revisó (los pasos E2E salen de ahí).
         this.frontReminderSent = true;
-        return CODE_AGENT_PROMPTS.FRONT_PENDING(
-          pendingScreens.map((path) =>
-            this.frontScreenRepo.get(path) ? `${path} (repo ${this.frontScreenRepo.get(path)})` : path,
-          ),
-        );
+        return CODE_AGENT_PROMPTS.FRONT_PENDING(screens);
       },
       rulesReminder: (context) => (this.needsRulesReminder(context) ? CODE_AGENT_PROMPTS.NO_RULES : null),
       emit,
@@ -258,7 +290,73 @@ export class CodeAgentRunner {
 
     const { llmCalls, promptTokens, completionTokens, cachedTokens = 0 } = explored.stats;
     const stats = { llmCalls, promptTokens, completionTokens, cachedTokens, durationMs: 0 };
-    return this.finalize(explored.context, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
+    await this.evidence.loadMissingDiffs(workspaces, citedChangedPaths(explored.context, this.changedPaths));
+    return this.finalize(explored.context, input, emit, isCancelled, filesReviewed, session, stats, startedAt);
+  }
+
+  /** Receta de datos: parte de los archivos que cita el contexto y lee los de la HU en su propia versión. */
+  private buildRecipe(
+    context: string,
+    input: CodeExplorationInput,
+    session: CodeSession,
+    filesReviewed: Set<string>,
+    emit: (event: CodeAgentEvent) => void,
+    isCancelled: () => boolean,
+    stats: CodeAgentResult['stats'],
+  ): Promise<string> {
+    const manualRepo = session.workspaces.length ? '' : (input.target?.repositoryName ?? '');
+    const repoOf = (path: string) =>
+      session.workspaces.find((ws) => ws.files.some((file) => file.path === path))?.name || manualRepo;
+    const knownFiles = [...filesReviewed]
+      .filter((path) => context.includes(path.split('/').pop() || path))
+      .map((path) => (path.startsWith('/') && repoOf(path) ? `${repoOf(path)}:${path}` : path));
+    return buildDataRecipe(
+      {
+        gateway: this.gateway,
+        scope: this.appScope,
+        searchApp: (...args) => this.searchAppCached(...args),
+        readFile: this.fileReader(input, session, new Set()),
+        knownFiles,
+      },
+      context,
+      input,
+      emit,
+      isCancelled,
+      stats,
+    ).catch(() => '');
+  }
+
+  /** Lee un rango de un archivo: los repos de la HU en su propia versión, los demás en su rama principal. */
+  private fileReader(input: CodeExplorationInput, session: CodeSession, filesReviewed: Set<string>) {
+    const manualRepo = session.workspaces.length ? '' : (input.target?.repositoryName ?? '');
+    return (repo: string, path: string, start_line: number, end_line: number): Promise<string> =>
+      this.executeTool(
+        'read_files',
+        { ...(repo === manualRepo ? {} : { repo }), files: [{ path, start_line, end_line }] },
+        { ...session, filesReviewed, emit: () => undefined },
+      );
+  }
+
+  /** Textos de pantalla de los criterios, ya ubicados y leídos en el aplicativo. */
+  private async locateTexts(
+    input: CodeExplorationInput,
+    session: CodeSession,
+    filesReviewed: Set<string>,
+    emit: (event: CodeAgentEvent) => void,
+  ): Promise<string> {
+    const scope = this.appScope;
+    if (!scope || !this.gateway.searchApp) return '';
+    return locateQuotedTexts(
+      {
+        search: async (terms) =>
+          (await this.searchAppCached(scope.projectId, scope.repoPrefixes, terms))?.matches ?? [],
+        readFile: this.fileReader(input, session, filesReviewed),
+        onStart: (total) =>
+          emit({ type: 'tool', message: `🌐 Ubicando ${total} texto(s) de los criterios en el aplicativo…` }),
+      },
+      input.acceptanceCriteria,
+      extractKeywords(`${this.changedPaths.join(' ')} ${input.description}`),
+    );
   }
 
   /**
@@ -273,10 +371,12 @@ export class CodeAgentRunner {
     return true;
   }
 
-  /** Archivos de pantalla de la HU que el agente no ha visto (ni precargados ni leídos con diff_file/read_files). */
-  private pendingFrontScreens(filesReviewed: Set<string>): string[] {
+  /** Pantallas de la HU que el agente no ha visto (ni precargadas ni leídas con diff_file/read_files). */
+  private pendingScreenLabels(filesReviewed: Set<string>): string[] {
     // seenDiffs no sirve aquí: guarda también los diffs descargados que no se precargaron en el prompt.
-    return this.frontScreenPaths.filter((path) => !filesReviewed.has(path));
+    return this.frontScreenPaths
+      .filter((path) => !filesReviewed.has(path))
+      .map((path) => (this.frontScreenRepo.get(path) ? `${path} (repo ${this.frontScreenRepo.get(path)})` : path));
   }
 
   /**
@@ -290,7 +390,7 @@ export class CodeAgentRunner {
     emit: (event: CodeAgentEvent) => void,
     isCancelled: () => boolean,
     filesReviewed: Set<string>,
-    versionKey: string,
+    session: CodeSession,
     stats: CodeAgentResult['stats'],
     startedAt: number,
   ): Promise<CodeAgentResult | null> {
@@ -300,68 +400,13 @@ export class CodeAgentRunner {
         : agentContext,
     );
     const judgeFactsSource = context;
-    const recipeTask = buildDataRecipe(
-      { gateway: this.gateway, scope: this.appScope, searchApp: (...args) => this.searchAppCached(...args) },
-      context,
-      input,
-      emit,
-      isCancelled,
-      stats,
-    ).catch(() => '');
+    const recipeTask = this.buildRecipe(context, input, session, filesReviewed, emit, isCancelled, stats);
 
     if (input.mode === 'criteria-code' && input.acceptanceCriteria?.trim()) {
       emit({ type: 'progress', message: 'Contrastando criterios con el código…' });
-      const judgeMessages: ChatMessage[] = [
-        { role: 'system', content: CODE_AGENT_PROMPTS.JUDGE_SYSTEM },
-        {
-          role: 'user',
-          content: CODE_AGENT_PROMPTS.JUDGE_USER(input.description, input.acceptanceCriteria, judgeFacts(context)),
-        },
-      ];
-      let quotaReached = false;
-      const verdicts = await Promise.all(
-        Array.from({ length: CODE_AGENT_BUDGET.judgeVotes }, () =>
-          this.gateway.llm(judgeMessages, { tools: [], forceFinish: false }).catch((error: unknown) => {
-            quotaReached ||= isQuotaError(error);
-            return null;
-          }),
-        ),
-      );
-      const outputs: string[] = [];
-      for (const verdict of verdicts) {
-        if (!verdict) continue;
-        stats.llmCalls++;
-        stats.promptTokens += verdict.usage?.prompt_tokens || 0;
-        stats.completionTokens += verdict.usage?.completion_tokens || 0;
-        stats.cachedTokens += verdict.usage?.prompt_cache_hit_tokens || 0;
-        outputs.push(verdict.message.content || '');
-      }
+      const coverage = await judgeCriteria({ gateway: this.gateway, emit, isCancelled, stats }, input, context);
       if (isCancelled()) return null;
-      if (!outputs.length && !quotaReached) {
-        // Con muchos criterios la respuesta completa (Análisis + Cobertura) no alcanza a llegar antes del
-        // límite de tiempo: un intento compacto, solo con la cobertura.
-        emit({ type: 'progress', message: 'El contraste no respondió a tiempo: se repite en formato compacto…' });
-        const compact = await this.gateway
-          .llm(
-            [
-              judgeMessages[0],
-              {
-                role: 'user',
-                content: `${judgeMessages[1].content}\n\nRESPONDE EN FORMATO COMPACTO: omite la sección "## Análisis" y escribe solo "## Cobertura de criterios en el código", con Detalle de máximo 1 línea por criterio.`,
-              },
-            ],
-            { tools: [], forceFinish: false },
-          )
-          .catch(() => null);
-        if (compact?.message?.content) {
-          stats.llmCalls++;
-          stats.promptTokens += compact.usage?.prompt_tokens || 0;
-          stats.completionTokens += compact.usage?.completion_tokens || 0;
-          outputs.push(compact.message.content);
-        }
-      }
-      if (isCancelled()) return null;
-      if (!outputs.length) {
+      if (!coverage) {
         // Lo leído del código sigue siendo útil para generar: se conserva sin la matriz de cobertura.
         emit({
           type: 'tool',
@@ -370,10 +415,7 @@ export class CodeAgentRunner {
         });
         context = replaceSection(context, 'Receta de datos', await recipeTask);
       } else {
-        context = buildCriteriaContext(
-          replaceSection(context, 'Receta de datos', await recipeTask),
-          mergeJudgeVotes(outputs),
-        );
+        context = buildCriteriaContext(replaceSection(context, 'Receta de datos', await recipeTask), coverage);
       }
     } else {
       context = replaceSection(context, 'Receta de datos', await recipeTask);
@@ -381,7 +423,13 @@ export class CodeAgentRunner {
     if (isCancelled()) return null;
 
     stats.durationMs = Date.now() - startedAt;
-    return { context, facts: judgeFactsSource, filesReviewed: Array.from(filesReviewed), versionKey, stats };
+    return {
+      context,
+      facts: judgeFactsSource,
+      filesReviewed: Array.from(filesReviewed),
+      versionKey: session.versionKey,
+      stats,
+    };
   }
 
   private executeTool(name: string, args: ToolArgs, ctx: ToolContext): Promise<string> {

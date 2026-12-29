@@ -142,6 +142,17 @@ class CodeAgentError extends Error {
   }
 }
 
+/** Cuándo se libera un límite de consultas, para el mensaje de la pantalla. */
+function releaseText(resetAt: number | null): string {
+  if (!resetAt) return 'en unos minutos';
+  const time = new Date(resetAt).toLocaleTimeString('es-CO', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Bogota',
+  });
+  return `hacia las ${time} (hora de Colombia)`;
+}
+
 // ---------------------------------------------------------------------------
 // Tipos comunes
 // ---------------------------------------------------------------------------
@@ -322,6 +333,7 @@ export {
   normalizeBranch,
   normalizeRepoPath,
   redactSecrets,
+  releaseText,
   requireCommit,
   requireString,
   resolveVersion,

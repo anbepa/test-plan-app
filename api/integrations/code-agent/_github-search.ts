@@ -68,7 +68,7 @@ async function searchApplication(
     try {
       const visible = await visibleRepos(token, owner, prefixes);
       const fromIndex = await codeIndex.searchIndex(db, owner, prefixes, terms, visible);
-      if (fromIndex) return { totalCount: fromIndex.length, matches: fromIndex, limitedTerms: [], source: 'index' };
+      if (fromIndex) return { ...fromIndex, limitedTerms: [], source: 'index' };
     } catch (error) {
       console.warn('[CODE_INDEX][SEARCH]', error && (error as ErrorLike)?.message);
     }

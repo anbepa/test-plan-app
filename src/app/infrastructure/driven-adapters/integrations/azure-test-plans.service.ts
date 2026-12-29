@@ -23,6 +23,8 @@ import type {
   QaHuTestPlans,
   QaReleaseLogQuery,
   QaReleaseRun,
+  QaRunFilter,
+  QaRunList,
   QaTestPlanDetail,
   QaTestPlanSummary,
   QaWorkItemDetail,
@@ -58,13 +60,8 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAu
     return this.get<QaPipelineDiagnosis>(`builds/${encodeURIComponent(String(buildId))}`, toParams({ project }));
   }
 
-  pipelineRuns(filter: {
-    definitionId?: number;
-    branch?: string;
-    top?: number;
-    project?: string;
-  }): Promise<{ project: string; builds: QaPipelineRun[] }> {
-    return this.get('builds', toParams(filter));
+  pipelineRuns(filter: QaRunFilter): Promise<QaRunList & { builds: QaPipelineRun[] }> {
+    return this.get('builds', toParams({ ...filter }));
   }
 
   releaseRun(releaseId: number, project?: string, environmentId?: number): Promise<QaReleaseDiagnosis> {
@@ -78,12 +75,8 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAu
     return this.get<QaReleaseLog>(`releases/${encodeURIComponent(String(releaseId))}/log`, toParams({ ...query }));
   }
 
-  releaseRuns(filter: {
-    definitionId?: number;
-    top?: number;
-    project?: string;
-  }): Promise<{ project: string; releases: QaReleaseRun[] }> {
-    return this.get('releases', toParams(filter));
+  releaseRuns(filter: QaRunFilter): Promise<QaRunList & { releases: QaReleaseRun[] }> {
+    return this.get('releases', toParams({ ...filter }));
   }
 
   searchWorkItems(query: QaWorkItemQuery): Promise<QaWorkItemList> {
@@ -122,8 +115,11 @@ export class AzureTestPlansService implements QaAzureReader, QaAzureWriter, QaAu
     return this.send('POST', 'automation/validate', { files, huId });
   }
 
-  automationBuilds(branch: string): Promise<{ branch: string; builds: QaAutomationBuild[] }> {
-    return this.get('automation/builds', toParams({ branch }));
+  automationBuilds(target: {
+    branch?: string;
+    huId?: number;
+  }): Promise<{ branch: string; otherBranches?: string[]; builds: QaAutomationBuild[] }> {
+    return this.get('automation/builds', toParams(target));
   }
 
   stabilizationResult(releaseId?: number): Promise<QaStabilizationResult> {
@@ -273,9 +269,11 @@ function toParams(values: Record<string, string | number | boolean | undefined>)
 
 /** Mensaje del backend (`{ message }` o `{ error }`) o uno genérico. */
 export function backendMessage(error: unknown, fallback = 'No fue posible consultar Azure DevOps.'): string {
-  const e = error as { status?: number; error?: { message?: string; error?: string } } | null;
-  const message = e?.error?.message || e?.error?.error;
-  if (message) return message;
+  const e = error as { status?: number; error?: { message?: unknown; error?: unknown } } | null;
+  const message = [e?.error?.message, e?.error?.error].find((text) => typeof text === 'string' && text);
+  if (message) return message as string;
+  // Cuando corta el servidor (no la API), el cuerpo trae un objeto propio y no un mensaje para el usuario.
+  if (e?.status === 504) return 'Azure DevOps tardó demasiado en responder.';
   if (e?.status === 401) return 'No hay conexión válida con Azure DevOps. Revísala en Configuración.';
   return fallback;
 }

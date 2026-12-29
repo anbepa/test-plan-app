@@ -1,4 +1,5 @@
 /** Texto del contexto técnico: etiquetas, equivalencias, secciones y veredictos del juez (funciones puras). */
+import type { AzureAppSearchResult } from '@domain/models/code-agent.model';
 
 /**
  * Corrige de forma determinista la etiqueta (CAMBIO HU) de los comportamientos
@@ -14,28 +15,14 @@ export function reconcileChangeLabels(context: string, changedPaths: string[], d
     if (!changedLinesCache.has(path)) changedLinesCache.set(path, collectChangedLines(diff));
     return changedLinesCache.get(path)!;
   };
-  // Admite nombres abreviados ("UseCase.java" → ".../ReceivableAndSpecialUseCase.java").
-  const findChanged = (cited: string): string | undefined => {
-    const name = cited.toLowerCase();
-    return changedPaths.find((path) => (path.toLowerCase().split('/').pop() || '').endsWith(name));
-  };
-
   return context
     .split('\n')
     .map((line) => {
-      if (!/^\s*[-*]\s*\[RT-\d+\]\s*\(CAMBIO HU\)/.test(line)) return line;
-      const source = line.match(/\bFuentes?:\s*(.*)$/i)?.[1] || '';
-      const refs = [...source.matchAll(/([\w./…-]+\.[a-z]{2,10}):([\d,\s–-]+)/gi)];
+      const refs = changeRuleRefs(line);
       if (!refs.length) return line;
 
-      let lastFile = '';
       const touchesChange = refs.some(([, file, ranges]) => {
-        lastFile =
-          file
-            .replace(/^…|\.{3}/g, '')
-            .split('/')
-            .pop() || file;
-        const path = findChanged(lastFile);
+        const path = findChanged(changedPaths, file);
         if (!path) return false;
         const lines = changedLines(path);
         if (!lines) return true; // archivo cambiado sin diff visto: no se puede descartar
@@ -52,6 +39,34 @@ export function reconcileChangeLabels(context: string, changedPaths: string[], d
       return touchesChange ? line : line.replace('(CAMBIO HU)', '(EXISTENTE)');
     })
     .join('\n');
+}
+
+const CHANGE_RULE = /^\s*[-*]\s*\[RT-\d+\]\s*\(CAMBIO HU\)/;
+
+/** Citas archivo:líneas de una regla marcada (CAMBIO HU). */
+function changeRuleRefs(line: string): RegExpMatchArray[] {
+  if (!CHANGE_RULE.test(line)) return [];
+  const source = line.match(/\bFuentes?:\s*(.*)$/i)?.[1] || '';
+  return [...source.matchAll(/([\w./…-]+\.[a-z]{2,10}):([\d,\s–-]+)/gi)];
+}
+
+/** Archivo de la HU que corresponde a una cita. Admite nombres abreviados ("UseCase.java" → ".../PayUseCase.java"). */
+function findChanged(changedPaths: string[], cited: string): string | undefined {
+  const name = (
+    cited
+      .replace(/^…|\.{3}/g, '')
+      .split('/')
+      .pop() || cited
+  ).toLowerCase();
+  return changedPaths.find((path) => (path.toLowerCase().split('/').pop() || '').endsWith(name));
+}
+
+/** Archivos de la HU que citan las reglas (CAMBIO HU): sus diffs deciden si la etiqueta es correcta. */
+export function citedChangedPaths(context: string, changedPaths: string[]): string[] {
+  const cited = context
+    .split('\n')
+    .flatMap((line) => changeRuleRefs(line).map(([, file]) => findChanged(changedPaths, file)));
+  return [...new Set(cited.filter((path): path is string => !!path))];
 }
 
 /** Números de línea agregados (±1), junto a eliminadas, y los de las eliminadas en el archivo base. */
@@ -306,4 +321,15 @@ export function limitedNotice(limitedTerms: string[]): string {
     'NO concluyas que no existen ni los marques "no verificable en el repositorio": anótalos como "pendiente de verificar (búsqueda limitada)" ' +
     'o búscalos con otros términos más adelante.'
   );
+}
+
+/** Cuando no se muestran todas las líneas, dice cuántas hay en cada repo: la muestra puede dejar repos por fuera. */
+export function linesPerRepo({
+  totalCount,
+  matches,
+  byRepo,
+}: Pick<AzureAppSearchResult, 'totalCount' | 'matches' | 'byRepo'>): string {
+  if (!byRepo?.length || totalCount <= matches.length) return '';
+  const repos = byRepo.map((repo) => `${repo.repositoryName} ${repo.lines}`).join(' · ');
+  return `\nLíneas por repo: ${repos}. Para ver las que faltan, busca un término más específico.`;
 }

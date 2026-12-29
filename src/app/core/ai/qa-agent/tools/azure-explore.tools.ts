@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import type { QaToolContext } from '../qa-agent.models';
 import { listHeader, numericId, withNote } from './azure.tools';
+import { chatFile, fileSizeLabel } from '../chat-files';
+import { workItemRow } from './card-rows';
 
 /**
  * Dominio `azure`, herramientas generales: leer cualquier API de Azure DevOps de la organización,
@@ -14,6 +16,7 @@ const MAX_JSON_CHARS = 14_000;
 
 /** JSON compacto y recortado para el modelo (sin `_links` ni avatares, que solo ocupan espacio). */
 export function compactJson(data: unknown, max = MAX_JSON_CHARS): string {
+  if (data && typeof data === 'object' && !Object.keys(data).length) return 'Azure respondió sin datos.';
   const text = JSON.stringify(data, (key, value) =>
     key === '_links' || key === 'imageUrl' || key === 'avatar' || key === 'descriptor' ? undefined : value,
   );
@@ -32,6 +35,14 @@ function pick(item: unknown, path: string): unknown {
   return rest.length ? pick(record[head], rest.join('.')) : record[head];
 }
 
+const DISABLED_REPO = 'DESHABILITADO en Azure Repos: no se puede leer ni escribir aquí (suele estar en GitHub)';
+
+/** Los campos pedidos. Un repo deshabilitado siempre lo dice: si no, el modelo lo toma por uno activo. */
+function pickFields(item: unknown, fields: readonly string[]): Record<string, unknown> {
+  const picked = Object.fromEntries(fields.map((f) => [f, pick(item, f)]));
+  return pick(item, 'isDisabled') === true ? { ...picked, estado: DISABLED_REPO } : picked;
+}
+
 /**
  * Reduce una lista de la API (`value: [...]` o un arreglo): solo los elementos que contienen el
  * texto de `filter` y solo los campos pedidos. Así una lista grande (repos, ramas, builds) cabe.
@@ -46,7 +57,7 @@ export function shapeList(data: unknown, fields?: readonly string[], filter?: st
   const needle = filter?.toLowerCase();
   const items = list
     .filter((item) => !needle || JSON.stringify(item).toLowerCase().includes(needle))
-    .map((item) => (fields?.length ? Object.fromEntries(fields.map((f) => [f, pick(item, f)])) : item));
+    .map((item) => (fields?.length ? pickFields(item, fields) : item));
   return { count: items.length, total: list.length, value: items };
 }
 
@@ -82,7 +93,7 @@ const MIN_ROWS = 20;
 export const queryWorkItems = defineTool({
   name: 'query_work_items',
   description:
-    "Busca work items con una consulta WIQL libre (solo SELECT): cualquier combinación de campos, fechas, relaciones, tags, áreas, etc. Devuelve el TOTAL real, cuántos hay en cada estado y una tabla (id, tipo, estado, título, asignado, iteración) con los primeros. En [System.AreaPath] e [System.IterationPath] usa UNDER o = con la ruta completa o solo el nombre ('EQU0903 - BRAINSTORM', 'Sprint 260'): se completa sola; @CurrentIteration es el sprint actual y @CurrentIteration - 1 el anterior. Con @CurrentIteration la respuesta trae las fechas del sprint actual: para saber cuándo empieza o termina basta top 1. No admite subconsultas (IN (SELECT…)) ni el tipo de link: lo enlazado a un work item se lee con get_work_item. @Me es el usuario: para lo que tiene a cargo no filtres por estado, salvo que lo pida. Ej.: SELECT [System.Id] FROM WorkItems WHERE [System.WorkItemType] = 'Bug' AND [System.State] <> 'Closed' AND [System.ChangedDate] >= @Today - 7",
+    "Busca work items con una consulta WIQL libre (solo SELECT): cualquier combinación de campos, fechas, relaciones, tags, áreas, etc. Devuelve el TOTAL real, cuántos hay en cada estado y una tabla (id, tipo, estado, título, asignado, iteración) con los primeros. En [System.AreaPath] e [System.IterationPath] usa UNDER o = con la ruta completa o solo el nombre ('EQU0903 - BRAINSTORM', 'Sprint 260'): se completa sola; @CurrentIteration es el sprint actual y @CurrentIteration - 1 el anterior. Con @CurrentIteration la respuesta trae las fechas del sprint actual y de los tres siguientes: para saberlas basta una consulta con top 1. No admite subconsultas (IN (SELECT…)) ni el tipo de link: lo enlazado a un work item se lee con get_work_item. @Me es el usuario: para lo que tiene a cargo no filtres por estado, salvo que lo pida. Ej.: SELECT [System.Id] FROM WorkItems WHERE [System.WorkItemType] = 'Bug' AND [System.State] <> 'Closed' AND [System.ChangedDate] >= @Today - 7",
   kind: 'read',
   domain: 'azure',
   schema: z.object({
@@ -125,6 +136,7 @@ export const addComment = defineTool({
   }),
   argLabels: { work_item_id: 'Work item', text: 'Comentario' },
   title: (args) => `Comentar en el work item ${args.work_item_id}`,
+  preview: async (args, ctx: QaToolContext) => [(await workItemRow(ctx, args.work_item_id)).row],
   run: async (args, ctx: QaToolContext) => {
     const result = await ctx.azureWrite.updateWorkItemFields({
       workItemId: args.work_item_id,
@@ -134,14 +146,21 @@ export const addComment = defineTool({
   },
 });
 
-function kb(size: number): string {
-  return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
+/** Azure recibe el archivo a través del servidor de la app, que no acepta más. */
+const MAX_AZURE_FILE_BYTES = 3 * 1024 * 1024;
+
+function azureFile(ctx: QaToolContext, name: string) {
+  const file = chatFile(ctx, name);
+  if (file.size <= MAX_AZURE_FILE_BYTES) return file;
+  throw new Error(
+    `«${file.name}» pesa ${fileSizeLabel(file.size)} y a un work item se suben máximo 3 MB: se puede guardar como evidencia de la ejecución (save_run_evidence)`,
+  );
 }
 
 export const attachFileToWorkItem = defineTool({
   name: 'attach_file_to_work_item',
   description:
-    'Adjunta a un work item de Azure un archivo que el usuario subió en el chat con 📎 (máx. 3 MB), con comentario opcional. Usa el nombre exacto del archivo. Para varias evidencias de un Test Run usa open_evidence_upload. Pide aprobación.',
+    'Adjunta a un work item de Azure un archivo que el usuario subió en el chat con 📎 (máx. 3 MB), con comentario opcional. Usa el nombre exacto del archivo. Para guardarlo en una ejecución manual de la app usa save_run_evidence. Pide aprobación.',
   kind: 'write',
   domain: 'azure',
   schema: z.object({
@@ -152,11 +171,14 @@ export const attachFileToWorkItem = defineTool({
   argLabels: { work_item_id: 'Work item', file_name: 'Archivo', comment: 'Comentario' },
   title: (args) => `Adjuntar «${args.file_name}» al work item ${args.work_item_id}`,
   preview: async (args, ctx: QaToolContext) => {
-    const file = chatFile(ctx, args.file_name);
-    return [{ label: 'Tamaño', value: `${kb(file.size)} · ${file.type || 'sin tipo'}` }];
+    const file = azureFile(ctx, args.file_name);
+    return [
+      { label: 'Tamaño', value: `${fileSizeLabel(file.size)} · ${file.type || 'sin tipo'}` },
+      (await workItemRow(ctx, args.work_item_id)).row,
+    ];
   },
   run: async (args, ctx: QaToolContext) => {
-    const file = chatFile(ctx, args.file_name);
+    const file = azureFile(ctx, args.file_name);
     const result = await ctx.azureWrite.attachFile({
       workItemId: args.work_item_id,
       fileName: file.name,
@@ -166,19 +188,6 @@ export const attachFileToWorkItem = defineTool({
     return { ok: true, data: `«${file.name}» adjuntado al work item ${result.workItemId}.` };
   },
 });
-
-function chatFile(ctx: QaToolContext, name: string) {
-  const files = ctx.files();
-  const file = files.find((f) => f.name === name) ?? files.find((f) => f.name.toLowerCase() === name.toLowerCase());
-  if (!file) {
-    throw new Error(
-      files.length
-        ? `No hay un archivo «${name}» en el chat. Adjuntos: ${files.map((f) => f.name).join(', ')}.`
-        : 'El usuario no ha adjuntado archivos en el chat (botón 📎).',
-    );
-  }
-  return file;
-}
 
 export const AZURE_EXPLORE_TOOLS = [
   azureApiGet,

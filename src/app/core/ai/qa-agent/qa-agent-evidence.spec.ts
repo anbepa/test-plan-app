@@ -22,7 +22,13 @@ function scope(access: Partial<HuCodeAccess> | Error, over: Partial<QaAgentGraph
     openCode,
     scope: {
       state: state as unknown as QaAgentGraphState,
-      ctx: { openCode, code: new Map(), question: '' } as unknown as QaAgentRunContext,
+      ctx: {
+        openCode,
+        code: new Map(),
+        question: '',
+        failures: { count: 0, calls: new Map() },
+        invalidWrites: new Map(),
+      } as unknown as QaAgentRunContext,
       emit: () => undefined,
     },
   };
@@ -43,6 +49,20 @@ describe('Agente QA · cambios de código de la HU', () => {
     const { scope: s } = scope({ changes });
     expect((await runCall(call('search_code'), s)).result).toContain('CAMBIOS DE CÓDIGO');
     expect((await runCall(call('read_files'), s)).result).toBe('contenido');
+  });
+
+  it('buscar en todo el aplicativo no necesita un repo ni abre el código de la HU', async () => {
+    const { scope: s, openCode } = scope({}, { workItemId: undefined });
+    const read = () => runCall(call('read_files', { files: [{ path: 'repo_a:/src/x.ts' }] }), s);
+    expect((await read()).result).toContain('No hay código abierto');
+    expect((await runCall(call('search_app', { terms: ['tbl_x'] }), s)).result).toBe('contenido');
+    // Lo que mostró la búsqueda se lee sin abrir ese repo; lo demás sí pide uno.
+    expect((await read()).result).toBe('contenido');
+    expect((await runCall(call('search_code', { query: 'x' }), s)).result).toContain('No hay código abierto');
+    expect(openCode).toHaveBeenCalledOnceWith('*');
+    const withHu = scope({ changes });
+    await runCall(call('search_app', { terms: ['tbl_x'] }), withHu.scope);
+    expect(withHu.openCode).toHaveBeenCalledOnceWith('*');
   });
 
   it('una HU sin código vinculado lo dice; otro error no se confunde con eso', async () => {
@@ -69,6 +89,11 @@ describe('Agente QA · conclusiones con todas las fuentes', () => {
     expect(isBroadQuestion('¿La HU 1 está lista para producción?')).toBeTrue();
     expect(isBroadQuestion('Sube la matriz de riesgos de la HU')).toBeFalse();
     expect(isBroadQuestion('¿Quién creó la HU 7952558?')).toBeFalse();
+    expect(isBroadQuestion('Dame el avance de la ejecución de la HU 1: qué pasó, qué falló y qué falta')).toBeFalse();
+    expect(isBroadQuestion('propón el escenario que falta con pasos y resultado esperado')).toBeFalse();
+    expect(isBroadQuestion('¿que falta en la HU 1?')).toBeTrue();
+    expect(isBroadQuestion('dame las pruebas que faltan por ejecutar de la HU 1')).toBeTrue();
+    expect(isBroadQuestion('¿Cómo quedó la ejecución de la HU 1 y qué falta para salir a producción?')).toBeTrue();
   });
 
   it('devuelve una vez la conclusión si faltan fuentes por consultar', () => {
@@ -88,5 +113,17 @@ describe('Agente QA · conclusiones con todas las fuentes', () => {
     expect(uncheckedSources(all.slice(0, 1), true).length).toBe(2);
     const ctx = { question, openCode: null } as unknown as QaAgentRunContext;
     expect(answerObjection('¿Cuál HU?', { messages: [], workItemId: undefined }, ctx)).toBeNull();
+  });
+});
+
+describe('Agente de QA · repositorios de Azure', () => {
+  it('un repo que el usuario dice que es de Azure lleva las herramientas de Azure Repos', () => {
+    expect(routeByKeywords('Lee el README del repositorio AB1234_FRONT de Azure')).toEqual([
+      'pipelines',
+      'codigo',
+      'azure',
+    ]);
+    expect(routeByKeywords('En el repositorio de Azure AB1234_FRONT mira el pom')).toContain('pipelines');
+    expect(routeByKeywords('Abre el repositorio AB1234_FRONT')).toEqual(['codigo']);
   });
 });

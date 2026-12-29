@@ -17,6 +17,7 @@ import {
   type AutomationFile,
 } from './_automation-validate';
 import {
+  automationBranchesOf,
   commitAutomationFiles,
   createAutomationBranch,
   createAutomationPullRequest,
@@ -106,7 +107,15 @@ export async function routeAutomation(req: DevopsRequest, env: DevopsEnv): Promi
     if (action === 'index') return repoIndex(env, config, req.query);
   }
   if (req.method === 'GET' && action === 'builds') {
-    return branchBuilds(env, config, validAutomationBranch(req.query['branch'], config));
+    if (req.query['branch']) return branchBuilds(env, config, validAutomationBranch(req.query['branch'], config));
+    const huId = parseId(req.query['huId']);
+    const [branch, ...otherBranches] = await automationBranchesOf(
+      { token: env.githubToken, fetch: env.fetch },
+      config,
+      huId,
+    );
+    if (!branch) throw new DevopsError(404, `La HU ${huId} no tiene rama de automatización (feature/${huId}_…).`);
+    return { ...(await branchBuilds(env, config, branch)), otherBranches };
   }
   if (req.method === 'GET' && action === 'result') {
     const releaseId = req.query['releaseId'];

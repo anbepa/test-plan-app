@@ -44,6 +44,7 @@ describe('AppComponent', () => {
     const providers = jasmine.createSpyObj<AiProvidersService>('AiProvidersService', {
       getActiveProviderId: 'deepseek',
       setActiveProvider: undefined,
+      syncWith: undefined,
     });
     TestBed.configureTestingModule({
       imports: [AppComponent],

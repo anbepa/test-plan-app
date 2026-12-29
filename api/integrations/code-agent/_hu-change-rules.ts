@@ -1,5 +1,5 @@
 /** Reglas puras para saber qué ramas y archivos pertenecen a una HU, comunes a Azure y GitHub. */
-import { isReadableFile, type RepoSource, truthy } from './_code-common';
+import { isReadableFile, mapLimit, type RepoSource, truthy } from './_code-common';
 import { chainsChangedLines, type DiffSegment, fileChains } from './_code-diff';
 
 /** Archivo cambiado en un PR, commit o rama. */
@@ -417,20 +417,24 @@ async function refineCoveredGroups(
   groups: ChangeGroup[],
   covered: { group: ChangeGroup; keeper: ChangeGroup }[],
 ): Promise<ChangeGroup[]> {
-  const changedLines = async (group: ChangeGroup, file: GroupFile) =>
-    chainsChangedLines(await fileChains(source, group.projectId, group.repositoryId, file.path, file.segments));
+  // Sin poder leerlo no se sabe si trae algo nuevo: null conserva el archivo en vez de descartarlo.
+  const changedLines = (group: ChangeGroup, file: GroupFile) =>
+    fileChains(source, group.projectId, group.repositoryId, file.path, file.segments).then(
+      chainsChangedLines,
+      () => null,
+    );
   const isSubset = (a: Set<string>, b: Set<string>) => [...a].every((item) => b.has(item));
   for (const { group, keeper } of covered) {
-    const extra: GroupFile[] = [];
-    for (const file of group.files) {
-      if (BUILD_CONFIG_FILE.test(file.path)) continue;
+    const files = group.files.filter((file) => !BUILD_CONFIG_FILE.test(file.path));
+    // En paralelo y con el orden de siempre: son dos lecturas por archivo y una HU grande trae decenas.
+    const compared = await mapLimit(files, 6, async (file): Promise<GroupFile | null> => {
       // selectGroups ya comprobó que el grupo preferido tiene este archivo.
       const keptFile = keeper.files.find((item) => item.path === file.path)!;
       const [own, kept] = await Promise.all([changedLines(group, file), changedLines(keeper, keptFile)]);
-      if (!own || !kept || !isSubset(own.added, kept.added) || !isSubset(own.removed, kept.removed)) {
-        extra.push({ ...file, exclude: keptFile.segments });
-      }
-    }
+      const isNew = !own || !kept || !isSubset(own.added, kept.added) || !isSubset(own.removed, kept.removed);
+      return isNew ? { ...file, exclude: keptFile.segments } : null;
+    });
+    const extra = compared.filter(truthy);
     if (extra.length) {
       groups.push({ ...group, files: extra, extraOver: keeper.targetBranch });
     } else {

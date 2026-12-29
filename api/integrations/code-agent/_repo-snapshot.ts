@@ -24,7 +24,8 @@ interface Snapshot {
 const cache = new Map<string, Snapshot>();
 const inflight = new Map<string, Promise<Map<string, string>>>();
 
-const keyOf = (owner: string, repo: string, ref: string) => `${owner}/${repo}@${ref}`;
+/** Cada token tiene su copia: la de una persona no se le entrega a otra que quizá no puede ver el repo. */
+const keyOf = (token: string, owner: string, repo: string, ref: string) => `${token}|${owner}/${repo}@${ref}`;
 
 function evict() {
   let total = 0;
@@ -36,8 +37,8 @@ function evict() {
 }
 
 /** Archivos ya descargados de repo@ref, o null (no descarga nada). */
-function peek(owner: string, repo: string, ref: string): Map<string, string> | null {
-  const hit = cache.get(keyOf(owner, repo, ref));
+function peek(token: string, owner: string, repo: string, ref: string): Map<string, string> | null {
+  const hit = cache.get(keyOf(token, owner, repo, ref));
   return hit && Date.now() - hit.at < TTL_MS ? hit.files : null;
 }
 
@@ -81,8 +82,8 @@ async function download(token: string, owner: string, repo: string, ref: string)
 
 /** Archivos legibles de repo@ref (descarga una vez y reutiliza). */
 async function getSnapshot(token: string, owner: string, repo: string, ref: string): Promise<Map<string, string>> {
-  const key = keyOf(owner, repo, ref);
-  const files = peek(owner, repo, ref);
+  const key = keyOf(token, owner, repo, ref);
+  const files = peek(token, owner, repo, ref);
   if (files) return files;
   if (!inflight.has(key)) {
     inflight.set(

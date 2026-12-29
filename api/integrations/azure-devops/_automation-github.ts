@@ -87,6 +87,14 @@ async function headSha(gh: GithubEnv, config: AutomationConfig, branch: string):
   return ref.object.sha;
 }
 
+/** Ramas de automatización de una HU (feature/<HU>_…): el usuario suele dar solo el número de la HU. */
+export async function automationBranchesOf(gh: GithubEnv, config: AutomationConfig, huId: number): Promise<string[]> {
+  const refs = (await github(gh, `${repoPath(config)}/git/matching-refs/heads/feature/${huId}_`)) as { ref?: string }[];
+  return refs
+    .map((item) => (item.ref ?? '').replace(/^refs\/heads\//, ''))
+    .filter((name) => AUTOMATION_BRANCH.test(name));
+}
+
 /** Crea la rama desde la rama base. Si ya existe, la devuelve sin cambios. */
 export async function createAutomationBranch(gh: GithubEnv, config: AutomationConfig, branch: string) {
   let existing: string | undefined;

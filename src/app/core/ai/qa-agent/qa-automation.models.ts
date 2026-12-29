@@ -80,7 +80,11 @@ export interface QaAutomationDesk {
   ): Promise<{ ref: string; path: string; files: string[]; dirs: string[] }>;
   automationFile(file: string, ref?: string): Promise<{ path: string; ref: string; lines: number; content: string }>;
   validateAutomation(files: QaAutomationFile[], huId?: number): Promise<QaAutomationValidation>;
-  automationBuilds(branch: string): Promise<{ branch: string; builds: QaAutomationBuild[] }>;
+  /** Por rama o, si solo se conoce la HU, por la rama feature/<HU>_… que tenga en GitHub. */
+  automationBuilds(target: {
+    branch?: string;
+    huId?: number;
+  }): Promise<{ branch: string; otherBranches?: string[]; builds: QaAutomationBuild[] }>;
   /** Sin id: la corrida más reciente del ambiente de estabilización. */
   stabilizationResult(releaseId?: number): Promise<QaStabilizationResult>;
   createAutomationBranch(

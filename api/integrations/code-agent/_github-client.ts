@@ -7,14 +7,16 @@ import {
   type ErrorLike,
   isReadableFile,
   LIMITS,
+  releaseText,
   type RepoSource,
   type RepoVersion,
 } from './_code-common';
+import { savedReply, saveReply } from './_github-etags';
 import type { FileChange } from './_hu-change-rules';
 
 /** Copias de repos en memoria (`_repo-snapshot.ts`): archivo → texto. */
 export interface Snapshots {
-  peek(owner: string, repo: string, ref: string): Map<string, string> | null;
+  peek(token: string, owner: string, repo: string, ref: string): Map<string, string> | null;
   getSnapshot(token: string, owner: string, repo: string, ref: string): Promise<Map<string, string>>;
 }
 
@@ -79,6 +81,9 @@ async function githubRequest<T = unknown>(
   path: string,
   { raw = false, allow404 = false }: { raw?: boolean; allow404?: boolean } = {},
 ): Promise<T> {
+  const known = savedReply(token, path, raw);
+  const reuse = ({ body }: { body: string }) => (raw ? body : JSON.parse(body)) as T;
+  if (known?.final) return reuse(known);
   const timeoutMs = Number(process.env['GITHUB_TIMEOUT_MS'] || DEFAULT_TIMEOUT_MS);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -89,10 +94,15 @@ async function githubRequest<T = unknown>(
         Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
         'User-Agent': 'test-plan-app-code-agent',
+        ...(known ? { 'If-None-Match': known.etag } : {}),
       },
       signal: controller.signal,
     });
 
+    if (response.status === 304 && known) {
+      saveReply(token, path, raw, known);
+      return reuse(known);
+    }
     if (response.status === 404 && allow404) return null as T;
     if (!response.ok) {
       const body: { message?: unknown } = await response.json().catch(() => ({}));
@@ -109,12 +119,15 @@ async function githubRequest<T = unknown>(
         (response.status === 403 &&
           (response.headers.get('x-ratelimit-remaining') === '0' || /rate limit/i.test(detail)))
       ) {
+        // Con cupo restante, el freno es por velocidad: la hora de reinicio del cupo no aplica.
+        const slowedDown = Number(response.headers.get('x-ratelimit-remaining')) > 0;
+        const reset = slowedDown ? 0 : Number(response.headers.get('x-ratelimit-reset'));
+        const resetAt = reset ? reset * 1000 : null;
         const error = new CodeAgentError(
           429,
-          'Se alcanzó el límite de consultas de GitHub. Intenta de nuevo en unos minutos.',
+          `Se alcanzó el límite de consultas de GitHub. Se libera ${releaseText(resetAt)}.`,
         );
-        const reset = Number(response.headers.get('x-ratelimit-reset'));
-        error.resetAt = reset ? reset * 1000 : null;
+        error.resetAt = resetAt;
         throw error;
       }
       if (response.status === 403)
@@ -130,8 +143,10 @@ async function githubRequest<T = unknown>(
       if (response.status === 422) throw new CodeAgentError(422, detail || 'GitHub rechazó la consulta.');
       throw new CodeAgentError(502, 'No fue posible consultar GitHub en este momento.');
     }
-    if (raw) return (await response.text()) as T;
-    const json = await response.json();
+    const body = await response.text();
+    saveReply(token, path, raw, { etag: response.headers.get('etag'), body });
+    if (raw) return body as T;
+    const json = JSON.parse(body);
     if (path === '/user' && json && typeof json === 'object') {
       json.__scopes = response.headers.get('x-oauth-scopes');
       json.__classic = /^ghp_/.test(token);
@@ -201,7 +216,7 @@ function githubSource(token: string, snapshots: Snapshots = NO_SNAPSHOTS): RepoS
   return {
     // Si el repo@versión ya se descargó completo (search_code), se lee de ahí sin consultar GitHub.
     content: (owner, repo, ref, path) => {
-      const files = snapshots.peek(owner, repo, ref);
+      const files = snapshots.peek(token, owner, repo, ref);
       const key = toRepoPath(path);
       return files && files.has(key)
         ? Promise.resolve(files.get(key) as string)

@@ -22,6 +22,8 @@ export {
   type QaPipelineRun,
   type QaPipelineDiagnosis,
   type QaReleaseRun,
+  type QaRunFilter,
+  type QaRunList,
   type QaReleaseDiagnosis,
   type QaReleaseLogQuery,
   type QaReleaseLog,
@@ -48,6 +50,8 @@ export {
   type QaCaseResult,
   type QaTestRunSummary,
   type QaTestRunDetail,
+  type QaRunStep,
+  type QaEvidenceItem,
   type QaHandoff,
   type QaExecutionDesk,
 } from './qa-plan.models';
@@ -171,6 +175,8 @@ export interface QaConversationContext {
   codeRepo?: string;
   /** Última automatización validada en la conversación (para corregirla sin reescribirla). */
   automationDraft?: QaAutomationDraft;
+  /** Planes y ejecuciones que el agente ya usó, con su id («plan de la app <uuid> «título»»). */
+  refs?: string[];
 }
 
 export interface QaAutomationDraft {

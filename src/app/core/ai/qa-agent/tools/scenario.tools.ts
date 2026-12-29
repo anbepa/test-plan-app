@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import { describeScenarios, type ScenarioEditResult, type ScenarioOp } from '../../hu-scenario-ops';
 import type { QaScenarioDraft, QaToolContext } from '../qa-agent.models';
+import { planRow } from './card-rows';
 
 /**
  * Dominio `plan`: generar escenarios de una HU (igual que "Generar planes de prueba"), revisarlos y
@@ -49,8 +50,18 @@ function caseList(cases: { title: string; steps?: unknown[] }[]): string {
 function changesText(result: ScenarioEditResult): string {
   if (result.errors.length) throw new Error(result.errors.join(' '));
   return result.changes
-    .map((c) => `${c.kind === 'add' ? '+' : c.kind === 'delete' ? '−' : '~'} ${c.target}: ${c.detail}`)
+    .map((c) => {
+      const sign = c.kind === 'add' ? '+' : c.kind === 'delete' ? '−' : '~';
+      const texts = [c.before, c.after].filter((value) => value !== undefined).map((value) => `«${short(value)}»`);
+      return `${sign} ${c.target}: ${c.detail}${texts.length ? ` ${texts.join(' → ')}` : ''}`;
+    })
     .join('\n');
+}
+
+/** Quien aprueba debe ver el texto que cambia, no solo que cambia. */
+function short(value: string | undefined): string {
+  const flat = (value || 'vacío').replace(/\s*\n\s*/g, ' / ');
+  return flat.length > 300 ? `${flat.slice(0, 300)}…` : flat;
 }
 
 export const generateScenarios = defineTool({
@@ -103,14 +114,16 @@ export const saveTestPlan = defineTool({
     title: z.string().trim().max(300).optional().describe('Nombre del plan nuevo (vacío = plantilla de la app)'),
   }),
   argLabels: { draft_ids: 'Borradores', plan_id: 'Plan existente', title: 'Nombre del plan' },
-  hiddenArgs: ['draft_ids'],
+  hiddenArgs: ['draft_ids', 'plan_id'],
   title: (args) => (args.plan_id ? 'Agregar HU al plan de pruebas' : 'Crear plan de pruebas'),
-  preview: async (args, ctx: QaToolContext) =>
-    args.draft_ids.map((id) => {
+  preview: async (args, ctx: QaToolContext) => [
+    ...(args.plan_id ? [await planRow(ctx, args.plan_id)] : []),
+    ...args.draft_ids.map((id) => {
       const draft = ctx.scenarios.draft(id);
-      if (!draft) return { label: id, value: 'Borrador no encontrado (genera de nuevo los escenarios).' };
+      if (!draft) throw new Error(`No existe el borrador ${id}: genera de nuevo los escenarios`);
       return { label: `HU ${draft.huId} · ${draft.cases.length} escenarios`, value: caseList(draft.cases) };
     }),
+  ],
   run: async (args, ctx: QaToolContext) => {
     const saved = await ctx.scenarios.saveToPlan({ draftIds: args.draft_ids, planId: args.plan_id, title: args.title });
     return {
@@ -144,9 +157,12 @@ export const editPlanScenarios = defineTool({
   domain: 'plan',
   schema: z.object({ plan_id: planId, hu_id: appHuId, ops }),
   argLabels: { plan_id: 'Plan', hu_id: 'HU', ops: 'Operaciones' },
-  hiddenArgs: ['ops'],
+  hiddenArgs: ['ops', 'plan_id'],
+  // Borrar un escenario no se puede deshacer: pide la segunda confirmación.
+  isDanger: (args) => args.ops.some((op) => op.op === 'delete_case'),
   title: (args) => `Editar escenarios de la HU ${args.hu_id}`,
   preview: async (args, ctx: QaToolContext) => [
+    await planRow(ctx, args.plan_id),
     {
       label: 'Cambios',
       value: changesText(
@@ -168,7 +184,17 @@ export const removeUserStoryFromPlan = defineTool({
   domain: 'plan',
   schema: z.object({ plan_id: planId, hu_id: appHuId }),
   argLabels: { plan_id: 'Plan', hu_id: 'HU' },
+  hiddenArgs: ['plan_id'],
   title: (args) => `Quitar la HU ${args.hu_id} del plan`,
+  preview: async (args, ctx: QaToolContext) => {
+    const plan = await planRow(ctx, args.plan_id);
+    const { huTitle, cases } = await ctx.scenarios.planScenarios(args.plan_id, args.hu_id);
+    return [
+      plan,
+      { label: 'HU', value: `${args.hu_id} «${huTitle}»` },
+      { label: `Se borran ${cases.length} escenarios (no se puede deshacer)`, value: caseList(cases) },
+    ];
+  },
   run: async (args, ctx: QaToolContext) => {
     await ctx.scenarios.removeUserStory(args.plan_id, args.hu_id);
     return { ok: true, data: `HU ${args.hu_id} quitada del plan ${args.plan_id}.` };

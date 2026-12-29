@@ -1,7 +1,14 @@
-import { routeDevops, type DevopsEnv, type FetchResponse } from '../../../../../api/integrations/azure-devops/_devops';
+import {
+  readTwice,
+  routeDevops,
+  type DevopsEnv,
+  type FetchResponse,
+} from '../../../../../api/integrations/azure-devops/_devops';
 import {
   apiUrl,
   matchPaths,
+  prefixSearch,
+  textOperators,
   pathOperators,
   huTitleKey,
   planScopeFor,
@@ -170,6 +177,41 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     );
   });
 
+  it('los textos se buscan con el índice de palabras (CONTAINS recorre todo y no alcanza a responder)', () => {
+    expect(textOperators("[System.Title] CONTAINS 'a' OR [System.Tags] CONTAINS 'b'")).toBe(
+      "[System.Title] CONTAINS WORDS 'a' OR [System.Tags] CONTAINS 'b'",
+    );
+    expect(textOperators("[System.Title] NOT CONTAINS WORDS 'a'")).toBe("[System.Title] NOT CONTAINS WORDS 'a'");
+    expect(prefixSearch("[System.Title] CONTAINS WORDS 'd''oro masiv' AND [System.State] = 'New'")).toBe(
+      "[System.Title] CONTAINS WORDS 'd''oro masiv*' AND [System.State] = 'New'",
+    );
+    expect(prefixSearch("[System.Title] NOT CONTAINS WORDS 'a'")).toBe("[System.Title] NOT CONTAINS WORDS 'a'");
+  });
+
+  it('WIQL: si no hay palabras completas prueba por el comienzo; si tampoco, explica cómo busca Azure', async () => {
+    const queries: string[] = [];
+    const search = (hit: string) => {
+      const { env: e2 } = env((url) =>
+        url.includes('/wiql') ? { body: { workItems: [] } } : { body: { value: [{ id: 7, fields: {} }] } },
+      );
+      const fetch = e2.fetch;
+      e2.fetch = async (url, init) => {
+        const query = url.includes('/wiql') ? (JSON.parse(init.body!).query as string) : '';
+        if (query) queries.push(query);
+        const found = query.includes(hit);
+        return found
+          ? ({ ok: true, status: 200, json: async () => ({ workItems: [{ id: 7 }] }) } as FetchResponse)
+          : fetch(url, init);
+      };
+      return routeDevops(wiqlPost("SELECT [System.Id] FROM WorkItems WHERE [System.Title] CONTAINS 'mante'"), e2);
+    };
+    expect(((await search("'mante*'")) as Counted).total).toBe(1);
+    expect(queries.map((q) => q.split('CONTAINS WORDS ')[1])).toEqual(["'mante'", "'mante*'"]);
+    const none = (await search('nada')) as Counted;
+    expect(none.total).toBe(0);
+    expect(none.note).toContain('distingue las tildes');
+  });
+
   it('comentarios: agrega el proyecto del work item y repite en versión preliminar', async () => {
     const { calls, env: e2 } = env((url) => {
       if (url.includes('fields=System.TeamProject'))
@@ -183,6 +225,19 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     expect(calls[calls.length - 1].url).toBe(
       'https://dev.azure.com/org/Mi%20Proyecto/_apis/wit/workItems/7/comments?api-version=7.1-preview',
     );
+  });
+
+  it('una lectura colgada se pide otra vez sin esperar a que venza, y gana la primera que responda', async () => {
+    const ok = (id: number) => ({ ok: true, status: 200, json: async () => ({ id }) }) as FetchResponse;
+    const replies = [new Promise<FetchResponse>(() => undefined), Promise.resolve(ok(2))];
+    const once = jasmine.createSpy('once').and.callFake(() => replies[once.calls.count() - 1]);
+    expect(await (await readTwice(once, 5)).json()).toEqual({ id: 2 });
+    expect(once).toHaveBeenCalledTimes(2);
+
+    const fast = jasmine.createSpy('fast').and.resolveTo(ok(1));
+    await readTwice(fast, 5);
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(fast).toHaveBeenCalledTimes(1);
   });
 
   it('una lectura que falla se repite una vez; una escritura no se repite', async () => {
@@ -253,6 +308,52 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
     );
     expect(result.failedSteps[0].logTail.split('\n').length).toBe(150);
     expect(result.failedSteps[0].logTail.endsWith('linea 200')).toBeTrue();
+  });
+
+  it('un build que no arrancó por un pipeline inválido dice la causa aunque no tenga pasos (204)', async () => {
+    const { env: x } = env((url) =>
+      url.includes('/timeline') || url.includes('/logs')
+        ? { status: 204, body: undefined }
+        : {
+            body: {
+              id: 5,
+              status: 'completed',
+              result: 'failed',
+              validationResults: [{ result: 'error', message: 'The pipeline is not valid. Job E2E: falta un paso.' }],
+            },
+          },
+    );
+    const run = (await routeDevops(get(['builds', '5']), x)) as { validationErrors: string[]; failedSteps: unknown[] };
+    expect(run.validationErrors).toEqual(['The pipeline is not valid. Job E2E: falta un paso.']);
+    expect(run.failedSteps).toEqual([]);
+  });
+
+  it('un PAT vencido (203 con la página de inicio de sesión) se marca como rechazado, y lo que no es JSON se explica', async () => {
+    const expired = env(() => ({ status: 203, body: '<html>' })).env;
+    await expectAsync(routeDevops(get(['work-items', '5']), expired)).toBeRejectedWith(
+      jasmine.objectContaining({ status: 424 }),
+    );
+    const html = env(() => ({ body: {} })).env;
+    const page = { ok: true, status: 200, json: () => Promise.reject(new SyntaxError('<')), text: async () => '<' };
+    html.fetch = async () => page as unknown as FetchResponse;
+    await expectAsync(routeDevops(get(['work-items', '5']), html)).toBeRejectedWith(
+      jasmine.objectContaining({ status: 502 }),
+    );
+  });
+
+  it('GET builds filtra por resultado, días y «los míos» como lo acepta Azure', async () => {
+    const id = '11111111-2222-4333-8444-555555555555';
+    const { calls, env: x } = env((url) =>
+      url.includes('connectionData') ? { body: { authenticatedUser: { id } } } : { body: { value: [] } },
+    );
+    await routeDevops(get(['builds'], { project: 'Uno', result: 'failed', days: '7', mine: 'true' }), x);
+    const url = decodeURIComponent(calls.find((c) => c.url.includes('/build/builds'))!.url);
+    expect(url).toContain('queryOrder=finishTimeDescending&statusFilter=completed&resultFilter=failed');
+    expect(url).toContain(`requestedFor=${id}`);
+    expect(url).toMatch(/minTime=\d{4}-\d\d-\d\dT/);
+    await expectAsync(routeDevops(get(['builds'], { project: 'Uno', result: 'x&y' }), x)).toBeRejectedWith(
+      jasmine.objectContaining({ status: 400 }),
+    );
   });
 
   it('GET builds?definitionId lista las últimas ejecuciones', async () => {
@@ -403,6 +504,27 @@ describe('Backend devops · lecturas generales (Fase 5)', () => {
       ]);
       const { releases } = (await routeDevops(get(['releases']), e2)) as Runs;
       expect(releases.map((r) => r.id)).toEqual([3, 1, 2]);
+    });
+
+    it('el log de un release se busca en todos los proyectos; si no llega de ninguno, es un error', async () => {
+      const query = { environmentId: '1', phaseId: '2', taskId: '3', grep: 'warning' };
+      const { env: e2 } = twoProjects((url) =>
+        url.includes('/Dos/') ? { body: 'ok\nwarning: algo' } : { status: 404, body: '' },
+      );
+      const log = (await routeDevops(get(['releases', '9', 'log'], query), e2)) as { project: string; text: string };
+      expect(log.project).toBe('Dos');
+      expect(log.text).toContain('warning: algo');
+      const none = twoProjects(() => ({ status: 404, body: '' })).env;
+      await expectAsync(routeDevops(get(['releases', '9', 'log'], query), none)).toBeRejectedWithError(
+        /no entregó el log/,
+      );
+    });
+
+    it('si un proyecto no responde, la lista dice cuál falta', async () => {
+      const { env: e2 } = twoProjects((url) =>
+        url.includes('/Uno/') ? { status: 503, body: {} } : { body: { value: [{ id: 3 }] } },
+      );
+      expect(await routeDevops(get(['builds']), e2)).toEqual(jasmine.objectContaining({ unavailable: ['Uno'] }));
     });
   });
 

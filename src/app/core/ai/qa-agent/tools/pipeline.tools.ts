@@ -5,6 +5,7 @@ import type {
   QaPipelineRun,
   QaReleaseDiagnosis,
   QaReleaseRun,
+  QaRunList,
   QaToolContext,
 } from '../qa-agent.models';
 import { compactJson } from './azure-explore.tools';
@@ -91,6 +92,11 @@ export function describeDiagnosis(d: QaPipelineDiagnosis): string {
     `Inicio: ${localDateTime(b.started) || '?'} · Fin: ${localDateTime(b.finished) || '?'}${b.url ? ` · ${b.url}` : ''}`,
     `Repositorio: ${b.repository?.name || '?'}${d.yamlFile ? ` · YAML: ${d.yamlFile}` : ''}`,
   ];
+  if (d.validationErrors?.length) {
+    lines.push(
+      `\n## Causa: la ejecución no arrancó porque el pipeline no es válido (no hay pasos ni logs)\n- ${d.validationErrors.join('\n- ')}`,
+    );
+  }
   if (d.stages.length)
     lines.push(`\n## Etapas\n${d.stages.map((s) => `- ${s.name}: ${s.result || s.state || '?'}`).join('\n')}`);
   if (d.failedSteps.length) {
@@ -101,7 +107,7 @@ export function describeDiagnosis(d: QaPipelineDiagnosis): string {
       );
       lines.push(...stepLogBlocks(step));
     }
-  } else if (b.result && b.result !== 'succeeded') {
+  } else if (b.result && b.result !== 'succeeded' && !d.validationErrors?.length) {
     lines.push('\nNo hay pasos con error en la línea de tiempo (puede haberse cancelado o no haber arrancado).');
   }
   if (d.warnings.length) lines.push(`\n## Advertencias\n- ${d.warnings.join('\n- ')}`);
@@ -262,33 +268,50 @@ export const inspectPipeline = defineTool({
   },
 });
 
+/** Una lista a medias debe decirlo: si no, el modelo concluye que no hay más. */
+function incomplete({ unavailable }: QaRunList): string {
+  return unavailable?.length
+    ? ` OJO: no respondió ${unavailable.join(' ni ')}, así que falta lo de ese proyecto. No concluyas que no hay ejecuciones: repite la consulta con project.`
+    : '';
+}
+
+const scopeLabel = ({ mine }: { mine?: boolean }) =>
+  mine ? ' (solo las que lanzó el usuario)' : ' (de todos los equipos de la organización)';
+
 export const pipelineRuns = defineTool({
   name: 'list_pipeline_runs',
   description:
-    'Lista las últimas ejecuciones de un pipeline, opcionalmente de una rama: para ver si falla siempre o desde cuándo. Sin definition_id lista las más recientes de todos los pipelines del proyecto (o de todos los proyectos).',
+    'Lista las últimas ejecuciones de un pipeline, opcionalmente de una rama: para ver si falla siempre o desde cuándo. Sin definition_id trae las de TODOS los equipos (en una organización grande, miles al día): si preguntan por sus pipelines o por «los pipelines» sin decir cuál, usa mine=true y dilo en la respuesta. Filtra con result y days en vez de leer la lista entera.',
   kind: 'read',
   domain: PIPELINES_DOMAIN,
   schema: z.object({
     definition_id: numericId().optional().describe('Id del pipeline'),
     kind: z.enum(['build', 'release']).optional().describe('release = pipeline clásico de Release'),
     branch: z.string().trim().max(200).optional().describe('Rama (main, feature/x…)'),
+    result: z.enum(['failed', 'succeeded', 'canceled']).optional().describe('Solo las que terminaron así'),
+    days: z.number().int().min(1).max(365).optional().describe('Solo las de los últimos N días'),
+    mine: z.boolean().optional().describe('true = solo las que lanzó el usuario'),
     top: z.number().int().min(1).max(20).optional(),
     project,
   }),
   run: async (args, ctx: QaToolContext) => {
+    const filter = {
+      definitionId: args.definition_id,
+      top: args.top ?? 10,
+      project: args.project,
+      result: args.result,
+      days: args.days,
+      mine: args.mine || undefined,
+    };
     if (args.kind === 'release') {
-      const r = await ctx.azure.releaseRuns({
-        definitionId: args.definition_id,
-        top: args.top ?? 10,
-        project: args.project,
-      });
-      if (!r.releases.length) return { ok: true, data: 'Sin releases para ese filtro.' };
+      const r = await ctx.azure.releaseRuns(filter);
+      if (!r.releases.length) return { ok: true, data: `Sin releases para ese filtro.${incomplete(r)}` };
       return {
         ok: true,
         data: args.definition_id
           ? [`Proyecto ${r.project}`, ...RELEASE_HEADER, ...r.releases.map(releaseLine)].join('\n')
           : [
-              `Los más recientes de ${r.project}`,
+              `Los más recientes de ${r.project}${scopeLabel(args)}${incomplete(r)}`,
               ...withPipeline(
                 RELEASE_HEADER,
                 r.releases.map((x) => [releaseLine(x), x] as const),
@@ -296,16 +319,11 @@ export const pipelineRuns = defineTool({
             ].join('\n'),
       };
     }
-    const runs = await ctx.azure.pipelineRuns({
-      definitionId: args.definition_id,
-      branch: args.branch,
-      top: args.top ?? 10,
-      project: args.project,
-    });
+    const runs = await ctx.azure.pipelineRuns({ ...filter, branch: args.branch });
     if (!runs.builds.length) {
       return {
         ok: true,
-        data: 'Sin ejecuciones de build para ese filtro. Si es un pipeline de Release, usa kind "release".',
+        data: `Sin ejecuciones de build para ese filtro. Los pipelines de Release se consultan aparte: kind "release".${incomplete(runs)}`,
       };
     }
     // Sin pipeline pedido, cada fila puede ser de uno distinto: hay que decir de cuál.
@@ -313,7 +331,10 @@ export const pipelineRuns = defineTool({
       const rows = runs.builds.map((b) => [runLine(b), b] as const);
       return {
         ok: true,
-        data: [`Las más recientes de ${runs.project}`, ...withPipeline(RUN_HEADER, rows)].join('\n'),
+        data: [
+          `Las más recientes de ${runs.project}${scopeLabel(args)}${incomplete(runs)}`,
+          ...withPipeline(RUN_HEADER, rows),
+        ].join('\n'),
       };
     }
     const name = runs.builds[0].pipeline?.name;
@@ -398,7 +419,7 @@ export const getReleaseLog = defineTool({
 export const readRepoFile = defineTool({
   name: 'read_repo_file',
   description:
-    'Lee un archivo de un repositorio Git de Azure DevOps (p. ej. el YAML del pipeline, un pom.xml o un test) en una rama o commit. Útil para proponer mejoras al pipeline.',
+    'Lee un archivo de un repositorio de Azure Repos (p. ej. el README, el YAML del pipeline, un pom.xml o un test) en una rama o commit. Los repos de GitHub se leen con open_repo.',
   kind: 'read',
   domain: PIPELINES_DOMAIN,
   schema: z.object({

@@ -37,12 +37,19 @@ describe('Copilot con el SDK: conversación', () => {
     { role: 'tool', tool_call_id: 'b', content: 'detalle' },
   ];
 
+  it('con muchas herramientas, el modelo las ve todas: ninguna queda tras el buscador del SDK', () => {
+    const tools = Array.from({ length: 40 }, (_, i) => tool(`herramienta_${i}`));
+    const turn = toSdkTurn({ model: 'm', messages: question, tools });
+    expect(turn.tools.length).toBe(40);
+    expect(turn.tools.every((t) => t.defer === 'never')).toBeTrue();
+  });
+
   it('separa las instrucciones de la conversación', () => {
     const turn = toSdkTurn({ model: 'm', messages: question, tools: [tool('buscar')] });
     expect(turn.system).toBe('Eres QA.');
     expect(turn.history).toEqual([{ type: 'user.message', data: { content: '¿Qué planes hay?' } }]);
     expect(turn.tools).toEqual([
-      { name: 'buscar', description: 'd', parameters: { type: 'object' }, skipPermission: true },
+      { name: 'buscar', description: 'd', parameters: { type: 'object' }, skipPermission: true, defer: 'never' },
     ]);
   });
 
@@ -222,7 +229,9 @@ describe('Copilot con el SDK: respuesta', () => {
     ['model.call_failure', { statusCode: 503, retryAttempt: 0 }, 502],
     ['model.call_failure', { retryAttempt: 2 }, 502],
     ['session.error', { errorType: 'quota', message: 'x' }, 429],
+    ['session.error', { message: 'Authorization error. Your credentials may be expired or invalid.' }, 403],
     ['session.error', { statusCode: 404, message: 'x' }, 404],
+    ['session.error', { errorType: 'authentication', message: '(403): API rate limit exceeded for user ID 1' }, 429],
     ['session.error', { statusCode: 400, message: 'The requested model is not supported.' }, 502],
   ];
   for (const [type, data, status] of failures) {

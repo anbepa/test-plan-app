@@ -649,3 +649,27 @@ describe('Backend automatización · corrida rápida (solo una etiqueta)', () =>
     expect(() => cleanTag('HU1"; rm -rf /')).toThrow();
   });
 });
+
+describe('Automatización · build con solo la HU', () => {
+  const get = (query: Record<string, string>) => ({ method: 'GET', segments: ['automation', 'builds'], query });
+
+  it('busca la rama de la HU en GitHub y consulta sus builds', async () => {
+    const { env: e, calls } = env((url) => {
+      if (url.includes('/git/matching-refs/heads/feature/1234567_'))
+        return { body: [{ ref: 'refs/heads/feature/1234567_Pagos' }, { ref: 'refs/heads/feature/1234567_Otra' }] };
+      if (url.includes('/_apis/projects')) return { body: { value: [{ id: '1', name: 'Uno' }] } };
+      return { body: { value: [{ id: 9, buildNumber: 'n9', status: 'completed', result: 'succeeded' }] } };
+    }, 'token');
+    const result = (await routeDevops(get({ huId: '1234567' }), e)) as { branch: string; otherBranches: string[] };
+    expect(result.branch).toBe('feature/1234567_Pagos');
+    expect(result.otherBranches).toEqual(['feature/1234567_Otra']);
+    expect(calls.some((c) => c.url.includes(encodeURIComponent('refs/heads/feature/1234567_Pagos')))).toBeTrue();
+  });
+
+  it('si la HU no tiene rama, lo dice', async () => {
+    const { env: e } = env(() => ({ body: [] }), 'token');
+    await expectAsync(routeDevops(get({ huId: '1234567' }), e)).toBeRejectedWithError(
+      /no tiene rama de automatización/,
+    );
+  });
+});

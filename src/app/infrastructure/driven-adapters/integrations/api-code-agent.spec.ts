@@ -286,6 +286,42 @@ describe('api/integrations/code-agent · GitHub', () => {
     expect(file.content).toBe('1| linea uno\n2| linea dos\n');
   });
 
+  it('la segunda vez pregunta si cambió (ETag) y con 304 usa lo ya leído, sin mezclar usuarios', async () => {
+    const calls = network((_url, init) =>
+      init.headers!['If-None-Match'] === '"v1"'
+        ? { status: 304 }
+        : { headers: { etag: '"v1"' }, body: [{ name: 'feature/etag', commit: { sha: 'abc' } }] },
+    );
+    const branches = (token: string) =>
+      githubRoute({ route: 'branches', method: 'GET', query: { repositoryId: 'repo-etag' }, token });
+    const first = await branches('token-a');
+    expect(await branches('token-a')).toEqual(first);
+    await branches('token-b');
+    expect(calls.map((call) => call.init.headers!['If-None-Match'] || '')).toEqual(['', '"v1"', '']);
+  });
+
+  it('un archivo de un commit fijo se lee una sola vez; el de una rama se vuelve a preguntar', async () => {
+    const calls = network((_url, init) =>
+      init.headers!['If-None-Match'] ? { status: 304 } : { headers: { etag: '"f1"' }, body: 'linea uno' },
+    );
+    const read = async (version: Record<string, string>) =>
+      (
+        await githubRoute({
+          route: 'files',
+          method: 'POST',
+          token: 'token-fijo',
+          body: { repositoryId: 'repo-fijo', files: [{ path: 'src/a.ts' }], ...version },
+        })
+      )[0].content;
+    const commit = 'a'.repeat(40);
+    expect(await read({ commit })).toBe('1| linea uno\n');
+    expect(await read({ commit })).toBe('1| linea uno\n');
+    expect(calls.length).toBe(1);
+    await read({ branch: 'main' });
+    expect(await read({ branch: 'main' })).toBe('1| linea uno\n');
+    expect(calls.length).toBe(3);
+  });
+
   it('lee de la copia del repo cuando ya está descargada, sin consultar GitHub', async () => {
     const calls = network(() => ({ body: 'de la red' }));
     const files = new Map([['/src/a.ts', 'de la copia']]);
@@ -347,6 +383,41 @@ describe('api/integrations/code-agent · GitHub', () => {
     await expectAsync(
       githubRoute({ route: 'branches', method: 'GET', query: { repositoryId: 'pagos' } }),
     ).toBeRejectedWith(jasmine.objectContaining({ status: 429, resetAt: 1700000000 * 1000 }));
+  });
+
+  it('dice a qué hora se libera el cupo; si solo es un freno por velocidad, pide esperar unos minutos', async () => {
+    const message = async (headers: Record<string, string>) => {
+      network(() => ({ status: 403, body: { message: 'You have exceeded a secondary rate limit' }, headers }));
+      return githubRoute({ route: 'branches', method: 'GET', query: { repositoryId: 'pagos' } }).catch(
+        (error: Error) => error.message,
+      );
+    };
+    const reset = { 'x-ratelimit-reset': '1700000000' };
+    expect(await message({ ...reset, 'x-ratelimit-remaining': '0' })).toMatch(
+      /Se libera hacia las 0?5:13.*hora de Colombia/,
+    );
+    expect(await message({ ...reset, 'x-ratelimit-remaining': '4200' })).toContain('Se libera en unos minutos.');
+  });
+
+  it('un archivo que no se pudo leer no se muestra como un diff vacío o borrado', async () => {
+    const diff = (reply: FakeReply) => {
+      network((url) => (url.includes(`ref=${'a'.repeat(40)}`) ? { body: 'uno' } : reply));
+      return githubRoute({
+        route: 'file-diff',
+        method: 'POST',
+        body: {
+          project: 'mi-org',
+          repositoryId: 'pagos',
+          path: '/src/Pago.java',
+          changeType: 'edit',
+          baseCommit: 'a'.repeat(40),
+          targetCommit: 'b'.repeat(40),
+        },
+      });
+    };
+    await expectAsync(diff({ status: 429, body: {} })).toBeRejectedWith(jasmine.objectContaining({ status: 429 }));
+    await expectAsync(diff({ status: 500, body: {} })).toBeRejectedWith(jasmine.objectContaining({ status: 502 }));
+    expect((await diff({ status: 404, body: {} })).removed).toBe(1);
   });
 
   it('sin el índice de código, las rutas del índice responden que no está disponible', async () => {

@@ -17,6 +17,8 @@ export interface AiProvider {
   metadata?: Record<string, unknown>;
 }
 
+const SYNC_LIMIT_MS = 8_000;
+
 /**
  * Servicio simplificado para gestionar proveedores de IA
  * Usa localStorage para persistir la configuración
@@ -83,6 +85,25 @@ export class AiProvidersService {
     if (savedProviderId) {
       this.setActiveProvider(savedProviderId);
     }
+  }
+
+  /** Consulta en curso del proveedor guardado en la cuenta. */
+  private syncing: Promise<unknown> = Promise.resolve();
+
+  /** Registra la consulta del proveedor guardado, para que nadie llame a la IA con el equivocado. */
+  syncWith(task: Promise<unknown>): void {
+    this.syncing = task.catch(() => undefined);
+  }
+
+  /**
+   * Espera a saber qué proveedor eligió el usuario. En un navegador nuevo, lo que se preguntaba en los primeros
+   * segundos salía por DeepSeek aunque tuviera Copilot. Si la consulta tarda, sigue con el que haya.
+   */
+  async ready(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, SYNC_LIMIT_MS)));
+    await Promise.race([this.syncing, limit]);
+    clearTimeout(timer);
   }
 
   /**

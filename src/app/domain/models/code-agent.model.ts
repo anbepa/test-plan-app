@@ -199,6 +199,10 @@ export function changeGroupKey(group: Pick<WorkItemChangeGroup, 'repositoryId' |
 export interface AzureAppSearchResult {
   totalCount: number;
   matches: { repositoryName: string; branch?: string; path: string; line: number; text: string }[];
+  /** Líneas encontradas en cada repo (contando las que no se muestran). */
+  byRepo?: { repositoryName: string; lines: number }[];
+  /** Hay más líneas que las contadas en totalCount. */
+  capped?: boolean;
   /** Términos que no se pudieron buscar (límite de búsquedas de GitHub): no significa que no existan. */
   limitedTerms?: string[];
 }
@@ -235,6 +239,8 @@ export interface CodeExplorationInput {
   target: CodeExplorationTarget | null;
   /** ID de la HU en Azure Boards: permite usar sus PRs/commits vinculados. */
   workItemId?: number;
+  /** PRs, commits y ramas de la HU que la pantalla acaba de consultar: el agente no los vuelve a pedir. */
+  workItemChanges?: WorkItemChanges;
   /** Grupos de cambios de la HU que el usuario excluyó del análisis (changeGroupKey). */
   excludedGroups?: string[];
   /** Ramas agregadas a mano: se suman a los cambios de la HU (o los reemplazan si la HU no tiene). */
@@ -244,6 +250,8 @@ export interface CodeExplorationInput {
   mode: ContextSource;
   description: string;
   acceptanceCriteria: string;
+  /** Lista CA-xx que aún se está armando: mientras tanto se descarga el código de la HU. */
+  numberedCriteria?: Promise<string>;
   userRequest: string;
   /** Fuerza un proveedor de IA (p. ej. siempre Copilot). */
   providerId?: string;

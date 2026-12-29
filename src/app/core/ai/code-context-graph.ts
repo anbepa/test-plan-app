@@ -38,6 +38,8 @@ export interface CodeContextRun {
   /** Archivos que ya venían en el prompt: no gastan el cupo de lectura. */
   preloadedCount: number;
   runTool: (name: string, args: ToolArgs) => Promise<string>;
+  /** Control a mitad de la exploración: qué revisar antes de cerrar; null si no aplica. */
+  progressCheck: () => string | null;
   /** Avisos que se dan una sola vez por corrida; null si no falta nada. */
   frontReminder: () => string | null;
   rulesReminder: (context: string) => string | null;
@@ -92,7 +94,12 @@ async function agentNode(state: CodeContextGraphState, config: LangGraphRunnable
     Date.now() - run.startedAt > CODE_AGENT_BUDGET.maxDurationMs ||
     state.toolOutputChars > CODE_AGENT_BUDGET.maxToolOutputChars ||
     run.filesReviewed.size - run.preloadedCount >= CODE_AGENT_BUDGET.maxFilesRead;
-  const added: BaseMessage[] = overBudget ? [new HumanMessage(CODE_AGENT_PROMPTS.FORCE_FINISH)] : [];
+  const notice = overBudget
+    ? CODE_AGENT_PROMPTS.FORCE_FINISH
+    : CODE_AGENT_BUDGET.checkSteps.includes(step)
+      ? run.progressCheck()
+      : null;
+  const added: BaseMessage[] = notice ? [new HumanMessage(notice)] : [];
 
   run.emit({ type: 'progress', message: overBudget ? 'Sintetizando contexto técnico…' : `Paso ${step}: analizando…` });
   const reply = await run.model.invoke([...state.messages, ...added], {
@@ -103,7 +110,7 @@ async function agentNode(state: CodeContextGraphState, config: LangGraphRunnable
   return { step, overBudget, messages: added, reply, stats: addUsage(state.stats, reply) };
 }
 
-/** Ejecuta las herramientas pedidas, en orden y una por una; finish con contexto cierra. */
+/** Ejecuta a la vez las herramientas pedidas (solo leen) y responde en su orden; finish con contexto cierra. */
 async function toolsNode(state: CodeContextGraphState, config: LangGraphRunnableConfig): Promise<Update> {
   const run = runContext(config);
   const reply = state.reply!;
@@ -118,10 +125,14 @@ async function toolsNode(state: CodeContextGraphState, config: LangGraphRunnable
     }),
   ];
   let toolOutputChars = state.toolOutputChars;
+  const requested = calls.map((call) => ({ call, args: parseArgs(call.function.arguments) }));
+  const results = await Promise.all(
+    requested.map(({ call, args }) =>
+      state.overBudget ? 'Presupuesto agotado. Llama a finish ahora.' : run.runTool(call.function.name, args),
+    ),
+  );
 
-  for (const call of calls) {
-    const args = parseArgs(call.function.arguments);
-
+  for (const [index, { call, args }] of requested.entries()) {
     if (call.function.name === 'finish') {
       const context = String(args.technical_context || '').trim();
       const reminder = context && !state.overBudget ? finishReminder(run, context) : null;
@@ -132,9 +143,7 @@ async function toolsNode(state: CodeContextGraphState, config: LangGraphRunnable
       if (context) return { reply: null, messages, toolOutputChars, final: context };
     }
 
-    const result = clip(
-      state.overBudget ? 'Presupuesto agotado. Llama a finish ahora.' : await run.runTool(call.function.name, args),
-    );
+    const result = clip(results[index]);
     toolOutputChars += result.length;
     messages.push(new ToolMessage({ content: result, tool_call_id: call.id }));
   }

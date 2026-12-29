@@ -324,9 +324,12 @@ export class ExecutionStorageService {
   // IMÁGENES/EVIDENCIAS (bucket execution-evidence)
   // ════════════════════════════════════════════════════════════
 
-  /** Guarda una imagen/CSV de evidencia (las imágenes se comprimen a WebP antes de subir). */
-  saveImage(image: AssetEvidence): Promise<void> {
-    return this.images.saveImage(image);
+  /**
+   * Guarda una imagen/CSV de evidencia (las imágenes se comprimen a WebP antes de subir), en la carpeta de la
+   * ejecución indicada o, sin ella, de la que está abierta.
+   */
+  saveImage(image: AssetEvidence, executionId?: string): Promise<void> {
+    return this.images.saveImage(image, executionId);
   }
 
   /** Imagen ya cacheada en memoria, sin petición de red. */

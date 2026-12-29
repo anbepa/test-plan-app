@@ -33,6 +33,7 @@ import type {
   QaConversationSummary,
   QaPendingAction,
 } from './qa-agent.models';
+import { ALL_REPOS } from './tools/code.tools';
 import { logWarning } from '@shared/utils/log-error';
 
 /**
@@ -50,12 +51,18 @@ export class QaAgentService {
   private readonly planDesk = inject(QaPlanDeskService);
   private readonly execution = inject(QaExecutionDeskService);
 
-  /** Archivos adjuntados en el chat (📎). Solo viven en el navegador; el modelo ve nombre, tipo y tamaño. */
+  /** Archivos adjuntados en el chat (📎). Viven en el navegador; el modelo solo lee el texto que pide con read_attachment. */
   readonly attachments = signal<readonly QaChatFile[]>([]);
 
+  /** Un archivo con el mismo nombre reemplaza al anterior. */
   attach(file: QaChatFile): void {
-    if (file.size > QA_MAX_CHAT_FILE_BYTES) throw new Error(`«${file.name}» supera los 3 MB.`);
-    this.attachments.update((list) => [...list.filter((f) => f.name !== file.name), file].slice(-QA_MAX_CHAT_FILES));
+    const others = this.attachments().filter((f) => f.name !== file.name);
+    if (others.length >= QA_MAX_CHAT_FILES) {
+      throw new Error(
+        `Se pueden adjuntar ${QA_MAX_CHAT_FILES} archivos a la vez: quita alguno para agregar «${file.name}».`,
+      );
+    }
+    this.attachments.set([...others, file]);
   }
 
   removeAttachment(name: string): void {
@@ -120,17 +127,13 @@ export class QaAgentService {
    * quedó esperando que el usuario apruebe acciones de escritura.
    */
   ask(question: string, conversation: QaConversation, signal: AbortSignal): AsyncGenerator<QaAgentStreamEvent> {
-    const providerId = this.codeAgent.agentProviderId();
-    return this.pump(conversation.id, signal, null, (hooks) =>
-      import('./qa-agent-graph').then(({ startQaAgentGraph }) =>
-        startQaAgentGraph(
-          this.gateway(providerId, hooks.emit),
-          withFilesNote(question, this.attachments()),
-          conversation,
-          hooks,
-        ),
-      ),
-    );
+    return this.pump(conversation.id, signal, null, async (hooks) => {
+      const [providerId, { startQaAgentGraph }] = await Promise.all([
+        this.codeAgent.agentProviderId(),
+        import('./qa-agent-graph'),
+      ]);
+      return startQaAgentGraph(this.gateway(providerId, hooks.emit), question, conversation, hooks);
+    });
   }
 
   /** Reanuda una pregunta detenida con las decisiones del usuario. */
@@ -245,11 +248,11 @@ export class QaAgentService {
       acceptanceCriteria: '',
       userRequest: '',
     };
-    let input: CodeExplorationInput;
+    let input: CodeExplorationInput = { ...base, target: null };
     let commits: HuCodeAccess['commits'];
     if (typeof scope === 'number') {
       input = { ...base, target: null, workItemId: scope };
-    } else {
+    } else if (scope !== ALL_REPOS) {
       const repo = await this.findRepo(scope);
       this.codeRepos.warmAppIndex([repo.name]);
       commits = async (branch) =>
@@ -277,7 +280,10 @@ export class QaAgentService {
     };
     const runner = new CodeAgentRunner(this.codeAgent.createGateway(input, codeEmit, providerId));
     runner.searchOptions = { thorough: true, maxFiles: 900, fallbackToApp: true, maxAppSearches: 8 };
-    const session: CodeSession = await runner.openSession(input, codeEmit, { preloadDiffs: false });
+    const session: CodeSession =
+      scope === ALL_REPOS
+        ? await this.openAppSession(runner)
+        : await runner.openSession(input, codeEmit, { preloadDiffs: false });
     const filesReviewed = new Set<string>();
     return {
       label: session.repoLabel,
@@ -290,6 +296,15 @@ export class QaAgentService {
           }
         : {}),
     };
+  }
+
+  /** Todos los repos del aplicativo (los del filtro de la conexión), sin descargar ninguno. */
+  private async openAppSession(runner: CodeAgentRunner): Promise<CodeSession> {
+    const repos = await firstValueFrom(this.codeRepos.listRepositories(''));
+    return runner.openAppSession(
+      repos[0]?.projectId ?? '',
+      repos.map((repo) => repo.name),
+    );
   }
 
   /**
@@ -316,7 +331,7 @@ export class QaAgentService {
     throw new Error(
       names.length
         ? `No hay un repo único para "${wanted}". Repos del aplicativo: ${names.join(', ')}. Llama open_repo con el nombre exacto.`
-        : `No encontré el repo "${wanted}" en la conexión de GitHub (Configuración → Código). Revisa el nombre o la conexión.`,
+        : `No encontré el repo "${wanted}" en la conexión de GitHub (Configuración → Código). Si es de Azure Repos, léelo con read_repo_file (dominio pipelines); si no, revisa el nombre o la conexión.`,
     );
   }
 
@@ -362,15 +377,9 @@ function isFinalError(providerId: string, error: unknown): boolean {
   return isQuotaError(error) || isCopilotTimeout(providerId, error);
 }
 
-export const QA_MAX_CHAT_FILE_BYTES = 3 * 1024 * 1024;
-const QA_MAX_CHAT_FILES = 5;
-
-/** El modelo solo sabe qué archivos hay (nunca su contenido). */
-export function withFilesNote(question: string, files: readonly QaChatFile[]): string {
-  if (!files.length) return question;
-  const list = files.map((f) => `${f.name} (${f.type || 'sin tipo'}, ${Math.max(1, Math.round(f.size / 1024))} KB)`);
-  return `${question}\n\n[Archivos adjuntos en el chat con 📎: ${list.join('; ')}]`;
-}
+export const QA_MAX_CHAT_FILE_BYTES = 10 * 1024 * 1024;
+/** Los que caben en una tarjeta de aprobación de evidencias. */
+export const QA_MAX_CHAT_FILES = 20;
 
 /** Las filas de auditoría se identifican por hilo + llamada (los ids del modelo se pueden repetir). */
 function auditActions(pause: QaAgentPause): QaPendingAction[] {

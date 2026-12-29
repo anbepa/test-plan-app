@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import type { QaPlanSections, QaRiskInput, QaToolContext } from '../qa-agent.models';
+import { planRow } from './card-rows';
 
 /**
  * Dominio `plan`, resto del plan: secciones (alcance, estrategia, supuestos…), estrategia de riesgos
@@ -39,8 +40,10 @@ export const updatePlanSections = defineTool({
     assumptions: 'Supuestos',
     team: 'Equipo',
   },
+  hiddenArgs: ['plan_id'],
   title: () => 'Actualizar secciones del plan',
   preview: async ({ plan_id, ...changes }, ctx: QaToolContext) => [
+    await planRow(ctx, plan_id),
     {
       label: 'Cambios',
       value: (await ctx.planDesk.updateSections(plan_id, changes as QaPlanSections, true)).join('\n'),
@@ -106,10 +109,12 @@ export const updateRiskStrategy = defineTool({
     escenarios_positivos: 'Escenarios positivos',
     escenarios_alternos: 'Escenarios alternos',
   },
+  hiddenArgs: ['plan_id'],
   title: () => 'Actualizar la estrategia de riesgos del plan',
   preview: async ({ plan_id, ...risk }, ctx: QaToolContext) => {
     const result = await ctx.planDesk.updateRisk(plan_id, risk as QaRiskInput, true);
     return [
+      await planRow(ctx, plan_id),
       { label: 'Resultado', value: result.summary },
       ...(result.missing.length ? [{ label: 'Falta', value: result.missing.join(', ') }] : []),
     ];
@@ -123,7 +128,8 @@ export const updateRiskStrategy = defineTool({
 
 export const exportScenarios = defineTool({
   name: 'export_scenarios',
-  description: 'Descarga en el navegador del usuario los escenarios de una HU del plan en Word (docx), PDF o CSV.',
+  description:
+    'Descarga en el navegador del usuario los escenarios de una HU del plan en Word (docx), PDF o CSV. Si pide Excel, descarga el CSV sin preguntar (se abre en Excel) y dilo.',
   kind: 'read',
   domain: 'plan',
   schema: z.object({

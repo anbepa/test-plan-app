@@ -9,6 +9,7 @@
  * - Se bloquean las APIs que exponen credenciales o permisos (service endpoints, secure files,
  *   tokens, seguridad).
  */
+import { explainMissingRepo } from './_devops-git';
 import {
   DevopsError,
   azure,
@@ -16,7 +17,6 @@ import {
   inEveryProject,
   orgUrl,
   parseId,
-  resolveProject,
   type DevopsEnv,
   type DevopsRequest,
 } from './_devops';
@@ -28,7 +28,7 @@ import { MAX_WIQL_ITEMS, runWiql } from './_devops-wiql';
 
 export { apiUrl, vsrmUrl } from './_devops-urls';
 export { logLines, logHighlights, logDigest, releaseLogText } from './_devops-logs';
-export { matchPaths, pathOperators } from './_devops-wiql';
+export { matchPaths, pathOperators, prefixSearch, textOperators } from './_devops-wiql';
 export { huTitleKey, planScopeFor } from './_devops-hu-plans';
 
 export const NOT_HANDLED = Symbol('not-handled');
@@ -41,8 +41,8 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
     return huTestPlans(env, parseId(rawId), req.query['project']);
   }
   if (resource === 'releases' && req.method === 'GET' && rawId && rest.length === 1 && rest[0] === 'log') {
-    const project = await resolveProject(env, req.query['project']);
-    return releaseTaskLog(env, project, parseId(rawId), req.query);
+    const id = parseId(rawId);
+    return findInProjects(env, req.query['project'], (p) => releaseTaskLog(env, p, id, req.query));
   }
   if (resource === 'releases' && req.method === 'GET' && !rest.length) {
     const project = req.query['project'];
@@ -52,13 +52,15 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
       return findInProjects(env, project, (p) => diagnoseRelease(env, p, id, environmentId));
     }
     if (!req.query['definitionId']) {
-      const { names, found } = await inEveryProject(env, project, (p) => recentReleases(env, p, req.query));
+      const { names, found, unavailable } = await inEveryProject(env, project, (p) =>
+        recentReleases(env, p, req.query),
+      );
       const releases = newest(
         found.flatMap((r) => r.releases.map((release) => ({ ...release, project: r.project }))),
         (r) => r.created,
         req.query['top'],
       );
-      return { project: names.join(', '), releases };
+      return { project: names.join(', '), releases, unavailable };
     }
     return findInProjects(
       env,
@@ -74,13 +76,13 @@ export async function routeExplore(req: DevopsRequest, env: DevopsEnv): Promise<
       return findInProjects(env, project, (p) => diagnoseBuild(env, p, id));
     }
     if (!req.query['definitionId']) {
-      const { names, found } = await inEveryProject(env, project, (p) => recentBuilds(env, p, req.query));
+      const { names, found, unavailable } = await inEveryProject(env, project, (p) => recentBuilds(env, p, req.query));
       const builds = newest(
         found.flatMap((r) => r.builds.map((build) => ({ ...build, project: r.project }))),
         (b) => b.started ?? b.finished,
         req.query['top'],
       );
-      return { project: names.join(', '), builds };
+      return { project: names.join(', '), builds, unavailable };
     }
     return findInProjects(
       env,
@@ -99,7 +101,12 @@ function newest<T>(items: readonly T[], date: (item: T) => string | undefined, t
 }
 
 async function apiGet(env: DevopsEnv, raw: string | undefined): Promise<unknown> {
-  return { data: await azure(env, apiUrl(env, await withCommentsProject(env, raw))) };
+  const url = apiUrl(env, await withCommentsProject(env, raw));
+  try {
+    return { data: await azure(env, url) };
+  } catch (error: unknown) {
+    throw await explainMissingRepo(env, url, error);
+  }
 }
 
 /** Los comentarios solo se leen con el proyecto delante: si la ruta no lo trae, se toma del work item. */

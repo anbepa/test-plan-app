@@ -129,7 +129,7 @@ export function readReply(session: SdkSession, options: ReplyOptions): Promise<S
           const failure = data as Failure;
           const status = failure.statusCode ?? 0;
           const outOfRetries = !status && (failure.retryAttempt ?? 0) >= MAX_NETWORK_RETRIES;
-          if (outOfRetries || status >= 500 || [401, 402, 429].includes(status)) fail(failure);
+          if (outOfRetries || status >= 500 || [401, 402, 403, 429].includes(status)) fail(failure);
           break;
         }
         case 'session.error':
@@ -207,6 +207,13 @@ function toUsage(event: UsageEvent): ChatUsage {
 export function toApiError(failure: Failure): ApiError {
   const status = failure.statusCode ?? 0;
   const detail = failure.message || `HTTP ${status || 'desconocido'}`;
+  // Llega como fallo de autenticación (GitHub no pudo validar el token), pero reconectar no lo arregla.
+  if (/API rate limit exceeded/i.test(detail)) {
+    return new ApiError(
+      429,
+      'GitHub alcanzó el límite de consultas por hora de tu usuario y Copilot no puede responder. Se libera en menos de una hora.',
+    );
+  }
   if (status === 401 || failure.errorType === 'authentication') {
     return new ApiError(401, 'Token de GitHub inválido o expirado para inferencia.');
   }
@@ -215,6 +222,13 @@ export function toApiError(failure: Failure): ApiError {
   }
   if (status === 429 || /rate_limit/.test(failure.errorType ?? '')) {
     return new ApiError(429, 'Se alcanzó el límite de uso de GitHub Models. Intenta más tarde.');
+  }
+  // Algunos modelos rechazan una pregunta con un error de autorización aunque la conexión sirva: repetirla no ayuda.
+  if (status === 403 || /authorization error/i.test(detail)) {
+    return new ApiError(
+      403,
+      'Copilot no autorizó esta pregunta con este modelo. Cámbiala o elige otro modelo; si pasa con todas, vuelve a conectar GitHub Copilot en Configuración.',
+    );
   }
   if (status === 404) {
     return new ApiError(404, 'El modelo o el endpoint de GitHub Models no está disponible para tu cuenta.');

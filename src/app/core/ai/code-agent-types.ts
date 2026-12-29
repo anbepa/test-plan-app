@@ -105,6 +105,7 @@ export interface ToolArgs {
 
 /** Archivo pedido en "files" de read_files (sin validar). */
 export interface ToolFileArg {
+  repo?: unknown;
   path?: unknown;
   start_line?: unknown;
   end_line?: unknown;
@@ -130,6 +131,8 @@ export interface CodeAgentResult {
 /** Presupuesto del agente: mantiene tiempo y tokens acotados. */
 export const CODE_AGENT_BUDGET = {
   maxSteps: 10,
+  /** Pasos en los que se le recuerda buscar los criterios que siguen sin código (un modelo liviano cierra pronto). */
+  checkSteps: [4, 7],
   maxFilesRead: 24,
   maxToolOutputChars: 90_000,
   maxToolResultChars: 24_000,
@@ -138,7 +141,16 @@ export const CODE_AGENT_BUDGET = {
   branchChangesListingLimit: 80,
   /** Diffs que se envían de entrada (sin gastar pasos del agente). */
   preloadDiffChars: 28_000,
-  diffConcurrency: 4,
+  /** Cupo aparte para las pantallas de la HU: si no van de entrada, el agente las pide tarde y reescribe el contexto. */
+  screenDiffChars: 12_000,
+  maxScreens: 8,
+  /** Archivos cuyo diff se descarga de entrada (los más afines de cada capa); los demás se piden con diff_file. */
+  preloadCandidates: 60,
+  /** Archivos cambiados sin precargar que se listan en el prompt (la lista viaja en cada paso). */
+  maxListedChanges: 120,
+  /** Diffs de archivos citados que faltan por ver al cerrar, para corregir (CAMBIO HU)/(EXISTENTE). */
+  maxCitedDiffs: 20,
+  diffConcurrency: 6,
   /** search_code: archivos por búsqueda (en lotes paralelos del tamaño que acepta el backend). */
   maxSearchFiles: 150,
   searchBatchSize: 30,
@@ -146,10 +158,17 @@ export const CODE_AGENT_BUDGET = {
   /** Jueces en paralelo (criterios ↔ código): el estado de cada criterio se decide por mayoría. */
   // 2 votos (antes 3): la llamada va a temperatura 0, así que el tercer voto casi siempre repetía el veredicto.
   judgeVotes: 2,
+  /** Criterios por llamada del juez: con más, la respuesta se cortaba y los últimos quedaban sin evaluar. */
+  judgeCriteria: 10,
   /** Receta de datos: pasos del sub-agente que busca cómo se crea cada dato (corre junto al juez). */
   recipeSteps: 5,
   /** search_app del agente principal: lo que no aparece en 4 búsquedas rara vez aparece en la 9.ª (cada paso reenvía todo el historial). */
   maxAppSearches: 4,
+  /** Textos de los criterios que se ubican en el aplicativo antes del primer paso, y coincidencias de cada uno. */
+  quotedTexts: 8,
+  quotedTextMatches: 3,
+  /** Archivos de esos textos cuyo código va ya leído en el prompt (el más afín de cada texto). */
+  quotedTextFiles: 6,
 };
 
 export interface Workspace {

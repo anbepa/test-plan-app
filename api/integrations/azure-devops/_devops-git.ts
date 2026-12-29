@@ -63,10 +63,38 @@ export async function routeGit(
   if (!REPO_NAME.test(repo)) throw new DevopsError(400, 'Repositorio no válido.');
   const project = await resolveProject(env, text(body, 'project', 64));
   const repoUrl = `${orgUrl(env)}/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repo)}`;
-  if (action === 'branches') return createBranch(env, repoUrl, body);
-  if (action === 'pushes') return pushChanges(env, repoUrl, body);
-  if (action === 'pullrequests') return createPullRequest(env, repoUrl, body);
-  throw new DevopsError(404, 'Ruta no encontrada.');
+  const write = { branches: createBranch, pushes: pushChanges, pullrequests: createPullRequest }[action ?? ''];
+  if (!write) throw new DevopsError(404, 'Ruta no encontrada.');
+  try {
+    return await write(env, repoUrl, body);
+  } catch (error: unknown) {
+    throw await explainMissingRepo(env, repoUrl, error);
+  }
+}
+
+const REPO_URL = /^(.*\/_apis\/git\/repositories)\/([^/?]+)/;
+
+/**
+ * Azure responde «no existe» cuando el repositorio está deshabilitado (lo usual tras moverlo a GitHub).
+ * Si es el caso, el error lo dice; así no se busca el repo con otros nombres.
+ */
+export async function explainMissingRepo(env: DevopsEnv, url: string, error: unknown): Promise<unknown> {
+  const match = REPO_URL.exec(url);
+  if (!match || !(error instanceof DevopsError) || error.status !== 404) return error;
+  const name = decodeURIComponent(match[2]).toLowerCase();
+  const list = (await azure(env, match[1]).catch(() => null)) as { value?: AzureRepoRow[] } | null;
+  const repo = list?.value?.find((r) => r.name.toLowerCase() === name || r.id === name);
+  if (!repo?.isDisabled) return error;
+  return new DevopsError(
+    409,
+    `El repositorio ${repo.name} está deshabilitado en Azure Repos: ahí no se puede leer ni escribir (su código puede estar en GitHub).`,
+  );
+}
+
+interface AzureRepoRow {
+  id: string;
+  name: string;
+  isDisabled?: boolean;
 }
 
 async function headOf(env: DevopsEnv, repoUrl: string, branch: string): Promise<string | undefined> {

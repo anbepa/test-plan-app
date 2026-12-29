@@ -204,16 +204,33 @@ export function claimsMissingProposal(text: string, pendingProposal = false): bo
   );
 }
 
-/** El QA pide cambiar la matriz (agregar, quitar, dejar, reemplazar… escenarios, pasos o precondiciones). */
+const EDIT_ORDER =
+  '(?:agreg(?:a|ue)|anad[ea]|modifi(?:ca|que)|cambi[ae]|elimin[ae]|borr[ae]|quit[ae]|cre[ae]|dej[ae]|reempla(?:za|ce)|actuali(?:za|ce)|apli(?:ca|que)|edit[ae]|corri(?:ge|ja)|ajust[ae])';
+const EDIT_INFINITIVE =
+  '(?:agregar|anadir|modificar|cambiar|eliminar|borrar|quitar|crear|dejar|reemplazar|actualizar|aplicar|editar|corregir|ajustar)';
+const PRONOUNS = '(?:me|se)?(?:l[eoa]s?)?';
+/** «agrégale», «ajústalo»: con el pronombre pegado siempre es un pedido. */
+const ORDER_WITH_PRONOUN = new RegExp(`\\b${EDIT_ORDER}(?:(?:me|se)?l[eoa]s?|me)\\b`);
+/** «Agrega…», «1. Crear…», «y borra…»: el verbo abre la frase; «¿qué cambia?» o «para dejar lista» no. */
+const ORDER_AT_START = new RegExp(
+  `(?:^|[.,;:¿¡!?\\n(-]|\\b(?:y|ahora|favor|entonces|ok|dale|listo|mejor|tambien|matriz|cp ?\\d+)\\b)\\s*(?:${EDIT_ORDER}|${EDIT_INFINITIVE})${PRONOUNS}\\b`,
+);
+const WISH_TO_EDIT = new RegExp(
+  `\\b(?:quiero|necesito|puedes|podrias|hay que|debes|toca|vamos a|ayudame a)\\b[^.?!\\n]{0,40}\\b${EDIT_INFINITIVE}${PRONOUNS}\\b`,
+);
+
+/**
+ * El QA pide cambiar la matriz (agregar, quitar, dejar, reemplazar… escenarios, pasos o precondiciones).
+ * No basta con que aparezca el verbo: «la receta para dejar lista la data del CP2» es una pregunta.
+ */
 export function asksMatrixEdit(question: string): boolean {
   const t = question
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
   return (
-    /\b(agreg|anad|modific|cambi|elimin|borr|quit|crea|dej[aeo]|reemplaz|actualiz|aplic|edit|corrig|ajust)\w*/.test(
-      t,
-    ) && /(escenario|matriz|paso|\bcp ?\d|plan de prueba|precondicion)/.test(t)
+    /(escenario|matriz|paso|\bcp ?\d|plan de prueba|precondicion)/.test(t) &&
+    [ORDER_WITH_PRONOUN, ORDER_AT_START, WISH_TO_EDIT].some((pattern) => pattern.test(t))
   );
 }
 

@@ -13,12 +13,14 @@ import { SCENARIO_TOOLS } from './tools/scenario.tools';
 import { PLAN_DESK_TOOLS } from './tools/plan-desk.tools';
 import { EXECUTION_DOMAIN, EXECUTION_TOOLS } from './tools/execution.tools';
 import { AUTOMATION_DOMAIN, AUTOMATION_TOOLS } from './tools/automation.tools';
+import { ATTACHMENT_TOOLS } from './tools/attachment.tools';
 
 /** Registro de herramientas del Agente de QA y reglas del nodo `route`. */
 
 export function createQaToolRegistry(): ToolRegistry<QaToolContext> {
   return new ToolRegistry<QaToolContext>().register(
     ...COMMON_TOOLS,
+    ...ATTACHMENT_TOOLS,
     ...AZURE_READ_TOOLS,
     ...AZURE_WRITE_TOOLS,
     ...AZURE_EXPLORE_TOOLS,
@@ -49,17 +51,17 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
   {
     domain: PIPELINES_DOMAIN,
     pattern:
-      /(_build|\bfeature\/|\bramas?\b|\bcommits?\b|\bpipelines?\b|\bbuilds?\b|\bejecuci[oó]n(es)? del pipeline|\bstages?\b|\byaml\b|\bdefinitionId\b|\bbuildId\b)/i,
+      /(_build|\brepos?(itorios?)?\b[^.\n]{0,90}\bazure\b|\bazure repos\b|\bfeature\/|\bramas?\b|\bcommits?\b|\bpipelines?\b|\bbuilds?\b|\bejecuci[oó]n(es)? del pipeline|\bstages?\b|\byaml\b|\bdefinitionId\b|\bbuildId\b)/i,
   },
   {
     domain: CODE_DOMAIN,
     pattern:
-      /\b(c[oó]digo|archivo|clase|m[eé]todo|funci[oó]n|endpoints?|repositorios?|repos?|pr|pull request|diff|query|consulta sql|github|[A-Za-z]{1,6}\d{4,}_\w+)\b/i,
+      /\b(diagramas?|c[oó]digo|archivo|clase|m[eé]todo|funci[oó]n|endpoints?|repositorios?|repos?|pr|pull request|diff|query|consulta sql|github|[A-Za-z]{1,6}\d{4,}_\w+)\b/i,
   },
   {
     domain: 'azure',
     pattern:
-      /\b(azure|devops|work ?items?|test ?plans?|suites?|bugs?|tareas?|iteraci[oó]n|sprint|matriz de riesgos)\b/i,
+      /\b(azure|devops|work ?items?|test ?plans?|suites?|bugs?|tareas?|iteraci[oó]n(es)?|sprints?|matriz de riesgos)\b/i,
   },
   {
     domain: 'plan',
@@ -71,8 +73,17 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
 const BROAD_QUESTION =
   /(\bfaltan? (por |de )?(pro[bv]ar|validar|cubrir|ejecutar)|\bqu[eé] (me |nos |le )?falta\b|\briesgos? (de|al|para|que|tiene|hay)\b(?!.*\bmatriz)|\bsalir a (producci[oó]n|prod|pdn)\b|\blist[ao]s? para (producci[oó]n|salir|liberar|pasar|cerrar)\b|\bsin (pro[bv]ar|cubrir|ejecutar)\b)/i;
 const RISK_DOCUMENT = /\b(matriz|estrategia) de riesgos?\b|\briesgos? (del?|en|tiene) (el |ese |este |mi )?plan\b/i;
+/** "Propón el escenario que falta": pide algo puntual, no una conclusión. */
+const MISSING_ITEM =
+  /\b(escenarios?|casos?|pasos?|criterios?|pruebas?|datos?|cp) que (me |nos |le |les )?faltan?\b(?! (por|de)\b)/i;
+/** "Avance de la ejecución: qué pasó, qué falló y qué falta" lo responde la propia ejecución. */
+const RUN_PROGRESS =
+  /\b(avance|estado|resultados?|c[oó]mo (va|qued[oó]))(?![a-záéíóú]).{0,30}\b(ejecuci[oó]n|test run|tr-\w+)/i;
+const RELEASE_DECISION = /\b(producci[oó]n|prod|pdn|riesgos?|liberar|cerrar)\b/i;
 
 export function isBroadQuestion(question: string): boolean {
+  const specific = RUN_PROGRESS.test(question) || MISSING_ITEM.test(question);
+  if (specific && !RELEASE_DECISION.test(question)) return false;
   return BROAD_QUESTION.test(question) && !RISK_DOCUMENT.test(question);
 }
 

@@ -18,6 +18,8 @@ export interface ToolDefinition<S extends z.ZodType = z.ZodType, C = unknown> {
   /** Descripción en español para el modelo. */
   description: string;
   kind: ToolKind;
+  /** Con estos argumentos la escritura es peligrosa (p. ej. borra algo) y pide la segunda confirmación. */
+  isDanger?: (args: z.infer<S>) => boolean;
   /** Dominio al que pertenece (azure, pipelines, plan…); `common` está siempre disponible. */
   domain: string;
   schema: S;
@@ -56,6 +58,20 @@ export function toModelTool(def: ToolDefinition): ModelTool {
   return { type: 'function', function: { name: def.name, description: def.description, parameters } };
 }
 
+/** Algunos modelos mandan una lista o un objeto como texto JSON ('["name"]'): se convierte en vez de rechazarlo. */
+function unwrapJsonText(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const unwrap = (value: unknown): unknown => {
+    if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  };
+  return Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, unwrap(value)]));
+}
+
 /** Valida los argumentos del modelo con zod. */
 export function parseToolArgs<S extends z.ZodType>(
   def: Pick<ToolDefinition<S>, 'name' | 'schema'>,
@@ -63,6 +79,8 @@ export function parseToolArgs<S extends z.ZodType>(
 ): { ok: true; args: z.infer<S> } | { ok: false; error: string } {
   const parsed = def.schema.safeParse(raw);
   if (parsed.success) return { ok: true, args: parsed.data };
+  const unwrapped = def.schema.safeParse(unwrapJsonText(raw));
+  if (unwrapped.success) return { ok: true, args: unwrapped.data };
   const issues = parsed.error.issues.map((issue) => `${issue.path.join('.') || '(raíz)'}: ${issue.message}`);
   return { ok: false, error: `Argumentos inválidos para ${def.name}: ${issues.join('; ')}` };
 }

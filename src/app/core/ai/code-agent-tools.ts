@@ -4,12 +4,13 @@ import type {
   AzureRepoSearchResult,
   CodeAgentEvent,
 } from '@domain/models/code-agent.model';
-import { limitedNotice } from './code-agent-context.utils';
+import { limitedNotice, linesPerRepo } from './code-agent-context.utils';
 import {
   normalizePath,
   normalizePrefix,
   normalizeText,
   rankFiles,
+  readsByRepo,
   resolveWorkspace,
   splitRepoPaths,
   treesFor,
@@ -82,6 +83,12 @@ export class CodeAgentTools {
   }
 
   async executeTool(name: string, args: ToolArgs, ctx: ToolContext): Promise<string> {
+    if (name !== 'read_files') return this.runTool(name, args, ctx);
+    const reads = readsByRepo(args);
+    return (await Promise.all(reads.map((read) => this.runTool(name, read, ctx)))).join('\n\n');
+  }
+
+  private async runTool(name: string, args: ToolArgs, ctx: ToolContext): Promise<string> {
     // Otro repo del aplicativo (no es de la HU): se lee su rama principal.
     const external = name === 'read_files' || name === 'list_files' ? this.externalAppRepo(args, ctx) : null;
     if (external) return this.runExternalTool(name, args, external, ctx);
@@ -341,7 +348,7 @@ export class CodeAgentTools {
       emit({ type: 'tool', message: `⏳ GitHub limitó la búsqueda de: ${result.limitedTerms.join(', ')}` });
     return (
       (result.matches.length
-        ? `${result.totalCount} coincidencia(s) en el aplicativo (rama principal de cada repo); se muestran ${result.matches.length}:\n` +
+        ? `${result.totalCount}${result.capped ? ' o más' : ''} coincidencia(s) en el aplicativo (rama principal de cada repo); se muestran ${result.matches.length}:${linesPerRepo(result)}\n` +
           result.matches.map((match) => `${match.repositoryName}:${match.path}:${match.line}: ${match.text}`).join('\n')
         : result.limitedTerms.length < terms.length
           ? 'Sin coincidencias en los repos del aplicativo.'
@@ -357,14 +364,16 @@ export class CodeAgentTools {
     projectId: string,
     repoPrefixes: string[],
     terms: string[],
-  ): Promise<{ totalCount: number; matches: AzureAppSearchResult['matches']; limitedTerms: string[] }> {
+  ): Promise<AzureAppSearchResult & { limitedTerms: string[] }> {
     const key = (term: string) => `${projectId}|${repoPrefixes.join(',')}|${term.trim().toLowerCase()}`;
     const pending = terms.filter((term) => !this.appSearchCache.has(key(term)));
     let totalCount = 0;
     let limitedTerms: string[] = [];
+    let counts: Pick<AzureAppSearchResult, 'byRepo' | 'capped'> = {};
     if (pending.length && this.gateway.searchApp) {
       const found = await this.gateway.searchApp(projectId, repoPrefixes, pending);
       totalCount = found.totalCount;
+      counts = { byRepo: found.byRepo, capped: found.capped };
       limitedTerms = found.limitedTerms || [];
       const limited = new Set(limitedTerms.map((term) => term.toLowerCase()));
       for (const term of pending) {
@@ -389,6 +398,7 @@ export class CodeAgentTools {
       }
     }
     return {
+      ...counts,
       totalCount: Math.max(totalCount, matches.length),
       matches: matches.slice(0, CODE_AGENT_BUDGET.maxSearchMatches),
       limitedTerms,

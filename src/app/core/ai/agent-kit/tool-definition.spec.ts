@@ -71,6 +71,17 @@ describe('agent-kit / tool-definition', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('acepta listas y objetos que el modelo mandó como texto JSON, sin tocar los textos normales', () => {
+    const def = { name: 'x', schema: z.object({ fields: z.array(z.string()).optional(), text: z.string() }) };
+    expect(parseToolArgs(def, { fields: '["name"]', text: '[borrador] hola' })).toEqual({
+      ok: true,
+      args: { fields: ['name'], text: '[borrador] hola' },
+    });
+    expect(parseToolArgs(def, { fields: '[1, 2', text: 'a' }).ok).toBeFalse();
+    // Un texto que es JSON válido se queda como texto cuando el esquema pide texto.
+    expect(parseToolArgs(def, { text: '["a"]' })).toEqual({ ok: true, args: { text: '["a"]' } });
+  });
+
   it('executeTool convierte las excepciones en { ok: false }', async () => {
     expect(await executeTool(createPlan, { name: 'Plan' }, {})).toEqual({ ok: false, error: 'Azure respondió 500' });
     expect(await executeTool(getPlan, { id: 7 }, {})).toEqual({ ok: true, data: { id: 7 } });

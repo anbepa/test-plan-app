@@ -136,7 +136,7 @@ ${
     ? `1. Ya recibiste los DIFFS de los PRs/commits vinculados a la HU: son exactamente lo que se construyó para ella y tu fuente principal. Analízalos primero, sin herramientas.
 2. Usa read_files SOLO si necesitas contexto que el diff no muestra y que cambia el análisis (p. ej. de dónde sale un parámetro, quién invoca el método, qué hace una constante, el job/malla que lo ejecuta). Usa diff_file para archivos "no precargados" relevantes.
 2b. Capas: la HU puede cambiar pantalla (capa front), servicios (capa back) y base de datos (capa bd); cada archivo indica su capa. Revisa cada capa cambiada. Si cambió la capa front, revisa sus "ARCHIVOS DE PANTALLA DE LA HU" (diff_file si no vienen precargados): vista (.html), componente y rutas/menú. De ahí salen los pasos E2E: ruta de navegación (rutas/menú), títulos y subtítulos, etiquetas de campos, selectores y sus opciones, botones y cuándo se habilitan, mensajes exactos, formatos de valores, columnas de tablas, pop-ups y validaciones de pantalla. Una pantalla nueva de la HU solo existe en estos cambios: search_app busca en la rama principal y no la encontrará.
-3. Usa search_code solo para criterios que no aparezcan en los cambios (pueden estar en código existente o en otro componente).
+3. Para los criterios que no aparezcan en los cambios (pueden estar en código existente o en otro componente): lee primero los "TEXTOS DE LOS CRITERIOS UBICADOS EN EL APLICATIVO", si vienen; si no, usa search_code en los repos de la HU o search_app en los demás. Un criterio que no buscaste no va en "Búsquedas sin resultado": búscalo.
 4. Llama a finish en cuanto tengas el código de todos los criterios Y hayas revisado cada capa que cambió la HU (en front, sus archivos de pantalla): cada paso extra cuesta tiempo y tokens.`
     : source === 'branch-diff'
       ? `1. La rama tiene cambios propios respecto a su base: ESOS cambios son la implementación de la HU. Empieza revisándolos con diff_file (prioriza controladores, servicios, casos de uso, adaptadores, consultas y DTOs; luego pruebas unitarias).
@@ -258,6 +258,49 @@ ${acceptanceCriteria.trim()}
 HECHOS EXTRAÍDOS DEL CÓDIGO:
 ${facts}`,
 
+  /** Con muchos criterios, cada llamada del juez evalúa un grupo. */
+  JUDGE_ONLY: (ids: string[]): string => `
+
+EN ESTA RESPUESTA evalúa SOLO estos criterios, en las dos secciones: ${ids.join(', ')}. Los demás son contexto (se evalúan aparte): no los escribas.`,
+
+  JUDGE_COMPACT: `
+
+RESPONDE EN FORMATO COMPACTO: omite la sección "## Análisis" y escribe solo "## Cobertura de criterios en el código", con Detalle de máximo 1 línea por criterio.`,
+
+  /** Textos de los criterios ya ubicados en el aplicativo (se buscan antes del primer paso). */
+  LOCATED_TEXTS: (
+    lines: string[],
+    snippets: string[],
+  ): string => `TEXTOS DE LOS CRITERIOS UBICADOS EN EL APLICATIVO (rama principal; es código que puede existir desde antes de la HU):
+${lines.join('\n')}
+Un criterio de pantalla que no está en los cambios de la HU puede estar ya construido: registra su regla como (EXISTENTE) y no lo des por no encontrado sin haber leído estos archivos.${
+    snippets.length
+      ? `
+
+CÓDIGO YA LEÍDO DE LOS MÁS AFINES (no lo pidas otra vez; con read_files, indicando repo y ruta, lee lo que falte alrededor, como el .ts de la misma pantalla):
+
+${snippets.join('\n\n')}`
+      : ''
+  }`,
+
+  /** A mitad de la exploración: cerrar y tener que volver cuesta mucho más que buscarlo aquí. */
+  CRITERIA_CHECK: (
+    ids: string[],
+    screens: string[],
+  ): string => `CONTROL ANTES DE CERRAR: revisa uno por uno los criterios (${ids[0]} a ${ids[ids.length - 1]}).
+- Para cada uno que aún no tenga su código literal localizado (validación, mensaje, condición de un botón, pantalla, consulta), búscalo en este paso. Usa varias herramientas a la vez y agrupa los términos de varios criterios en una misma búsqueda.
+- Si ya sabes en qué archivo está, léelo: haber visto solo una constante o el nombre del archivo no sustenta el criterio.${
+    screens.length
+      ? `
+- La HU cambió estas pantallas y no las has revisado:
+${screens
+  .slice(0, 8)
+  .map((path) => `  - ${path}`)
+  .join('\n')}`
+      : ''
+  }
+Llama a finish solo si cada criterio ya tiene su código o una búsqueda sin resultado.`,
+
   /** Recordatorio (una vez) si el agente intenta terminar sin revisar la pantalla que cambió la HU. */
   FRONT_PENDING: (
     paths: string[],
@@ -287,14 +330,14 @@ Recibes el flujo que se va a probar y un borrador de "Receta de datos". Tu ÚNIC
 
 HERRAMIENTAS (solo lectura):
 - search_app: busca hasta 4 términos literales en todos los repos del aplicativo.
-- read_app_file: lee un rango de líneas de un archivo que encontraste con search_app.
+- read_app_file: lee un rango de líneas de un archivo que encontraste con search_app o de los que ya se revisaron.
 - finish_recipe: entrega la receta final.
 
 ESTRATEGIA (máximo ${maxSteps} pasos):
 1. Para cada dato, busca su tabla o entidad (nombre sin esquema, p. ej. "tbl_orders", y el nombre de la clase de datos) para hallar el código PRODUCTIVO que la escribe (insert, save, builder); ignora pruebas y consultas de solo lectura.
 2. Lee ese código y sube hasta lo que lo dispara: endpoint (busca su ruta en el front para hallar la pantalla), consumidor de un evento, job o scheduler ("@Scheduled", "cron") o script.
 3. Lee la condición exacta (umbral, estado, fecha) y, si viene de configuración, busca la clave (p. ej. en application.yaml).
-4. Busca varios datos en la misma llamada (hasta 4 términos) y no repitas búsquedas.
+4. Haz varias llamadas en el mismo paso (se ejecutan a la vez) y no repitas búsquedas. search_app solo muestra la línea: en cuanto ubiques el archivo, léelo con read_app_file.
 
 REGLAS:
 - "Cómo crearlo" es el EVENTO DE NEGOCIO o la pantalla (p. ej. "aplicar un pago mayor que el saldo de la obligación en Recaudos > Aplicar pago"), nunca "dejar registrado el dato".
@@ -306,7 +349,7 @@ REGLAS:
 FORMATO de finish_recipe (una línea por dato, campos separados por " | "):
 - Dato: … | Origen: pantalla / proceso automático / script | Cómo crearlo: … | Condición exacta: … | Cómo dispararlo: … | Cómo comprobarlo: … | Fuente: repo:ruta:línea`,
 
-  USER: (description: string, flow: string, draft: string): string => `
+  USER: (description: string, flow: string, draft: string, knownFiles: string[]): string => `
 HU (resumen):
 ${description.slice(0, 1500)}
 
@@ -314,7 +357,11 @@ FLUJO QUE SE VA A PROBAR:
 ${flow || '(sin flujo)'}
 
 BORRADOR DE RECETA DE DATOS:
-${draft || '(sin borrador: deduce los datos del flujo)'}`,
+${draft || '(sin borrador: deduce los datos del flujo)'}${
+    knownFiles.length
+      ? `\n\nARCHIVOS QUE YA SE REVISARON (léelos directo con read_app_file, no los busques):\n${knownFiles.map((file) => `- ${file}`).join('\n')}`
+      : ''
+  }`,
 
   FORCE_FINISH:
     'Se acabó el presupuesto. Llama a finish_recipe ahora con la receta, marcando "no verificable en el repositorio" lo que no encontraste.',
@@ -414,6 +461,7 @@ export const CODE_AGENT_TOOLS = [
               type: 'object',
               properties: {
                 path: { type: 'string' },
+                repo: { type: 'string', description: 'Repositorio de este archivo, si no es el mismo para todos.' },
                 start_line: { type: 'integer' },
                 end_line: { type: 'integer' },
               },

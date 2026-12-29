@@ -140,7 +140,7 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     expect(llm).toHaveBeenCalledTimes(1);
   });
 
-  it('una herramienta de otro dominio no se ejecuta hasta llamar a switch_domains', async () => {
+  it('una consulta de otro dominio lo activa sin gastar un paso en switch_domains', async () => {
     const readers = fakeReaders();
     readers.azure.getWorkItem.and.resolveTo({
       id: 8104789,
@@ -153,15 +153,13 @@ describe('Agente de QA · grafo (solo lectura)', () => {
     });
     const { llm, seen } = scripted([
       reply([call('get_work_item', { id: 8104789 })]),
-      reply([call('switch_domains', { domains: ['plan', 'azure'] })]),
-      reply([call('get_work_item', { id: '8104789' })]),
       reply([call('answer', { answer: 'La HU está activa.' })]),
     ]);
     const { result } = await run({ llm, openCode: null, tools: readers }, '¿Qué escenarios tiene el plan?');
     expect(readers.azure.getWorkItem).toHaveBeenCalledTimes(1);
     expect(readers.azure.getWorkItem).toHaveBeenCalledWith(8104789);
-    const firstTool = seen[1].messages.find((m) => m.role === 'tool');
-    expect(String(firstTool?.content)).toContain('no disponible');
+    expect(toolNames(seen[0].options)).not.toContain('get_work_item');
+    expect(toolNames(seen[1].options)).toContain('get_work_item');
     expect(result?.context.domains).toEqual(['plan', 'azure']);
     expect(result?.stats.toolCalls).toBe(1);
   });

@@ -37,12 +37,17 @@ export function withNote(text: string, note?: string): string {
   return note ? `${text} ${note}` : text;
 }
 
-/** Encabezado de una lista: total real, cuántos por estado y cuántos se muestran. */
-export function listHeader({ items, total, byState, note }: QaWorkItemList): string {
-  const states = Object.entries(byState ?? {})
+/** «Closed: 100, Resolved: 43»: el conteo lo hace la app, porque los modelos cuentan mal las filas de una tabla. */
+export function stateCounts(byState: Record<string, number> = {}): string {
+  return Object.entries(byState)
     .sort((a, b) => b[1] - a[1])
     .map(([state, count]) => `${state}: ${count}`)
     .join(', ');
+}
+
+/** Encabezado de una lista: total real, cuántos por estado y cuántos se muestran. */
+export function listHeader({ items, total, byState, note }: QaWorkItemList): string {
+  const states = stateCounts(byState);
   const shown =
     total === undefined
       ? `Se muestran ${items.length}; puede haber más (Azure no dio el total).`
@@ -59,7 +64,7 @@ export const searchWorkItems = defineTool({
   kind: 'read',
   domain: 'azure',
   schema: z.object({
-    text: shortText(200).optional().describe('Texto que debe contener el título'),
+    text: shortText(200).optional().describe('Palabras del título, completas y con sus tildes (o un id)'),
     type: shortText(60).optional().describe('Tipo: "User Story", "Bug", "Task", "Test Plan"…'),
     state: shortText(60).optional().describe('Estado: "Active", "Closed"…'),
     iteration: shortText(200)
@@ -154,7 +159,7 @@ export function describeHuTestPlans(r: QaHuTestPlans): string {
   if (!r.plans.length) {
     return [
       ...head,
-      '\nNo se encontró ningún work item de plan de pruebas que mencione la HU, ni entre los hijos de su épica ni entre sus relacionados.',
+      '\nNo se encontró ningún work item de plan de pruebas que mencione la HU, ni entre los hijos de su épica ni entre sus relacionados (no hace falta buscar más).',
     ].join('\n');
   }
   const row = (p: QaHuPlanItem) =>
@@ -169,7 +174,9 @@ export function describeHuTestPlans(r: QaHuTestPlans): string {
     out.push(`\n## Planes que cubren la HU (${covering.length})`, ...table(covering));
     for (const p of covering.filter((x) => x.scope)) out.push(`\nAlcance de la HU en el plan ${p.id}: ${p.scope}`);
   } else {
-    out.push('\nNingún plan menciona la HU por id o título.');
+    out.push(
+      '\nNingún plan menciona la HU por id o título (ya se buscó en el título y la descripción de todos los planes de evidencia: no hace falta buscar más).',
+    );
   }
   if (others.length)
     out.push(`\n## Otros planes de la épica o relacionados (no mencionan la HU) (${others.length})`, ...table(others));
@@ -218,6 +225,7 @@ export function describeWorkItem(w: QaWorkItemDetail): string {
     `# ${w.type} ${w.id}: ${w.title}`,
     `Estado: ${w.state}${w.assignedTo ? ` · Asignado: ${w.assignedTo}` : ''}${w.iteration ? ` · Iteración: ${w.iteration}` : ''}`,
     w.areaPath ? `Área: ${w.areaPath}` : '',
+    `Etiquetas: ${w.tags || 'ninguna'} · Prioridad: ${w.priority || 'sin valor'}`,
     dates.join(' · '),
     w.description ? `\n## Descripción\n${w.description}` : '',
     w.acceptanceCriteria ? `\n## Criterios de aceptación\n${w.acceptanceCriteria}` : '',

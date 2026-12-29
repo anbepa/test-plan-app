@@ -37,6 +37,12 @@ describe('renderAgentMarkdown · tablas', () => {
     expect(rows[1].querySelectorAll('td').length).toBe(2);
   });
 
+  it('pone la cursiva sin tocar los asteriscos sueltos', () => {
+    const html = renderAgentMarkdown('El runner *Rechazo masivo* corre 2 * 3 y *.java');
+    expect(html).toContain('<em>Rechazo masivo</em>');
+    expect(html).toContain('2 * 3 y *.java');
+  });
+
   it('una línea con barras sin separador sigue siendo texto, y --- es una línea divisoria', () => {
     const html = renderAgentMarkdown('Usa A | B para elegir\n---\nOtro párrafo');
     expect(html).not.toContain('<table');

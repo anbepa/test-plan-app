@@ -160,8 +160,29 @@ export interface QaTestRunSummary {
   updatedAt?: string;
 }
 
+/** Paso de un escenario de la ejecución, con los nombres de sus evidencias. */
+export interface QaRunStep {
+  n: number;
+  action: string;
+  evidences: string[];
+}
+
+/** Archivo del chat que se guarda como evidencia de un paso. */
+export interface QaEvidenceItem {
+  file: { name: string; type: string; base64: string };
+  kind: 'image' | 'text' | 'table' | 'excel';
+  /** Escenario (CPn) y paso, desde 1. */
+  case: number;
+  step: number;
+  description?: string;
+  /** Texto: líneas que se guardan. */
+  lines?: { from: number; to: number };
+  /** Excel: hoja que se guarda. */
+  sheet?: string;
+}
+
 export interface QaTestRunDetail extends QaTestRunSummary {
-  cases: { n: number; title: string; status: QaCaseResult; notes?: string; evidences?: number }[];
+  cases: { n: number; title: string; status: QaCaseResult; notes?: string; evidences?: number; steps?: QaRunStep[] }[];
   /** El plan o la HU ya no existen: solo quedan los resultados guardados. */
   orphan?: boolean;
 }
@@ -189,6 +210,13 @@ export interface QaExecutionDesk {
     results: { case: number; status: QaCaseResult; notes?: string }[],
     dryRun?: boolean,
   ): Promise<{ changes: string[]; status: string; completed: number; total: number }>;
+  /**
+   * Guarda archivos del chat como evidencia de los pasos indicados; con dryRun solo valida y describe
+   * dónde quedaría cada uno. `failed` trae los que no se pudieron guardar.
+   */
+  addEvidence(runId: string, items: QaEvidenceItem[], dryRun?: boolean): Promise<{ saved: string[]; failed: string[] }>;
+  /** Prepara la pantalla de la ejecución. */
+  runHandoff(runId: string): Promise<QaHandoff>;
   /** Prepara la pantalla de ejecución con la carga de evidencias abierta y el Test Plan de Azure lleno. */
   evidenceHandoff(runId: string, azurePlanId: number): Promise<QaHandoff>;
   /** Lanza el reporte Serenity de la ejecución (pipeline de Azure). */

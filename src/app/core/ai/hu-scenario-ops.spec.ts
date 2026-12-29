@@ -19,6 +19,12 @@ const MATRIX = (): DetailedTestCase[] => [
 ];
 
 describe('applyScenarioOps · CRUD de la matriz', () => {
+  it('update_case acepta el campo como field + text', () => {
+    const res = applyScenarioOps(MATRIX(), [{ op: 'update_case', case: 1, field: 'title', text: 'Nuevo título' }]);
+    expect(res.errors).toEqual([]);
+    expect(res.cases[0].title).toBe('Nuevo título');
+  });
+
   it('agrega una anotación a un paso sin reescribirlo y conserva los ids', () => {
     const res = applyScenarioOps(MATRIX(), [
       {
