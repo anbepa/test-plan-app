@@ -81,10 +81,12 @@ async function githubRequest<T = unknown>(
   path: string,
   { raw = false, allow404 = false }: { raw?: boolean; allow404?: boolean } = {},
 ): Promise<T> {
+  const known = savedReply(token, path, raw);
+  const reuse = ({ body }: { body: string }) => (raw ? body : JSON.parse(body)) as T;
+  if (known?.final) return reuse(known);
   const timeoutMs = Number(process.env['GITHUB_TIMEOUT_MS'] || DEFAULT_TIMEOUT_MS);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  const known = savedReply(token, path, raw);
   try {
     const response = await http.fetch(path.startsWith('http') ? path : `${API}${path}`, {
       headers: {
@@ -97,7 +99,10 @@ async function githubRequest<T = unknown>(
       signal: controller.signal,
     });
 
-    if (response.status === 304 && known) return (raw ? known.body : JSON.parse(known.body)) as T;
+    if (response.status === 304 && known) {
+      saveReply(token, path, raw, known);
+      return reuse(known);
+    }
     if (response.status === 404 && allow404) return null as T;
     if (!response.ok) {
       const body: { message?: unknown } = await response.json().catch(() => ({}));

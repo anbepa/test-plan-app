@@ -300,6 +300,28 @@ describe('api/integrations/code-agent · GitHub', () => {
     expect(calls.map((call) => call.init.headers!['If-None-Match'] || '')).toEqual(['', '"v1"', '']);
   });
 
+  it('un archivo de un commit fijo se lee una sola vez; el de una rama se vuelve a preguntar', async () => {
+    const calls = network((_url, init) =>
+      init.headers!['If-None-Match'] ? { status: 304 } : { headers: { etag: '"f1"' }, body: 'linea uno' },
+    );
+    const read = async (version: Record<string, string>) =>
+      (
+        await githubRoute({
+          route: 'files',
+          method: 'POST',
+          token: 'token-fijo',
+          body: { repositoryId: 'repo-fijo', files: [{ path: 'src/a.ts' }], ...version },
+        })
+      )[0].content;
+    const commit = 'a'.repeat(40);
+    expect(await read({ commit })).toBe('1| linea uno\n');
+    expect(await read({ commit })).toBe('1| linea uno\n');
+    expect(calls.length).toBe(1);
+    await read({ branch: 'main' });
+    expect(await read({ branch: 'main' })).toBe('1| linea uno\n');
+    expect(calls.length).toBe(3);
+  });
+
   it('lee de la copia del repo cuando ya está descargada, sin consultar GitHub', async () => {
     const calls = network(() => ({ body: 'de la red' }));
     const files = new Map([['/src/a.ts', 'de la copia']]);
