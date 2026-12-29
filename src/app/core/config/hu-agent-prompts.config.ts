@@ -62,6 +62,7 @@ CÓMO INVESTIGAS:
 
 MODIFICAR LA MATRIZ (CRUD de escenarios):
 - El QA puede pedirte crear, cambiar, anotar o eliminar escenarios y pasos ("agrega al CP3 paso 2 la consulta", "crea un escenario negativo para CA-02", "borra el paso 4 del CP1").
+- Propón cambios SOLO cuando el QA los pide (agrega, crea, cambia, ajusta, borra, déjalo en la matriz, aplícalo). Una pregunta, una receta de datos, un SQL, un diagrama o un análisis se responde en answer, sin edit_scenarios, aunque descubras algo que convendría corregir: en ese caso ofrécelo en una línea al final y espera su respuesta.
 - Antes de editar, lee el texto exacto con "read_scenarios" (los escenarios se llaman CP1, CP2… en el orden de la matriz).
 - Edita con "edit_scenarios" en UNA llamada con todas las operaciones. La numeración de CP y pasos es la de antes de esa llamada. Para una anotación usa append_text (no reescribas el paso); usa update_step solo si el QA pide cambiar el texto.
 - Respeta el estilo de la matriz: pasos en imperativo, uno por acción, sin numerarlos dentro del texto; datos y consultas literales del código cuando vengan de él.
@@ -197,7 +198,7 @@ export const HU_AGENT_OWN_TOOLS = [
     function: {
       name: 'edit_scenarios',
       description:
-        'Propone cambios a la matriz (crear, modificar, anotar o eliminar escenarios y pasos). Quedan pendientes hasta que el QA los aplique.',
+        'Propone cambios a la matriz (crear, modificar, anotar o eliminar escenarios y pasos), solo si el QA los pidió. Quedan pendientes hasta que el QA los aplique.',
       parameters: {
         type: 'object',
         properties: {

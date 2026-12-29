@@ -237,18 +237,40 @@ export function sanitizeSequence(code: string): string {
         .replace(/#/g, '')
         // Así el nombre del método y sus datos pueden ir en líneas distintas.
         .replace(/(\w{12,})\((?=\w)/g, '$1 (');
-      return line.slice(0, colon + 1) + text;
+      const isBlock = /^\s*(alt|else|opt|loop|par|and|critical|option|break|rect|box|title)\b/.test(line);
+      return line.slice(0, colon + 1) + (isBlock ? text : wrapLongWords(text));
     })
     .join('\n');
 }
 
+/** Largo aproximado en letras minúsculas: las mayúsculas ocupan más. */
+const textSize = (text: string) => text.length + 0.35 * (text.match(/[A-ZÁÉÍÓÚÑ]/g) ?? []).length;
+
+/**
+ * Mermaid corta con un guion la palabra que no cabe («Mainten-ance»), y así ya no se puede copiar ni buscar.
+ * El texto que trae una palabra así se reparte aquí en líneas, cortando el nombre por sus partes.
+ */
+function wrapLongWords(text: string, max = 24): string {
+  const words = text.trim().split(/\s+/);
+  if (/<br\s*\/?>/i.test(text) || !words.some((word) => textSize(word) > max)) return text;
+  const lines: string[] = [];
+  for (const word of words) {
+    const [first, ...rest] = breakLongNames(word, max).split('<br/>');
+    const last = lines.length - 1;
+    if (last >= 0 && textSize(`${lines[last]} ${first}`) <= max) lines[last] += ` ${first}`;
+    else lines.push(first);
+    lines.push(...rest);
+  }
+  return ` ${lines.join('<br/>')}`;
+}
+
 /** Parte un nombre largo (CreateSpecialMaintenanceUseCase, tbl_maintenance_detail) por sus palabras, no a la mitad. */
-function breakLongNames(name: string, max = 18): string {
+function breakLongNames(name: string, max = 19): string {
   if (/<br\s*\/?>/i.test(name)) return name;
   const lines: string[] = [];
   for (const part of name.match(/\s+|[_./-]+|[A-ZÁÉÍÓÚÑ]?[^\s_./A-ZÁÉÍÓÚÑ-]+|[A-ZÁÉÍÓÚÑ]+/g) ?? [name]) {
     const last = lines.length - 1;
-    if (last >= 0 && (lines[last] + part).trimEnd().length <= max) lines[last] += part;
+    if (last >= 0 && textSize((lines[last] + part).trimEnd()) <= max) lines[last] += part;
     else lines.push(part.trimStart());
   }
   return lines

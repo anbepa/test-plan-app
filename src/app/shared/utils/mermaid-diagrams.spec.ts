@@ -200,6 +200,22 @@ describe('Diagramas del agente', () => {
     expect(lines[4]).toBe('  C->>F: handleAnnulment (info)');
   });
 
+  it('reparte por sus partes el nombre largo de un mensaje o una nota, sin cortarlo con un guion', () => {
+    const lines = applyPalette(
+      [
+        'sequenceDiagram',
+        '  A->>B: valida con validateApprovedStatusMaintenance el estado',
+        '  Note over B: state = STATUS_PROCESS_ANNULMENT',
+        '  B-->>A: mensaje corto que Mermaid ya reparte solo',
+        '  alt caso: errorDeValidacionDelMantenimientoEspecial',
+      ].join('\n'),
+    ).split('\n');
+    expect(lines[1]).toBe('  A->>B: valida con<br/>validateApprovedStatus<br/>Maintenance el estado');
+    expect(lines[2]).toBe('  Note over B: state =<br/>STATUS_PROCESS_<br/>ANNULMENT');
+    expect(lines[3]).toBe('  B-->>A: mensaje corto que Mermaid ya reparte solo');
+    expect(lines[4]).toBe('  alt caso: errorDeValidacionDelMantenimientoEspecial');
+  });
+
   it('un mensaje largo ocupa varias líneas y el dibujo no se encoge hasta que no se lea', async () => {
     const root = document.createElement('div');
     const fields = 'tbl_maintenance con state, user_applied, case_number, payment_application_id y updated_at';
