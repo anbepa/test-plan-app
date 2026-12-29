@@ -1,6 +1,7 @@
 /** Nodos del grafo del Agente de QA: ruteo, modelo, texto, herramientas, aprobación y continuación. */
 import { type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { AIMessage, type BaseMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
+import { asksForDiagram } from '../../config/diagram-prompts';
 import { QA_AGENT_PROMPTS } from '../../config/qa-agent-prompts.config';
 import {
   CUT_NOTICE,
@@ -52,9 +53,12 @@ export function stepsFor(domains: readonly string[]): number {
   return budgetFor(domains).steps;
 }
 
-export function systemFor(ctx: QaAgentRunContext, domains: readonly string[]): SystemMessage {
+export function systemFor(ctx: QaAgentRunContext, state: QaAgentGraphState): SystemMessage {
+  const { domains, messages } = state;
   const today = todayLabel(new Date(ctx.startedAt));
-  return new SystemMessage(QA_AGENT_PROMPTS.SYSTEM(domains, stepsFor(domains), !!ctx.openCode, today));
+  const answers = messages.map((message) => (typeof message.content === 'string' ? message.content : ''));
+  const diagrams = asksForDiagram(ctx.question, answers);
+  return new SystemMessage(QA_AGENT_PROMPTS.SYSTEM(domains, stepsFor(domains), !!ctx.openCode, today, diagrams));
 }
 
 // ─── Nodos ────────────────────────────────────────────────────────────────────
@@ -149,7 +153,7 @@ export async function agentNode(state: QaAgentGraphState, config: LangGraphRunna
 
   const tools = toolsFor(ctx, state.domains);
   const forceTool = overBudget ? 'answer' : forcedStatusTool(state, ctx.question, tools);
-  const modelReply = await ctx.model.invoke([systemFor(ctx, state.domains), ...state.messages, ...added], {
+  const modelReply = await ctx.model.invoke([systemFor(ctx, state), ...state.messages, ...added], {
     tools,
     forceTool,
     // Con la herramienta ya decidida no hay nada que razonar.
@@ -269,7 +273,7 @@ export async function continueAnswer(state: QaAgentGraphState, config: LangGraph
     try {
       reply = await ctx.model.invoke(
         [
-          systemFor(ctx, state.domains),
+          systemFor(ctx, state),
           ...state.messages,
           new AIMessage(full),
           new HumanMessage(QA_AGENT_PROMPTS.CONTINUE_CUT(full.slice(-300))),

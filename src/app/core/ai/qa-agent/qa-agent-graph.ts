@@ -87,8 +87,12 @@ function historyMessages(history: readonly QaAgentTurn[]): BaseMessage[] {
     .map((turn) =>
       turn.role === 'user'
         ? new HumanMessage(clip(turn.content, QA_AGENT_BUDGET.historyChars))
-        : new AIMessage(clip(turn.content, QA_AGENT_BUDGET.historyChars)),
+        : new AIMessage(clip(turn.content, answerLimit(turn.content))),
     );
+}
+
+function answerLimit(answer: string): number {
+  return answer.includes('```mermaid') ? QA_AGENT_BUDGET.historyDiagramChars : QA_AGENT_BUDGET.historyChars;
 }
 
 /** Lo que devuelve una ejecución: la respuesta final o una pausa para aprobar escrituras. */
