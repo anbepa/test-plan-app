@@ -89,6 +89,8 @@ describe('Agente QA · conclusiones con todas las fuentes', () => {
     expect(isBroadQuestion('¿La HU 1 está lista para producción?')).toBeTrue();
     expect(isBroadQuestion('Sube la matriz de riesgos de la HU')).toBeFalse();
     expect(isBroadQuestion('¿Quién creó la HU 7952558?')).toBeFalse();
+    expect(isBroadQuestion('Dame el avance de la ejecución de la HU 1: qué pasó, qué falló y qué falta')).toBeFalse();
+    expect(isBroadQuestion('¿Cómo quedó la ejecución de la HU 1 y qué falta para salir a producción?')).toBeTrue();
   });
 
   it('devuelve una vez la conclusión si faltan fuentes por consultar', () => {
