@@ -1,5 +1,5 @@
 /** Cambios de código de una HU en GitHub: PR, ramas y commits que la mencionan. */
-import { CodeAgentError, type ErrorLike, mapLimit, truthy } from './_code-common';
+import { CodeAgentError, type ErrorLike, mapLimit, releaseText, truthy } from './_code-common';
 import {
   branchTip,
   compare,
@@ -359,12 +359,9 @@ async function markDefaultBranch(token: string, owner: string, groups: ChangeGro
 
 /** Error para la pantalla cuando GitHub limitó las consultas: hasta cuándo, en hora de Colombia. */
 function limitError(resetAt: number | null): CodeAgentError {
-  const when = resetAt
-    ? `hacia las ${new Date(resetAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Bogota' })} (hora de Colombia)`
-    : 'en unos minutos';
   const error = new CodeAgentError(
     429,
-    `GitHub alcanzó el límite de consultas de tu token: no se pudo buscar el código de la HU. Se libera ${when}; vuelve a importar la HU entonces.`,
+    `GitHub alcanzó el límite de consultas de tu token: no se pudo buscar el código de la HU. Se libera ${releaseText(resetAt)}; vuelve a importar la HU entonces.`,
   );
   error.resetAt = resetAt;
   return error;

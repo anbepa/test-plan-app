@@ -7,10 +7,13 @@ describe('transient-retry', () => {
   it('reconoce cortes de red y errores de servidor como transitorios', () => {
     expect(isTransientError(new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') }))).toBeTrue();
     expect(isTransientError(new HttpErrorResponse({ status: 502 }))).toBeTrue();
-    expect(isTransientError(new HttpErrorResponse({ status: 429 }))).toBeTrue();
     expect(isTransientError(new TypeError('Failed to fetch'))).toBeTrue();
     expect(isTransientError(new HttpErrorResponse({ status: 400 }))).toBeFalse();
     expect(isTransientError(new HttpErrorResponse({ status: 401 }))).toBeFalse();
+  });
+
+  it('no insiste contra un límite de consultas: se libera en minutos u horas', () => {
+    expect(isTransientError(new HttpErrorResponse({ status: 429 }))).toBeFalse();
   });
 
   it('reintenta un "Failed to fetch" y entrega la respuesta sin perder el flujo', fakeAsync(() => {

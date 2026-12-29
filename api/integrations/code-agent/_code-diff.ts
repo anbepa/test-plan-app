@@ -202,7 +202,7 @@ async function fileChains(
         source
           .content(project, repositoryId, commit, filePath, 'commit')
           .then(redactSecrets)
-          .catch(() => ''),
+          .catch(missingAsEmpty),
       );
     }
     return cache.get(key)!;
@@ -242,6 +242,12 @@ function chainsChangedLines(chains: FileChain[]): ChangedLines | null {
     }
   }
   return { added, removed };
+}
+
+/** Solo «no existe en ese commit» es un archivo vacío: con otro fallo, el diff mostraría cambios que no son. */
+function missingAsEmpty(error: unknown): string {
+  if (error instanceof CodeAgentError && error.status === 404) return '';
+  throw error;
 }
 
 /**

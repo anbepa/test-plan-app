@@ -417,8 +417,12 @@ async function refineCoveredGroups(
   groups: ChangeGroup[],
   covered: { group: ChangeGroup; keeper: ChangeGroup }[],
 ): Promise<ChangeGroup[]> {
-  const changedLines = async (group: ChangeGroup, file: GroupFile) =>
-    chainsChangedLines(await fileChains(source, group.projectId, group.repositoryId, file.path, file.segments));
+  // Sin poder leerlo no se sabe si trae algo nuevo: null conserva el archivo en vez de descartarlo.
+  const changedLines = (group: ChangeGroup, file: GroupFile) =>
+    fileChains(source, group.projectId, group.repositoryId, file.path, file.segments).then(
+      chainsChangedLines,
+      () => null,
+    );
   const isSubset = (a: Set<string>, b: Set<string>) => [...a].every((item) => b.has(item));
   for (const { group, keeper } of covered) {
     const extra: GroupFile[] = [];

@@ -349,6 +349,41 @@ describe('api/integrations/code-agent · GitHub', () => {
     ).toBeRejectedWith(jasmine.objectContaining({ status: 429, resetAt: 1700000000 * 1000 }));
   });
 
+  it('dice a qué hora se libera el cupo; si solo es un freno por velocidad, pide esperar unos minutos', async () => {
+    const message = async (headers: Record<string, string>) => {
+      network(() => ({ status: 403, body: { message: 'You have exceeded a secondary rate limit' }, headers }));
+      return githubRoute({ route: 'branches', method: 'GET', query: { repositoryId: 'pagos' } }).catch(
+        (error: Error) => error.message,
+      );
+    };
+    const reset = { 'x-ratelimit-reset': '1700000000' };
+    expect(await message({ ...reset, 'x-ratelimit-remaining': '0' })).toMatch(
+      /Se libera hacia las 0?5:13.*hora de Colombia/,
+    );
+    expect(await message({ ...reset, 'x-ratelimit-remaining': '4200' })).toContain('Se libera en unos minutos.');
+  });
+
+  it('un archivo que no se pudo leer no se muestra como un diff vacío o borrado', async () => {
+    const diff = (reply: FakeReply) => {
+      network((url) => (url.includes(`ref=${'a'.repeat(40)}`) ? { body: 'uno' } : reply));
+      return githubRoute({
+        route: 'file-diff',
+        method: 'POST',
+        body: {
+          project: 'mi-org',
+          repositoryId: 'pagos',
+          path: '/src/Pago.java',
+          changeType: 'edit',
+          baseCommit: 'a'.repeat(40),
+          targetCommit: 'b'.repeat(40),
+        },
+      });
+    };
+    await expectAsync(diff({ status: 429, body: {} })).toBeRejectedWith(jasmine.objectContaining({ status: 429 }));
+    await expectAsync(diff({ status: 500, body: {} })).toBeRejectedWith(jasmine.objectContaining({ status: 502 }));
+    expect((await diff({ status: 404, body: {} })).removed).toBe(1);
+  });
+
   it('sin el índice de código, las rutas del índice responden que no está disponible', async () => {
     const calls = network(() => ({ body: {} }));
     await expectAsync(

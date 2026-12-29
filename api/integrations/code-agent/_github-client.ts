@@ -7,6 +7,7 @@ import {
   type ErrorLike,
   isReadableFile,
   LIMITS,
+  releaseText,
   type RepoSource,
   type RepoVersion,
 } from './_code-common';
@@ -109,12 +110,15 @@ async function githubRequest<T = unknown>(
         (response.status === 403 &&
           (response.headers.get('x-ratelimit-remaining') === '0' || /rate limit/i.test(detail)))
       ) {
+        // Con cupo restante, el freno es por velocidad: la hora de reinicio del cupo no aplica.
+        const slowedDown = Number(response.headers.get('x-ratelimit-remaining')) > 0;
+        const reset = slowedDown ? 0 : Number(response.headers.get('x-ratelimit-reset'));
+        const resetAt = reset ? reset * 1000 : null;
         const error = new CodeAgentError(
           429,
-          'Se alcanzó el límite de consultas de GitHub. Intenta de nuevo en unos minutos.',
+          `Se alcanzó el límite de consultas de GitHub. Se libera ${releaseText(resetAt)}.`,
         );
-        const reset = Number(response.headers.get('x-ratelimit-reset'));
-        error.resetAt = reset ? reset * 1000 : null;
+        error.resetAt = resetAt;
         throw error;
       }
       if (response.status === 403)
