@@ -231,6 +231,7 @@ describe('Copilot con el SDK: respuesta', () => {
     ['session.error', { errorType: 'quota', message: 'x' }, 429],
     ['session.error', { message: 'Authorization error. Your credentials may be expired or invalid.' }, 403],
     ['session.error', { statusCode: 404, message: 'x' }, 404],
+    ['session.error', { errorType: 'authentication', message: '(403): API rate limit exceeded for user ID 1' }, 429],
     ['session.error', { statusCode: 400, message: 'The requested model is not supported.' }, 502],
   ];
   for (const [type, data, status] of failures) {

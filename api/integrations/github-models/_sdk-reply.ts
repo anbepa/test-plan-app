@@ -207,6 +207,13 @@ function toUsage(event: UsageEvent): ChatUsage {
 export function toApiError(failure: Failure): ApiError {
   const status = failure.statusCode ?? 0;
   const detail = failure.message || `HTTP ${status || 'desconocido'}`;
+  // Llega como fallo de autenticación (GitHub no pudo validar el token), pero reconectar no lo arregla.
+  if (/API rate limit exceeded/i.test(detail)) {
+    return new ApiError(
+      429,
+      'GitHub alcanzó el límite de consultas por hora de tu usuario y Copilot no puede responder. Se libera en menos de una hora.',
+    );
+  }
   if (status === 401 || failure.errorType === 'authentication') {
     return new ApiError(401, 'Token de GitHub inválido o expirado para inferencia.');
   }
