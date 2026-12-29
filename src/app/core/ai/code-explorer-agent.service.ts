@@ -354,9 +354,11 @@ export class CodeExplorerAgentService {
         if (providerId === 'github-models') {
           const headers = await this.buildAuthHeaders();
           response = await firstValueFrom(
-            this.http.post<ChatCompletionResponse>(apiUrl(API.ai.githubModelsChat), forCopilot(common, options), {
-              headers,
-            }),
+            this.http.post<ChatCompletionResponse>(
+              apiUrl(API.ai.githubModelsChat),
+              forCopilot({ ...common, max_tokens: COPILOT_ANSWER_TOKENS }, options),
+              { headers },
+            ),
           );
         } else {
           response = await firstValueFrom(
@@ -433,6 +435,9 @@ interface LlmOptions {
   /** Con Copilot en «Automático»: el modelo de la pregunta en curso. */
   auto?: AutoChoice;
 }
+
+/** Copilot razona y tiene más tiempo por respuesta: con 8.000, el contexto de una HU grande llegaba vacío. */
+const COPILOT_ANSWER_TOKENS = 16_000;
 
 /** Lo que solo entiende Copilot: el modelo ya elegido por «Automático». El esfuerzo lo pone el servidor. */
 function forCopilot<T extends object>(body: T, { auto }: LlmOptions) {

@@ -9,6 +9,7 @@ import {
   pickDiffCandidates,
   quotedTexts,
   rankFiles,
+  readsByRepo,
   resolveAppScope,
   resolveWorkspace,
   splitRepoPaths,
@@ -17,6 +18,28 @@ import {
 import type { RepoTree, ToolArgs, Workspace } from './code-agent-types';
 
 const workspace = (name: string) => ({ name, ref: { project: 'p', repositoryId: name } }) as Workspace;
+
+describe('readsByRepo', () => {
+  it('separa las lecturas por repo: el de cada archivo, el de la ruta o el general', () => {
+    const files = [
+      { repo: 'APP_Front', path: '/a.html', start_line: 3 },
+      { path: 'APP_Front:/a.ts' },
+      { path: '/B.java' },
+    ];
+    expect(readsByRepo({ repo: 'APP_ms', files })).toEqual([
+      {
+        repo: 'APP_Front',
+        files: [{ repo: 'APP_Front', path: '/a.html', start_line: 3 }, { path: '/a.ts' }],
+      },
+      { repo: 'APP_ms', files: [{ path: '/B.java' }] },
+    ]);
+  });
+
+  it('sin repo o sin archivos deja la petición como llegó', () => {
+    expect(readsByRepo({ files: [{ path: '/a.ts' }] })).toEqual([{ files: [{ path: '/a.ts' }] }]);
+    expect(readsByRepo({})).toEqual([{}]);
+  });
+});
 
 describe('code-agent-files.utils', () => {
   it('toma de los criterios los textos entre comillas, primero las frases y sin repetir', () => {

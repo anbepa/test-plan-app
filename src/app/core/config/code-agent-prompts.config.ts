@@ -258,12 +258,48 @@ ${acceptanceCriteria.trim()}
 HECHOS EXTRAÍDOS DEL CÓDIGO:
 ${facts}`,
 
+  /** Con muchos criterios, cada llamada del juez evalúa un grupo. */
+  JUDGE_ONLY: (ids: string[]): string => `
+
+EN ESTA RESPUESTA evalúa SOLO estos criterios, en las dos secciones: ${ids.join(', ')}. Los demás son contexto (se evalúan aparte): no los escribas.`,
+
+  JUDGE_COMPACT: `
+
+RESPONDE EN FORMATO COMPACTO: omite la sección "## Análisis" y escribe solo "## Cobertura de criterios en el código", con Detalle de máximo 1 línea por criterio.`,
+
   /** Textos de los criterios ya ubicados en el aplicativo (se buscan antes del primer paso). */
   LOCATED_TEXTS: (
     lines: string[],
+    snippets: string[],
   ): string => `TEXTOS DE LOS CRITERIOS UBICADOS EN EL APLICATIVO (rama principal; es código que puede existir desde antes de la HU):
 ${lines.join('\n')}
-Un criterio de pantalla que no está en los cambios de la HU puede estar ya construido: lee estos archivos con read_files (indica repo y ruta) y registra su regla como (EXISTENTE). No des un criterio por no encontrado sin haberlos leído.`,
+Un criterio de pantalla que no está en los cambios de la HU puede estar ya construido: registra su regla como (EXISTENTE) y no lo des por no encontrado sin haber leído estos archivos.${
+    snippets.length
+      ? `
+
+CÓDIGO YA LEÍDO DE LOS MÁS AFINES (no lo pidas otra vez; con read_files, indicando repo y ruta, lee lo que falte alrededor, como el .ts de la misma pantalla):
+
+${snippets.join('\n\n')}`
+      : ''
+  }`,
+
+  /** A mitad de la exploración: cerrar y tener que volver cuesta mucho más que buscarlo aquí. */
+  CRITERIA_CHECK: (
+    ids: string[],
+    screens: string[],
+  ): string => `CONTROL ANTES DE CERRAR: revisa uno por uno los criterios (${ids[0]} a ${ids[ids.length - 1]}).
+- Para cada uno que aún no tenga su código literal localizado (validación, mensaje, condición de un botón, pantalla, consulta), búscalo en este paso. Usa varias herramientas a la vez y agrupa los términos de varios criterios en una misma búsqueda.
+- Si ya sabes en qué archivo está, léelo: haber visto solo una constante o el nombre del archivo no sustenta el criterio.${
+    screens.length
+      ? `
+- La HU cambió estas pantallas y no las has revisado:
+${screens
+  .slice(0, 8)
+  .map((path) => `  - ${path}`)
+  .join('\n')}`
+      : ''
+  }
+Llama a finish solo si cada criterio ya tiene su código o una búsqueda sin resultado.`,
 
   /** Recordatorio (una vez) si el agente intenta terminar sin revisar la pantalla que cambió la HU. */
   FRONT_PENDING: (
@@ -425,6 +461,7 @@ export const CODE_AGENT_TOOLS = [
               type: 'object',
               properties: {
                 path: { type: 'string' },
+                repo: { type: 'string', description: 'Repositorio de este archivo, si no es el mismo para todos.' },
                 start_line: { type: 'integer' },
                 end_line: { type: 'integer' },
               },

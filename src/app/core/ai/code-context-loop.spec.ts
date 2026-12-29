@@ -110,6 +110,17 @@ describe('Contexto técnico · ciclo del agente de código', () => {
     expect(events.some((e) => e.startsWith('🖥️'))).toBeTrue();
   });
 
+  it('a mitad de la exploración recuerda los criterios y las pantallas que faltan, sin pedirlo otra vez al cerrar', async () => {
+    const path = '/src/app/pago/pago.component.html';
+    const { run, sent } = setup((step) => (step < 5 ? call('list_files') : finish('listo [RT-01]')), { path });
+    await run({ ...LINKED, acceptanceCriteria: '- **CA-01** Pagar\n- **CA-02** Anular' });
+    const notices = sent.map(({ messages }) => messages.filter((m) => m.role === 'user').length - 1);
+    expect(notices).toEqual([0, 0, 0, 1, 1]);
+    const notice = String(sent[3].messages.at(-1)?.content);
+    expect(notice).toContain('(CA-01 a CA-02)');
+    expect(notice).toContain(`${path} (repo APP_ms)`);
+  });
+
   it('al llegar a 10 pasos obliga a cerrar; si no cierra, es un error', async () => {
     const closes = setup((step) => (step <= 10 ? call('list_files', { contains: `n${step}` }) : finish('cierre')));
     expect((await closes.run())?.context).toContain('cierre');
@@ -201,7 +212,8 @@ describe('Contexto técnico · ciclo del agente de código', () => {
     await run({ ...MANUAL, acceptanceCriteria: 'Botón “Anular mantenimiento” y mensaje “No existe en el código”' });
     const prompt = String(sent[0].messages[1].content);
     expect(prompt).toContain('- “Anular mantenimiento” → APP_Front:/detalle.html:1: <button>');
-    expect(prompt.match(/APP_Front:/g)?.length).toBe(3);
+    expect(prompt.match(/→ APP_Front:/g)?.length).toBe(3);
+    expect(prompt).toContain('CÓDIGO YA LEÍDO');
     expect(prompt).not.toContain('a.spec.ts');
     expect(search.calls.first().args[2]).toEqual(['Anular mantenimiento', 'No existe en el código']);
   });

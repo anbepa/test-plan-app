@@ -38,6 +38,8 @@ export interface CodeContextRun {
   /** Archivos que ya venían en el prompt: no gastan el cupo de lectura. */
   preloadedCount: number;
   runTool: (name: string, args: ToolArgs) => Promise<string>;
+  /** Control a mitad de la exploración: qué revisar antes de cerrar; null si no aplica. */
+  progressCheck: () => string | null;
   /** Avisos que se dan una sola vez por corrida; null si no falta nada. */
   frontReminder: () => string | null;
   rulesReminder: (context: string) => string | null;
@@ -92,7 +94,12 @@ async function agentNode(state: CodeContextGraphState, config: LangGraphRunnable
     Date.now() - run.startedAt > CODE_AGENT_BUDGET.maxDurationMs ||
     state.toolOutputChars > CODE_AGENT_BUDGET.maxToolOutputChars ||
     run.filesReviewed.size - run.preloadedCount >= CODE_AGENT_BUDGET.maxFilesRead;
-  const added: BaseMessage[] = overBudget ? [new HumanMessage(CODE_AGENT_PROMPTS.FORCE_FINISH)] : [];
+  const notice = overBudget
+    ? CODE_AGENT_PROMPTS.FORCE_FINISH
+    : CODE_AGENT_BUDGET.checkSteps.includes(step)
+      ? run.progressCheck()
+      : null;
+  const added: BaseMessage[] = notice ? [new HumanMessage(notice)] : [];
 
   run.emit({ type: 'progress', message: overBudget ? 'Sintetizando contexto técnico…' : `Paso ${step}: analizando…` });
   const reply = await run.model.invoke([...state.messages, ...added], {

@@ -10,6 +10,7 @@ import {
   normalizePrefix,
   normalizeText,
   rankFiles,
+  readsByRepo,
   resolveWorkspace,
   splitRepoPaths,
   treesFor,
@@ -82,6 +83,12 @@ export class CodeAgentTools {
   }
 
   async executeTool(name: string, args: ToolArgs, ctx: ToolContext): Promise<string> {
+    if (name !== 'read_files') return this.runTool(name, args, ctx);
+    const reads = readsByRepo(args);
+    return (await Promise.all(reads.map((read) => this.runTool(name, read, ctx)))).join('\n\n');
+  }
+
+  private async runTool(name: string, args: ToolArgs, ctx: ToolContext): Promise<string> {
     // Otro repo del aplicativo (no es de la HU): se lee su rama principal.
     const external = name === 'read_files' || name === 'list_files' ? this.externalAppRepo(args, ctx) : null;
     if (external) return this.runExternalTool(name, args, external, ctx);

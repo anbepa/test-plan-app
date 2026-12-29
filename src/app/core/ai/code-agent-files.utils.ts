@@ -328,6 +328,23 @@ export function splitRepoPaths(args: ToolArgs, workspaces: Workspace[]): string 
   return found;
 }
 
+/**
+ * read_files con archivos de varios repos (el repo dentro de cada archivo, o "REPO:/ruta"): una lectura por
+ * repo. Sin esto se leían todos del primero y la herramienta respondía que el archivo no existe.
+ */
+export function readsByRepo(args: ToolArgs): ToolArgs[] {
+  const reads = new Map<string, ToolFileArg[]>();
+  for (const file of Array.isArray(args.files) ? (args.files as (ToolFileArg | null)[]) : []) {
+    if (!file) continue;
+    const [, prefix = '', path = file.path] =
+      /^([A-Za-z0-9_.-]{3,}):(\/[^:]*)(?::\d+(?:-\d+)?)?$/.exec(String(file.path ?? '')) ?? [];
+    const repo = String(file.repo || prefix || args.repo || '').trim();
+    reads.set(repo, [...(reads.get(repo) ?? []), { ...file, path }]);
+  }
+  if (!reads.size) return [args];
+  return [...reads].map(([repo, files]) => ({ ...args, ...(repo ? { repo } : {}), files }));
+}
+
 export function resolveWorkspace(workspaces: Workspace[], repo: unknown): Workspace | undefined {
   if (workspaces.length === 0) return undefined;
   const wanted = String(repo || '')
