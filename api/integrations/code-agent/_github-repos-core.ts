@@ -28,6 +28,7 @@ import {
   getTree,
   githubRequest,
   githubSource,
+  limitedLog,
   listBranches,
   listCommits,
   listRepositories,
@@ -89,7 +90,7 @@ async function handleGithubRoute({
   if (method === 'GET') {
     switch (route) {
       case 'rate':
-        return githubRequest(token, '/rate_limit');
+        return { ...(await githubRequest<object>(token, '/rate_limit')), limitedLog };
       case 'projects':
         return [{ id: owner, name: owner }];
       case 'repositories':

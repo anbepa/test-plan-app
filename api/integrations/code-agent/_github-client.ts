@@ -115,6 +115,8 @@ async function githubRequest<T = unknown>(
           (response.headers.get('x-ratelimit-remaining') === '0' || /rate limit/i.test(detail)))
       ) {
         // Con cupo restante, el freno es por velocidad: la hora de reinicio del cupo no aplica.
+        limitedLog.push({ at: new Date().toISOString(), status: response.status, path, detail, headers: Object.fromEntries(['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-used', 'x-ratelimit-resource', 'x-ratelimit-reset', 'retry-after'].map((h) => [h, response.headers.get(h)])) });
+        limitedLog.splice(0, limitedLog.length - 40);
         const slowedDown = Number(response.headers.get('x-ratelimit-remaining')) > 0;
         const reset = slowedDown ? 0 : Number(response.headers.get('x-ratelimit-reset'));
         const resetAt = reset ? reset * 1000 : null;
@@ -173,6 +175,9 @@ async function paginate<T, P = T[]>(
   }
   return items;
 }
+
+/** TEMPORAL: últimas respuestas de límite. */
+export const limitedLog: unknown[] = [];
 
 const enc = encodeURIComponent;
 const repoPath = (owner: string, repo: string) => `/repos/${enc(owner)}/${enc(repo)}`;
