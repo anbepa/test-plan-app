@@ -55,7 +55,7 @@ export interface GithubRoute {
   token: string;
   /** Dónde se guarda el índice de código; sin él, las rutas del índice no están disponibles. */
   db?: CodeIndexGateway | null;
-  azureLinks?: AzureLinks | null;
+  azureLinks?: AzureLinks | null | Promise<AzureLinks | null>;
   services?: GithubServices;
 }
 

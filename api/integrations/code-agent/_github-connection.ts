@@ -124,7 +124,7 @@ async function maybeHandleGithub({
   try {
     // Enlaces de la HU en Azure Boards (commits migrados a GitHub); si Azure falla, se sigue sin ellos.
     const azureLinks = route === 'work-item-changes' && typeof loadAzureLinks === 'function'
-      ? await loadAzureLinks(query && query.workItemId).catch(() => null)
+      ? loadAzureLinks(query && query.workItemId).catch(() => null)
       : null;
     const result = await github.handleGithubRoute({
       route, method, query, body, owner: connection.owner, repoFilter: connection.repo_filter, token: connection.token, db: codeIndexStore, azureLinks, services,
