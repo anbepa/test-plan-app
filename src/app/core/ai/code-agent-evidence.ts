@@ -12,6 +12,7 @@ import {
   isFrontScreenFile,
   mapLimit,
   normalizePrefix,
+  pickDiffCandidates,
   pickPreloadedDiffs,
   rankFiles,
   type CodeLayer,
@@ -143,9 +144,11 @@ export class CodeEvidenceLoader {
     const multiRepo = workspaces.length > 1;
     const entries = workspaces.flatMap((ws) => ws.files.map((file) => ({ ws, file })));
     const priority = (path: string) => (BUILD_FILE.test(path) ? 2 : TEST_FILE.test(path) ? 1 : 0);
-    const rankedPaths = rankFiles(
-      entries.map((entry) => entry.file.path),
-      keywords,
+    const rank = new Map(
+      rankFiles(
+        entries.map((entry) => entry.file.path),
+        keywords,
+      ).map((path, index) => [path, index]),
     );
     const changedSet = new Set(entries.map((entry) => entry.file.path));
     const isScreen = (path: string) => isFrontScreenFile(path, changedSet);
@@ -154,41 +157,44 @@ export class CodeEvidenceLoader {
       (a, b) =>
         priority(a.file.path) - priority(b.file.path) ||
         screenFirst(a.file.path) - screenFirst(b.file.path) ||
-        rankedPaths.indexOf(a.file.path) - rankedPaths.indexOf(b.file.path),
+        rank.get(a.file.path)! - rank.get(b.file.path)!,
     );
     const layerOf = (entry: { ws: Workspace; file: { path: string } }) => codeLayer(entry.file.path, entry.ws.name);
-    const frontScreens = entries.filter((entry) => layerOf(entry) === 'front' && isScreen(entry.file.path));
+    // Solo las pantallas más afines a la HU: un merge arrastra decenas que no son de ella.
+    const frontScreens = entries
+      .filter((entry) => layerOf(entry) === 'front' && isScreen(entry.file.path))
+      .slice(0, CODE_AGENT_BUDGET.maxScreens);
     const frontScreenPaths = frontScreens.map((entry) => entry.file.path);
 
+    const candidates = pickDiffCandidates(
+      entries.map((entry) => ({ layer: layerOf(entry), skip: priority(entry.file.path) === 2 })),
+      CODE_AGENT_BUDGET.preloadCandidates,
+    );
     emit({
       type: 'tool',
-      message: `🧬 Precargando diffs de ${entries.filter((entry) => priority(entry.file.path) < 2).length} archivo(s) de la HU…`,
+      message:
+        candidates.size < entries.length
+          ? `🧬 Descargando los diffs de ${candidates.size} archivo(s), los más relacionados con la HU (de ${entries.length})…`
+          : `🧬 Descargando los diffs de ${candidates.size} archivo(s) de la HU…`,
     });
-    const diffs = await mapLimit(entries, CODE_AGENT_BUDGET.diffConcurrency, async ({ ws, file }) => {
-      if (priority(file.path) === 2) return null; // build/config: solo se listan
-      return this.gateway
-        .getFileDiff(ws.ref, { path: file.path, changeType: file.changeType }, file.baseCommit, file.targetCommit, file)
-        .catch(
-          (error: ToolErrorLike | null | undefined) =>
-            ({ path: file.path, error: error?.message || 'error' }) as AzureFileDiff,
-        );
-    });
+    const diffs = await mapLimit(entries, CODE_AGENT_BUDGET.diffConcurrency, async ({ ws, file }, index) =>
+      candidates.has(index) ? this.loadDiff(ws, file) : null,
+    );
 
     // Presupuesto repartido por capa: el back no debe dejar fuera la pantalla ni la BD de la HU.
     const preloaded = pickPreloadedDiffs(
-      entries.map((entry, index) => ({
-        layer: layerOf(entry),
-        size: priority(entry.file.path) < 2 && diffs[index]?.diff ? diffs[index]!.diff!.length : 0,
-      })),
+      entries.map((entry, index) => ({ layer: layerOf(entry), size: diffs[index]?.diff?.length ?? 0 })),
       CODE_AGENT_BUDGET.preloadDiffChars,
     );
+    let screenChars = CODE_AGENT_BUDGET.screenDiffChars;
     const listed: string[] = [];
     const inlined: string[] = [];
     const layerCounts = new Map<CodeLayer, number>();
-    entries.forEach(({ ws, file }, index) => {
+    entries.forEach((entry, index) => {
+      const { ws, file } = entry;
       const label = multiRepo ? `${ws.name}:${file.path}` : file.path;
       const diff = diffs[index];
-      const layer = layerOf({ ws, file });
+      const layer = layerOf(entry);
       layerCounts.set(layer, (layerCounts.get(layer) || 0) + 1);
       const kind =
         priority(file.path) === 2
@@ -198,10 +204,18 @@ export class CodeEvidenceLoader {
             : isScreen(file.path)
               ? 'pantalla'
               : 'código';
-      if (diff?.diff) this.tools.rememberDiff(file.path, diff.diff);
-      if (diff && diff.diff && preloaded.has(index)) {
+      let shown = '';
+      if (diff?.diff) {
+        this.tools.rememberDiff(file.path, diff.diff);
+        if (preloaded.has(index)) shown = diff.diff;
+        else if (frontScreens.includes(entry) && diff.diff.length <= screenChars) {
+          shown = diff.diff;
+          screenChars -= shown.length;
+        }
+      }
+      if (shown) {
         inlined.push(
-          `=== ${file.path} [${file.changeType}, ${kind}, capa ${layer}${multiRepo ? `, repo ${ws.name}` : ''}; +${diff.added}/-${diff.removed}] ===\n${diff.diff}`,
+          `=== ${file.path} [${file.changeType}, ${kind}, capa ${layer}${multiRepo ? `, repo ${ws.name}` : ''}; +${diff!.added}/-${diff!.removed}] ===\n${shown}`,
         );
       } else {
         listed.push(
@@ -209,6 +223,14 @@ export class CodeEvidenceLoader {
         );
       }
     });
+    const notListed = Math.max(0, listed.length - CODE_AGENT_BUDGET.maxListedChanges);
+    if (notListed) {
+      listed.splice(
+        CODE_AGENT_BUDGET.maxListedChanges,
+        notListed,
+        `…y ${notListed} archivo(s) cambiados menos relacionados con la HU: ubícalos con search_code o list_files y revísalos con diff_file.`,
+      );
+    }
     const layersLine = (['front', 'back', 'bd'] as CodeLayer[])
       .filter((layer) => layerCounts.get(layer))
       .map((layer) => `${layer} (${layerCounts.get(layer)} archivo(s))`)
@@ -245,6 +267,28 @@ export class CodeEvidenceLoader {
       .join('\n');
     const frontScreenRepo = new Map(frontScreens.map((entry) => [entry.file.path, entry.ws.name]));
     return { block, frontScreenPaths, frontScreenRepo };
+  }
+
+  /** Diff de un archivo de la HU; si falla, el error queda en el resultado y no detiene a los demás. */
+  private loadDiff(ws: Workspace, file: Workspace['files'][number]): Promise<AzureFileDiff> {
+    return this.gateway
+      .getFileDiff(ws.ref, { path: file.path, changeType: file.changeType }, file.baseCommit, file.targetCommit, file)
+      .catch(
+        (error: ToolErrorLike | null | undefined) =>
+          ({ path: file.path, error: error?.message || 'error' }) as AzureFileDiff,
+      );
+  }
+
+  /** Descarga los diffs de los archivos citados que aún no se han visto. */
+  async loadMissingDiffs(workspaces: Workspace[], paths: string[]): Promise<void> {
+    const wanted = new Set(paths.filter((path) => !this.tools.seenDiffs.has(path)));
+    const entries = workspaces
+      .flatMap((ws) => ws.files.filter((file) => wanted.has(file.path)).map((file) => ({ ws, file })))
+      .slice(0, CODE_AGENT_BUDGET.maxCitedDiffs);
+    await mapLimit(entries, CODE_AGENT_BUDGET.diffConcurrency, async ({ ws, file }) => {
+      const { diff } = await this.loadDiff(ws, file);
+      if (diff) this.tools.rememberDiff(file.path, diff);
+    });
   }
 
   async loadBranchDiff(

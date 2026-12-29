@@ -3,6 +3,7 @@ import { CODE_AGENT_PROMPTS, type CodeEvidenceSource } from '../config/code-agen
 import type { AzureBranchDiff, CodeAgentEvent, CodeExplorationInput } from '@domain/models/code-agent.model';
 import {
   buildCriteriaContext,
+  citedChangedPaths,
   judgeFacts,
   mergeJudgeVotes,
   reconcileChangeLabels,
@@ -13,8 +14,10 @@ import {
   buildBranchChangesSummary,
   buildTreeSummary,
   extractKeywords,
+  quotedTexts,
   rankFiles,
   resolveAppScope,
+  TEST_FILE,
 } from './code-agent-files.utils';
 import { CodeEvidenceLoader } from './code-agent-evidence';
 import { buildDataRecipe } from './code-agent-recipe';
@@ -198,13 +201,15 @@ export class CodeAgentRunner {
   }
 
   async run(
-    input: CodeExplorationInput,
+    request: CodeExplorationInput,
     emit: (event: CodeAgentEvent) => void,
     isCancelled: () => boolean = () => false,
   ): Promise<CodeAgentResult | null> {
     const startedAt = Date.now();
     this.tools.reset();
-    const session = await this.openSession(input, emit);
+    const session = await this.openSession(request, emit);
+    if (isCancelled()) return null;
+    const input = { ...request, acceptanceCriteria: (await request.numberedCriteria) ?? request.acceptanceCriteria };
     if (isCancelled()) return null;
     const {
       primaryRef,
@@ -216,10 +221,10 @@ export class CodeAgentRunner {
       changesBlock,
       repoLabel,
       source,
-      versionKey,
       appScope,
     } = session;
     const tree = { files: treeFiles, truncated: session.treeTruncated };
+    const located = await this.locateQuotedTexts(input.acceptanceCriteria, emit);
 
     const messages: ChatMessage[] = [
       { role: 'system', content: CODE_AGENT_PROMPTS.SYSTEM(input.mode, CODE_AGENT_BUDGET.maxSteps, source) },
@@ -230,7 +235,7 @@ export class CodeAgentRunner {
           input.acceptanceCriteria,
           input.userRequest,
           repoLabel,
-          changesBlock,
+          [changesBlock, located].filter(Boolean).join('\n\n'),
           buildTreeSummary(rankedFiles, tree.truncated, source === 'changeset'),
         ),
       },
@@ -247,7 +252,8 @@ export class CodeAgentRunner {
     const { runCodeContextGraph } = await import('./code-context-graph');
     const explored = await runCodeContextGraph(messages, {
       llm: (sent, options) => this.gateway.llm(sent, options),
-      startedAt,
+      // El tiempo del agente cuenta desde aquí: descargar una HU grande no le quita pasos.
+      startedAt: Date.now(),
       filesReviewed,
       preloadedCount,
       runTool: (name, args) =>
@@ -281,7 +287,69 @@ export class CodeAgentRunner {
 
     const { llmCalls, promptTokens, completionTokens, cachedTokens = 0 } = explored.stats;
     const stats = { llmCalls, promptTokens, completionTokens, cachedTokens, durationMs: 0 };
-    return this.finalize(explored.context, input, emit, isCancelled, filesReviewed, versionKey, stats, startedAt);
+    await this.evidence.loadMissingDiffs(workspaces, citedChangedPaths(explored.context, this.changedPaths));
+    return this.finalize(explored.context, input, emit, isCancelled, filesReviewed, session, stats, startedAt);
+  }
+
+  /** Receta de datos: parte de los archivos que cita el contexto y lee los de la HU en su propia versión. */
+  private buildRecipe(
+    context: string,
+    input: CodeExplorationInput,
+    session: CodeSession,
+    filesReviewed: Set<string>,
+    emit: (event: CodeAgentEvent) => void,
+    isCancelled: () => boolean,
+    stats: CodeAgentResult['stats'],
+  ): Promise<string> {
+    const manualRepo = session.workspaces.length ? '' : (input.target?.repositoryName ?? '');
+    const repoOf = (path: string) =>
+      session.workspaces.find((ws) => ws.files.some((file) => file.path === path))?.name || manualRepo;
+    const knownFiles = [...filesReviewed]
+      .filter((path) => context.includes(path.split('/').pop() || path))
+      .map((path) => (path.startsWith('/') && repoOf(path) ? `${repoOf(path)}:${path}` : path));
+    const readFile = (repo: string, path: string, start_line: number, end_line: number) =>
+      this.executeTool(
+        'read_files',
+        { ...(repo === manualRepo ? {} : { repo }), files: [{ path, start_line, end_line }] },
+        { ...session, filesReviewed: new Set<string>(), emit: () => undefined },
+      );
+    return buildDataRecipe(
+      {
+        gateway: this.gateway,
+        scope: this.appScope,
+        searchApp: (...args) => this.searchAppCached(...args),
+        readFile,
+        knownFiles,
+      },
+      context,
+      input,
+      emit,
+      isCancelled,
+      stats,
+    ).catch(() => '');
+  }
+
+  /**
+   * Ubica en el aplicativo los textos de pantalla que piden los criterios. Lo que ya existía no está en los
+   * cambios de la HU, y sin esta pista el agente lo daba por "SIN EVIDENCIA" sin haberlo buscado.
+   */
+  private async locateQuotedTexts(criteria: string, emit: (event: CodeAgentEvent) => void): Promise<string> {
+    const terms = quotedTexts(criteria || '', CODE_AGENT_BUDGET.quotedTexts);
+    const scope = this.appScope;
+    if (!terms.length || !scope || !this.gateway.searchApp) return '';
+    emit({ type: 'tool', message: `🌐 Ubicando ${terms.length} texto(s) de los criterios en el aplicativo…` });
+    const batches = [terms.slice(0, 4), terms.slice(4)].filter((batch) => batch.length);
+    const found = await Promise.all(
+      batches.map((batch) => this.searchAppCached(scope.projectId, scope.repoPrefixes, batch).catch(() => null)),
+    );
+    const matches = found.flatMap((result) => result?.matches ?? []).filter((match) => !TEST_FILE.test(match.path));
+    const lines = terms.flatMap((term) =>
+      matches
+        .filter((match) => match.text.toLowerCase().includes(term.toLowerCase()))
+        .slice(0, CODE_AGENT_BUDGET.quotedTextMatches)
+        .map((match) => `- “${term}” → ${match.repositoryName}:${match.path}:${match.line}: ${match.text.trim()}`),
+    );
+    return lines.length ? CODE_AGENT_PROMPTS.LOCATED_TEXTS(lines) : '';
   }
 
   /**
@@ -313,7 +381,7 @@ export class CodeAgentRunner {
     emit: (event: CodeAgentEvent) => void,
     isCancelled: () => boolean,
     filesReviewed: Set<string>,
-    versionKey: string,
+    session: CodeSession,
     stats: CodeAgentResult['stats'],
     startedAt: number,
   ): Promise<CodeAgentResult | null> {
@@ -323,14 +391,7 @@ export class CodeAgentRunner {
         : agentContext,
     );
     const judgeFactsSource = context;
-    const recipeTask = buildDataRecipe(
-      { gateway: this.gateway, scope: this.appScope, searchApp: (...args) => this.searchAppCached(...args) },
-      context,
-      input,
-      emit,
-      isCancelled,
-      stats,
-    ).catch(() => '');
+    const recipeTask = this.buildRecipe(context, input, session, filesReviewed, emit, isCancelled, stats);
 
     if (input.mode === 'criteria-code' && input.acceptanceCriteria?.trim()) {
       emit({ type: 'progress', message: 'Contrastando criterios con el código…' });
@@ -404,7 +465,13 @@ export class CodeAgentRunner {
     if (isCancelled()) return null;
 
     stats.durationMs = Date.now() - startedAt;
-    return { context, facts: judgeFactsSource, filesReviewed: Array.from(filesReviewed), versionKey, stats };
+    return {
+      context,
+      facts: judgeFactsSource,
+      filesReviewed: Array.from(filesReviewed),
+      versionKey: session.versionKey,
+      stats,
+    };
   }
 
   private executeTool(name: string, args: ToolArgs, ctx: ToolContext): Promise<string> {

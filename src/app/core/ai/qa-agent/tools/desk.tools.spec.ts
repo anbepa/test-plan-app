@@ -10,6 +10,7 @@ import {
   listTestRuns,
   openEvidenceUpload,
   readTestRun,
+  saveRunEvidence,
   updateTestResults,
 } from './execution.tools';
 import { exportScenarios, readPlanSections, updatePlanSections, updateRiskStrategy } from './plan-desk.tools';
@@ -176,6 +177,71 @@ describe('Agente de QA · herramientas de ejecución', () => {
     const preview = await updateTestResults.preview!(args, ctx);
     expect(execution.updateResults).toHaveBeenCalledWith('tr-abc', args.results, true);
     expect(preview[1].value).toBe('Completed · 1/1');
+  });
+
+  describe('save_run_evidence', () => {
+    const png = { name: 'evidencia.png', size: 2048, type: 'image/png', base64: 'AAAA' };
+    const log = { name: 'app.log', size: 900, type: '', base64: 'AAAA' };
+    const pdf = { name: 'doc.pdf', size: 900, type: 'application/pdf', base64: 'AAAA' };
+    const detail = {
+      ...RUN,
+      cases: [
+        {
+          n: 2,
+          title: 'Consulta',
+          status: 'pending' as const,
+          steps: [
+            { n: 1, action: 'Entrar', evidences: [] },
+            { n: 2, action: 'Consultar el saldo', evidences: ['evidencia.png'] },
+          ],
+        },
+      ],
+    };
+    const evidences = [
+      { file_name: 'evidencia.png', case: 2, step: 2, description: 'Saldo en cero' },
+      { file_name: 'app.log', case: 2, step: 1, from_line: 10, to_line: 12 },
+    ];
+
+    it('la tarjeta dice en qué escenario y paso queda cada archivo, y avisa si se repite', async () => {
+      const { ctx, execution } = context([png, log]);
+      execution.getRun.and.resolveTo(detail);
+      execution.addEvidence.and.resolveTo({ saved: [], failed: [] });
+      const rows = await saveRunEvidence.preview!({ run_id: 'tr-abc', evidences }, ctx);
+      expect(rows[0].value).toContain('Regresión');
+      expect(rows[1].value).toContain('CP2. Consulta\nPaso 2. Consultar el saldo\nDescripción: Saldo en cero');
+      expect(rows[1].value).toContain('ya tiene una evidencia con el mismo nombre');
+      expect(rows[2].label).toBe('app.log (1 KB · líneas 10 a 12)');
+      expect(execution.addEvidence).toHaveBeenCalledWith('tr-abc', jasmine.any(Array), true);
+    });
+
+    it('al aprobar guarda, dice qué falló y deja el botón para abrir la ejecución', async () => {
+      const { ctx, execution, handoffs } = context([png, log]);
+      execution.addEvidence.and.resolveTo({ saved: ['CP2 · paso 2'], failed: ['CP2 · paso 1: sin red'] });
+      execution.runHandoff.and.resolveTo({ label: 'Abrir', url: '/viewer/execute-plan', state: {} });
+      const result = await executeTool(saveRunEvidence, { run_id: 'tr-abc', evidences }, ctx);
+      expect(result.ok && result.data).toContain('1 de 2');
+      expect(result.ok && result.data).toContain('NO se guardaron:\n- CP2 · paso 1: sin red');
+      expect(execution.addEvidence.calls.mostRecent().args[1][1]).toEqual(
+        jasmine.objectContaining({ kind: 'text', case: 2, step: 1, lines: { from: 10, to: 12 } }),
+      );
+      expect(handoffs.length).toBe(1);
+    });
+
+    it('no acepta formatos que el reporte no puede mostrar', async () => {
+      const { ctx, execution } = context([pdf]);
+      const args = { run_id: 'tr-abc', evidences: [{ file_name: 'doc.pdf', case: 1, step: 1 }] };
+      const result = await executeTool(saveRunEvidence, args, ctx);
+      expect(!result.ok && result.error).toContain('solo imágenes');
+      expect(execution.addEvidence).not.toHaveBeenCalled();
+    });
+
+    it('read_test_run muestra los pasos de los escenarios pedidos', async () => {
+      const { ctx, execution } = context();
+      execution.getRun.and.resolveTo(detail);
+      const read = await executeTool(readTestRun, { run_id: 'tr-abc', cases: [2, 9] }, ctx);
+      expect(read.ok && read.data).toContain('2. Consultar el saldo [evidencias: evidencia.png]');
+      expect(read.ok && read.data).toContain('CP9: no existe');
+    });
   });
 
   it('open_evidence_upload entrega la pantalla preparada a la página', async () => {

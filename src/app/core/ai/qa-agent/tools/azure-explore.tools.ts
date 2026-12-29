@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '../../agent-kit/tool-definition';
 import type { QaToolContext } from '../qa-agent.models';
 import { listHeader, numericId, withNote } from './azure.tools';
+import { chatFile, fileSizeLabel } from '../chat-files';
 import { workItemRow } from './card-rows';
 
 /**
@@ -145,14 +146,21 @@ export const addComment = defineTool({
   },
 });
 
-function kb(size: number): string {
-  return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
+/** Azure recibe el archivo a través del servidor de la app, que no acepta más. */
+const MAX_AZURE_FILE_BYTES = 3 * 1024 * 1024;
+
+function azureFile(ctx: QaToolContext, name: string) {
+  const file = chatFile(ctx, name);
+  if (file.size <= MAX_AZURE_FILE_BYTES) return file;
+  throw new Error(
+    `«${file.name}» pesa ${fileSizeLabel(file.size)} y a un work item se suben máximo 3 MB: se puede guardar como evidencia de la ejecución (save_run_evidence)`,
+  );
 }
 
 export const attachFileToWorkItem = defineTool({
   name: 'attach_file_to_work_item',
   description:
-    'Adjunta a un work item de Azure un archivo que el usuario subió en el chat con 📎 (máx. 3 MB), con comentario opcional. Usa el nombre exacto del archivo. Para varias evidencias de un Test Run usa open_evidence_upload. Pide aprobación.',
+    'Adjunta a un work item de Azure un archivo que el usuario subió en el chat con 📎 (máx. 3 MB), con comentario opcional. Usa el nombre exacto del archivo. Para guardarlo en una ejecución manual de la app usa save_run_evidence. Pide aprobación.',
   kind: 'write',
   domain: 'azure',
   schema: z.object({
@@ -163,14 +171,14 @@ export const attachFileToWorkItem = defineTool({
   argLabels: { work_item_id: 'Work item', file_name: 'Archivo', comment: 'Comentario' },
   title: (args) => `Adjuntar «${args.file_name}» al work item ${args.work_item_id}`,
   preview: async (args, ctx: QaToolContext) => {
-    const file = chatFile(ctx, args.file_name);
+    const file = azureFile(ctx, args.file_name);
     return [
-      { label: 'Tamaño', value: `${kb(file.size)} · ${file.type || 'sin tipo'}` },
+      { label: 'Tamaño', value: `${fileSizeLabel(file.size)} · ${file.type || 'sin tipo'}` },
       (await workItemRow(ctx, args.work_item_id)).row,
     ];
   },
   run: async (args, ctx: QaToolContext) => {
-    const file = chatFile(ctx, args.file_name);
+    const file = azureFile(ctx, args.file_name);
     const result = await ctx.azureWrite.attachFile({
       workItemId: args.work_item_id,
       fileName: file.name,
@@ -180,19 +188,6 @@ export const attachFileToWorkItem = defineTool({
     return { ok: true, data: `«${file.name}» adjuntado al work item ${result.workItemId}.` };
   },
 });
-
-function chatFile(ctx: QaToolContext, name: string) {
-  const files = ctx.files();
-  const file = files.find((f) => f.name === name) ?? files.find((f) => f.name.toLowerCase() === name.toLowerCase());
-  if (!file) {
-    throw new Error(
-      files.length
-        ? `No hay un archivo «${name}» en el chat. Adjuntos: ${files.map((f) => f.name).join(', ')}.`
-        : 'El usuario no ha adjuntado archivos en el chat (botón 📎).',
-    );
-  }
-  return file;
-}
 
 export const AZURE_EXPLORE_TOOLS = [
   azureApiGet,

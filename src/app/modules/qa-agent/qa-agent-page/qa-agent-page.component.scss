@@ -229,6 +229,9 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
+  // Con muchos adjuntos la lista se desplaza: la caja de escribir sigue a la vista.
+  max-height: 8.5rem;
+  overflow-y: auto;
   list-style: none;
   margin: 0;
   padding: 0;

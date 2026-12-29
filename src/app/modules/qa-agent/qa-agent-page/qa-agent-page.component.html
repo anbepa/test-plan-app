@@ -88,7 +88,8 @@
       </div>
     }
 
-    @if (store.attachments().length) {
+    <!-- Mientras se aprueba, la tarjeta ya dice qué archivos se guardan: no se le quita espacio (sobre todo en celular). -->
+    @if (store.attachments().length && !store.approval()) {
       <div class="files">
         <ul class="file-list" [attr.aria-label]="texts.files.label">
           @for (file of store.attachments(); track file.name) {
@@ -120,6 +121,7 @@
       [prompts]="prompts()"
       [promptsSection]="store.awaitingApproval() ? '' : 'qaPrompts'"
       (submitted)="store.send()"
+      (paste)="onPaste($event)"
       (stopped)="store.cancel()"
     >
       <label agentInputStart class="attach" [attr.title]="texts.files.attach" [attr.aria-label]="texts.files.attach">

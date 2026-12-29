@@ -9,6 +9,7 @@ import {
   type ChatMessage,
   type CodeAgentGateway,
   type CodeAgentResult,
+  type ToolArgs,
   type ToolErrorLike,
 } from './code-agent-types';
 
@@ -16,7 +17,13 @@ interface DataRecipeDeps {
   gateway: CodeAgentGateway;
   scope: AppScope | null;
   searchApp: CodeAgentTools['searchAppCached'];
+  /** Lee un rango de un archivo: los repos de la HU en su versión, los demás en la rama principal. */
+  readFile: (repo: string, path: string, startLine: number, endLine: number) => Promise<string>;
+  /** Archivos que ya se revisaron ("repo:ruta"): se leen directo, sin buscarlos. */
+  knownFiles: string[];
 }
+
+const MAX_KNOWN_FILES = 25;
 
 /**
  * Sub-agente corto que completa la "Receta de datos": parte solo del flujo y
@@ -42,10 +49,11 @@ export async function buildDataRecipe(
   const maxSteps = CODE_AGENT_BUDGET.recipeSteps;
   const messages: ChatMessage[] = [
     { role: 'system', content: DATA_RECIPE_PROMPTS.SYSTEM(maxSteps) },
-    { role: 'user', content: DATA_RECIPE_PROMPTS.USER(input.description, flow, draft) },
+    {
+      role: 'user',
+      content: DATA_RECIPE_PROMPTS.USER(input.description, flow, draft, deps.knownFiles.slice(0, MAX_KNOWN_FILES)),
+    },
   ];
-  // Rama principal de cada repo, según lo que devolvió search_app (para read_app_file).
-  const branches = new Map<string, string>();
   const searched = new Set<string>();
 
   for (let step = 1; step <= maxSteps + 1; step++) {
@@ -66,70 +74,68 @@ export async function buildDataRecipe(
     if (!toolCalls.length) return recipeLines(reply.content || '');
     messages.push({ role: 'assistant', content: reply.content || '', tool_calls: toolCalls });
 
-    for (const call of toolCalls) {
-      const args = parseArgs(call.function.arguments);
-      if (call.function.name === 'finish_recipe') {
-        const recipe = recipeLines(String(args.recipe || ''));
-        if (recipe) return recipe;
-      }
-      let result: string;
-      try {
-        if (overBudget) {
-          result = 'Presupuesto agotado. Llama a finish_recipe ahora.';
-        } else if (call.function.name === 'search_app') {
-          const terms: string[] = (Array.isArray(args.terms) ? args.terms : [args.terms])
-            .map(String)
-            .filter((term: string) => term.trim().length >= 3 && !searched.has(term.toLowerCase()))
-            .slice(0, 4);
-          terms.forEach((term) => searched.add(term.toLowerCase()));
-          if (!terms.length) {
-            result = 'Esos términos ya se buscaron o son muy cortos: usa otros o llama a finish_recipe.';
-          } else {
-            emit({ type: 'tool', message: `🧪 Buscando “${terms.join(', ')}”` });
-            const found = await deps.searchApp(scope.projectId, scope.repoPrefixes, terms);
-            found.matches.forEach((match) => match.branch && branches.set(match.repositoryName, match.branch));
-            result =
-              (found.matches.length
-                ? found.matches
-                    .map((match) => `${match.repositoryName}:${match.path}:${match.line}: ${match.text}`)
-                    .join('\n')
-                : found.limitedTerms.length < terms.length
-                  ? 'Sin coincidencias en los repos del aplicativo.'
-                  : '') + limitedNotice(found.limitedTerms);
-          }
-        } else if (call.function.name === 'read_app_file') {
-          const repo = String(args.repo || '');
-          const path = String(args.path || '');
-          if (!repo || !path) {
-            result = 'Indica repo y path tal como los mostró search_app.';
-          } else {
-            emit({ type: 'tool', message: `🧪 Leyendo ${path.split('/').pop()}` });
-            const start = Number(args.start_line) || 1;
-            const end = Number(args.end_line) || start + 120;
-            const [file] = await gateway.readFiles(
-              { project: scope.projectId, repositoryId: repo, branch: branches.get(repo) || 'trunk' },
-              [{ path, startLine: start, endLine: Math.min(end, start + 200) }],
-            );
-            result = file?.error
-              ? `ERROR: ${file.error}`
-              : `=== ${repo}:${path} (líneas ${file?.startLine}-${file?.endLine}) ===\n${file?.content || ''}`;
-          }
-        } else {
-          result = `Herramienta desconocida: ${call.function.name}`;
-        }
-      } catch (caught) {
-        const error = caught as ToolErrorLike | null | undefined;
-        result = `ERROR al ejecutar ${call.function.name}: ${error?.error?.message || error?.message || 'Error desconocido'}`;
-      }
+    const requested = toolCalls.map((call) => ({ call, args: parseArgs(call.function.arguments) }));
+    const finished = requested.find(({ call, args }) => call.function.name === 'finish_recipe' && args.recipe);
+    const recipe = finished ? recipeLines(String(finished.args.recipe)) : '';
+    if (recipe) return recipe;
+
+    const results = await Promise.all(
+      requested.map(({ call, args }) =>
+        overBudget
+          ? 'Presupuesto agotado. Llama a finish_recipe ahora.'
+          : runRecipeTool(call.function.name, args, { ...deps, scope }, searched, emit),
+      ),
+    );
+    requested.forEach(({ call }, index) =>
       messages.push({
         role: 'tool',
         tool_call_id: call.id,
         content:
-          result.length > CODE_AGENT_BUDGET.maxToolResultChars
-            ? `${result.slice(0, CODE_AGENT_BUDGET.maxToolResultChars)}\n…[resultado truncado]`
-            : result,
-      });
-    }
+          results[index].length > CODE_AGENT_BUDGET.maxToolResultChars
+            ? `${results[index].slice(0, CODE_AGENT_BUDGET.maxToolResultChars)}\n…[resultado truncado]`
+            : results[index],
+      }),
+    );
   }
   return '';
+}
+
+/** Herramientas de la receta: buscar en el aplicativo o leer un archivo. Un fallo se le cuenta al modelo. */
+async function runRecipeTool(
+  name: string,
+  args: ToolArgs,
+  deps: DataRecipeDeps & { scope: AppScope },
+  searched: Set<string>,
+  emit: (event: CodeAgentEvent) => void,
+): Promise<string> {
+  try {
+    if (name === 'search_app') {
+      const terms = (Array.isArray(args.terms) ? args.terms : [args.terms])
+        .map(String)
+        .filter((term) => term.trim().length >= 3 && !searched.has(term.toLowerCase()))
+        .slice(0, 4);
+      if (!terms.length) return 'Esos términos ya se buscaron o son muy cortos: usa otros o llama a finish_recipe.';
+      terms.forEach((term) => searched.add(term.toLowerCase()));
+      emit({ type: 'tool', message: `🧪 Buscando “${terms.join(', ')}”` });
+      const { matches, limitedTerms } = await deps.searchApp(deps.scope.projectId, deps.scope.repoPrefixes, terms);
+      const found = matches.map((match) => `${match.repositoryName}:${match.path}:${match.line}: ${match.text}`);
+      const none = limitedTerms.length < terms.length ? 'Sin coincidencias en los repos del aplicativo.' : '';
+      return (found.join('\n') || none) + limitedNotice(limitedTerms);
+    }
+    if (name === 'read_app_file') {
+      const repo = String(args.repo || '');
+      const path = String(args.path || '');
+      if (!repo || !path) return 'Indica repo y path tal como los mostró search_app.';
+      emit({ type: 'tool', message: `🧪 Leyendo ${path.split('/').pop()}` });
+      const start = Number(args.start_line) || 1;
+      const end = Number(args.end_line) || start + 120;
+      return await deps.readFile(repo, path, start, Math.min(end, start + 200));
+    }
+    return name === 'finish_recipe'
+      ? 'La receta llegó vacía o sin líneas "- Dato: …". Vuelve a llamar a finish_recipe.'
+      : `Herramienta desconocida: ${name}`;
+  } catch (caught) {
+    const error = caught as ToolErrorLike | null | undefined;
+    return `ERROR al ejecutar ${name}: ${error?.error?.message || error?.message || 'Error desconocido'}`;
+  }
 }

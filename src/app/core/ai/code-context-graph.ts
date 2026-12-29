@@ -103,7 +103,7 @@ async function agentNode(state: CodeContextGraphState, config: LangGraphRunnable
   return { step, overBudget, messages: added, reply, stats: addUsage(state.stats, reply) };
 }
 
-/** Ejecuta las herramientas pedidas, en orden y una por una; finish con contexto cierra. */
+/** Ejecuta a la vez las herramientas pedidas (solo leen) y responde en su orden; finish con contexto cierra. */
 async function toolsNode(state: CodeContextGraphState, config: LangGraphRunnableConfig): Promise<Update> {
   const run = runContext(config);
   const reply = state.reply!;
@@ -118,10 +118,14 @@ async function toolsNode(state: CodeContextGraphState, config: LangGraphRunnable
     }),
   ];
   let toolOutputChars = state.toolOutputChars;
+  const requested = calls.map((call) => ({ call, args: parseArgs(call.function.arguments) }));
+  const results = await Promise.all(
+    requested.map(({ call, args }) =>
+      state.overBudget ? 'Presupuesto agotado. Llama a finish ahora.' : run.runTool(call.function.name, args),
+    ),
+  );
 
-  for (const call of calls) {
-    const args = parseArgs(call.function.arguments);
-
+  for (const [index, { call, args }] of requested.entries()) {
     if (call.function.name === 'finish') {
       const context = String(args.technical_context || '').trim();
       const reminder = context && !state.overBudget ? finishReminder(run, context) : null;
@@ -132,9 +136,7 @@ async function toolsNode(state: CodeContextGraphState, config: LangGraphRunnable
       if (context) return { reply: null, messages, toolOutputChars, final: context };
     }
 
-    const result = clip(
-      state.overBudget ? 'Presupuesto agotado. Llama a finish ahora.' : await run.runTool(call.function.name, args),
-    );
+    const result = clip(results[index]);
     toolOutputChars += result.length;
     messages.push(new ToolMessage({ content: result, tool_call_id: call.id }));
   }

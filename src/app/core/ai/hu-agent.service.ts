@@ -131,7 +131,7 @@ export class HuAgentService {
     return new Observable<HuAgentStreamEvent>((observer) => {
       let cancelled = false;
       (async () => {
-        const providerId = this.codeAgent.agentProviderId();
+        const providerId = await this.codeAgent.agentProviderId();
         // DeepSeek siempre planifica y razona. En Copilot manda el esfuerzo elegido en el chat.
         const deep = providerId !== 'github-models';
         const emit = (event: HuAgentEvent) => {

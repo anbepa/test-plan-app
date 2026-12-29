@@ -84,11 +84,7 @@ export class CodeExplorerAgentService {
     emit: (event: CodeAgentEvent) => void,
     isCancelled: () => boolean,
   ): Promise<void> {
-    const providerId = input.providerId || this.providersService.getActiveProviderId();
-    if (providerId === 'gemini') {
-      throw new Error('El agente de código requiere DeepSeek o GitHub Models como proveedor activo.');
-    }
-
+    const providerId = await this.agentProviderId(input.providerId);
     const gateway = this.createGateway(input, emit, providerId);
     const result = await new CodeAgentRunner(gateway).run(input, emit, isCancelled);
     if (!result || isCancelled()) return;
@@ -121,7 +117,7 @@ export class CodeExplorerAgentService {
         // Cambios vinculados a la HU (menos los repos desmarcados) + ramas que el usuario agregó.
         let changes: WorkItemChanges = { workItemId, groups: [] };
         try {
-          changes = await firstValueFrom(this.azureRepos.getWorkItemChanges(workItemId));
+          changes = input.workItemChanges ?? (await firstValueFrom(this.azureRepos.getWorkItemChanges(workItemId)));
         } catch (error) {
           if (!extraTargets.length) throw error;
           emit({
@@ -154,7 +150,8 @@ export class CodeExplorerAgentService {
   }
 
   /** Proveedor de IA activo para los agentes (Gemini no soporta herramientas). */
-  agentProviderId(forced?: string): string {
+  async agentProviderId(forced?: string): Promise<string> {
+    if (!forced) await this.providersService.ready();
     const providerId = forced || this.providersService.getActiveProviderId();
     if (providerId === 'gemini')
       throw new Error('Los agentes requieren DeepSeek o GitHub Models como proveedor activo.');
@@ -247,8 +244,7 @@ export class CodeExplorerAgentService {
 
   /** Llamada de texto sin herramientas con el proveedor activo (p. ej. normalizar criterios). */
   async complete(messages: ChatMessage[], forcedProviderId?: string): Promise<string> {
-    const providerId = forcedProviderId || this.providersService.getActiveProviderId();
-    if (providerId === 'gemini') throw new Error('Se requiere DeepSeek o GitHub Models como proveedor activo.');
+    const providerId = await this.agentProviderId(forcedProviderId);
     const { message } = await this.callLlm(providerId, messages, [], false);
     return message.content || '';
   }

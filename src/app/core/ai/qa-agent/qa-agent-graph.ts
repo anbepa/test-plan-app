@@ -37,6 +37,7 @@ import { draftContext } from './qa-agent-draft';
 import { usedRefs } from './qa-agent-refs';
 import { agentNode, approvalNode, continueAnswer, routeNode, textNode, toolsNode } from './qa-agent-nodes';
 import { type QaAgentGraphState, type QaAgentRunContext, QaAgentState } from './qa-agent-state';
+import { withFilesNote } from './chat-files';
 
 export { budgetFor, type QaAgentRunContext, type QaAgentGraphState } from './qa-agent-state';
 export { needsWriteNudge } from './qa-agent-nodes';
@@ -128,7 +129,8 @@ export async function startQaAgentGraph(
   const initial: BaseMessage[] = [
     ...(contextText ? [new HumanMessage(contextText), new AIMessage('Entendido.')] : []),
     ...historyMessages(conversation.messages),
-    new HumanMessage(question.trim()),
+    // Los adjuntos van aparte del pedido: un nombre como «captura 153012.png» no es el id de una HU.
+    new HumanMessage(withFilesNote(question.trim(), gateway.tools.files())),
   ];
   const threadId = `qa-${newId()}`;
   const ctx: QaAgentRunContext = {

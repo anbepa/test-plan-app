@@ -157,13 +157,41 @@ export function pickPreloadedDiffs(items: { layer: CodeLayer; size: number }[], 
   return picked;
 }
 
-export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+/**
+ * Textos entre comillas de los criterios (menús, botones, mensajes): se buscan tal cual en el aplicativo.
+ * Van primero las frases, que ubican la pantalla mejor que una palabra suelta.
+ */
+export function quotedTexts(criteria: string, max: number): string[] {
+  const found = [...criteria.matchAll(/["“«]([^"“”«»\n]{4,70})["”»]/g)].map(([, text]) => text.trim());
+  const unique = [...new Map(found.map((text) => [text.toLowerCase(), text])).values()];
+  const words = (text: string) => (/\s/.test(text) ? 0 : 1);
+  return unique.sort((a, b) => words(a) - words(b)).slice(0, max);
+}
+
+/**
+ * Índices de los archivos cuyo diff vale la pena descargar de entrada: los primeros de cada capa, en el orden
+ * recibido (del más al menos afín). Una HU con merges trae cientos y solo caben unos pocos en el prompt.
+ */
+export function pickDiffCandidates(items: { layer: CodeLayer; skip: boolean }[], max: number): Set<number> {
+  const usable = items.map((item, index) => ({ ...item, index })).filter((item) => !item.skip);
+  const layers = Array.from(new Set(usable.map((item) => item.layer)));
+  const share = Math.ceil(max / Math.max(layers.length, 1));
+  const picked = layers.flatMap((layer) => usable.filter((item) => item.layer === layer).slice(0, share));
+  const rest = usable.filter((item) => !picked.includes(item)).slice(0, Math.max(0, max - picked.length));
+  return new Set([...picked, ...rest].map((item) => item.index));
+}
+
+export async function mapLimit<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
   const results: R[] = new Array(items.length);
   let index = 0;
   const worker = async () => {
     while (index < items.length) {
       const current = index++;
-      results[current] = await fn(items[current]);
+      results[current] = await fn(items[current], current);
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));

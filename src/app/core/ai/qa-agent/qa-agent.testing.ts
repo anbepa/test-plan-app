@@ -14,6 +14,8 @@ export function deskFakes(files: QaChatFile[] = []) {
       'getRun',
       'createRun',
       'updateResults',
+      'addEvidence',
+      'runHandoff',
       'evidenceHandoff',
       'generateSerenity',
     ]),

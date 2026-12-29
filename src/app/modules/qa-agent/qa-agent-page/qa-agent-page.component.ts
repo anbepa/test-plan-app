@@ -11,9 +11,13 @@ import { QaAgentStore, type QaChatTurn } from '../state/qa-agent.store';
 import type { AgentChatTurn } from '@shared/components/agent-chat/agent-chat.models';
 import type { QaActionOutcome, QaHandoff } from '@core/ai/qa-agent/qa-agent.models';
 import { QaAgentPromptsService } from '@core/ai/qa-agent/qa-agent-prompts.service';
-import { QA_MAX_CHAT_FILE_BYTES } from '@core/ai/qa-agent/qa-agent.service';
+import { fileSizeLabel } from '@core/ai/qa-agent/chat-files';
+import { QA_MAX_CHAT_FILE_BYTES, QA_MAX_CHAT_FILES } from '@core/ai/qa-agent/qa-agent.service';
 import { ToastService } from '@core/services/toast.service';
 import { QA_AGENT_TEXTS, QA_DOMAIN_LABELS } from '../qa-agent.texts';
+
+/** Así llama el navegador a toda imagen pegada. */
+const PASTED_IMAGE_NAME = 'image.png';
 
 /** Pantalla del Agente de QA (contenedor): conversaciones a la izquierda y chat a la derecha. */
 @Component({
@@ -81,14 +85,40 @@ export class QaAgentPageComponent implements OnInit {
   }
 
   protected async onFiles(input: HTMLInputElement): Promise<void> {
-    for (const file of Array.from(input.files ?? [])) {
-      if (file.size > QA_MAX_CHAT_FILE_BYTES) this.toast.error(QA_AGENT_TEXTS.files.tooBig(file.name));
-      else await this.store.attachFile(file);
-    }
+    await this.attach(Array.from(input.files ?? []));
     input.value = '';
   }
 
-  protected sizeLabel(size: number): string {
-    return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
+  /** Captura pegada con Ctrl+V. Al copiar celdas de Excel también viene una imagen: ahí gana el texto. */
+  protected async onPaste(event: ClipboardEvent): Promise<void> {
+    const files = Array.from(event.clipboardData?.files ?? []);
+    if (!files.length || event.clipboardData?.getData('text/plain') || this.store.isRunning()) return;
+    event.preventDefault();
+    for (const file of files) await this.attach([file.name === PASTED_IMAGE_NAME ? this.renamePasted(file) : file]);
   }
+
+  private renamePasted(file: File): File {
+    const used = new Set(this.store.attachments().map(({ name }) => name));
+    let n = 1;
+    while (used.has(QA_AGENT_TEXTS.files.pasted(n))) n++;
+    return new File([file], QA_AGENT_TEXTS.files.pasted(n), { type: file.type });
+  }
+
+  /** Adjunta los que caben y avisa una sola vez de los que no. */
+  private async attach(files: File[]): Promise<void> {
+    const tooBig = files.filter((file) => file.size > QA_MAX_CHAT_FILE_BYTES);
+    const attached = new Set(this.store.attachments().map(({ name }) => name));
+    const valid = files.filter((file) => !tooBig.includes(file));
+    const added = valid.filter((file) => !attached.has(file.name));
+    const left = added.slice(Math.max(0, QA_MAX_CHAT_FILES - attached.size));
+    if (tooBig.length) this.toast.error(QA_AGENT_TEXTS.files.tooBig(tooBig.map(({ name }) => name)));
+    if (left.length) this.toast.error(QA_AGENT_TEXTS.files.tooMany(QA_MAX_CHAT_FILES, left.length));
+    const unread: string[] = [];
+    for (const file of valid.filter((one) => !left.includes(one))) {
+      if (!(await this.store.attachFile(file))) unread.push(file.name);
+    }
+    if (unread.length) this.toast.error(QA_AGENT_TEXTS.files.unread(unread));
+  }
+
+  protected readonly sizeLabel = fileSizeLabel;
 }

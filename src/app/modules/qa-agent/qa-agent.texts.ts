@@ -23,12 +23,18 @@ export const QA_AGENT_TEXTS = {
   emptyTitle: '¿En qué te ayudo?',
   emptyHint: 'Elige una de tus preguntas frecuentes, aquí abajo, o escribe tu pedido.',
   files: {
-    attach: 'Adjuntar archivo (máx. 3 MB) para subirlo a un work item',
+    attach: 'Adjuntar evidencias o un log (también puedes pegar una captura)',
     label: 'Archivos adjuntos',
     remove: 'Quitar',
-    tooBig: (name: string) => `«${name}» supera los 3 MB. Para evidencias grandes usa la carga de evidencias.`,
-    error: 'No se pudo leer el archivo.',
-    note: 'Solo se suben a Azure si apruebas la acción; el agente no ve su contenido.',
+    tooBig: (names: string[]) =>
+      `${names.map((name) => `«${name}»`).join(', ')} ${names.length > 1 ? 'superan' : 'supera'} los 10 MB.`,
+    tooMany: (max: number, left: number) =>
+      `Se pueden adjuntar ${max} archivos a la vez: ${left > 1 ? `${left} quedaron` : 'uno quedó'} por fuera.`,
+    unread: (names: string[]) =>
+      `No se pudo leer ${names.map((name) => `«${name}»`).join(', ')}. Si lo tienes abierto o lo acabas de cambiar, guárdalo, ciérralo y adjúntalo de nuevo.`,
+    /** Nombre de una captura pegada: el portapapeles siempre la llama «image.png». */
+    pasted: (n: number) => `captura_${n}.png`,
+    note: 'Pídele guardarlos como evidencia: «guárdalos en el CP2, paso 3». Se guardan solo si apruebas. El agente lee el texto y las tablas; las imágenes no las ve.',
   },
   handoffHint: 'El agente preparó esta pantalla:',
   domainsLabel: 'Herramientas',

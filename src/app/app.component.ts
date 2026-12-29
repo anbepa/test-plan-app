@@ -9,7 +9,7 @@ import { ToastComponent } from '@core/layout/toast/toast.component';
 import { GitHubModelsIntegrationService } from '@infrastructure/driven-adapters/integrations/github-models-integration.service';
 import { BackdropDirective } from '@shared/directives/backdrop.directive';
 import { logError } from '@shared/utils/log-error';
-import { distinctUntilChanged, filter, map, of, startWith, switchMap, timer } from 'rxjs';
+import { distinctUntilChanged, filter, lastValueFrom, map, of, startWith, switchMap, tap, timer } from 'rxjs';
 
 /** Desde cuándo se avisa que la sesión tarda. */
 const SLOW_LOADING_MS = 6000;
@@ -115,18 +115,17 @@ export class AppComponent {
    * Se sincroniza con la conexión guardada en la BD al iniciar sesión.
    */
   private syncAiProvider(): void {
-    this.githubModels.getConnection().subscribe({
-      next: (connection) => {
+    const saved = this.githubModels.getConnection().pipe(
+      tap((connection) => {
         if (connection?.enabled && connection.status === 'connected') {
           this.aiProviders.setActiveProvider('github-models');
         } else if (this.aiProviders.getActiveProviderId() === 'github-models') {
           this.aiProviders.setActiveProvider('deepseek');
         }
-      },
-      error: () => {
-        /* sin conexión: se mantiene el proveedor actual */
-      },
-    });
+      }),
+    );
+    // Sin conexión se mantiene el proveedor actual.
+    this.aiProviders.syncWith(lastValueFrom(saved, { defaultValue: null }));
   }
 
   protected reload(): void {

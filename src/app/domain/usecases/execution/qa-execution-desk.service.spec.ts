@@ -40,6 +40,7 @@ function setup(records: TestRunRecord[] = [RECORD]) {
     'getExecution',
     'createPlanExecution',
     'saveExecutionNow',
+    'saveImage',
     'getExecutionSummaries',
   ]);
   storage.getExecutionSummaries.and.resolveTo([]);
@@ -126,6 +127,68 @@ describe('QaExecutionDeskService', () => {
       /2 escenarios/,
     );
     expect(runs.create).not.toHaveBeenCalled();
+  });
+
+  describe('addEvidence', () => {
+    const file = { name: 'app.log', type: '', base64: btoa('uno\ndos') };
+    const item = { file, kind: 'text' as const, case: 1, step: 2 };
+    const saved = () =>
+      ({
+        id: 'exec_1',
+        testCases: [
+          {
+            title: 'Login ok',
+            status: 'completed',
+            steps: [
+              { stepId: 's1', evidences: [] },
+              { stepId: 's2', evidences: [{ id: 'x', fileName: 'vieja.png' }] },
+            ],
+          },
+        ],
+      }) as unknown as PlanExecution;
+
+    it('agrega el archivo al paso, en la carpeta de la ejecución y sin tocar lo que ya tenía', async () => {
+      const { desk, storage, runs } = setup([{ ...RECORD, execution_id: 'exec_1' }]);
+      storage.getExecution.and.resolveTo(saved());
+      const result = await desk.addEvidence('tr-1', [item]);
+      expect(result).toEqual({ saved: ['CP1 · paso 2 ← «app.log»'], failed: [] });
+      expect(storage.saveImage).toHaveBeenCalledWith(jasmine.objectContaining({ stepId: 's2' }), 'exec_1');
+      const [tc] = storage.saveExecutionNow.calls.mostRecent().args[0].testCases;
+      expect(tc.steps[1].evidences.map((e) => e.fileName)).toEqual(['vieja.png', 'app.log']);
+      expect(tc.status).toBe('completed');
+      expect(runs.linkExecution).not.toHaveBeenCalled();
+    });
+
+    it('lo que no se pudo subir no queda anotado en la ejecución', async () => {
+      const { desk, storage } = setup([{ ...RECORD, execution_id: 'exec_1' }]);
+      storage.getExecution.and.resolveTo(saved());
+      storage.saveImage.and.rejectWith(new Error('sin red'));
+      const result = await desk.addEvidence('tr-1', [item]);
+      expect(result.failed[0]).toContain('sin red');
+      expect(storage.saveExecutionNow).not.toHaveBeenCalled();
+    });
+
+    it('con dryRun solo valida que el escenario y el paso existan', async () => {
+      const { desk, storage } = setup([{ ...RECORD, execution_id: 'exec_1' }]);
+      storage.getExecution.and.resolveTo(saved());
+      expect((await desk.addEvidence('tr-1', [item], true)).saved.length).toBe(1);
+      expect(storage.saveImage).not.toHaveBeenCalled();
+      await expectAsync(desk.addEvidence('tr-1', [{ ...item, step: 9 }], true)).toBeRejectedWithError(/2 pasos/);
+      await expectAsync(desk.addEvidence('tr-1', [{ ...item, case: 9 }], true)).toBeRejectedWithError(/1 escenarios/);
+    });
+  });
+
+  it('si no se puede leer la ejecución guardada, no empieza otra encima', async () => {
+    const { desk, storage, runs } = setup([{ ...RECORD, execution_id: 'exec_1' }]);
+    storage.getExecution.and.callFake(async (_id, options) => {
+      if (options?.throwOnError) throw new Error('sin conexión');
+      return null;
+    });
+    await expectAsync(desk.updateResults('tr-1', [{ case: 1, status: 'completed' }])).toBeRejectedWithError(
+      'sin conexión',
+    );
+    expect(storage.saveExecutionNow).not.toHaveBeenCalled();
+    expect(runs.linkExecution).not.toHaveBeenCalled();
   });
 
   it('updateResults con dryRun no guarda nada', async () => {

@@ -30,6 +30,7 @@ import {
 } from './qa-agent-calls';
 import { withDraftCalls } from './qa-agent-draft';
 import { AUTOMATION_DOMAIN } from './tools/automation.tools';
+import { EXECUTION_DOMAIN } from './tools/execution.tools';
 import {
   budgetFor,
   emitter,
@@ -63,6 +64,10 @@ export async function routeNode(state: QaAgentGraphState, config: LangGraphRunna
   const ctx = runContext(config);
   const emit = emitter(config);
   let domains = routeByKeywords(ctx.question) ?? (state.domains.length ? state.domains : null);
+  // Lo que se adjunta en el chat casi siempre es evidencia de una ejecución manual.
+  if (ctx.toolCtx.files().length && !domains?.includes(EXECUTION_DOMAIN)) {
+    domains = cleanDomains([...(domains ?? []), EXECUTION_DOMAIN]);
+  }
   let stats = state.stats;
   if (!domains) {
     emit({ type: 'progress', message: 'Eligiendo herramientas…' });

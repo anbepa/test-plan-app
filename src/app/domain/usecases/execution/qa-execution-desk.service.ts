@@ -2,8 +2,10 @@ import { Injectable, inject } from '@angular/core';
 import { SessionService } from '@core/auth/session.service';
 import type {
   QaCaseResult,
+  QaEvidenceItem,
   QaExecutionDesk,
   QaHandoff,
+  QaRunStep,
   QaTestRunDetail,
   QaTestRunSummary,
 } from '@core/ai/qa-agent/qa-agent.models';
@@ -17,7 +19,10 @@ import {
 } from '@domain/models/test-run/gateway/test-run.gateway';
 import { TestPlanMapperService } from '@domain/usecases/data/test-plan-mapper.service';
 import { SerenityReportGateway } from '@domain/models/serenity-report/gateway/serenity-report.gateway';
-import type { HUData, PlanExecution, TestCaseExecution } from '@domain/models/hu-data.model';
+import type { ExecutionStep, HUData, PlanExecution, TestCaseExecution } from '@domain/models/hu-data.model';
+import { fileBytes } from '@core/ai/qa-agent/chat-files';
+import { errorMessage } from '@shared/utils/error-message';
+import { evidenceFromFile } from '@shared/utils/evidence-from-file';
 
 const RESULT_LABEL: Record<QaCaseResult, string> = {
   pending: 'Pendiente',
@@ -58,6 +63,13 @@ function withStatuses(run: QaTestRunSummary, statuses: readonly string[] | undef
 
 const evidencesOf = (tc: TestCaseExecution) =>
   (tc.steps ?? []).reduce((count, step) => count + (step.evidences?.length ?? 0), 0);
+
+const stepsOf = (steps: { accion: string; evidences?: { fileName: string }[] }[] | undefined): QaRunStep[] =>
+  (steps ?? []).map((step, i) => ({
+    n: i + 1,
+    action: step.accion,
+    evidences: (step.evidences ?? []).map((evidence) => evidence.fileName),
+  }));
 
 /** Escenarios que incluye un Test Run (todos, o los elegidos por dbId o título). */
 export function runCases(record: TestRunRecord, hu: HUData) {
@@ -117,8 +129,14 @@ export class QaExecutionDeskService implements QaExecutionDesk {
           status: tc.status,
           notes: tc.notes,
           evidences: evidencesOf(tc),
+          steps: stepsOf(tc.steps),
         }))
-      : runCases(record, hu!).map((tc, i) => ({ n: i + 1, title: tc.title, status: 'pending' as const }));
+      : runCases(record, hu!).map((tc, i) => ({
+          n: i + 1,
+          title: tc.title,
+          status: 'pending' as const,
+          steps: stepsOf(tc.steps),
+        }));
     const run = withStatuses(
       summaryOf(record, hu?.id),
       execution?.testCases.map((tc) => tc.status),
@@ -167,12 +185,7 @@ export class QaExecutionDeskService implements QaExecutionDesk {
     dryRun = false,
   ): Promise<{ changes: string[]; status: string; completed: number; total: number }> {
     const record = await this.record(runId);
-    const hu = await this.hu(record);
-    const existing = record.execution_id ? await this.storage.getExecution(record.execution_id) : null;
-    const execution: PlanExecution = existing ?? {
-      ...this.storage.createPlanExecution(hu.id, hu.title, runCases(record, hu)),
-      huDbUuid: hu.dbUuid,
-    };
+    const { execution, isNew } = await this.openExecution(record);
     const cases = execution.testCases.map((tc) => ({ ...tc }));
     const changes: string[] = [];
     for (const r of results) {
@@ -188,13 +201,73 @@ export class QaExecutionDeskService implements QaExecutionDesk {
     }
     const progress = testRunProgressOf(cases.map((tc) => tc.status));
     if (!dryRun) {
-      const updated: PlanExecution = { ...execution, testCases: cases, updatedAt: Date.now() };
-      await this.storage.saveExecutionNow(updated);
-      const userId = await this.userId();
-      if (!existing) await this.runs.linkExecution(record.id, userId, updated.id);
-      await this.runs.updateProgress(record.id, userId, progress);
+      await this.saveExecution(record, { ...execution, testCases: cases }, isNew);
+      await this.runs.updateProgress(record.id, await this.userId(), progress);
     }
     return { changes, ...progress };
+  }
+
+  async addEvidence(
+    runId: string,
+    items: QaEvidenceItem[],
+    dryRun = false,
+  ): Promise<{ saved: string[]; failed: string[] }> {
+    const record = await this.record(runId);
+    const { execution, isNew } = await this.openExecution(record);
+    const places = items.map((item) => ({ item, step: this.findStep(execution, item) }));
+    const label = ({ file, case: n, step }: QaEvidenceItem) => `CP${n} · paso ${step} ← «${file.name}»`;
+    if (dryRun) return { saved: items.map(label), failed: [] };
+
+    const saved: string[] = [];
+    const failed: string[] = [];
+    for (const { item, step } of places) {
+      try {
+        const { file, kind, description, lines, sheet } = item;
+        const evidence = await evidenceFromFile(
+          { ...file, kind, bytes: fileBytes(file), description, lines, sheet },
+          step.stepId,
+        );
+        await this.storage.saveImage(evidence, execution.id);
+        step.evidences = [...(step.evidences ?? []), evidence];
+        saved.push(label(item));
+      } catch (error: unknown) {
+        failed.push(`${label(item)}: ${errorMessage(error) || 'no se pudo guardar'}`);
+      }
+    }
+    if (saved.length) await this.saveExecution(record, execution, isNew);
+    return { saved, failed };
+  }
+
+  private findStep(execution: PlanExecution, { case: n, step: stepNumber }: QaEvidenceItem): ExecutionStep {
+    const tc = execution.testCases[n - 1];
+    if (!tc) throw new Error(`La ejecución tiene ${execution.testCases.length} escenarios: no existe el CP${n}.`);
+    const step = tc.steps?.[stepNumber - 1];
+    if (!step) throw new Error(`El CP${n} tiene ${tc.steps?.length ?? 0} pasos: no existe el paso ${stepNumber}.`);
+    return step;
+  }
+
+  /**
+   * La ejecución guardada del Test Run, o una nueva si nunca se ha ejecutado. Si no se pudo leer, falla:
+   * empezar una nueva dejaría sin enlace los resultados y evidencias que ya tiene.
+   */
+  private async openExecution(record: TestRunRecord): Promise<{ execution: PlanExecution; isNew: boolean }> {
+    const existing = record.execution_id
+      ? await this.storage.getExecution(record.execution_id, { throwOnError: true })
+      : null;
+    if (existing) return { execution: existing, isNew: false };
+    const hu = await this.hu(record);
+    const execution = this.storage.createPlanExecution(hu.id, hu.title, runCases(record, hu));
+    return { execution: { ...execution, huDbUuid: hu.dbUuid }, isNew: true };
+  }
+
+  private async saveExecution(record: TestRunRecord, execution: PlanExecution, isNew: boolean): Promise<void> {
+    const updated: PlanExecution = { ...execution, updatedAt: Date.now() };
+    await this.storage.saveExecutionNow(updated);
+    if (isNew) await this.runs.linkExecution(record.id, await this.userId(), updated.id);
+  }
+
+  async runHandoff(runId: string): Promise<QaHandoff> {
+    return this.handoff(await this.record(runId), (name) => `Abrir la ejecución «${name}»`);
   }
 
   async evidenceHandoff(runId: string, azurePlanId: number): Promise<QaHandoff> {
@@ -204,9 +277,19 @@ export class QaExecutionDeskService implements QaExecutionDesk {
         'La ejecución todavía no tiene resultados: marca resultados o ejecútala antes de cargar evidencias.',
       );
     }
+    return this.handoff(record, (name) => `Abrir la carga de evidencias de «${name}» (Test Plan ${azurePlanId})`, {
+      evidencePlanId: String(azurePlanId),
+    });
+  }
+
+  private async handoff(
+    record: TestRunRecord,
+    label: (name: string) => string,
+    extra: Record<string, unknown> = {},
+  ): Promise<QaHandoff> {
     const hu = await this.hu(record);
     return {
-      label: `Abrir la carga de evidencias de «${record.name}» (Test Plan ${azurePlanId})`,
+      label: label(record.name || record.id),
       url: '/viewer/execute-plan',
       state: {
         hu: { ...hu, detailedTestCases: runCases(record, hu) },
@@ -216,7 +299,7 @@ export class QaExecutionDeskService implements QaExecutionDesk {
         testRunName: record.name,
         executionId: record.execution_id,
         forceNewExecution: false,
-        evidencePlanId: String(azurePlanId),
+        ...extra,
       },
     };
   }

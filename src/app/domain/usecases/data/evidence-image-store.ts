@@ -41,13 +41,13 @@ export class EvidenceImageStore {
    * Guarda una imagen/CSV de evidencia en Supabase Storage.
    * Las imágenes se comprimen a WebP antes de subir.
    */
-  async saveImage(image: AssetEvidence): Promise<void> {
+  async saveImage(image: AssetEvidence, targetExecutionId?: string): Promise<void> {
     if (!image.id) return;
 
     const userId = await this.getCurrentUserId();
 
     // Determinar el executionId desde el path del stepId o el contexto
-    const executionId = this.extractExecutionIdFromContext(image);
+    const executionId = targetExecutionId || this.extractExecutionIdFromContext(image);
 
     const filePath =
       image.type === 'csv'

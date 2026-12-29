@@ -1,6 +1,7 @@
 import { ElementRef } from '@angular/core';
 import { TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { NEVER, Subject, of, throwError } from 'rxjs';
+import { IMPORTED_HU } from '../../../../../testing/fixtures/hu.fixture';
 import { GITHUB_OK, GROUP, GeneratorFakes } from '../../testing/generator-fakes';
 import { BranchPickerStore } from './branch-picker.store';
 import { CodeExplorerStore } from './code-explorer.store';
@@ -205,7 +206,7 @@ describe('Generador · código a analizar', () => {
       expect(fakes.agent.explore).not.toHaveBeenCalled();
     }));
 
-    it('espera a que terminen de interpretarse los criterios y explora una sola vez', fakeAsync(() => {
+    it('baja el código mientras se interpretan los criterios y evalúa la lista ya numerada, una sola vez', fakeAsync(() => {
       let finish!: (text: string) => void;
       fakes.normalizer.normalize.and.returnValue(new Promise<string>((done) => (finish = done)));
       form.acceptanceCriteria.set('El sistema debe validar el archivo');
@@ -213,12 +214,33 @@ describe('Generador · código a analizar', () => {
       void TestBed.inject(CriteriaStore).normalize();
       void explorer.explore();
       settle(900);
-      expect(fakes.agent.explore).not.toHaveBeenCalled();
+      expect(fakes.agent.explore).toHaveBeenCalledTimes(1);
+      let criteria: string | undefined;
+      void fakes.agent.explore.calls.mostRecent().args[0].numberedCriteria?.then((text) => (criteria = text));
+      settle();
+      expect(criteria).toBeUndefined();
       finish('- [CA-01] Validar el archivo');
       settle();
+      expect(criteria).toBe('- [CA-01] Validar el archivo');
       expect(fakes.normalizer.normalize).toHaveBeenCalledTimes(1);
       expect(fakes.agent.explore).toHaveBeenCalledTimes(1);
-      expect(fakes.agent.explore.calls.mostRecent().args[0].acceptanceCriteria).toBe('- [CA-01] Validar el archivo');
+    }));
+
+    it('le pasa al agente los cambios de la HU recién consultados; viejos o incompletos los pide de nuevo', fakeAsync(() => {
+      const changes = TestBed.inject(HuChangesStore);
+      form.huId.set(String(IMPORTED_HU.id));
+      changes.load(Number(IMPORTED_HU.id));
+      settle();
+      expect(changes.fresh()?.groups).toEqual([GROUP]);
+      tick(3 * 60_000);
+      expect(changes.fresh()).toBeUndefined();
+      fakes.repos.getWorkItemChanges.and.returnValue(
+        of({ workItemId: Number(IMPORTED_HU.id), groups: [GROUP], limitedUntil: '2026-01-01T00:00:00Z' }),
+      );
+      changes.load(Number(IMPORTED_HU.id));
+      settle();
+      expect(changes.fresh()).toBeUndefined();
+      settle(900);
     }));
   });
 });

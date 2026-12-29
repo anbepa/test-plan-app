@@ -50,6 +50,8 @@ export {
   type QaCaseResult,
   type QaTestRunSummary,
   type QaTestRunDetail,
+  type QaRunStep,
+  type QaEvidenceItem,
   type QaHandoff,
   type QaExecutionDesk,
 } from './qa-plan.models';

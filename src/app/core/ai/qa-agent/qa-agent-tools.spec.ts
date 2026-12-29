@@ -85,6 +85,7 @@ describe('Agente de QA · route por palabras clave', () => {
       'answer',
       'switch_domains',
       'remember',
+      'read_attachment',
       'search_plans',
       'get_plan',
       'search_scenarios',

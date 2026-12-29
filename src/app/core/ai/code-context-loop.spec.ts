@@ -66,7 +66,7 @@ function setup(reply: (step: number) => Reply, changedFile?: { path: string; dif
   } as unknown as CodeAgentGateway;
   const run = (input = MANUAL, isCancelled = () => false) =>
     new CodeAgentRunner(gateway).run(input, (event) => events.push(event.message), isCancelled);
-  return { run, sent, events };
+  return { run, sent, events, gateway };
 }
 
 describe('Contexto técnico · ciclo del agente de código', () => {
@@ -147,6 +147,106 @@ describe('Contexto técnico · ciclo del agente de código', () => {
       expect(same)
         .withContext(`paso ${i + 2}`)
         .toBeTrue();
+    });
+  });
+
+  it('usa la lista de criterios que se terminó de armar mientras bajaba el código', async () => {
+    const { run, sent } = setup(() => finish('fin'));
+    await run({ ...MANUAL, acceptanceCriteria: 'crudos', numberedCriteria: Promise.resolve('- **CA-01** Pagar') });
+    expect(sent[0].messages[1].content).toContain('- **CA-01** Pagar');
+    expect(sent[0].messages[1].content).not.toContain('crudos');
+  });
+
+  it('las lecturas de un mismo paso van a la vez y cada respuesta queda con su llamada', async () => {
+    const { run, sent, gateway } = setup((step) =>
+      step === 1
+        ? {
+            tool_calls: ['a', 'b'].map((name) => ({
+              id: name,
+              type: 'function' as const,
+              function: { name: 'read_files', arguments: JSON.stringify({ files: [{ path: `/src/${name}.ts` }] }) },
+            })),
+          }
+        : finish('fin'),
+    );
+    let active = 0;
+    let most = 0;
+    const read = gateway.readFiles;
+    gateway.readFiles = async (...args) => {
+      most = Math.max(most, ++active);
+      await new Promise((done) => setTimeout(done, args[1][0].path.includes('a.ts') ? 20 : 1));
+      active--;
+      return read(...args);
+    };
+    await run();
+    expect(most).toBe(2);
+    const answers = sent[1].messages.slice(-2);
+    expect(answers.map((m) => m.tool_call_id)).toEqual(['a', 'b']);
+    expect(answers[0].content).toContain('/src/a.ts');
+  });
+
+  it('ubica en el aplicativo los textos de los criterios antes del primer paso, sin pruebas y con tope por texto', async () => {
+    const { run, sent, gateway } = setup(() => finish('fin'));
+    const match = (path: string, line = 1) => ({
+      repositoryName: 'APP_Front',
+      path,
+      line,
+      text: '<button>Anular mantenimiento</button>',
+    });
+    const search = jasmine.createSpy('searchApp').and.resolveTo({
+      matches: [match('/a.spec.ts'), ...[1, 2, 3, 4].map((line) => match('/detalle.html', line))],
+      totalCount: 5,
+    });
+    gateway.searchApp = search;
+    await run({ ...MANUAL, acceptanceCriteria: 'Botón “Anular mantenimiento” y mensaje “No existe en el código”' });
+    const prompt = String(sent[0].messages[1].content);
+    expect(prompt).toContain('- “Anular mantenimiento” → APP_Front:/detalle.html:1: <button>');
+    expect(prompt.match(/APP_Front:/g)?.length).toBe(3);
+    expect(prompt).not.toContain('a.spec.ts');
+    expect(search.calls.first().args[2]).toEqual(['Anular mantenimiento', 'No existe en el código']);
+  });
+
+  describe('HU con cientos de archivos cambiados', () => {
+    const files = Array.from({ length: 700 }, (_, i) => `/src/modulo${i}/Archivo${i}Service.java`);
+    const target = '/src/pagos/PagarFacturaUseCase.java';
+    const old = '/src/zz/ViejoAdapter.java';
+    const all = [...files, target, old].map((path) => ({
+      path,
+      changeType: 'edit',
+      baseCommit: 'c0',
+      targetCommit: 'c1',
+    }));
+
+    function big(context: string) {
+      const state = setup(() => finish(context), { path: target });
+      const group = { projectId: 'P', repositoryId: 'R', repositoryName: 'APP_ms', targetBranch: 'main', files: all };
+      const empty = { sourceBranches: [], prs: [], commits: [], lastDate: null, lastCommit: 'c1', alsoMergedInto: [] };
+      state.gateway.getWorkItemChanges = async () => ({ workItemId: 7, groups: [{ ...group, ...empty }] }) as never;
+      const diffs = spyOn(state.gateway, 'getFileDiff').and.callFake(
+        async (_ref, change) =>
+          ({ path: change.path, diff: `@@ -1 +1 @@\n+ 5| ${'x'.repeat(200)}`, added: 1, removed: 0 }) as never,
+      );
+      const asked = () => diffs.calls.allArgs().map(([, change]) => change.path);
+      return { ...state, asked, run: () => state.run({ ...LINKED, description: 'Pagar factura' }) };
+    }
+
+    it('descarga y lista solo los más relacionados', async () => {
+      const { run, asked, sent } = big('## Reglas del código\n- [RT-01] (EXISTENTE) paga');
+      await run();
+      expect(asked().length).toBe(60);
+      expect(asked()).toContain(target);
+      const prompt = String(sent[0].messages[1].content);
+      expect(prompt.match(/\(usa diff_file\)/g)?.length).toBe(120);
+      expect(prompt).toMatch(/…y \d+ archivo\(s\) cambiados menos relacionados/);
+    });
+
+    it('al cerrar baja el diff de lo que citan las reglas para revisar si es un cambio de la HU', async () => {
+      const rules = `- [RT-01] (CAMBIO HU) uno. Fuente: ${old}:5\n- [RT-02] (CAMBIO HU) dos. Fuente: ${old}:90`;
+      const { run, asked } = big(`## Reglas del código\n${rules}`);
+      const result = await run();
+      expect(asked().at(-1)).toBe(old);
+      expect(result?.context).toContain('[RT-01] (CAMBIO HU)');
+      expect(result?.context).toContain('[RT-02] (EXISTENTE)');
     });
   });
 });

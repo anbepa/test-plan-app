@@ -8,6 +8,9 @@ import { BranchPickerStore, CODE_ERROR } from './branch-picker.store';
 import { HuFormStore } from './hu-form.store';
 import { TechContextStore } from './tech-context.store';
 
+/** Tiempo en que lo consultado se da por vigente para el agente: después puede haber commits nuevos. */
+const FRESH_MS = 3 * 60_000;
+
 /** PRs, commits y ramas de la HU en GitHub: si existen, el agente analiza exactamente esos cambios. */
 @Injectable()
 export class HuChangesStore {
@@ -25,6 +28,7 @@ export class HuChangesStore {
   /** Grupos que el usuario desmarcó (`changeGroupKey`). */
   readonly excluded = signal<string[]>([]);
   private search?: Subscription;
+  private foundAt = 0;
 
   /** Cambios de la HU del formulario: los de otra no cuentan. */
   readonly changes = computed(() =>
@@ -54,6 +58,12 @@ export class HuChangesStore {
     return `GitHub limitó algunas consultas: puede faltar código de la HU. Vuelve a importarla ${when}.`;
   });
 
+  /** Lo recién consultado, para que el agente no lo pida otra vez; `undefined` si está viejo o incompleto. */
+  fresh(): WorkItemChanges | undefined {
+    const changes = this.changes();
+    return changes && !changes.limitedUntil && Date.now() - this.foundAt < FRESH_MS ? changes : undefined;
+  }
+
   isSelected(group: WorkItemChangeGroup): boolean {
     return !this.excluded().includes(changeGroupKey(group));
   }
@@ -82,6 +92,7 @@ export class HuChangesStore {
       .subscribe({
         next: (changes) => {
           this.found.set(changes);
+          this.foundAt = Date.now();
           // Índice del aplicativo de los repos de la HU, en segundo plano (no bloquea).
           this.repos.warmAppIndex(changes.groups.map((group) => group.repositoryName));
           if (this.hasNone()) void this.suggestBranch(workItemId);

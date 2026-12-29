@@ -51,12 +51,18 @@ export class QaAgentService {
   private readonly planDesk = inject(QaPlanDeskService);
   private readonly execution = inject(QaExecutionDeskService);
 
-  /** Archivos adjuntados en el chat (📎). Solo viven en el navegador; el modelo ve nombre, tipo y tamaño. */
+  /** Archivos adjuntados en el chat (📎). Viven en el navegador; el modelo solo lee el texto que pide con read_attachment. */
   readonly attachments = signal<readonly QaChatFile[]>([]);
 
+  /** Un archivo con el mismo nombre reemplaza al anterior. */
   attach(file: QaChatFile): void {
-    if (file.size > QA_MAX_CHAT_FILE_BYTES) throw new Error(`«${file.name}» supera los 3 MB.`);
-    this.attachments.update((list) => [...list.filter((f) => f.name !== file.name), file].slice(-QA_MAX_CHAT_FILES));
+    const others = this.attachments().filter((f) => f.name !== file.name);
+    if (others.length >= QA_MAX_CHAT_FILES) {
+      throw new Error(
+        `Se pueden adjuntar ${QA_MAX_CHAT_FILES} archivos a la vez: quita alguno para agregar «${file.name}».`,
+      );
+    }
+    this.attachments.set([...others, file]);
   }
 
   removeAttachment(name: string): void {
@@ -121,17 +127,13 @@ export class QaAgentService {
    * quedó esperando que el usuario apruebe acciones de escritura.
    */
   ask(question: string, conversation: QaConversation, signal: AbortSignal): AsyncGenerator<QaAgentStreamEvent> {
-    const providerId = this.codeAgent.agentProviderId();
-    return this.pump(conversation.id, signal, null, (hooks) =>
-      import('./qa-agent-graph').then(({ startQaAgentGraph }) =>
-        startQaAgentGraph(
-          this.gateway(providerId, hooks.emit),
-          withFilesNote(question, this.attachments()),
-          conversation,
-          hooks,
-        ),
-      ),
-    );
+    return this.pump(conversation.id, signal, null, async (hooks) => {
+      const [providerId, { startQaAgentGraph }] = await Promise.all([
+        this.codeAgent.agentProviderId(),
+        import('./qa-agent-graph'),
+      ]);
+      return startQaAgentGraph(this.gateway(providerId, hooks.emit), question, conversation, hooks);
+    });
   }
 
   /** Reanuda una pregunta detenida con las decisiones del usuario. */
@@ -375,15 +377,9 @@ function isFinalError(providerId: string, error: unknown): boolean {
   return isQuotaError(error) || isCopilotTimeout(providerId, error);
 }
 
-export const QA_MAX_CHAT_FILE_BYTES = 3 * 1024 * 1024;
-const QA_MAX_CHAT_FILES = 5;
-
-/** El modelo solo sabe qué archivos hay (nunca su contenido). */
-export function withFilesNote(question: string, files: readonly QaChatFile[]): string {
-  if (!files.length) return question;
-  const list = files.map((f) => `${f.name} (${f.type || 'sin tipo'}, ${Math.max(1, Math.round(f.size / 1024))} KB)`);
-  return `${question}\n\n[Archivos adjuntos en el chat con 📎: ${list.join('; ')}]`;
-}
+export const QA_MAX_CHAT_FILE_BYTES = 10 * 1024 * 1024;
+/** Los que caben en una tarjeta de aprobación de evidencias. */
+export const QA_MAX_CHAT_FILES = 20;
 
 /** Las filas de auditoría se identifican por hilo + llamada (los ids del modelo se pueden repetir). */
 function auditActions(pause: QaAgentPause): QaPendingAction[] {

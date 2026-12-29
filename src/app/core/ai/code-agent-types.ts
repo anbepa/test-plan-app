@@ -138,7 +138,16 @@ export const CODE_AGENT_BUDGET = {
   branchChangesListingLimit: 80,
   /** Diffs que se envían de entrada (sin gastar pasos del agente). */
   preloadDiffChars: 28_000,
-  diffConcurrency: 4,
+  /** Cupo aparte para las pantallas de la HU: si no van de entrada, el agente las pide tarde y reescribe el contexto. */
+  screenDiffChars: 12_000,
+  maxScreens: 8,
+  /** Archivos cuyo diff se descarga de entrada (los más afines de cada capa); los demás se piden con diff_file. */
+  preloadCandidates: 60,
+  /** Archivos cambiados sin precargar que se listan en el prompt (la lista viaja en cada paso). */
+  maxListedChanges: 120,
+  /** Diffs de archivos citados que faltan por ver al cerrar, para corregir (CAMBIO HU)/(EXISTENTE). */
+  maxCitedDiffs: 20,
+  diffConcurrency: 6,
   /** search_code: archivos por búsqueda (en lotes paralelos del tamaño que acepta el backend). */
   maxSearchFiles: 150,
   searchBatchSize: 30,
@@ -150,6 +159,9 @@ export const CODE_AGENT_BUDGET = {
   recipeSteps: 5,
   /** search_app del agente principal: lo que no aparece en 4 búsquedas rara vez aparece en la 9.ª (cada paso reenvía todo el historial). */
   maxAppSearches: 4,
+  /** Textos de los criterios que se ubican en el aplicativo antes del primer paso, y coincidencias de cada uno. */
+  quotedTexts: 8,
+  quotedTextMatches: 3,
 };
 
 export interface Workspace {

@@ -1,3 +1,4 @@
+import { ToastService } from '@core/services/toast.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -5,14 +6,16 @@ import { BehaviorSubject } from 'rxjs';
 import { CopilotModelService } from '@core/ai/copilot-model.service';
 import { DEFAULT_QA_AGENT_PROMPTS, QaAgentPromptsService } from '@core/ai/qa-agent/qa-agent-prompts.service';
 import { QaAgentService } from '@core/ai/qa-agent/qa-agent.service';
-import type { QaAgentPause, QaAgentStreamEvent } from '@core/ai/qa-agent/qa-agent.models';
+import type { QaAgentPause, QaAgentStreamEvent, QaChatFile } from '@core/ai/qa-agent/qa-agent.models';
 import { QaAgentStore } from '../state/qa-agent.store';
 import { QaAgentPageComponent } from './qa-agent-page.component';
 
 describe('QaAgentPageComponent', () => {
   function setup() {
+    const attachments = signal<readonly QaChatFile[]>([]);
     const service = {
-      attachments: signal([]),
+      attachments,
+      attach: (file: QaChatFile) => attachments.update((list) => [...list, file]),
       clearAttachments: () => undefined,
       listConversations: jasmine
         .createSpy('list')
@@ -53,6 +56,44 @@ describe('QaAgentPageComponent', () => {
     const fixture = TestBed.createComponent(QaAgentPageComponent);
     return { fixture, service, prompts, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('pegar capturas las adjunta con un nombre propio; pegar celdas de Excel sigue siendo texto', async () => {
+    const { fixture, service, el } = setup();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const paste = async (files: File[], text = '') => {
+      const data = new DataTransfer();
+      files.forEach((file) => data.items.add(file));
+      if (text) data.setData('text/plain', text);
+      el.querySelector('app-agent-input')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    };
+    const capture = () => new File(['x'], 'image.png', { type: 'image/png' });
+    await paste([capture()]);
+    await paste([capture()]);
+    await paste([capture()], 'nit\tvalor');
+    expect(service.attachments().map(({ name }) => name)).toEqual(['captura_1.png', 'captura_2.png']);
+  });
+
+  it('adjunta hasta 20 archivos y avisa una sola vez de los que quedaron por fuera', async () => {
+    const { fixture, service, el } = setup();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const errors = spyOn(TestBed.inject(ToastService), 'error');
+    const data = new DataTransfer();
+    for (let i = 0; i < 23; i++) data.items.add(new File(['x'], `f${i}.txt`));
+    const huge = new File(['x'], 'grande.log');
+    Object.defineProperty(huge, 'size', { value: 11 * 1024 * 1024 });
+    const input = el.querySelector<HTMLInputElement>('[data-testid="qa-agent-input-files"]')!;
+    Object.defineProperty(input, 'files', { value: [...Array.from(data.files), huge] });
+    input.dispatchEvent(new Event('change'));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(service.attachments().length).toBe(20);
+    expect(errors.calls.allArgs().map(([message]) => message)).toEqual([
+      '«grande.log» supera los 10 MB.',
+      'Se pueden adjuntar 20 archivos a la vez: 3 quedaron por fuera.',
+    ]);
+  });
 
   it('carga la lista, muestra los prompts del usuario y abre una conversación', async () => {
     const { fixture, service, prompts, el } = setup();

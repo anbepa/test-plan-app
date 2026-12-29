@@ -13,12 +13,14 @@ import { SCENARIO_TOOLS } from './tools/scenario.tools';
 import { PLAN_DESK_TOOLS } from './tools/plan-desk.tools';
 import { EXECUTION_DOMAIN, EXECUTION_TOOLS } from './tools/execution.tools';
 import { AUTOMATION_DOMAIN, AUTOMATION_TOOLS } from './tools/automation.tools';
+import { ATTACHMENT_TOOLS } from './tools/attachment.tools';
 
 /** Registro de herramientas del Agente de QA y reglas del nodo `route`. */
 
 export function createQaToolRegistry(): ToolRegistry<QaToolContext> {
   return new ToolRegistry<QaToolContext>().register(
     ...COMMON_TOOLS,
+    ...ATTACHMENT_TOOLS,
     ...AZURE_READ_TOOLS,
     ...AZURE_WRITE_TOOLS,
     ...AZURE_EXPLORE_TOOLS,

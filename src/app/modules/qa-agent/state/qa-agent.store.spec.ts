@@ -243,10 +243,18 @@ describe('QaAgentStore', () => {
     it('attachFile lee el archivo en base64 y lo agrega al chat', async () => {
       const service = fakeService([]);
       const { store } = setup(service);
-      await store.attachFile(new File(['hola'], 'nota.txt', { type: 'text/plain' }));
+      expect(await store.attachFile(new File(['hola'], 'nota.txt', { type: 'text/plain' }))).toBeTrue();
       expect(store.attachments()).toEqual([{ name: 'nota.txt', size: 4, type: 'text/plain', base64: 'aG9sYQ==' }]);
       store.removeAttachment('nota.txt');
       expect(store.attachments()).toEqual([]);
+    });
+
+    it('un archivo que no se puede leer no se adjunta ni rompe el chat', async () => {
+      const service = fakeService([]);
+      const { store } = setup(service);
+      spyOn(console, 'warn');
+      service.attach.and.throwError('sin permiso');
+      expect(await store.attachFile(new File(['x'], 'abierto.xlsx'))).toBeFalse();
     });
   });
 });

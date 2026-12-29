@@ -11,6 +11,7 @@ import { CODE_ERROR } from './branch-picker.store';
 import { CodeTargetStore } from './code-target.store';
 import { CriteriaStore } from './criteria.store';
 import { GeneratorDom } from './generator-dom';
+import { HuChangesStore } from './hu-changes.store';
 import { HuFormStore } from './hu-form.store';
 import { StepPanelsStore } from './step-panels.store';
 import { TechContextStore } from './tech-context.store';
@@ -29,6 +30,7 @@ export class CodeExplorerStore {
   private readonly form = inject(HuFormStore);
   private readonly criteria = inject(CriteriaStore);
   private readonly target = inject(CodeTargetStore);
+  private readonly changes = inject(HuChangesStore);
   private readonly context = inject(TechContextStore);
   private readonly panels = inject(StepPanelsStore);
 
@@ -72,9 +74,6 @@ export class CodeExplorerStore {
       this.context.error.set('Escribe la descripción de la HU antes de explorar el código.');
       return;
     }
-    // El agente evalúa la misma lista numerada que luego cubre la generación.
-    await this.criteria.ready();
-    if (!this.target.isReady()) return;
     this.attempted = this.context.discards();
     this.panels.dismissNotice('context');
     this.context.error.set(null);
@@ -93,8 +92,11 @@ export class CodeExplorerStore {
     this.isExploring.set(true);
     const input = {
       ...source,
+      workItemChanges: this.changes.fresh(),
       description: this.form.description(),
       acceptanceCriteria: this.criteria.effective(),
+      // El agente evalúa la misma lista numerada que luego cubre la generación; mientras se arma, baja el código.
+      numberedCriteria: this.criteria.ready().then(() => this.criteria.effective()),
       userRequest: '',
     };
     return new Promise((resolve) => {
