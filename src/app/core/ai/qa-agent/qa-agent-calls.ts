@@ -380,7 +380,10 @@ export function needsFreshStatus(question: string, answer: string, messages: rea
 
 /** Datos que un modelo no puede saber sin haberlos leído: fechas, correos e ids largos. */
 const CHECKABLE_FACT = /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{4}\b|[\w.+-]+@[\w-]+\.[\w.]+\w|\b\d{6,}\b/g;
-const EXAMPLE_BEFORE = /(ejemplo|p\. ?ej\.?|como)[^.\n]{0,25}$/i;
+/** Va como ejemplo: "por ejemplo, 8104789" o dentro de una pregunta de muestra («¿qué cambió en la HU 1234567?»). */
+const EXAMPLE_BEFORE = /(ejemplo|p\. ?ej\.?|como)[^.\n]{0,25}$|[«"“]¿[^»"”\n]*$/i;
+/** 123456, 1234567…: nadie los presenta como un id real. */
+const isPlaceholder = (fact: string) => '1234567890'.startsWith(fact);
 
 /**
  * En una pregunta de seguimiento algunos modelos responden sin consultar e inventan quién, cuándo o qué id.
@@ -395,7 +398,7 @@ export function unsupportedFacts(answer: string, messages: readonly BaseLike[]):
   const facts = Array.from(answer.matchAll(CHECKABLE_FACT))
     .filter((match) => !EXAMPLE_BEFORE.test(answer.slice(0, match.index)))
     .map(([fact]) => fact)
-    .filter((fact) => !known.includes(fact.toLowerCase()));
+    .filter((fact) => !isPlaceholder(fact) && !known.includes(fact.toLowerCase()));
   return Array.from(new Set(facts)).slice(0, 5);
 }
 

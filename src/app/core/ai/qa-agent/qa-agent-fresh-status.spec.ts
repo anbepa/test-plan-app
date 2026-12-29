@@ -59,6 +59,8 @@ describe('Agente de QA · datos que no están en la conversación', () => {
   it('no molesta si los datos ya estaban, son un ejemplo o se consultó en el turno', () => {
     expect(unsupportedFacts('La HU 1234567 se cerró el 2026-03-02.', asked)).toEqual([]);
     expect(unsupportedFacts('Pásame el id de la HU (por ejemplo, 7654321).', asked)).toEqual([]);
+    expect(unsupportedFacts('Pídeme cosas como «revisa la HU 1234567».', [new HumanMessage('hola')])).toEqual([]);
+    expect(unsupportedFacts('- «¿Qué cambió en la HU 7654321?»', asked)).toEqual([]);
     const consulted = new AIMessage({ content: '', tool_calls: [{ id: '1', name: 'get_work_item', args: {} }] });
     expect(unsupportedFacts(invented, [...asked, consulted])).toEqual([]);
   });
