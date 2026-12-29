@@ -1,5 +1,6 @@
 import { renderAgentMarkdown } from './agent-markdown';
-import { applyPalette, exportableSvg, renderMermaidDiagrams, repairMermaid } from './mermaid-diagrams';
+import { exportableSvg, openDiagramViewer } from './diagram-viewer';
+import { applyPalette, renderMermaidDiagrams, repairMermaid } from './mermaid-diagrams';
 
 describe('Diagramas del agente', () => {
   let root: HTMLElement;
@@ -182,5 +183,63 @@ describe('Diagramas del agente', () => {
     root.innerHTML = renderAgentMarkdown('```mermaid\n' + code + '\n```');
     expect(await renderMermaidDiagrams(root)).toBe(1);
     expect(root.querySelector('.md-diagram')!.getAttribute('data-state')).toBe('done');
+  });
+
+  it('parte los nombres largos de los participantes por palabras y deja iguales los cortos', () => {
+    const code = [
+      'sequenceDiagram',
+      '  participant F as Pantalla de consulta',
+      '  participant C as CreateSpecialMaintenanceAnnulmentUseCase',
+      '  participant MaintenanceSpecialHandler',
+      '  C->>F: handleAnnulment(info)',
+    ].join('\n');
+    const lines = applyPalette(code).split('\n');
+    expect(lines[1]).toBe('  participant F as Pantalla de<br/>consulta');
+    expect(lines[2]).toBe('  participant C as CreateSpecial<br/>Maintenance<br/>AnnulmentUseCase');
+    expect(lines[3]).toBe('  participant MaintenanceSpecialHandler as MaintenanceSpecial<br/>Handler');
+    expect(lines[4]).toBe('  C->>F: handleAnnulment (info)');
+  });
+
+  it('un mensaje largo ocupa varias líneas y el dibujo no se encoge hasta que no se lea', async () => {
+    const root = document.createElement('div');
+    const fields = 'tbl_maintenance con state, user_applied, case_number, payment_application_id y updated_at';
+    root.innerHTML = renderAgentMarkdown(
+      ['```mermaid', 'sequenceDiagram', '  A->>B: INSERT ' + fields, '  B-->>A: UPDATE ' + fields, '```'].join('\n'),
+    );
+    document.body.appendChild(root);
+    await renderMermaidDiagrams(root);
+    const svg = root.querySelector('.md-diagram-svg svg') as SVGSVGElement;
+    const width = Number(svg.getAttribute('viewBox')!.split(' ')[2]);
+    expect(width).toBeLessThan(600);
+    expect(parseFloat(svg.style.minWidth)).toBeCloseTo((width * 10) / 14, -1);
+    root.remove();
+  });
+
+  it('una fila larga de cajas se dibuja en vertical para que quepa', async () => {
+    const boxes = Array.from({ length: 10 }, (_, i) => `  R["Planes"] --> A${i}["HU número ${i}<br/>12 escenarios"]`);
+    const code = ['flowchart TD', ...boxes].join('\n');
+    root.innerHTML = renderAgentMarkdown('```mermaid\n' + code + '\n```');
+    await renderMermaidDiagrams(root);
+    const [, , width, height] = root.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number);
+    expect(height).toBeGreaterThan(width);
+    expect(root.querySelector('.md-diagram-source')!.textContent).toContain('flowchart TD');
+  });
+
+  it('ampliado abre ajustado a la ventana y se acerca, aleja y ajusta con los botones', () => {
+    openDiagramViewer('<svg viewBox="0 0 4000 800"></svg>');
+    const viewer = document.querySelector('.hu-diagram-viewer')!;
+    const width = () => parseFloat(viewer.querySelector<SVGSVGElement>('.hu-diagram-content svg')!.style.width);
+    const press = (name: string) => viewer.querySelector<HTMLButtonElement>('.md-diagram-' + name)!.click();
+    const start = width();
+    expect(start).toBeLessThan(4000);
+    press('zoom-in');
+    expect(width()).toBeGreaterThan(start);
+    press('zoom-out');
+    press('zoom-out');
+    expect(width()).toBeLessThan(start);
+    press('fit');
+    expect(width()).toBe(start);
+    press('close');
+    expect(document.querySelector('.hu-diagram-viewer')).toBeNull();
   });
 });
