@@ -443,7 +443,7 @@ describe('HuAgentRunner · razonamiento', () => {
 
     const graceCall = received[HU_AGENT_BUDGET.maxSteps];
     expect(graceCall.forceTool).toBeUndefined();
-    expect(graceCall.messages.map((m) => String(m.content)).join('\n')).toContain('aún no emitiste la propuesta');
+    expect(graceCall.messages.map((m) => String(m.content)).join('\n')).toContain('emite ahora la propuesta');
     expect(runTool).toHaveBeenCalledTimes(HU_AGENT_BUDGET.maxSteps - 1); // en los pasos extra no se lee código
     expect(result!.proposal!.changes.length).toBe(1);
     expect(result!.answer).toContain('Propuse cambiar el título');
@@ -454,6 +454,27 @@ describe('HuAgentRunner · razonamiento', () => {
     expect(asksMatrixEdit('estos son los escenarios que deben quedar en el plan: 1. Crear… quitar el CP3')).toBeTrue();
     expect(asksMatrixEdit('Agrega al CP2 un paso de BD')).toBeTrue();
     expect(asksMatrixEdit('¿De qué tabla sale la comisión?')).toBeFalse();
+  });
+
+  it('distingue un pedido de cambio de una pregunta que solo menciona un verbo parecido', () => {
+    const orders = [
+      'Al CP2 y al CP3 agrégales un paso final con la consulta',
+      'y en el CP5 pasa lo mismo, ajústalo también',
+      'Borra todos los escenarios y déjame solo uno que cubra todo',
+      'En el CP3 cambia el mensaje por «Error»',
+      '¿Puedes quitarle el paso 4 al CP1?',
+      'Necesito eliminar los escenarios repetidos',
+      'Agregue un escenario negativo para CA-02',
+    ];
+    const questions = [
+      'Dame los INSERT o la receta para dejar lista la data del CP2 desde cero',
+      '¿y para el CP7 qué cambia?',
+      'El CP4 me falla: aprobé con un valor mayor al saldo y sí dejó continuar. ¿Qué reviso?',
+      '¿Qué otras pantallas se pueden dañar por el cambio de esta HU y que no estén en la matriz?',
+      '¿Quién crea el registro que valida el CP3?',
+    ];
+    orders.forEach((text) => expect(asksMatrixEdit(text)).withContext(text).toBeTrue());
+    questions.forEach((text) => expect(asksMatrixEdit(text)).withContext(text).toBeFalse());
   });
 
   it('reconoce cuándo la respuesta habla de una propuesta que no existe', () => {

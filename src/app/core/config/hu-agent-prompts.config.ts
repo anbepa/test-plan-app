@@ -128,8 +128,9 @@ ${notes.length ? notes.map((note) => `- ${note}`).join('\n') : '(ninguno)'}`,
   CONTINUE:
     'No respondas con avisos de lo que vas a hacer: si necesitas revisar algo, llama ahora a la herramienta; si ya tienes la respuesta, llama a answer.',
   EDIT_GRACE:
-    'Se acabó el presupuesto para investigar y aún no emitiste la propuesta que pidió el QA. No revises más código: ' +
-    'emite ahora la propuesta con edit_scenarios en UNA llamada (usa read_scenarios solo si te falta el texto exacto) y luego llama a answer.',
+    'Se acabó el presupuesto para investigar. No revises más código. Si el QA pidió cambiar la matriz, ' +
+    'emite ahora la propuesta con edit_scenarios en UNA llamada (usa read_scenarios solo si te falta el texto exacto) y luego llama a answer; ' +
+    'si solo preguntó, llama a answer sin proponer cambios.',
 
   FORCE_ANSWER:
     'Se acabó el presupuesto de pasos. Llama a answer ahora con lo que encontraste, marcando lo que no alcanzaste a verificar.',
