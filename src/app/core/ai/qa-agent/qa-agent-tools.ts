@@ -73,13 +73,17 @@ const KEYWORD_RULES: { domain: string; pattern: RegExp }[] = [
 const BROAD_QUESTION =
   /(\bfaltan? (por |de )?(pro[bv]ar|validar|cubrir|ejecutar)|\bqu[eé] (me |nos |le )?falta\b|\briesgos? (de|al|para|que|tiene|hay)\b(?!.*\bmatriz)|\bsalir a (producci[oó]n|prod|pdn)\b|\blist[ao]s? para (producci[oó]n|salir|liberar|pasar|cerrar)\b|\bsin (pro[bv]ar|cubrir|ejecutar)\b)/i;
 const RISK_DOCUMENT = /\b(matriz|estrategia) de riesgos?\b|\briesgos? (del?|en|tiene) (el |ese |este |mi )?plan\b/i;
+/** "Propón el escenario que falta": pide algo puntual, no una conclusión. */
+const MISSING_ITEM =
+  /\b(escenarios?|casos?|pasos?|criterios?|pruebas?|datos?|cp) que (me |nos |le |les )?faltan?\b(?! (por|de)\b)/i;
 /** "Avance de la ejecución: qué pasó, qué falló y qué falta" lo responde la propia ejecución. */
 const RUN_PROGRESS =
   /\b(avance|estado|resultados?|c[oó]mo (va|qued[oó]))(?![a-záéíóú]).{0,30}\b(ejecuci[oó]n|test run|tr-\w+)/i;
 const RELEASE_DECISION = /\b(producci[oó]n|prod|pdn|riesgos?|liberar|cerrar)\b/i;
 
 export function isBroadQuestion(question: string): boolean {
-  if (RUN_PROGRESS.test(question) && !RELEASE_DECISION.test(question)) return false;
+  const specific = RUN_PROGRESS.test(question) || MISSING_ITEM.test(question);
+  if (specific && !RELEASE_DECISION.test(question)) return false;
   return BROAD_QUESTION.test(question) && !RISK_DOCUMENT.test(question);
 }
 

@@ -90,6 +90,9 @@ describe('Agente QA · conclusiones con todas las fuentes', () => {
     expect(isBroadQuestion('Sube la matriz de riesgos de la HU')).toBeFalse();
     expect(isBroadQuestion('¿Quién creó la HU 7952558?')).toBeFalse();
     expect(isBroadQuestion('Dame el avance de la ejecución de la HU 1: qué pasó, qué falló y qué falta')).toBeFalse();
+    expect(isBroadQuestion('propón el escenario que falta con pasos y resultado esperado')).toBeFalse();
+    expect(isBroadQuestion('¿que falta en la HU 1?')).toBeTrue();
+    expect(isBroadQuestion('dame las pruebas que faltan por ejecutar de la HU 1')).toBeTrue();
     expect(isBroadQuestion('¿Cómo quedó la ejecución de la HU 1 y qué falta para salir a producción?')).toBeTrue();
   });
 

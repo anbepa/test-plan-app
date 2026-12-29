@@ -99,7 +99,7 @@ export const QA_AGENT_PROMPTS = {
   /** Comienzo fijo de CHECK_SOURCES: así se sabe que ya se pidió en el turno. */
   CHECK_SOURCES_MARK: 'Antes de concluir falta consultar:',
   CHECK_SOURCES: (missing: readonly string[]) =>
-    `Antes de concluir falta consultar: ${missing.join('; ')}. Consúltalas ahora (varias en el mismo paso) y completa la respuesta. Si alguna no se puede, no la des por revisada: ponla en una línea «No revisé: …».`,
+    `Antes de concluir falta consultar: ${missing.join('; ')}. Consúltalas ahora (varias en el mismo paso) y entrega la respuesta completa: empieza por lo que pidió el usuario y agrega de lo nuevo solo lo que cambie la conclusión. Si alguna no se puede, no la des por revisada: ponla en una línea «No revisé: …».`,
   FRESH_STATUS:
     'No respondas estados de memoria: en este turno no consultaste nada. Llama ahora a la herramienta que da el estado real (stabilization_status, automation_build_status, inspect_pipeline…) y responde solo con lo que devuelva.',
   /** Comienzo fijo de UNSUPPORTED_FACTS: así se sabe que ya se pidió en el turno. */
