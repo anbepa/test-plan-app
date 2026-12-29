@@ -286,6 +286,20 @@ describe('api/integrations/code-agent · GitHub', () => {
     expect(file.content).toBe('1| linea uno\n2| linea dos\n');
   });
 
+  it('la segunda vez pregunta si cambió (ETag) y con 304 usa lo ya leído, sin mezclar usuarios', async () => {
+    const calls = network((_url, init) =>
+      init.headers!['If-None-Match'] === '"v1"'
+        ? { status: 304 }
+        : { headers: { etag: '"v1"' }, body: [{ name: 'feature/etag', commit: { sha: 'abc' } }] },
+    );
+    const branches = (token: string) =>
+      githubRoute({ route: 'branches', method: 'GET', query: { repositoryId: 'repo-etag' }, token });
+    const first = await branches('token-a');
+    expect(await branches('token-a')).toEqual(first);
+    await branches('token-b');
+    expect(calls.map((call) => call.init.headers!['If-None-Match'] || '')).toEqual(['', '"v1"', '']);
+  });
+
   it('lee de la copia del repo cuando ya está descargada, sin consultar GitHub', async () => {
     const calls = network(() => ({ body: 'de la red' }));
     const files = new Map([['/src/a.ts', 'de la copia']]);
