@@ -88,6 +88,8 @@ async function handleGithubRoute({
 
   if (method === 'GET') {
     switch (route) {
+      case 'rate':
+        return githubRequest(token, '/rate_limit');
       case 'projects':
         return [{ id: owner, name: owner }];
       case 'repositories':
